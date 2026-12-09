@@ -214,7 +214,7 @@ export function createRunwaySourceAssetResolver({
     async prepare(input, context = {}) {
       const job = context.job || {};
       const ownerId = job.owner_id;
-      const projectId = input?.projectId || null;
+      const projectId = input?.projectId || job.project_id || null;
       if (input?.model === "seedance2_5" && ["text-to-video", "image-to-video"].includes(input?.operation)) {
         const imageIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const videoIds = input.referenceVideoAssetIds ?? [];
