@@ -50,7 +50,7 @@ export async function listNeonWorkflowRuns({durable,workflowId,actorId,projectId
     if(!result||!Number.isInteger(result.status))return fail(503,"NEON_WORKFLOW_LIST_FAILED","Durable workflow history could not be verified.");
     if(result.status!==200)return result;
     const runs=result.body?.runs;
-    if(!Array.isArray(runs)||runs.length>50||runs.some(run=>!validRun(run))){
+    if(!Array.isArray(runs)||runs.length>50||runs.some(run=>!validRun(run)||run.workflowId!==workflowId||run.projectId!==projectId)){
       return fail(503,"NEON_WORKFLOW_LIST_INVALID","Durable workflow history returned an incomplete or malformed execution envelope.");
     }
     return {status:200,body:{runs:runs.map(run=>({
@@ -102,6 +102,7 @@ export async function approveNeonWorkflowRun({durable,runId,actorId,approvalKey}
     const waitingNode=waitingNodes[0];
     const node=run.snapshot.nodes.find(item=>object(item)&&item.id===waitingNode.nodeId);
     if(!node)return fail(503,"NEON_WORKFLOW_APPROVAL_NODE_INVALID","Pending approval checkpoint does not match the immutable workflow snapshot. No approval was applied.");
+    if(node.kind!=="approval")return fail(409,"APPROVAL_NODE_KIND_INVALID","Only an explicit approval node can be resumed through this endpoint.");
     if(node.kind==="video.generate"){
       return fail(503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");
     }
