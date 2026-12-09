@@ -594,6 +594,7 @@ test("Aleph output readability performs a bounded full FFmpeg video/audio decode
   assert.equal(result.passed, true);
   assert.equal(result.method, "ffmpeg-full-stream-decode");
   assert.equal(result.warningCount, 1);
+  assert.deepEqual(result.warnings, ["warning: decoder metadata notice"]);
   const decode = invocations.find(call => call.command === "ffmpeg");
   assert.ok(decode);
   assert.ok(decode.args.includes("-xerror"));
