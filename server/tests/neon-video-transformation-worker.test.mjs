@@ -37,7 +37,7 @@ function fixture(overrides={}){
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   submit:async()=>({taskId:"provider-task",submittedAt:"2026-12-01T00:00:00.000Z"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
-  mediaIO:{prepareInput:async()=>({sourceAsset:{id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,media_type:"video/mp4"}}),
+  mediaIO:{prepareInput:async()=>({sourceAsset:{id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,media_type:"video/mp4",mediaType:"video/mp4",sha256:"a".repeat(64),byteSize:6,objectPath:project+"/88888888-8888-4888-8888-888888888888/original.mp4",privateObjectVerified:true},sourceVideo:{buffer:Buffer.from("source")},sourceMetadata:{durationSeconds:5,frameRate:24}}),
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
