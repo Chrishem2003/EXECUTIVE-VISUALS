@@ -163,8 +163,11 @@ export async function createNeonAleph2TransformationDependencies({
     let probe;try{probe=JSON.parse(probeRun.stdout);}catch{throw fail("Aleph 2.0 output FFprobe response is invalid.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");}
     const streams=Array.isArray(probe.streams)?probe.streams:[];
     const video=streams.find(item=>item.codec_type==="video");
+    const audioStreams=streams.filter(item=>item.codec_type==="audio");
     const duration=Number(probe?.format?.duration),width=Number(video?.width),height=Number(video?.height);
     const frameCount=Number(video?.nb_read_frames||video?.nb_frames);
+    if(request?.preservation?.includes("source_audio")&&!audioStreams.length)
+     throw fail("Aleph 2.0 output omitted the audio stream required by the approved preservation contract.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
     const rate=String(video?.avg_frame_rate||video?.r_frame_rate||"").split("/");
     const fps=rate.length===2&&Number(rate[1])>0?Number(rate[0])/Number(rate[1]):Number(rate[0]);
     if(!video||!Number.isFinite(duration)||duration<2||duration>30||
@@ -174,7 +177,7 @@ export async function createNeonAleph2TransformationDependencies({
     await runFile(execFileImpl,ffmpegPath,["-v","error","-xerror","-i",file,"-map","0","-f","null","-"],Math.min(timeoutMs*4,120000));
     const evidence={version:"aleph2-technical-media-qa-v1",ownerId,projectId,sourceAssetId:source?.id||null,
      outputAssetId:asset.id,sha256:asset.sha256,byteSize:asset.size,mediaType:asset.mediaType,
-     durationSeconds:duration,width,height,frameCount,fps,fullDecode:true};
+     durationSeconds:duration,width,height,frameCount,fps,audioStreamCount:audioStreams.length,fullDecode:true};
     const evidenceId="aleph2-qa:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
     return Object.freeze({passed:true,evidenceId,evidence});
    }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
