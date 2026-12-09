@@ -197,7 +197,8 @@ export function createCloudVideoTransformationExecutor({
   await ensureLease(lease,signal);
   const output=await adapter.download({taskId:providerTaskId,result,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
-  const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
+  const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id,
+   jobId:job.id,planId:plan.id,taskId:task.id,providerTaskId,requestHash});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
    throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
   const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
