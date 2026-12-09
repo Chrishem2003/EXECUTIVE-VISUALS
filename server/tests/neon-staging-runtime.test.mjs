@@ -49,7 +49,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 6, "legacy adapters plus durable workflow, asset and provider-operation readiness probes");
+  assert.equal(calls.length, 7, "legacy adapters plus combined execution/queue, asset and provider-operation readiness probes");
   assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
   assert.equal(status.workflowExecution.audioExecutionReady, false);
   assert.equal(status.workflowExecution.providerOperationJournalReady, false);
