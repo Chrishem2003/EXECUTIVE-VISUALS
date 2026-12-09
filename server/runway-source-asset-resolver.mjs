@@ -72,7 +72,7 @@ export function createRunwaySourceAssetResolver({
     }
     const asset = await assets.get({ ownerId, assetId });
     const expectedPathPrefix = (projectId || ownerId) + "/" + assetId + "/";
-    if (!asset || asset.id !== assetId || asset.ownerId !== ownerId ||
+    if (!asset || asset.id !== assetId || requireChecksum && asset.ownerId !== ownerId ||
         (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
         typeof asset.objectPath !== "string" || !asset.objectPath.startsWith(expectedPathPrefix) ||
@@ -84,7 +84,7 @@ export function createRunwaySourceAssetResolver({
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
     const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
-    if (!signed?.asset || signed.asset.id !== assetId || signed.asset.ownerId !== ownerId ||
+    if (!signed?.asset || signed.asset.id !== assetId || requireChecksum && signed.asset.ownerId !== ownerId ||
         (signed.asset.projectId || null) !== (asset.projectId || null) ||
         signed.asset.objectPath !== asset.objectPath ||
         signed.asset.storageBucket !== "executive-visuals-media" ||
