@@ -44,7 +44,8 @@ function fixture(){
  };
  const financials={async settleJob(args){calls.push(["financials.settle",args]);return{balance:900,replayed:false};}};
  const provider={assets,transformation:{runwayAdapter,sourceResolver,validateOutputUrl:async()=>true},
-  async authorizeJob(){calls.push(["authorize"]);return true;}};
+  async authorizeJob(){calls.push(["authorize-job"]);return true;},
+  async authorizeSubmit(){calls.push(["authorize-submit"]);return true;}};
  const fetchImpl=async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
  const execFileImpl=(binary,args,options,callback)=>{
   calls.push(["exec",binary,args]);
@@ -74,6 +75,8 @@ test("composes source preparation, Aleph 2.0 adapter and separate owner/submit a
  assert.equal(f.calls.find(x=>x[0]==="source.prepare")[1].model,"aleph2");
  assert.equal(await deps.authorizeJob({ownerId,projectId}),true);
  assert.equal(await deps.authorizeSubmit({ownerId,projectId}),true);
+ assert.equal(f.calls.some(x=>x[0]==="authorize-job"),true);
+ assert.equal(f.calls.some(x=>x[0]==="authorize-submit"),true);
  const submitted=await deps.adapters[0].submit({job:{owner_id:ownerId,project_id:projectId},prepared,
   signal:new AbortController().signal,idempotencyKey:"task-id",request:{prompt:"Replace the background",durationSeconds:9,
    sourceAsset:{id:sourceAssetId},keyframes:[]}});
