@@ -50,6 +50,11 @@ export function createNeonWorkflowExecutionApplication({
   async function dispatchReady(){
     try{return await isDispatchReady()===true;}catch{return false;}
   }
+  async function recordAudit(...args){
+    // The durable PostgreSQL transaction is authoritative. A secondary audit
+    // sink must never turn a committed workflow mutation into an API failure.
+    try{await audit(...args);}catch{}
+  }
   async function create(input={}){
     const {runId,workflowId,actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts=3}=input;
     if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||!UUID.test(String(actorId||""))){
@@ -73,8 +78,8 @@ export function createNeonWorkflowExecutionApplication({
       }
       const receipt=await repository.create({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes,
         quote:financial.quote,providerReservations:financial.providerReservations,maxAttempts});
-      await audit(actorId,"workflow.neon_execution_created","workflow_run",runId,
-        {workflowId,revision,snapshotHash,jobId:receipt.jobId,replayed:receipt.replayed,
+      if(!receipt.replayed)await recordAudit(actorId,"workflow.neon_execution_created","workflow_run",runId,
+        {workflowId,revision,snapshotHash,jobId:receipt.jobId,replayed:false,
           quoteHash:receipt.quoteHash,providerReservationCount:receipt.providerReservationCount,
           creditReservationId:receipt.creditReservationId},projectId);
       return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
@@ -160,8 +165,8 @@ export function createNeonWorkflowExecutionApplication({
       const receipt=await repository.resumeAfterApproval({runId,ownerId,nodeId,approverId:actorId,
         approvalKey,approvalOutput});
       if(!receipt)return {status:409,body:{error:{code:"APPROVAL_STATE_CHANGED",message:"The approval state changed. Refresh the workflow before retrying."}}};
-      await audit(actorId,"workflow.neon_approval_resumed","workflow_run",runId,
-        {nodeId,jobId:receipt.jobId,replayed:receipt.replayed},projectId);
+      if(!receipt.replayed)await recordAudit(actorId,"workflow.neon_approval_resumed","workflow_run",runId,
+        {nodeId,jobId:receipt.jobId,replayed:false},projectId);
       return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
         idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
     }catch{
