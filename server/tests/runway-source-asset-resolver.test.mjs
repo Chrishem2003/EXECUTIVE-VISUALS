@@ -7,7 +7,7 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, rmImpl } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
     size: bytes.length, storageBucket: "executive-visuals-media",
@@ -28,7 +28,8 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
       execFileImpl: execFileImpl || ((_path, _args, _options, callback) => callback(null, JSON.stringify({
         format: { duration: "11.2" },
         streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1", color_transfer: "bt709", color_primaries: "bt709", color_space: "bt709" }]
-      })))
+      }))),
+      ...(rmImpl ? { rmImpl } : {})
     })
   };
 }
@@ -646,4 +647,29 @@ test("media toolchain readiness fails closed when FFmpeg is missing", async () =
     }
   });
   await assert.rejects(() => resolver.checkReadiness(), { code: "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE" });
+});
+
+
+test("Aleph output readability fails closed when private decoder temporary cleanup fails", async () => {
+  const cleanupError = Object.assign(new Error("cleanup denied"), { code: "EPERM" });
+  let cleanupCalls = 0;
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      if (command === "ffmpeg") callback(null, "", "");
+      else callback(null, JSON.stringify({
+        format: { duration: "11.2" },
+        streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
+      }), "");
+    },
+    rmImpl: async (_path, options) => {
+      cleanupCalls += 1;
+      assert.deepEqual(options, { recursive: true, force: true });
+      throw cleanupError;
+    }
+  });
+  await assert.rejects(
+    () => resolver.verifyReadable({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET }),
+    { code: "FFMPEG_TEMP_CLEANUP_FAILED" }
+  );
+  assert.equal(cleanupCalls, 1);
 });
