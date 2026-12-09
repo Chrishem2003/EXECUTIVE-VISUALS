@@ -105,7 +105,7 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
- const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},output,ownerId,projectId});
+ const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId});
  assert.equal(qa.passed,true);
  assert.match(qa.evidenceId,/^aleph2-qa:[a-f0-9]{64}$/);
  assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,1);
