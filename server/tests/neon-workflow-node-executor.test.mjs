@@ -126,6 +126,17 @@ test("rejects audio operations without an immutable cost estimate before invokin
  assert.equal(calls,0);
 });
 
+test("rejects a provider adapter that returns without invoking its pre-submission checkpoint",async()=>{
+ let calls=0;
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;return {provider:"elevenlabs",operation:"speech.generate",assetId,settlement:{settled:true}};},
+  async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"speech-no-adapter-checkpoint",kind:"audio.speech.generate",
+  config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:0.02}}},job,run,persistCheckpoint:async()=>true}),
+  error=>error.code==="WORKFLOW_SUBMISSION_CHECKPOINT_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,1);
+});
+
 test("rejects an audio provider result without private asset and actual-cost settlement",async()=>{
  const audioAdapter={provider:"elevenlabs",async generateSpeech(input){await input.onSubmitting(audioSubmission("speech.generate","eleven_multilingual_v2"));return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
