@@ -72,8 +72,16 @@ export function createCloudVideoTransformationExecutor({
    throw fail("The approved transformation adapter is not registered.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
   const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[]});
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
-     prepared.sourceAsset.ownerId!==job.owner_id||prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
-   throw fail("Private source-media authorization or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
+     prepared.sourceAsset.ownerId!==job.owner_id||prepared.sourceAsset.projectId!==job.project_id||
+     prepared.sourceAsset.privateObjectVerified!==true||
+     typeof prepared.sourceAsset.objectPath!=="string"||
+     !prepared.sourceAsset.objectPath.startsWith(job.project_id+"/"+plan.sourceAssetId+"/")||
+     !/^[a-f0-9]{64}$/i.test(String(prepared.sourceAsset.sha256||""))||
+     !Number.isSafeInteger(prepared.sourceAsset.byteSize)||
+     !(prepared.sourceVideo?.buffer instanceof Uint8Array)||
+     prepared.sourceAsset.byteSize!==prepared.sourceVideo.buffer.byteLength||
+     !String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
+   throw fail("Private source-media authorization, storage readiness, checksum or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
   const normalizedRequest=normalizeVideoTransformationRequest({
    requestId:plan.id,projectId:plan.projectId,
    sourceAsset:{id:prepared.sourceAsset.id,media_type:prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType,sha256:prepared.sourceAsset.sha256},
@@ -86,8 +94,12 @@ export function createCloudVideoTransformationExecutor({
    if(!Array.isArray(preparedFrames)||preparedFrames.length!==normalizedRequest.keyframes.length||
       preparedFrames.some((frame,index)=>frame?.assetId!==normalizedRequest.keyframes[index].assetId||
        frame.ownerId!==job.owner_id||frame.projectId!==job.project_id||
-       !String(frame.mediaType||frame.media_type||"").startsWith("image/")||
-       !(frame.buffer instanceof Uint8Array)))
+       frame.privateObjectVerified!==true||typeof frame.objectPath!=="string"||
+       !frame.objectPath.startsWith(job.project_id+"/"+frame.assetId+"/")||
+       !/^[a-f0-9]{64}$/i.test(String(frame.sha256||""))||
+       !Number.isSafeInteger(frame.byteSize)||!(frame.buffer instanceof Uint8Array)||
+       frame.byteSize!==frame.buffer.byteLength||
+       !String(frame.mediaType||frame.media_type||"").startsWith("image/")))
     throw fail("Private keyframe assets failed owner/project/media-type verification.","VIDEO_TRANSFORM_KEYFRAME_SCOPE_INVALID");
   }
   const sourceDurationSeconds=Number(prepared.sourceMetadata?.durationSeconds??prepared.sourceAsset.durationSeconds);
