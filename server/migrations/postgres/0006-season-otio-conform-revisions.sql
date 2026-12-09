@@ -59,7 +59,7 @@ CREATE OR REPLACE FUNCTION executive_visuals_core.guard_season_otio_revision_app
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, executive_visuals_core
-AS $
+AS $$
 DECLARE
   approved executive_visuals_core.season_otio_conform_approvals%ROWTYPE;
 BEGIN
@@ -83,7 +83,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS season_otio_revision_approval_binding ON executive_visuals_core.season_otio_conform_revisions;
 CREATE TRIGGER season_otio_revision_approval_binding
   BEFORE INSERT ON executive_visuals_core.season_otio_conform_revisions
@@ -95,7 +95,7 @@ CREATE OR REPLACE FUNCTION executive_visuals_core.guard_season_otio_approval_tra
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, executive_visuals_core
-AS $
+AS $$
 BEGIN
   IF OLD.project_id IS DISTINCT FROM NEW.project_id
     OR OLD.series_id IS DISTINCT FROM NEW.series_id
@@ -130,7 +130,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION executive_visuals_core.prevent_season_otio_revision_mutation()
 RETURNS TRIGGER
