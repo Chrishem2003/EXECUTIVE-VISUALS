@@ -27,7 +27,7 @@ function createWorker(options={}){
     evidenceType:"verified_no_submission",evidenceReference:"test://no-submission/"+row.nodeId,
     evidenceId:"test-no-submission-"+row.nodeId
    }))});
- return createWorker({...options,resolveFinancialSettlement});
+ return createNeonWorkflowWorker({...options,resolveFinancialSettlement});
 }
 
 function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true}),scheduleInterval=setInterval,cancelInterval=clearInterval}={}){
