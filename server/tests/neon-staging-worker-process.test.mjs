@@ -207,17 +207,20 @@ test("composes and starts the transformation worker only with the complete expli
       assert.equal(context.workerId, "worker-test-transform");
       return transformationDependencies;
     },
-    async createRuntime(args) { received = args; return runtime; }
+    async createRuntime(args) {
+      received = args;
+      assert.equal(typeof args.createTransformationDependencies, "function");
+      const dependencies = await args.createTransformationDependencies({
+        pool: {}, storage: provider.storage, queue: {}, plans: {}, tasks: {},
+        workflowAssets: {}, financials: {}
+      });
+      assert.equal(dependencies, transformationDependencies);
+      return runtime;
+    }
   });
   assert.equal(transformationStarted, 1);
-  assert.deepEqual(received.transformationAdapters, transformationDependencies.adapters);
-  assert.equal(received.transformationMediaIO, transformationDependencies.mediaIO);
-  assert.equal(received.transformationVisualQa, transformationDependencies.visualQa);
-  assert.equal(received.resolveTransformationActualCost, transformationDependencies.resolveActualCost);
-  assert.equal(received.settleTransformationCustomerCredits, transformationDependencies.settleCustomerCredits);
-  assert.equal(received.authorizeTransformationJob, transformationDependencies.authorizeJob);
-  assert.equal(received.authorizeTransformationSubmit, transformationDependencies.authorizeSubmit);
-  assert.equal(received.transformationWorkerId, transformationDependencies.workerId);
+  assert.equal(received.transformationProvider, provider);
+  assert.equal(received.transformationWorkerId, "worker-test-transform");
   assert.equal(received.transformationWorkerProcessOptions.idlePollMs, 1500);
   assert.match(proc.stdout.last, /"transformationWorker":"started"/);
   await worker.close();
