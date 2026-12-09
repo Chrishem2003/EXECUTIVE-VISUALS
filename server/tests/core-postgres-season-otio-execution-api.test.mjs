@@ -6,7 +6,7 @@ const ACTOR="actor-1",PROJECT="project-1",SERIES="series-1",SEASON="season-1";
 const applyPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/apply`;
 const revisionsPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/revisions`;
 const revisionPath=revisionsPath+"/revision-1";
-const VALID_TIMELINE={OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[]}};
+const VALID_TIMELINE={OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1",children:[]}]}};
 function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate:false},error=null}={}){
  const calls=[];
  const repository={
@@ -80,7 +80,8 @@ test("missing, non-object and malformed OTIO envelopes are rejected before confo
   {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Track.1",children:[]}},
   {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"not-an-array"}},
   {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Clip.1",children:[]}]}},
-  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1"}]}}
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1"}]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.invalid",children:[]}]}}
  ];
  for(const importedTimeline of invalid){
   const {api,calls}=fixture();
