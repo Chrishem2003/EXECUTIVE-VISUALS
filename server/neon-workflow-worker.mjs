@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import {validateNeonWorkflowExecutionNodes} from "./neon-workflow-execution-contract.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -127,6 +128,9 @@ export function createNeonWorkflowWorker({
        execution.run.workflowId!==job.input.workflowId||execution.run.snapshotHash!==job.input.snapshotHash||!HASH.test(String(execution.run.snapshotHash||""))||
        digest(execution.run.snapshot)!==execution.run.snapshotHash){
       return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
+    }
+    if(!validateNeonWorkflowExecutionNodes(execution.run,execution.nodes)){
+      return quarantine("WORKFLOW_CHECKPOINTS_INVALID","Durable workflow checkpoints do not match the immutable included-node order, indexes or status contract.");
     }
     let ordered,incoming,includedIds,checkpoints;
     try{
