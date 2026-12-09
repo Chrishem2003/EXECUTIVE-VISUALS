@@ -7,7 +7,7 @@ import { buildSeasonEditAssembly } from "../../src/core/season-edit-assembly.ts"
 import { buildSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-io.ts";
 import { reconcileSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-reconciliation.ts";
 import { buildSeasonOtioConformPlan } from "../../src/core/season-otio-conform-plan.ts";
-import { createCorePostgresProjectRepository } from "../core-postgres-project-repository.mjs";
+import { createCorePostgresProjectRepository, withCorePostgresActorTransaction } from "../core-postgres-project-repository.mjs";
 import { createSeasonOtioConformApprovalStore } from "../season-otio-conform-approval-store.mjs";
 import { createSeasonOtioConformRevisionStore } from "../season-otio-conform-revision-store.mjs";
 import { createSeasonOtioConformExecutionService } from "../season-otio-conform-execution-service.mjs";
@@ -101,6 +101,15 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
    actorId:ownerId,projectId,seriesId,seasonId,sourceRevisionToken:assembly.sourceRevisionToken,
    plan,idempotencyKey:"batch381-owner-approval-"+suffix
   });
+  await assert.rejects(
+   withCorePostgresActorTransaction(pool,ownerId,client=>client.query(
+    "UPDATE executive_visuals_core.season_otio_conform_approvals SET status='consumed',consumed_at=$3 WHERE project_id=$1 AND id=$2 RETURNING id",
+    [projectId,ownerApproval.approval.id,new Date("2026-12-07T00:20:00.000Z").toISOString()]
+   )),
+   error=>error.code==="23514"&&String(error.message).includes("SEASON_OTIO_APPROVAL_REQUIRES_PERSISTED_REVISION")
+  );
+  assert.equal((await approvalStore.get({actorId:ownerId,projectId,approvalId:ownerApproval.approval.id})).status,"approved",
+   "a direct consume attempt without a revision must leave the approval available");
   await assert.rejects(()=>service.apply({
    actorId:ownerId,projectId,seriesId,seasonId,approvalId:ownerApproval.approval.id,
    importedTimeline:timeline,expectedParentRevisionId:null,idempotencyKey:"batch381-stale-parent-"+suffix
