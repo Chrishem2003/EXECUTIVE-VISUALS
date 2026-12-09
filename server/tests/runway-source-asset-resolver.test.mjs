@@ -576,3 +576,45 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
   );
   assert.equal(fetched, false);
 });
+
+
+test("Aleph output readability performs a bounded full FFmpeg video/audio decode", async () => {
+  const invocations = [];
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      invocations.push({ command, args, options });
+      if (command === "ffmpeg") callback(null, "", "warning: decoder metadata notice\n");
+      else callback(null, JSON.stringify({
+        format: { duration: "11.2" },
+        streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
+      }), "");
+    }
+  });
+  const result = await resolver.verifyReadable({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET });
+  assert.equal(result.passed, true);
+  assert.equal(result.method, "ffmpeg-full-stream-decode");
+  assert.equal(result.warningCount, 1);
+  const decode = invocations.find(call => call.command === "ffmpeg");
+  assert.ok(decode);
+  assert.ok(decode.args.includes("-xerror"));
+  assert.ok(decode.args.includes("-err_detect"));
+  assert.ok(decode.args.includes("0:v:0"));
+  assert.ok(decode.args.includes("0:a?"));
+  assert.ok(decode.options.timeout <= 60000);
+});
+
+test("Aleph output readability fails closed when FFmpeg cannot decode the private asset", async () => {
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      if (command === "ffmpeg") callback(Object.assign(new Error("decode failed"), { code: 1 }), "", "invalid frame\n");
+      else callback(null, JSON.stringify({
+        format: { duration: "11.2" },
+        streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
+      }), "");
+    }
+  });
+  const result = await resolver.verifyReadable({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET });
+  assert.equal(result.passed, false);
+  assert.equal(result.code, "1");
+  assert.match(result.stderrSha256, /^[a-f0-9]{64}$/);
+});
