@@ -591,7 +591,7 @@ export function createRunwayCloudVideoAdapter({
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        return { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
