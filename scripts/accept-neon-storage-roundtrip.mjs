@@ -28,9 +28,14 @@ export async function runNeonStorageRoundTrip(storage, { bucket = storage?.bucke
     throw new TypeError("Private storage acceptance requires readiness, upload, verify and cleanup operations.");
   }
 
+  const expectedBucket = String(bucket ?? "").trim();
+  if (!expectedBucket || storage.bucket !== expectedBucket) {
+    throw new Error("Private storage acceptance target does not match the configured bucket identity.");
+  }
+
   const readiness = await storage.checkReadiness();
-  if (readiness?.ready !== true || readiness.storage !== "private") {
-    throw new Error("Configured object storage did not confirm private-bucket readiness.");
+  if (readiness?.ready !== true || readiness.storage !== "private" || readiness.bucket !== expectedBucket) {
+    throw new Error("Configured object storage did not confirm readiness for the exact private bucket.");
   }
 
   const path = randomUUID() + "/acceptance/" + randomUUID() + ".txt";
