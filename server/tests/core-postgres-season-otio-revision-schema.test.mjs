@@ -20,6 +20,14 @@ test("OTIO conform revision migration defines tenant-scoped append-only snapshot
  assert.match(migration,/0006_season_otio_conform_revisions/);
 });
 
+test("approval consumption trigger requires a matching immutable revision in the same transaction",()=>{
+ assert.match(migration,/CREATE OR REPLACE FUNCTION executive_visuals_core\.guard_season_otio_approval_transition/);
+ assert.match(migration,/SEASON_OTIO_APPROVAL_REQUIRES_PERSISTED_REVISION/);
+ assert.match(migration,/revision\.project_id = NEW\.project_id/);
+ assert.match(migration,/revision\.approval_id = NEW\.id/);
+ assert.match(migration,/revision\.applied_by = NEW\.approved_by/);
+});
+
 test("OTIO conform revision migration is additive and does not alter application cutover settings",()=>{
  assert.doesNotMatch(migration,/DROP TABLE|TRUNCATE|UPDATE executive_visuals_core\.projects/i);
  assert.doesNotMatch(migration,/ALTER SYSTEM|CREATE EXTENSION/i);
