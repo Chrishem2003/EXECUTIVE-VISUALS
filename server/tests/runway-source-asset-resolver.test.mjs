@@ -620,3 +620,30 @@ test("Aleph output readability fails closed when FFmpeg cannot decode the privat
   assert.equal(result.code, "1");
   assert.match(result.stderrSha256, /^[a-f0-9]{64}$/);
 });
+
+
+test("media toolchain readiness verifies both FFprobe and FFmpeg with bounded startup probes", async () => {
+  const commands = [];
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      commands.push({ command, args, options });
+      callback(null, command + " version test-build\n", "");
+    }
+  });
+  const readiness = await resolver.checkReadiness();
+  assert.deepEqual(commands.map(call => call.command).sort(), ["ffmpeg", "ffprobe"]);
+  assert.ok(commands.every(call => call.args[0] === "-version" && call.options.timeout <= 10000));
+  assert.equal(readiness.ready, true);
+  assert.equal(readiness.ffprobe, true);
+  assert.equal(readiness.ffmpeg, true);
+});
+
+test("media toolchain readiness fails closed when FFmpeg is missing", async () => {
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      if (command === "ffmpeg") callback(Object.assign(new Error("missing"), { code: "ENOENT" }), "", "");
+      else callback(null, "ffprobe version test-build\n", "");
+    }
+  });
+  await assert.rejects(() => resolver.checkReadiness(), { code: "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE" });
+});
