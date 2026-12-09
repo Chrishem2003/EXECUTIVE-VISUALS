@@ -11,7 +11,10 @@ export function createNeonWorkflowTimelineWorkspaceContext({repository}={}){
  return async function resolveTimelineWorkspace({ownerId,projectId}={}){
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))return null;
   const project=await repository.getProject(ownerId,projectId);
-  if(!project||project.id!==projectId)return null;
+  // The execution owner is the tenant boundary for workflow assets and timeline
+  // state. A project visible through a broader collaborator policy must not be
+  // rebound to another owner's durable workflow context.
+  if(!project||project.id!==projectId||project.ownerId!==ownerId)return null;
   const workspace=await repository.readWorkspaceDocument(ownerId,projectId);
   if(!workspace||workspace.projectId!==projectId||!workspace.document||typeof workspace.document!=="object"||Array.isArray(workspace.document))return null;
   // Revision is the optimistic-concurrency fence for downstream timeline writes.
