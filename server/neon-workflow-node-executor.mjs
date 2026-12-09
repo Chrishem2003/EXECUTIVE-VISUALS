@@ -50,12 +50,21 @@ function assertProviderSubmissionMatchesReservation({financialContext,node,detai
 }
 function reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint,expectedProvider,job,run}={}){
   if(typeof persistCheckpoint!=="function")return persistCheckpoint;
-  return async value=>{
+  let submissionAuthorized=false;
+  const checkpoint=async value=>{
     if(object(value)&&value.submissionState==="submitting"){
       assertProviderSubmissionMatchesReservation({financialContext,node,detail:value,expectedProvider,job,run});
+      const receipt=await persistCheckpoint(value);
+      submissionAuthorized=true;
+      return receipt;
+    }
+    if(object(value)&&value.submissionState==="submitted"&&!submissionAuthorized){
+      throw blocked("Provider adapter cannot record a submitted task without first persisting the exact approved submission checkpoint.","WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED");
     }
     return persistCheckpoint(value);
   };
+  Object.defineProperty(checkpoint,"submissionAuthorized",{get:()=>submissionAuthorized});
+  return checkpoint;
 }
 const MAX_TEXT=30000;
 const MAX_OUTPUT_BYTES=256*1024;
@@ -429,10 +438,12 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,
         scopes:["face-animation"],additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
       const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
+      const providerCheckpoint=reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint:identityAudit.persistCheckpoint,expectedProvider:"runway",job,run});
       const result=await videoAdapter.execute({node,values,job,run,financialContext,
         idempotencyKey,checkpointOutput:identityAudit.checkpointOutput,
-        identityConsent:identityAudit.identityConsent,signal,assertLease,
-        persistCheckpoint:reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint:identityAudit.persistCheckpoint,expectedProvider:"runway",job,run})});
+        identityConsent:identityAudit.identityConsent,signal,assertLease,persistCheckpoint:providerCheckpoint});
+      if(providerCheckpoint?.submissionAuthorized!==true&&result?.replayed!==true)
+        throw blocked("Video provider adapter returned without a validated durable submission checkpoint.","WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED");
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         typeof result.providerTaskId!=="string"||typeof result.evidenceReference!=="string"||
         !Number.isFinite(result.actualAmount)||result.currency!=="USD"){
@@ -446,10 +457,12 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       workflowScope(job,run);
       const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"likeness",additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
       const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
+      const providerCheckpoint=reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint:identityAudit.persistCheckpoint,job,run});
       const result=await imageAdapter.execute({node,values,job,run,financialContext,idempotencyKey,
         checkpointOutput:identityAudit.checkpointOutput,
-        identityConsent:identityAudit.identityConsent,signal,assertLease,
-        persistCheckpoint:reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint:identityAudit.persistCheckpoint,job,run})});
+        identityConsent:identityAudit.identityConsent,signal,assertLease,persistCheckpoint:providerCheckpoint});
+      if(providerCheckpoint?.submissionAuthorized!==true&&result?.replayed!==true)
+        throw blocked("Image provider adapter returned without a validated durable submission checkpoint.","WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED");
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         result.assetIds.length>10||result.assetIds.some(id=>!UUID.test(String(id)))||
         typeof result.provider!=="string"||!result.provider.trim()||typeof result.model!=="string"||!result.model.trim()||
