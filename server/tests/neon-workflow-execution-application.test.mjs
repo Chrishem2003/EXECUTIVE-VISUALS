@@ -16,7 +16,7 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
 const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"},{nodeId:"media",status:"pending"}];
 const quoteWorkflow=async({snapshotHash})=>({quote:{quoteHash:"d".repeat(64),snapshotHash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"},providerReservations:[{nodeId:"media",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"e".repeat(64),approvalId:job,reservedAmount:1.25}]});
-function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow,readinessProbe=null}={}){
+function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow,readinessProbe=null,auditService=null}={}){
  const calls=[];
  const repository={
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false,quoteHash:"d".repeat(64),creditReservationId:job,providerReservationCount:1,availableCredits:900};},
@@ -33,7 +33,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
  const audits=[];
  const app=createNeonWorkflowExecutionApplication({repository,quoteWorkflow:quoteService,
   authorizeProjectWrite:async()=>write,authorizeProjectRead:async()=>read,
-  authorizeProjectApproval:async()=>approve,audit:async(...args)=>audits.push(args),
+  authorizeProjectApproval:async()=>approve,audit:auditService|| (async(...args)=>audits.push(args)),
   isDispatchReady:readinessProbe||(async()=>ready),clock:()=>new Date("2026-11-30T12:00:00.000Z")});
  return{app,calls,audits};
 }
@@ -70,6 +70,18 @@ test("creates immutable run snapshots only after project write authorization and
  assert.equal(f.calls[0][1].quote.snapshotHash,snapshotHash);
  assert.equal(f.calls[0][1].providerReservations.length,1);
  assert.equal(f.audits.length,1);
+});
+
+test("committed workflow creation remains successful when the secondary audit sink is unavailable",async()=>{
+ let auditCalls=0;
+ const f=fixture({ready:true,auditService:async()=>{auditCalls++;throw new Error("audit sink unavailable");}});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,
+  revision:1,snapshotHash,snapshot,nodes});
+ assert.equal(result.status,202);
+ assert.equal(result.body.runId,run);
+ assert.equal(result.body.backend,"neon-postgres");
+ assert.equal(f.calls.filter(call=>call[0]==="create").length,1);
+ assert.equal(auditCalls,1);
 });
 
 test("rejects unauthorized project writes before durable queue creation",async()=>{
@@ -121,6 +133,18 @@ test("approval resume requires readiness, reviewer authorization, pending checkp
  assert.equal(call.approvalOutput.approvedBy,actor);
  assert.equal(call.approvalOutput.approvedAt,"2026-11-30T12:00:00.000Z");
  assert.equal(call.approvalKey,"approval-request-01");
+});
+
+test("committed approval resume remains successful when the secondary audit sink is unavailable",async()=>{
+ let auditCalls=0;
+ const f=fixture({ready:true,auditService:async()=>{auditCalls++;throw new Error("audit sink unavailable");}});
+ const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,
+  nodeId:"approval",approvalKey:"approval-audit-outage-001"});
+ assert.equal(result.status,202);
+ assert.equal(result.body.status,"queued");
+ assert.equal(result.body.backend,"neon-postgres");
+ assert.equal(f.calls.filter(call=>call[0]==="resume").length,1);
+ assert.equal(auditCalls,1);
 });
 
 test("approval rejects ambiguous, misindexed and snapshot-detached durable checkpoints before mutation",async()=>{
