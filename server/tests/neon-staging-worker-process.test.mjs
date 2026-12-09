@@ -107,6 +107,7 @@ test("validates worker polling and recovery limits before starting", async () =>
     env: { ...baseEnv, NEON_WORKER_IDLE_POLL_MS: "1" },
     processRef: null,
     createProviderAdapters() { return provider; },
+    createTransformationDependencies: null,
     async createRuntime() { runtimeCreated = true; return {}; }
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
