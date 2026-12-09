@@ -56,6 +56,12 @@ export function createNeonStagingApplicationDispatch({
     if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId,projectId})===true;
     return await canWriteProject(ownerId,projectId)===true;
   }
+  async function recordAudit(...args){
+    // The Neon queue/financial transaction is authoritative. A secondary audit
+    // sink must not turn an already committed dispatch or cancellation into a
+    // failed API response that encourages unsafe duplicate retries.
+    try{await audit(...args);}catch{}
+  }
 
   async function submit({approvalId,ownerId}={}){
     if(!UUID.test(String(approvalId||""))||!UUID.test(String(ownerId||""))){
@@ -109,7 +115,7 @@ export function createNeonStagingApplicationDispatch({
       }
       const changed=db.prepare("UPDATE video_generation_approvals SET status='consumed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND owner_id=? AND status='approved_pending_submission'").run(local.id,ownerId);
       if(changed.changes===1){
-        await audit(ownerId,"video_generation.neon_staging_jobs_enqueued","video_generation_approval",local.id,
+        await recordAudit(ownerId,"video_generation.neon_staging_jobs_enqueued","video_generation_approval",local.id,
           {jobCount:jobs.length,jobIds:jobs.map(job=>job.jobId),requestHash:local.request_hash},local.project_id);
       }
       return {status:replay?200:202,body:{
@@ -158,7 +164,7 @@ export function createNeonStagingApplicationDispatch({
       return {status,body:{error:{code:conflicts.has(receipt.reason)?"VIDEO_JOB_CANCELLATION_CONFLICT":"VIDEO_JOB_NOT_FOUND",message:messages[receipt.reason]||"The job could not be safely cancelled."},job:{id:jobId,status:receipt.status||job.status}}};
     }
     if(!receipt.replayed){
-      audit(ownerId,"video_generation.neon_job_cancelled_before_submission","video_generation_job",jobId,
+      await recordAudit(ownerId,"video_generation.neon_job_cancelled_before_submission","video_generation_job",jobId,
         {creditAdjustment:receipt.creditAdjustment,balance:receipt.balance,evidenceType:"verified_no_submission"},job.projectId);
     }
     return {status:200,body:{
@@ -186,7 +192,7 @@ export function createNeonStagingApplicationDispatch({
       if(!receipt||receipt.backend!=="neon-postgres"||receipt.approvalId!==quoteId||!UUID.test(String(receipt.jobId||""))){
         throw fail("Neon workflow dispatch returned an invalid durable job receipt.","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID");
       }
-      audit(ownerId,"workflow.video_generation.neon_job_enqueued","workflow_video_quote",quoteId,
+      await recordAudit(ownerId,"workflow.video_generation.neon_job_enqueued","workflow_video_quote",quoteId,
         {projectId,jobId:receipt.jobId,requestHash:input.requestHash,providerRequestsSubmitted:false},projectId);
       return {status:receipt.idempotentReplay?200:202,body:{
         job:{id:receipt.jobId,status:receipt.status},approval:{id:quoteId,approvedMaxAmount:input.approvedMaxAmount,currency:"USD"},
