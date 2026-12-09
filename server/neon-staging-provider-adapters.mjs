@@ -31,6 +31,7 @@ export function createNeonStagingProviderAdapters({
   fetchImpl = globalThis.fetch,
   storage = null,
   ffprobePath = env.FFPROBE_PATH || "ffprobe",
+  ffmpegPath = env.FFMPEG_PATH || "ffmpeg",
   allowedOutputHosts = ["fal.media", "*.fal.media"],
   maxBytesPerOutput = 250 * 1024 * 1024,
   maxTotalBytes = 500 * 1024 * 1024,
@@ -135,7 +136,7 @@ export function createNeonStagingProviderAdapters({
   const sourceResolver = runwayRequested ? createRunwaySourceAssetResolver({
     assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
     storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
-    neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
+    neonBucket: bucket, ffprobePath, ffmpegPath, maxBytes: maxBytesPerOutput, timeoutMs
   }) : null;
 
   if (runwayRouterRequested) {
