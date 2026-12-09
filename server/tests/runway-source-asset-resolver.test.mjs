@@ -675,3 +675,14 @@ test("Aleph output readability fails closed when private decoder temporary clean
   );
   assert.equal(cleanupCalls, 1);
 });
+
+
+test("media toolchain readiness rejects executables that return no version evidence", async () => {
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => callback(null, "", "")
+  });
+  await assert.rejects(
+    () => resolver.checkReadiness(),
+    { code: "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE" }
+  );
+});
