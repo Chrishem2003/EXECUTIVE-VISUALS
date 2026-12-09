@@ -127,6 +127,15 @@ test("Neon queue adapter rejects recovery batches above the worker safety cap be
  assert.equal(calls,1);
 });
 
+test("Neon queue adapter rejects impossible recovery counts before reporting success",async()=>{
+ for(const recovered of [-1,1.5,4,Number.MAX_SAFE_INTEGER+1]){
+  const queue=createNeonPostgresQueue({pool:{query:async()=>({rows:[{recovered}]})}});
+  await assert.rejects(()=>queue.recover(3),error=>error.code==="NEON_QUEUE_INVALID_RESULT");
+ }
+ const queue=createNeonPostgresQueue({pool:{query:async()=>({rows:[{recovered:3}]})}});
+ assert.equal(await queue.recover(3),3);
+});
+
 test("readiness is read-only and reports missing schema as not ready",async()=>{
  const queue=createNeonPostgresQueue({pool:{query:async()=>({rows:[{database_name:"neondb",jobs_ready:false,events_ready:false}]})}});
  assert.deepEqual(await queue.checkReadiness(),{backend:"neon-postgres",configured:true,ready:false,durableAcrossDeploys:true,database:"neondb"});
