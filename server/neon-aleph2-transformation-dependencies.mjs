@@ -186,12 +186,15 @@ export async function createNeonAleph2TransformationDependencies({
   return{actualCostMicros:cost.actualCostMicros,currency:cost.currency,evidenceId:cost.evidenceId};
  };
  const settleCustomerCredits=async({ownerId,jobId,taskId,actualCostMicros,currency,idempotencyKey,providerTaskId,costEvidenceId}={})=>{
-  if(!UUID.test(String(ownerId||""))||!UUID.test(String(jobId||""))||!Number.isSafeInteger(actualCostMicros)||
-     actualCostMicros<0||currency!=="USD"||typeof costEvidenceId!=="string"||!costEvidenceId.trim())
-   throw fail("Aleph 2.0 customer-credit settlement evidence is incomplete.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
+  if(!UUID.test(String(ownerId||""))||!UUID.test(String(jobId||""))||!UUID.test(String(providerTaskId||""))||
+     !UUID.test(String(taskId||""))||!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||
+     actualCostMicros%10000!==0||currency!=="USD"||typeof costEvidenceId!=="string"||
+     !new RegExp("^runway-workspace-task-usage:"+providerTaskId+":\\d+net-credits:[a-f0-9]{64}$").test(costEvidenceId)||
+     typeof idempotencyKey!=="string"||!idempotencyKey.trim())
+   throw fail("Aleph 2.0 customer-credit settlement requires exact task, idempotency and linked-workspace usage evidence.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
   const actualCredits=actualCostMicros===0?0:quoteCustomerCredits({currency,amountMicros:actualCostMicros});
   const settled=await financials.settleJob({jobId,ownerId,provider:"runway",actualCredits,evidence:{
-   provider:"runway",evidenceType:"provider_usage_reconciliation",evidenceId:String(providerTaskId||taskId),
+   provider:"runway",evidenceType:"provider_usage_reconciliation",evidenceId:providerTaskId,
    evidenceReference:costEvidenceId,providerTaskId:providerTaskId||null,taskId:taskId||null,
    model:"aleph2",actualCostMicros,currency,idempotencyKey:String(idempotencyKey||"")
   }});
