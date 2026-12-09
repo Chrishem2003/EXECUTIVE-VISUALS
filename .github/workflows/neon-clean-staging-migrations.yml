@@ -29,6 +29,9 @@ on:
   pull_request:
     branches:
       - feat/clean-postgres-staging-bootstrap-2026-11-30
+      - feat/governed-audio-transcription-alignment-batch-182
+      - feat/enterprise-multilingual-dubbing-batch-183
+      - feat/elevenlabs-dubbing-webhook-worker-batch-184
     paths:
       - "database/neon/migrations/**"
       - "scripts/apply-neon-postgres-migrations.mjs"
