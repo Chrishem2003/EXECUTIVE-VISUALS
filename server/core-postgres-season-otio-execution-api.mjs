@@ -1,5 +1,13 @@
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message)=>response(status,{error:{code,message}});
+const MAX_OTIO_SNAPSHOT_BYTES=20*1024*1024;
+function validateImportedTimelineSize(timeline){
+ let serialized;
+ try{serialized=JSON.stringify(timeline);}catch{
+  return false;
+ }
+ return typeof serialized==="string"&&Buffer.byteLength(serialized,"utf8")<=MAX_OTIO_SNAPSHOT_BYTES;
+}
 const statuses={
  OTIO_PROJECT_FORBIDDEN:403,OTIO_APPROVAL_NOT_FOUND:404,OTIO_AUTHORITATIVE_SEASON_NOT_FOUND:404,
  OTIO_APPROVAL_ACTOR_MISMATCH:403,OTIO_APPROVAL_NOT_CONSUMABLE:409,OTIO_APPROVAL_SCOPE_MISMATCH:409,
@@ -42,6 +50,12 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
      if(body.expectedParentRevisionId!==undefined&&body.expectedParentRevisionId!==null
        &&(typeof body.expectedParentRevisionId!=="string"||!body.expectedParentRevisionId.trim()||body.expectedParentRevisionId.length>256)){
       return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID","expectedParentRevisionId must be a revision ID or null.");
+     }
+     if(!body.importedTimeline||typeof body.importedTimeline!=="object"||Array.isArray(body.importedTimeline)){
+      return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID","A serialized OpenTimelineIO timeline is required.");
+     }
+     if(!validateImportedTimelineSize(body.importedTimeline)){
+      return errorResponse(413,"OTIO_TIMELINE_TOO_LARGE","The imported OTIO timeline exceeds the 20 MiB snapshot limit or cannot be serialized.");
      }
      const result=await service.apply({
       actorId:user.id,projectId,seriesId,seasonId,approvalId:body.approvalId,

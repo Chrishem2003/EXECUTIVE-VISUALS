@@ -63,6 +63,24 @@ test("revision and approval idempotency conflicts map to HTTP 409 without leakin
  }
 });
 
+test("oversized OTIO snapshots are rejected before expensive conform execution",async()=>{
+ const oversized=fixture();
+ const timeline={OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[]},metadata:{payload:"x".repeat(20*1024*1024)}};
+ const result=await oversized.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:timeline,idempotencyKey:"large-payload"}));
+ assert.equal(result.status,413);
+ assert.equal(result.body.error.code,"OTIO_TIMELINE_TOO_LARGE");
+ assert.equal(oversized.calls.some(item=>item[0]==="apply"),false);
+});
+
+test("missing and non-object imported timelines are rejected before conform execution",async()=>{
+ for(const importedTimeline of [undefined,null,[], "Timeline.1"]){
+  const {api,calls}=fixture();
+  const result=await api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline,idempotencyKey:"invalid-payload"}));
+  assert.equal(result.status,400);
+  assert.equal(calls.some(item=>item[0]==="apply"),false);
+ }
+});
+
 test("unrelated paths are ignored and unsupported methods are rejected",async()=>{
  const {api}=fixture();
  assert.equal(await api.handle(req("GET","/api/other")),null);
