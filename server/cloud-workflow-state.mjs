@@ -77,6 +77,17 @@ export function createCloudWorkflowStateRepository({
   }
 
   return Object.freeze({
+    async heartbeatLease({ jobId, workerId, leaseToken, runId, leaseSeconds = 120 } = {}) {
+      assertLeaseIdentity({ jobId, workerId, leaseToken, runId });
+      if (!Number.isSafeInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 600) {
+        throw fail("Workflow lease extension must be an integer from 15 to 600 seconds.", "CLOUD_WORKFLOW_STATE_INVALID_LEASE_DURATION");
+      }
+      return rpc("heartbeat_workflow_lease_v1", {
+        p_job_id: jobId, p_worker_id: workerId, p_lease_token: leaseToken,
+        p_run_id: runId, p_lease_seconds: leaseSeconds
+      });
+    },
+
     async setRunState({ jobId, workerId, leaseToken, runId, status, error = null } = {}) {
       assertLeaseIdentity({ jobId, workerId, leaseToken, runId });
       if (!["running", "awaiting_approval", "completed", "partial", "failed", "blocked", "cancelled"].includes(status)) {
