@@ -72,7 +72,7 @@ function installProviderReservation(f,nodeId,{provider="runway",model="model-rou
  const context={state:"reserved",runId:f.execution.run.id,jobId:f.job.id,ownerId:f.job.owner_id,
   projectId:f.job.project_id,snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),
   reservedCredits:10,currency:"USD",providerBudgetReservations:[],providerReservations:[reservation],
-  quoteSnapshot:{providerLines:[{...reservation}]}};
+  quoteSnapshot:{providerLines:[{...reservation,reservedAmount:1}]}};
  f.repository.getFinancialSettlementContext=async()=>context;
  return context;
 }
