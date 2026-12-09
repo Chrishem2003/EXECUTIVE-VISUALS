@@ -98,7 +98,7 @@ test("ElevenLabs SFX v3 uses the documented text field and private settlement pa
   authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"sfx-v3");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"audio-1"}),
   fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
- const result=await adapter.generateSoundEffect({prompt:"A cinematic whoosh",durationSeconds:2});
+ const result=await adapter.generateSoundEffect({ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333",prompt:"A cinematic whoosh",durationSeconds:2});
  assert.equal(requestBody.text,"A cinematic whoosh");assert.equal(requestBody.text_prompt,undefined);assert.equal(result.assetId,"audio-1");
 });
 
@@ -110,9 +110,9 @@ test("ElevenLabs dubbing persists external project and internal project scope se
   resolveAuthorizedAsset:async()=>({authorized:true,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
   recordDubbingSubmission:async()=>({created:true}),
   persistDubbingTask:async value=>{persisted=value;},
-  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"owner-1"}),
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"22222222-2222-4222-8222-222222222222",projectScopeId:"33333333-3333-4333-8333-333333333333"}),
   fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");assert.equal(init.body.get("target_language"),"fr");assert.equal(init.body.get("model_id"),"dubbing_v2");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
- const result=await adapter.createDubbing({sourceAssetId:"asset_1",targetLanguage:"fr",sourceLanguage:"en",ownerId:"owner-1",projectId:"project_1"});
+ const result=await adapter.createDubbing({sourceAssetId:"asset_1",targetLanguage:"fr",sourceLanguage:"en",ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333"});
  assert.equal(result.projectId,"proj_123");assert.equal(persisted.projectId,"proj_123");assert.equal(persisted.projectScopeId,"project_1");assert.equal(persisted.sourceAudioSeconds,30);
 });
 
@@ -204,7 +204,7 @@ test("Neon Batch 178 repository exposes forced-RLS readiness and atomic dubbing 
 });
 
 test("ElevenLabs dubbing completion is atomically claimed, privately ingested and settled once",async()=>{
- let task={provider:"elevenlabs",ownerId:"owner-1",reservationId:"reservation-1",state:"submitted",sourceAssetId:"source-1",requestHash:"f".repeat(64),sourceAudioSeconds:30};
+ let task={provider:"elevenlabs",ownerId:"22222222-2222-4222-8222-222222222222",projectScopeId:"33333333-3333-4333-8333-333333333333",reservationId:"reservation-1",state:"submitted",sourceAssetId:"source-1",requestHash:"f".repeat(64),sourceAudioSeconds:30};
  let claimCount=0,downloadCount=0,settlementCount=0,assetCount=0;
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-key",enabled:true,allowRemote:true,
@@ -224,9 +224,9 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
     :{status:"completed"}};
   }
  });
- const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"owner-1"});
+ const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"22222222-2222-4222-8222-222222222222",projectScopeId:"33333333-3333-4333-8333-333333333333"});
  assert.equal(first.status,"completed");assert.equal(first.assetId,"private-audio-1");
- const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"owner-1"});
+ const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"22222222-2222-4222-8222-222222222222",projectScopeId:"33333333-3333-4333-8333-333333333333"});
  assert.equal(replay.replayed,true);assert.equal(replay.assetId,"private-audio-1");
  assert.equal(claimCount,1);assert.equal(downloadCount,1);assert.equal(assetCount,1);assert.equal(settlementCount,1);
 });
