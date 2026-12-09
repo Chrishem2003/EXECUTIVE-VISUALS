@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { rm as removeDirectory } from "node:fs/promises";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
@@ -661,9 +662,10 @@ test("Aleph output readability fails closed when private decoder temporary clean
         streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
       }), "");
     },
-    rmImpl: async (_path, options) => {
+    rmImpl: async (path, options) => {
       cleanupCalls += 1;
       assert.deepEqual(options, { recursive: true, force: true });
+      await removeDirectory(path, options);
       throw cleanupError;
     }
   });
