@@ -83,7 +83,7 @@ export async function createNeonAleph2TransformationDependencies({
   throw new Error("Aleph 2.0 composition requires the canonical runtime repositories, private storage and customer-credit policy.");
  const runway=provider?.transformation;
  if(!runway?.runwayAdapter||typeof runway.sourceResolver?.prepare!=="function"||
-    typeof runway.validateOutputUrl!=="function"||typeof provider?.authorizeJob!=="function")
+    typeof runway.validateOutputUrl!=="function"||typeof provider?.authorizeJob!=="function"||typeof provider?.authorizeSubmit!=="function")
   throw new Error("The provider registry does not contain the explicitly allowlisted Runway Aleph 2.0 boundary.");
  const runwayAdapter=runway.runwayAdapter;
  if(typeof runwayAdapter.assertActualCostReady!=="function"||await runwayAdapter.assertActualCostReady()!==true)
@@ -240,8 +240,8 @@ export async function createNeonAleph2TransformationDependencies({
  const authorizeJob=async context=>await provider.authorizeJob(context)===true;
  const authorizeSubmit=async context=>{
   if(env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||env.RUNWAY_ALEPH2_ENABLED!=="true"||
-     env.RUNWAY_ALEPH2_ALLOW_REMOTE!=="true")return false;
-  return await provider.authorizeJob(context)===true;
+     env.RUNWAY_ALEPH2_ALLOW_REMOTE!=="true"||env.RUNWAY_WORKSPACE_USAGE_ENABLED!=="true")return false;
+  return await provider.authorizeSubmit(context)===true;
  };
  return Object.freeze({
   adapters:Object.freeze([adapter]),mediaIO,visualQa,resolveActualCost,settleCustomerCredits,
