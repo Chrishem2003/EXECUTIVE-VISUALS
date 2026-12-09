@@ -21,7 +21,7 @@ function fixture(overrides={}){
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
-  submit:async()=>{calls.push("submit");return {taskId:"provider-task-1"};},
+  submit:async()=>{calls.push("submit");return {taskId:"provider-task-1",submittedAt:"2026-12-01T00:00:00.000Z"};},
   poll:async()=>{calls.push("poll");return {status:"SUCCEEDED"};},
   download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
  const tasks={
@@ -57,6 +57,15 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+});
+
+test("holds provider acceptance for reconciliation when the submission timestamp is missing",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{calls.push("submit");return{taskId:"provider-task-2"};};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.includes("unknown"),true);
+ assert.equal(calls.includes("poll"),false);
+ assert.equal(calls.includes("publish"),false);
 });
 
 test("does not publish when visual QA does not pass",async()=>{
