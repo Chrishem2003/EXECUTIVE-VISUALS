@@ -495,10 +495,18 @@ RETURNS integer
 LANGUAGE plpgsql
 SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
-DECLARE v_count integer;
+DECLARE v_count integer; v_scope_count integer;
 BEGIN
- IF p_state NOT IN ('ready','failed') THEN
+ IF p_provider_project_id IS NULL OR char_length(btrim(p_provider_project_id)) NOT BETWEEN 1 AND 120
+  OR p_state NOT IN ('ready','failed') THEN
   RAISE EXCEPTION 'DUBBING_PROJECT_STATE_INVALID' USING ERRCODE='22023';
+ END IF;
+ SELECT count(*),count(DISTINCT (owner_id,project_scope_id))
+ INTO v_count,v_scope_count
+ FROM executive_visuals.provider_audio_submissions
+ WHERE provider='elevenlabs' AND provider_project_id=p_provider_project_id;
+ IF v_scope_count>1 THEN
+  RAISE EXCEPTION 'DUBBING_PROJECT_SCOPE_AMBIGUOUS' USING ERRCODE='23514';
  END IF;
  UPDATE executive_visuals.provider_audio_submissions
  SET provider_project_status=p_state,
