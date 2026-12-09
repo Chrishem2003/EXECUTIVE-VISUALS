@@ -25,6 +25,8 @@ This is technical media-integrity QA, not semantic review of the generated conte
 ```sh
 node --test server/tests/runway-source-asset-resolver.test.mjs
 node --test server/tests/neon-aleph2-transformation-dependencies.test.mjs
+node --test server/tests/neon-staging-provider-adapters.test.mjs
+node --test server/tests/neon-staging-worker-process.test.mjs
 node --test server/tests/neon-video-transformation-worker.test.mjs
 node --test server/tests/cloud-video-transformation-executor.test.mjs
 ```
