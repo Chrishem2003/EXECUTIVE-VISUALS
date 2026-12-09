@@ -65,7 +65,9 @@ export function createWorkflowLifecycleRepository({executionRepository,queue}={}
     const [execution,queueState]=await Promise.all([
       executionRepository.checkReadiness(),queue.checkReadiness()
     ]);
-    const ready=execution?.configured===true&&queueState?.configured===true&&\n      execution?.ready===true&&queueState?.ready===true&&\n      execution?.durableAcrossDeploys===true&&queueState?.durableAcrossDeploys===true;
+    const ready=execution?.configured===true&&queueState?.configured===true&&
+      execution?.ready===true&&queueState?.ready===true&&
+      execution?.durableAcrossDeploys===true&&queueState?.durableAcrossDeploys===true;
     return Object.freeze({
       backend:"neon-postgres",
       configured:execution?.configured===true&&queueState?.configured===true,
