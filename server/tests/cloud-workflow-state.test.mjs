@@ -110,6 +110,11 @@ test("lease-fenced workflow migration locks the job, checks attempt token and ap
   const sql = await readFile(new URL("../../supabase/migrations/20261130190000_lease_fenced_workflow_state_transitions.sql", import.meta.url), "utf8");
   assert.ok(sql.includes("CREATE OR REPLACE FUNCTION executive_visuals.set_workflow_run_state_v1"));
   assert.ok(sql.includes("CREATE OR REPLACE FUNCTION executive_visuals.set_workflow_node_state_v1"));
+  assert.ok(sql.includes("CREATE OR REPLACE FUNCTION executive_visuals.heartbeat_workflow_lease_v1"));
+  assert.ok(sql.includes("p_lease_seconds NOT BETWEEN 15 AND 600"));
+  assert.ok(sql.includes("lease_heartbeat_at = clock_timestamp()"));
+  assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.heartbeat_workflow_lease_v1"));
+  assert.ok(sql.includes("GRANT EXECUTE ON FUNCTION executive_visuals.heartbeat_workflow_lease_v1"));
   assert.ok(sql.includes("lease_token = p_lease_token"));
   assert.ok(sql.includes("lease_expires_at > clock_timestamp()"));
   assert.ok(sql.includes("FOR UPDATE"));
@@ -123,4 +128,37 @@ test("lease-fenced workflow migration locks the job, checks attempt token and ap
   assert.ok(sql.includes("'workflow.node.status'"));
   assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.set_workflow_node_state_v1"));
   assert.ok(sql.includes("TO service_role"));
+});
+
+
+test("workflow lease heartbeat extends only the current run lease through the private RPC", async () => {
+  let request;
+  const repository = createCloudWorkflowStateRepository({
+    ...base,
+    fetchImpl: async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return response(true);
+    }
+  });
+  assert.equal(await repository.heartbeatLease({ ...ids, leaseSeconds: 180 }), true);
+  assert.equal(request.url, "https://staging.example.test/rest/v1/rpc/heartbeat_workflow_lease_v1");
+  assert.equal(request.options.headers["content-profile"], "executive_visuals");
+  assert.deepEqual(request.body, {
+    p_job_id: ids.jobId, p_worker_id: ids.workerId, p_lease_token: ids.leaseToken,
+    p_run_id: ids.runId, p_lease_seconds: 180
+  });
+});
+
+test("workflow lease heartbeat rejects unsafe extension durations before network access", async () => {
+  let calls = 0;
+  const repository = createCloudWorkflowStateRepository({
+    ...base, fetchImpl: async () => { calls++; return response(true); }
+  });
+  for (const leaseSeconds of [0, 14, 601, 1.5, "120", NaN]) {
+    await assert.rejects(repository.heartbeatLease({ ...ids, leaseSeconds }),
+      error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_LEASE_DURATION");
+  }
+  await assert.rejects(repository.heartbeatLease({ ...ids, leaseToken: "bad" }),
+    error => error.code === "CLOUD_WORKFLOW_STATE_INVALID_LEASE");
+  assert.equal(calls, 0);
 });
