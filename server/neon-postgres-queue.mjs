@@ -148,7 +148,7 @@ export function createNeonPostgresQueue({ pool, schema = SCHEMA } = {}) {
       });
     },
     async recover(limit = 100) {
-      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Recovery limit must be between 1 and 1000.");
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Recovery limit must be between 1 and 100.");
       const result = await query("select executive_visuals.recover_expired_jobs($1) as recovered", [limit]);
       const count = Number(result.rows?.[0]?.recovered);
       if (!Number.isInteger(count) || count < 0) throw fail("Neon queue recovery returned an invalid count.", "NEON_QUEUE_INVALID_RESULT");
