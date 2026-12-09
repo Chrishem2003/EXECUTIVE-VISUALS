@@ -120,6 +120,17 @@ export async function createNeonAleph2TransformationDependencies({
    return prepared;
   },
   async publish({ownerId,projectId,sourceAssetId,idempotencyKey,output,metadata={}}={}){
+   const taskId=metadata.taskId,jobId=metadata.jobId,planId=metadata.transformationPlanId;
+   const providerTaskId=metadata.providerTaskId,requestHash=metadata.requestHash;
+   const qaEvidence=metadata.qaEvidence,qaEvidenceId=metadata.qaEvidenceId,costEvidenceId=metadata.costEvidenceId;
+   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!UUID.test(String(sourceAssetId||""))||
+      !UUID.test(String(jobId||""))||!UUID.test(String(planId||""))||!UUID.test(String(taskId||""))||
+      !UUID.test(String(providerTaskId||""))||idempotencyKey!==taskId||!HASH.test(String(requestHash||""))||
+      typeof qaEvidenceId!=="string"||qaEvidence?.evidenceId!==qaEvidenceId||
+      qaEvidence?.evidence?.ownerId!==ownerId||qaEvidence?.evidence?.projectId!==projectId||
+      qaEvidence?.evidence?.sourceAssetId!==sourceAssetId||typeof costEvidenceId!=="string"||
+      !new RegExp("^runway-workspace-task-usage:"+providerTaskId+":\\d+net-credits:[a-f0-9]{64}$").test(costEvidenceId))
+    throw fail("Aleph 2.0 publication provenance is incomplete or not bound to its durable job, plan, task and evidence.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const objects=output?.privateObjects;
    if(!Array.isArray(objects)||objects.length!==1)
     throw fail("Aleph 2.0 publication requires exactly one privately ingested output.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
@@ -137,9 +148,8 @@ export async function createNeonAleph2TransformationDependencies({
     assetId:object.assetId,ownerId,projectId,objectPath:workflowObjectPath,mediaType:asset.mediaType,
     byteSize:asset.size,sha256:asset.sha256,originalName:asset.name,
     metadata:{source:"video-transformation",provider:"runway",model:"aleph2",sourceAssetId,
-     idempotencyKey,jobId:metadata.jobId,transformationPlanId:metadata.transformationPlanId,taskId:metadata.taskId,
-     providerTaskId:metadata.providerTaskId,requestHash:metadata.requestHash,qaEvidenceId:metadata.qaEvidenceId,
-     qaEvidence:metadata.qaEvidence,costEvidenceId:metadata.costEvidenceId}
+     idempotencyKey,jobId,transformationPlanId:planId,taskId,
+     providerTaskId,requestHash,qaEvidenceId,qaEvidence,costEvidenceId}
    });
    const saved=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
    if(!registration||registration.assetId!==object.assetId||!saved||saved.state!=="ready"||
