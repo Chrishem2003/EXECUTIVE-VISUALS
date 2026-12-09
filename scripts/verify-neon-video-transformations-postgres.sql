@@ -8,6 +8,11 @@ BEGIN
      OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL THEN
     RAISE EXCEPTION 'BATCH_190_TRANSFORMATION_TABLES_MISSING';
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema='executive_visuals' AND table_name='video_transformation_tasks'
+      AND column_name='provider_submitted_at') THEN
+    RAISE EXCEPTION 'BATCH_214_PROVIDER_SUBMISSION_TIMESTAMP_MISSING';
+  END IF;
 
   IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_plans','SELECT,INSERT,UPDATE,DELETE')
      OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_tasks','SELECT,INSERT,UPDATE,DELETE')
