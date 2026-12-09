@@ -28,6 +28,7 @@ function fixture(overrides={}){
   reserveSubmission:async()=>{calls.push("reserve");return task;},
   markSubmitting:async()=>{calls.push("submitting");return true;},
   markSubmitted:async()=>{calls.push("submitted");return true;},
+  get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"}),
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
