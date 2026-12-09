@@ -131,7 +131,7 @@ test("workflow creation fails closed without durable definitions and history/app
 test("workflow cancellation reads the immutable owner/project scope and delegates to Neon only",async()=>{
  let input;
  const durable={
-  async get(args){assert.deepEqual(args,{runId,actorId:ownerId});return{status:200,body:{run:baseRun,nodes:[]}};},
+  async get(args){assert.deepEqual(args,{runId,actorId:ownerId});return{status:200,body:{run:baseRun,nodes:[node]}};},
   async cancel(args){input=args;return{status:202,body:{status:"cancellation_requested",backend:"neon-postgres"}};}
  };
  const result=await cancelNeonWorkflowRun({durable,runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
