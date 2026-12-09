@@ -24,7 +24,7 @@ function fixture(){
   provider:"runway",model:"aleph2",
   async assertActualCostReady(){calls.push(["billing.ready"]);return true;},
   async prepareInput(input,context){calls.push(["provider.prepare",input,context]);return{videoUri:"runway://ephemeral/source",keyframes:[]};},
-  async submit(input){calls.push(["provider.submit",input]);return{taskId:providerTaskId,status:"queued"};},
+  async submit(input){calls.push(["provider.submit",input]);return{taskId:providerTaskId,status:"queued",metadata:{submittedAt:"2026-12-09T18:45:12.345Z"}};},
   async getStatus(taskId){calls.push(["provider.poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(args){calls.push(["provider.ingest",args]);return{privateObjects:[{
    assetId:outputAssetId,ownerId,projectId,objectPath:projectId+"/"+outputAssetId+"/original.mp4",
