@@ -167,7 +167,7 @@ test("Neon provider registry refuses to start without any explicitly configured 
 });
 
 
-test("composes direct Runway Aleph 2.0 transformation dependencies with private Neon media and task-cost evidence", () => {
+test("composes direct Runway Aleph 2.0 transformation dependencies with private Neon media and task-cost evidence", async () => {
   const alephEnv = {
     ...env,
     RUNWAY_ALEPH2_TRANSFORMATION_ENABLED: "true",
