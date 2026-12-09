@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requireStagingConfiguration, runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
 
-function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,removeResult=true}={}) {
+function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,readinessBucket=null,removeResult=true}={}) {
   const calls=[];
   const storage={
     bucket:"executive-visuals-media",
-    async checkReadiness(){calls.push(["readiness"]);if(readinessError)throw readinessError;return {ready:true,storage:"private"};},
+    async checkReadiness(){calls.push(["readiness"]);if(readinessError)throw readinessError;return {ready:true,storage:"private",bucket:readinessBucket||this.bucket};},
     async upload(path,bytes,contentType){calls.push(["upload",path,Buffer.from(bytes),contentType]);return {bucket:this.bucket,path,size:bytes.byteLength,contentType};},
     async verifyObject(path,options){calls.push(["verify",path,options]);if(verifyError)throw verifyError;return verifyReceipt||{
       bucket:this.bucket,path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType
@@ -73,4 +73,22 @@ test("rejects an unexpected verification receipt and still cleans up",async()=>{
   const f=storageFixture({verifyReceipt:{bucket:"wrong-bucket",path:"wrong",size:1,sha256:"a".repeat(64),contentType:"text/plain"}});
   await assert.rejects(runNeonStorageRoundTrip(f.storage),/does not match/);
   assert.equal(f.calls.at(-1)[0],"remove");
+});
+
+test("rejects a storage adapter whose configured bucket differs from the requested target before writing",async()=>{
+  const f=storageFixture();
+  await assert.rejects(
+    runNeonStorageRoundTrip(f.storage,{bucket:"unexpected-bucket"}),
+    /does not match the configured bucket identity/
+  );
+  assert.deepEqual(f.calls,[]);
+});
+
+test("rejects a readiness receipt for a different bucket before writing",async()=>{
+  const f=storageFixture({readinessBucket:"unexpected-bucket"});
+  await assert.rejects(
+    runNeonStorageRoundTrip(f.storage),
+    /exact private bucket/
+  );
+  assert.deepEqual(f.calls.map(call=>call[0]),["readiness"]);
 });
