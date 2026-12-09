@@ -146,7 +146,11 @@ export async function createNeonAleph2TransformationDependencies({
    const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
    const workflowObjectPath=ownerId+"/"+projectId+"/"+object.assetId+"/original."+MIME_EXTENSION[asset.mediaType];
-   await storage.upload(workflowObjectPath,bytes,asset.mediaType);
+   const existing=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
+   if(existing&&(existing.state!=="ready"||existing.objectPath!==workflowObjectPath||
+      existing.sha256!==asset.sha256||Number(existing.byteSize)!==asset.size||existing.mediaType!==asset.mediaType))
+    throw fail("Existing workflow asset identity conflicts with the verified provider output; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+   if(!existing)await storage.upload(workflowObjectPath,bytes,asset.mediaType);
    const registration=await workflowAssets.register({
     assetId:object.assetId,ownerId,projectId,objectPath:workflowObjectPath,mediaType:asset.mediaType,
     byteSize:asset.size,sha256:asset.sha256,originalName:asset.name,
