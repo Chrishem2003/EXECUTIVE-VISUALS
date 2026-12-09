@@ -75,7 +75,7 @@ test("composes source preparation, Aleph 2.0 adapter and separate owner/submit a
  assert.equal(await deps.authorizeJob({ownerId,projectId}),true);
  assert.equal(await deps.authorizeSubmit({ownerId,projectId}),true);
  const submitted=await deps.adapters[0].submit({job:{owner_id:ownerId,project_id:projectId},prepared,
-  signal:new AbortController().signal,idempotencyKey:"task-id",request:{prompt:"Replace the background",durationSeconds:8,
+  signal:new AbortController().signal,idempotencyKey:"task-id",request:{prompt:"Replace the background",durationSeconds:9,
    sourceAsset:{id:sourceAssetId},keyframes:[]}});
  assert.equal(submitted.taskId,providerTaskId);
  assert.equal(f.calls.some(x=>x[0]==="provider.submit"),true);
@@ -117,7 +117,7 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
   quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
   provider:f.provider,workerId:"worker-aleph2"});
- const result=await deps.settleCustomerCredits({ownerId,jobId:sourceAssetId,taskId:"internal-task",
+ const result=await deps.settleCustomerCredits({ownerId,jobId:sourceAssetId,taskId:"55555555-5555-4555-8555-555555555555",
   providerTaskId,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64),
   actualCostMicros:20000,currency:"USD",idempotencyKey:"video-transformation:internal-task"});
  assert.equal(result.settled,true);
