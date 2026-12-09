@@ -38,10 +38,10 @@ function fixture(){
  };}};
  const storage={async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);},
   async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return true;}};
- let workflowRegistered=false;
+ let workflowRegistered=false,registeredMetadata=null;
  const workflowAssets={
-  async register(args){calls.push(["workflow.register",args]);workflowRegistered=true;return{assetId:outputAssetId,replayed:false};},
-  async get(){return workflowRegistered?{id:outputAssetId,ownerId,projectId,state:"ready",objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",sha256:sha,byteSize:bytes.length,mediaType:"video/mp4"}:null;}
+  async register(args){calls.push(["workflow.register",args]);workflowRegistered=true;registeredMetadata=args.metadata;return{assetId:outputAssetId,replayed:false};},
+  async get(){return workflowRegistered?{id:outputAssetId,ownerId,projectId,state:"ready",objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",metadata:registeredMetadata}:null;}
  };
  const financials={async settleJob(args){calls.push(["financials.settle",args]);return{balance:900,replayed:false};}};
  const provider={assets,transformation:{runwayAdapter,sourceResolver,validateOutputUrl:async()=>true},
