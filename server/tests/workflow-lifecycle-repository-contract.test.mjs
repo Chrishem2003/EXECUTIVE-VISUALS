@@ -68,7 +68,7 @@ test("readiness fails closed unless both execution and queue adapters are ready 
   });
   queue.checkReadiness=async()=>({configured:true,ready:true,durableAcrossDeploys:false});
   const degraded=await repository.checkReadiness();
-  assert.equal(degraded.ready,true);
+  assert.equal(degraded.ready,false,"a non-durable queue must not advertise lifecycle readiness");
   assert.equal(degraded.durableAcrossDeploys,false);
 });
 
