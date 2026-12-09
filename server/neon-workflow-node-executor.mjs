@@ -178,13 +178,16 @@ async function prepareIdentityConsentAudit({decisions,persistCheckpoint,checkpoi
     ...(decision.expiresAt?{expiresAt:decision.expiresAt}:{})
   }));
   const previous=object(checkpointOutput)?checkpointOutput:{};
-  const initial={...previous,identityConsent,identityConsentState:"verified"};
-  await persistCheckpoint(initial);
+  let current={...previous,identityConsent,identityConsentState:"verified"};
+  await persistCheckpoint(current);
   const persistWithConsent=async value=>{
     if(!object(value))throw blocked("Identity-aware provider checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_OUTPUT_INVALID");
-    await persistCheckpoint({...previous,...value,identityConsent,identityConsentState:"verified"});
+    const next={...current,...value,identityConsent,identityConsentState:"verified"};
+    await persistCheckpoint(next);
+    current=next;
+    return next;
   };
-  return {identityConsent,persistCheckpoint:persistWithConsent,checkpointOutput:initial};
+  return {identityConsent,persistCheckpoint:persistWithConsent,checkpointOutput:current};
 }
 
 function requiredText(value,label,max=50000){
