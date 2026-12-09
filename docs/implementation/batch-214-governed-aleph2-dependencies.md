@@ -27,7 +27,7 @@ The factory checks linked-workspace billing readiness during startup before the 
 
 ## Known acceptance boundary
 
-This is a source-level integration batch, not a live acceptance run. The operator-triggered staging run in issue #994 is still separate and requires an approved non-production asset and explicit spend ceiling. Provider submission timestamp persistence must be confirmed against the durable task receipt before claiming exact submission-time binding; no production run or spend is authorized here.
+This is a source-level integration batch, not a live acceptance run. The operator-triggered staging run in issue #994 is still separate and requires an approved non-production asset and explicit spend ceiling. Migration 0021 is source-controlled but not applied. Exact submission-time binding is implemented in code and requires staging-only migration approval, migration application, readiness verification and an end-to-end usage reconciliation before acceptance. No production run or spend is authorized here.
 
 ## Safety
 
