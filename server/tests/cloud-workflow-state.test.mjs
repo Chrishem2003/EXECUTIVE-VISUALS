@@ -115,6 +115,8 @@ test("lease-fenced workflow migration locks the job, checks attempt token and ap
   assert.ok(sql.includes("lease_heartbeat_at = clock_timestamp()"));
   assert.ok(sql.includes("REVOKE ALL ON FUNCTION executive_visuals.heartbeat_workflow_lease_v1"));
   assert.ok(sql.includes("GRANT EXECUTE ON FUNCTION executive_visuals.heartbeat_workflow_lease_v1"));
+  assert.ok(sql.includes("lease_expires_at > clock_timestamp()"));
+  assert.ok(sql.includes("input->>'runId' = p_run_id::text"));
   assert.ok(sql.includes("lease_token = p_lease_token"));
   assert.ok(sql.includes("lease_expires_at > clock_timestamp()"));
   assert.ok(sql.includes("FOR UPDATE"));
