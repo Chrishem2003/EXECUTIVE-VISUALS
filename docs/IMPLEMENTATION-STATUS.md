@@ -1,9 +1,22 @@
 # Executive Visuals — implementation status
 
-**Updated:** 20 November 2026  
-**Branch:** `main` (latest feature commit `9e3a2ffa104958930093518f64c1ef300237521e`; documentation follow-up `322ed8a8fc0d7db4cad342abdb3668aa735a5e4e`; PR #741 merged; latest production Render deploy `dep-dc02g03kmems73dsqie0` and isolated cloud-staging deploy `dep-dc02g06qo8tc73fgt3i0` both report `live`; all activation flags for the Neon Workflow Canvas bridge remain disabled)
-**Delivery posture:** current mainline is live on Render; public release remains not approved pending durable hosted storage, isolated identity configuration and authenticated staging acceptance, backup/restore evidence, and end-to-end customer-journey verification.
+**Updated:** 9 December 2026  
+**Branch:** `main` at `5ba4335e6f6554e2da11716d3ecd08deee3e7511`. Production deployment status was not re-verified in this update.
+**Delivery posture:** public release remains **NOT APPROVED**. The mainline workflow executor still uses SQLite; the Neon/audio implementation stacks are separate feature branches and are not accepted as mainline or live staging execution.
 
+
+## Current release-truth delta — 9 December 2026
+
+- **Mainline:** the active `server/workflow-executor.mjs` still imports SQLite-backed `db.mjs` helpers for asset access and model-usage recording. The isolated Neon worker/runtime is not yet the mainline API's single workflow source of truth. See [workflow cutover blocker #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- **Productization:** [issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. A capability is not complete until its customer UI, real API/domain path, authorization, persistence and regression tests are connected.
+- **Feature stacks:** PRs #954 and #956–#958 are merged only within their feature-branch chain, not into `main`. PRs #959 and #960 remain open drafts with diverged, non-mergeable branches. PR #1445 is an open draft on a separate provider-financial-integrity branch; four exact-head workflows passed, but this is not live provider or mainline acceptance.
+- **Audio worker integration:** draft PR #1447 adds the real ElevenLabs pre-submission callback, durable node checkpoint persistence under the worker lease, and a replay block for unresolved submission intents. No exact-head Actions runs/status checks were present at review; Node test execution remains pending.
+- **Canonical Neon staging:** read-only catalog inspection found `executive_visuals` at migration versions 1–23 with workflow run/node/asset tables, while `executive_visuals_clean` is at versions 1–14 and lacks those durable workflow tables. The clean database is not yet accepted for durable workflow execution. No migration was applied.
+- **Release boundary:** no production deployment, migration, provider call, payment activation, infrastructure upgrade or resource deletion was performed by this checkpoint. Production deployment status remains unverified here.
+
+Historical checkpoints below are retained for audit context; the dated status above supersedes older "current" labels.
+
+---
 
 ## Mainline delta — 20 November 2026
 
