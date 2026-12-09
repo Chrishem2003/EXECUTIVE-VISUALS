@@ -76,6 +76,52 @@ test("worker construction requires explicit financial settlement and lease-fence
  },authorizeJob:async()=>true,executeNode:async()=>({ok:true}),resolveFinancialSettlement:async()=>({actualCredits:0,providerEvidence:[]})}),/lease-fenced financial settlement repository/);
 });
 
+test("gates every external provider node on an exact tenant, project, snapshot and per-node reservation",async()=>{
+ const providerKinds=["video.generate","video.translate","image.generate","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"];
+ for(const kind of providerKinds){
+  let executions=0;
+  const f=fixture({snapshot:{nodes:[{id:"provider-node",kind}],edges:[]},executeNode:async()=>{executions++;return {ok:true};}});
+  const reservation={nodeId:"provider-node",provider:"runway",model:"model-router",currency:"USD",
+   requestHash:"d".repeat(64),approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+  const context={state:"reserved",runId,jobId,ownerId:owner,projectId:project,
+   snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),reservedCredits:10,currency:"USD",
+   providerBudgetReservations:[],providerReservations:[reservation],
+   quoteSnapshot:{providerLines:[{...reservation}]}};
+  f.repository.getFinancialSettlementContext=async()=>context;
+  const result=await f.worker.runCycle();
+  assert.equal(result.status,"completed",kind);
+  assert.equal(executions,1,kind);
+ }
+});
+
+test("refuses provider submission when financial identity, quote or node reservation is mismatched",async()=>{
+ const providerKinds=["video.generate","video.translate","image.generate","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"];
+ const reservation={nodeId:"provider-node",provider:"runway",model:"model-router",currency:"USD",
+  requestHash:"d".repeat(64),approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+ for(const kind of providerKinds){
+  const cases=[
+   {name:"run",patch:{runId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"job",patch:{jobId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"owner",patch:{ownerId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"project",patch:{projectId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"snapshot",patch:{snapshotHash:"a".repeat(64)},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"missing node reservation",patch:{providerReservations:[],quoteSnapshot:{providerLines:[]}},expected:"WORKFLOW_PROVIDER_RESERVATION_REQUIRED"},
+   {name:"quote mismatch",patch:{quoteSnapshot:{providerLines:[{...reservation,reservedAmount:"2.000000"}]}},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"}
+  ];
+  for(const scenario of cases){
+   let executions=0;
+   const f=fixture({snapshot:{nodes:[{id:"provider-node",kind}],edges:[]},executeNode:async()=>{executions++;return {ok:true};}});
+   const base={state:"reserved",runId,jobId,ownerId:owner,projectId:project,
+    snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),reservedCredits:10,currency:"USD",
+    providerBudgetReservations:[],providerReservations:[reservation],quoteSnapshot:{providerLines:[{...reservation}]}};
+   f.repository.getFinancialSettlementContext=async()=>({...base,...scenario.patch});
+   const result=await f.worker.runCycle().catch(error=>({error}));
+   assert.equal(executions,0,kind+" "+scenario.name);
+   assert.equal(result.error?.code||result.code,scenario.expected,kind+" "+scenario.name);
+  }
+ }
+});
+
 test("removes provider usage metadata from fresh and restored completed node outputs",async()=>{
  const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",totalTokens:12};
  const f=fixture({executeNode:async({node,dependencies})=>node.id==="a"
