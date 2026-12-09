@@ -144,6 +144,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
+ const timestampMigration=await readFile(new URL("../../database/neon/migrations/0021_transformation_provider_submission_timestamp.sql",import.meta.url),"utf8");
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
@@ -153,6 +154,11 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
+ assert.match(timestampMigration,/add column if not exists provider_submitted_at timestamptz/i);
+ assert.match(timestampMigration,/p_provider_submitted_at is null/i);
+ assert.match(timestampMigration,/provider_submitted_at=coalesce\(p_provider_submitted_at,provider_submitted_at\)/i);
+ assert.match(timestampMigration,/revoke all on function executive_visuals\.transition_video_transformation_task_v1/i);
+ assert.match(timestampMigration,/to executive_visuals_worker_login/i);
 });
 
 test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
