@@ -77,6 +77,18 @@ test("ElevenLabs releases an unsubmitted reservation when the durable workflow c
  assert.equal(calls.settle.length,0);
 });
 
+test("ElevenLabs invokes the durable sound-effect checkpoint before the remote request",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};
+ }});
+ const result=await adapter.generateSoundEffect({ownerId,projectId,prompt:"A cinematic whoosh",durationSeconds:2,
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"sound_effect.generate");assert.equal(detail.model,"eleven_text_to_sound_v3");assert.equal(detail.submissionState,"submitting");}});
+ assert.equal(result.assetId,"private-asset-1");
+ assert.deepEqual(order,["checkpoint","provider"]);
+});
+
 test("ElevenLabs invokes the durable transcription checkpoint before the remote request",async()=>{
  const order=[];
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
@@ -86,6 +98,18 @@ test("ElevenLabs invokes the durable transcription checkpoint before the remote 
  const result=await adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source-1",
   onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"speech_to_text.transcribe");assert.equal(detail.model,"scribe_v3");assert.equal(detail.submissionState,"submitting");}});
  assert.equal(result.transcript,"Hello");
+ assert.deepEqual(order,["checkpoint","provider"]);
+});
+
+test("ElevenLabs invokes the durable forced-alignment checkpoint before the remote request",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,json:async()=>({words:[{text:"Hello",start:0,end:1}],loss:0.1})};
+ }});
+ const result=await adapter.alignAudio({ownerId,projectId,sourceAssetId:"private-source-1",text:"Hello",
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"forced_alignment.create");assert.equal(detail.model,"forced-alignment");assert.equal(detail.submissionState,"submitting");}});
+ assert.equal(result.words[0].text,"Hello");
  assert.deepEqual(order,["checkpoint","provider"]);
 });
 
