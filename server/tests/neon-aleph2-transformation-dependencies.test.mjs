@@ -33,7 +33,7 @@ function fixture(){
   async resolveActualCost(){return{amount:0.01,currency:"USD",evidenceReference:"runway-usage-evidence"};}
  };
  const sourceResolver={async prepare(input,{job}){calls.push(["source.prepare",input,job]);return{
-  sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length},
+  sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
  const storage={async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);},
