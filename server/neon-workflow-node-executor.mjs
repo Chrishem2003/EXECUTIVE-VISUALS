@@ -2,6 +2,34 @@ import { searchProjectKnowledge, formatKnowledgeForWorkflow } from "./knowledge-
 import { assertIdentityUseAllowed } from "./identity-consent.mjs";
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const blocked=(message,code="WORKFLOW_NODE_ADAPTER_NOT_READY")=>Object.assign(new Error(message),{code,blocked:true});
+
+function assertProviderSubmissionMatchesReservation({financialContext,node,detail,expectedProvider}={}){
+  if(!object(financialContext)||!Array.isArray(financialContext.providerReservations)||
+    !object(financialContext.quoteSnapshot)||!Array.isArray(financialContext.quoteSnapshot.providerLines)){
+    throw blocked("Provider submission requires the immutable reservation and quote context at the adapter boundary.","WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
+  }
+  const reservations=financialContext.providerReservations.filter(item=>object(item)&&item.nodeId===node?.id);
+  const quoteLines=financialContext.quoteSnapshot.providerLines.filter(item=>object(item)&&item.nodeId===node?.id);
+  if(reservations.length!==1||quoteLines.length!==1){
+    throw blocked("Provider submission requires exactly one reservation and quote line for this node.","WORKFLOW_PROVIDER_RESERVATION_REQUIRED");
+  }
+  const reservation=reservations[0],quote=quoteLines[0];
+  const provider=expectedProvider??detail?.provider;
+  if(!object(detail)||typeof detail.requestHash!=="string"||detail.requestHash!==reservation.requestHash||
+    detail.requestHash!==quote.requestHash||detail.model!==reservation.model||detail.model!==quote.model||
+    provider!==reservation.provider||provider!==quote.provider){
+    throw blocked("The provider submission request, provider or model differs from the financially approved immutable quote.","WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
+  }
+}
+function reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint,expectedProvider}={}){
+  if(typeof persistCheckpoint!=="function")return persistCheckpoint;
+  return async value=>{
+    if(object(value)&&value.submissionState==="submitting"){
+      assertProviderSubmissionMatchesReservation({financialContext,node,detail:value,expectedProvider});
+    }
+    return persistCheckpoint(value);
+  };
+}
 const MAX_TEXT=30000;
 const MAX_OUTPUT_BYTES=256*1024;
 
@@ -335,8 +363,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       const result=await translationAdapter.createTranslation({ownerId,projectId,sourceAssetId,targetLanguages,
         inputLanguage:config.inputLanguage,mode:config.mode||"speed",sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,
         estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,
-        onSubmitting:async detail=>identityAudit.persistCheckpoint({submissionState:"submitting",provider:"heygen",model:"video-translation",
-          operation:"video.translate",requestHash:detail.requestHash})});
+        onSubmitting:async detail=>{assertProviderSubmissionMatchesReservation({financialContext,node,detail,expectedProvider:"heygen"});return identityAudit.persistCheckpoint({submissionState:"submitting",provider:"heygen",model:detail.model,
+          operation:"video.translate",requestHash:detail.requestHash});}});
       if(!object(result)||result.provider!=="heygen"||!Array.isArray(result.translationIds)||
         result.translationIds.length!==targetLanguages.length||result.translationIds.some(id=>typeof id!=="string"||!id.trim()))
         throw blocked("HeyGen translation was not durably journaled and linked to every target-language task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
@@ -375,8 +403,9 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         scopes:["face-animation"],additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
       const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
       const result=await videoAdapter.execute({node,values,job,run,financialContext,
-        idempotencyKey,checkpointOutput:identityAudit.checkpointOutput,persistCheckpoint:identityAudit.persistCheckpoint,
-        identityConsent:identityAudit.identityConsent,signal,assertLease});
+        idempotencyKey,checkpointOutput:identityAudit.checkpointOutput,
+        identityConsent:identityAudit.identityConsent,signal,assertLease,
+        persistCheckpoint:reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint:identityAudit.persistCheckpoint,expectedProvider:"runway"})});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         typeof result.providerTaskId!=="string"||typeof result.evidenceReference!=="string"||
         !Number.isFinite(result.actualAmount)||result.currency!=="USD"){
@@ -391,8 +420,9 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"likeness",additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
       const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
       const result=await imageAdapter.execute({node,values,job,run,financialContext,idempotencyKey,
-        checkpointOutput:identityAudit.checkpointOutput,persistCheckpoint:identityAudit.persistCheckpoint,
-        identityConsent:identityAudit.identityConsent,signal,assertLease});
+        checkpointOutput:identityAudit.checkpointOutput,
+        identityConsent:identityAudit.identityConsent,signal,assertLease,
+        persistCheckpoint:reservedSubmissionCheckpoint({financialContext,node,persistCheckpoint:identityAudit.persistCheckpoint})});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         result.assetIds.length>10||result.assetIds.some(id=>!UUID.test(String(id)))||
         typeof result.provider!=="string"||!result.provider.trim()||typeof result.model!=="string"||!result.model.trim()||
@@ -433,7 +463,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
         const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
           modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,
-          onSubmitting:async detail=>{if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+          onSubmitting:async detail=>{assertProviderSubmissionMatchesReservation({financialContext,node,detail,expectedProvider:"elevenlabs"});if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!verifiedAudioReceipt(result)){
           throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
@@ -445,7 +475,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
         const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
         const result=await audioAdapter.generateSoundEffect({ownerId,projectId,prompt,durationSeconds,
-          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{assertProviderSubmissionMatchesReservation({financialContext,node,detail,expectedProvider:"elevenlabs"});if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!verifiedAudioReceipt(result)){
           throw blocked("Sound-effect output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
@@ -457,7 +487,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
-          sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,onSubmitting:async detail=>{if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+          sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,onSubmitting:async detail=>{assertProviderSubmissionMatchesReservation({financialContext,node,detail,expectedProvider:"elevenlabs"});if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
           !["queued","completed"].includes(result.status)||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
