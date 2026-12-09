@@ -247,7 +247,21 @@ export function createRunwaySourceAssetResolver({
     } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
   }
 
+  async function checkMediaToolchain() {
+    const check = executable => new Promise((resolve, reject) => {
+      execFileImpl(executable, ["-version"], {
+        timeout: Math.min(timeoutMs, 10000), maxBuffer: 16 * 1024, windowsHide: true
+      }, (error, stdout) => {
+        if (error) reject(fail("Required media executable is unavailable: " + executable + ".", "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE"));
+        else resolve(String(stdout || "").split(/\r?\n/)[0].slice(0, 160));
+      });
+    });
+    const [probeVersion,decodeVersion] = await Promise.all([check(ffprobePath),check(ffmpegPath)]);
+    return Object.freeze({ready:true,ffprobe:true,ffmpeg:true,ffprobeVersion:probeVersion,ffmpegVersion:decodeVersion});
+  }
+
   return Object.freeze({
+    async checkReadiness() { return checkMediaToolchain(); },
     async verifyReadable({ ownerId, projectId = null, assetId } = {}) {
       const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "video" });
       return verifyReadable(resolved.bytes, assetId);
