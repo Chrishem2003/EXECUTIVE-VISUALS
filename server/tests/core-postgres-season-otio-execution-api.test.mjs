@@ -72,11 +72,18 @@ test("oversized OTIO snapshots are rejected before expensive conform execution",
  assert.equal(oversized.calls.some(item=>item[0]==="apply"),false);
 });
 
-test("missing and non-object imported timelines are rejected before conform execution",async()=>{
- for(const importedTimeline of [undefined,null,[], "Timeline.1"]){
+test("missing, non-object and malformed OTIO envelopes are rejected before conform execution",async()=>{
+ const invalid=[
+  undefined,null,[],"Timeline.1",
+  {OTIO_SCHEMA:"Timeline.2",tracks:{OTIO_SCHEMA:"Stack.1",children:[]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Track.1",children:[]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"not-an-array"}}
+ ];
+ for(const importedTimeline of invalid){
   const {api,calls}=fixture();
   const result=await api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline,idempotencyKey:"invalid-payload"}));
   assert.equal(result.status,400);
+  assert.equal(result.body.error.code,"OTIO_EXECUTION_INPUT_INVALID");
   assert.equal(calls.some(item=>item[0]==="apply"),false);
  }
 });
