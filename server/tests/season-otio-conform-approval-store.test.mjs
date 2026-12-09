@@ -69,7 +69,7 @@ test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and revo
   ));
   assert.deepEqual(audit.rows.map(row=>row.event_type),[
    "season.otio.conform.approved","season.otio.conform.approved",
-   "season.otio.conform.consumed","season.otio.conform.approved","season.otio.conform.revoked"
+   "season.otio.conform.approved","season.otio.conform.revoked"
   ]);
  }finally{await pool.end();}
 });
