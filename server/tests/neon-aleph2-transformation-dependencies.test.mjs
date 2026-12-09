@@ -35,7 +35,8 @@ function fixture({qaOutput,qaAudioCount=1}={}){
   async resolveMetadata({assetId}){calls.push(["probe",assetId]);return assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}
    :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};},
-  async verifyReadable({assetId}){calls.push(["decode",assetId]);return {passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)};}
+  async verifyReadable({assetId}){calls.push(["decode",assetId]);return {passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)};},
+  async checkReadiness(){return {ready:true,ffprobe:true,ffmpeg:true};}
  };
  const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{},
   async submit(){},async poll(){},async download(){},async preflight(){return{};},async resolveActualCost(){return{};}};
@@ -132,7 +133,8 @@ test("fails technical QA when the output no longer preserves the source dimensio
   resolveMetadata:async({assetId})=>assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192}
    :{durationSeconds:8,frameRate:24,width:1920,height:1080,frameCount:192},
-  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)})
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
  };
  const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null,softDelete:async()=>({deleted:true})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
@@ -187,7 +189,8 @@ test("technical QA fails closed when full-stream FFmpeg decoding detects corrupt
  const sourceResolver={
   prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
   resolveMetadata:async()=>({durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}),
-  verifyReadable:async({assetId})=>({passed:false,assetId,method:"ffmpeg-full-stream-decode",code:"FFMPEG_DECODE_FAILED",warningCount:2,stderrSha256:"c".repeat(64)})
+  verifyReadable:async({assetId})=>({passed:false,assetId,method:"ffmpeg-full-stream-decode",code:"FFMPEG_DECODE_FAILED",warningCount:2,stderrSha256:"c".repeat(64)}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
  };
  const failed=createNeonAleph2TransformationDependencies({
   assets:{get:async({assetId})=>({[sourceId]:source,[outputId]:output})[assetId]||null,softDelete:async()=>({deleted:true})},
