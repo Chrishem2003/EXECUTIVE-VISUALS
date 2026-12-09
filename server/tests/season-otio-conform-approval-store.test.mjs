@@ -14,7 +14,7 @@ const plan=()=>({
  applied:false,mediaImported:false,providerSubmitted:false,creditsReserved:false,publicationApproved:false
 });
 
-test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and single-use transitions",{skip:!connectionString},async()=>{
+test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and revocation",{skip:!connectionString},async()=>{
  const pool=new Pool({connectionString,max:1,ssl:false});
  const repository=createCorePostgresProjectRepository(pool);
  const store=createSeasonOtioConformApprovalStore(pool);
@@ -57,11 +57,6 @@ test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and sing
    error=>error.code==="42501"
   );
 
-  const consumed=await store.consume({actorId:ownerId,projectId,approvalId:created.approval.id});
-  assert.equal(consumed.status,"consumed");
-  assert.ok(consumed.consumedAt);
-  assert.equal(await store.consume({actorId:ownerId,projectId,approvalId:created.approval.id}),null);
-
   const editorApproval2=await store.create({actorId:editorId,...input,idempotencyKey:"editor-approval-2"});
   const revoked=await store.revoke({actorId:ownerId,projectId,approvalId:editorApproval2.approval.id});
   assert.equal(revoked.status,"revoked");
@@ -90,4 +85,9 @@ test("PostgreSQL OTIO approval store rejects blocked, duplicate and manual-revie
  for(const candidate of invalid){
   await assert.rejects(store.create({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season",sourceRevisionToken:"revision",plan:candidate,idempotencyKey:"key"}),/Only a current|Conform action IDs|manual-reconstruction/);
  }
+});
+
+test("approval store does not expose a standalone consume transition",()=>{
+ const store=createSeasonOtioConformApprovalStore({connect(){throw new Error("must not connect");}});
+ assert.equal(store.consume,undefined);
 });
