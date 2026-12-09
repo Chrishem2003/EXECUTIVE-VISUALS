@@ -31,6 +31,7 @@ export function createRunwaySourceAssetResolver({
   neonEndpoint = process.env.NEON_STORAGE_ENDPOINT,
   neonBucket = process.env.NEON_STORAGE_BUCKET || "executive-visuals-media",
   ffprobePath = process.env.FFPROBE_PATH || "ffprobe",
+  ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg",
   execFileImpl = execFile,
   maxBytes = 200 * 1024 * 1024,
   timeoutMs = 30000
@@ -38,7 +39,8 @@ export function createRunwaySourceAssetResolver({
   if (!assets || typeof assets.get !== "function" || typeof assets.createSignedUrl !== "function") {
     throw new Error("Runway source resolver requires the authorized private cloud asset repository.");
   }
-  if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function") throw new Error("Runway source resolver requires fetch and ffprobe execution.");
+  if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function") throw new Error("Runway source resolver requires fetch and media-probe execution.");
+  if (typeof ffprobePath !== "string" || !ffprobePath.trim() || typeof ffmpegPath !== "string" || !ffmpegPath.trim()) throw new Error("Runway source resolver requires configured ffprobe and ffmpeg executables.");
   if (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 500 * 1024 * 1024 ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway source resolver limits are invalid.");
   let expectedOrigin, expectedPathPrefix;
@@ -216,7 +218,37 @@ export function createRunwaySourceAssetResolver({
     }
   }
 
+  async function verifyReadable(bytes, assetId) {
+    const dir = await mkdtemp(join(tmpdir(), "ev-runway-decode-"));
+    const file = join(dir, "private-output");
+    try {
+      await writeFile(file, bytes, { flag: "wx" });
+      const result = await new Promise((resolve, reject) => {
+        execFileImpl(ffmpegPath, [
+          "-nostdin", "-hide_banner", "-v", "warning", "-xerror", "-err_detect", "explode",
+          "-i", file, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"
+        ], { timeout: Math.min(timeoutMs, 60000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+          if (error) { error.mediaStderr = String(stderr || "").slice(0, 8192); reject(error); }
+          else resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
+        });
+      });
+      const warnings = result.stderr.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      return Object.freeze({ passed: true, assetId, method: "ffmpeg-full-stream-decode", warningCount: warnings.length,
+        stderrSha256: createHash("sha256").update(result.stderr).digest("hex") });
+    } catch (error) {
+      const diagnostic = String(error?.mediaStderr || "");
+      return Object.freeze({ passed: false, assetId, method: "ffmpeg-full-stream-decode",
+        code: String(error?.code || "FFMPEG_DECODE_FAILED").slice(0, 80),
+        warningCount: diagnostic.split(/\r?\n/).filter(Boolean).length,
+        stderrSha256: createHash("sha256").update(diagnostic).digest("hex") });
+    } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+  }
+
   return Object.freeze({
+    async verifyReadable({ ownerId, projectId = null, assetId } = {}) {
+      const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "video" });
+      return verifyReadable(resolved.bytes, assetId);
+    },
     async prepare(input, context = {}) {
       const job = context.job || {};
       const ownerId = job.owner_id;
