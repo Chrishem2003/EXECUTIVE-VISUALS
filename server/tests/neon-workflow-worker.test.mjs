@@ -55,7 +55,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async get(){return execution;},
   async getFinancialSettlementContext({runId:requestedRunId,jobId:requestedJobId,ownerId:requestedOwnerId}={}){return {
    state:"reserved",runId:requestedRunId||runId,jobId:requestedJobId||jobId,ownerId:requestedOwnerId||owner,
-   projectId,snapshotHash,quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[]
+   projectId:project,snapshotHash,quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[]
   };},
   async finalizeFinancials(input){calls.financialFinalizations.push(input);if(!leaseValid)return {finalized:false};execution.run.status=input.status;return {finalized:true};},
   async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
@@ -433,7 +433,7 @@ test("routes successful terminal execution through lease-fenced financial settle
  const f=fixture();
  f.calls.financialFinalizations=[];
  f.repository.finalizeFinancials=async input=>{f.calls.financialFinalizations.push(input);return {finalized:true};};
- f.repository.getFinancialSettlementContext=async()=>({state:"reserved",runId,jobId,ownerId:owner,projectId,
+ f.repository.getFinancialSettlementContext=async()=>({state:"reserved",runId,jobId,ownerId:owner,projectId:project,
   snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[]});
  const worker=createWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   executeNode:async({node})=>({nodeId:node.id,ok:true}),
@@ -460,7 +460,7 @@ test("binds financial settlement context to the exact claimed tenant, job and im
  ]){
   const f=fixture();
   f.repository.getFinancialSettlementContext=async()=>({
-   state:"reserved",runId,jobId,ownerId:owner,projectId,snapshotHash:f.execution.run.snapshotHash,
+   state:"reserved",runId,jobId,ownerId:owner,projectId:project,snapshotHash:f.execution.run.snapshotHash,
    quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[],...mismatch
   });
   const result=await f.worker.runCycle().catch(error=>error);
@@ -491,7 +491,7 @@ test("does not accept a terminal financial receipt after its worker lease fence 
 test("rejects an incomplete financial settlement resolver before terminal state mutation",async()=>{
  const f=fixture();
  f.repository.finalizeFinancials=async()=>{throw new Error("must not be called");};
- f.repository.getFinancialSettlementContext=async()=>({state:"reserved",runId,jobId,ownerId:owner,projectId,
+ f.repository.getFinancialSettlementContext=async()=>({state:"reserved",runId,jobId,ownerId:owner,projectId:project,
   snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[]});
  const worker=createWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   executeNode:async({node})=>({nodeId:node.id}),resolveFinancialSettlement:async()=>({actualCredits:1,providerEvidence:null})
