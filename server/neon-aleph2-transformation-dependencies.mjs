@@ -190,17 +190,28 @@ export function createNeonAleph2TransformationDependencies({
     frameRateSupported:Number.isFinite(outputMetadata.frameRate)&&outputMetadata.frameRate>0&&outputMetadata.frameRate<=30,
     sourceFrameRateSupported:Number.isFinite(sourceMetadata.frameRate)&&sourceMetadata.frameRate>0&&sourceMetadata.frameRate<=30,
     frameCountValid:Number.isSafeInteger(outputMetadata.frameCount)&&outputMetadata.frameCount>0,
-    audioPreserved:!Number.isSafeInteger(sourceMetadata.audioStreamCount)||sourceMetadata.audioStreamCount===0||
-      Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0,
+    audioPreserved:Number.isSafeInteger(sourceMetadata.audioStreamCount)&&
+      (sourceMetadata.audioStreamCount===0||Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0),
     outputReadable:decodeResult?.passed===true&&decodeResult.assetId===outputId&&decodeResult.method==="ffmpeg-full-stream-decode"
    };
+   const unknownChecks=[];
+   if(!Number.isFinite(sourceDuration))unknownChecks.push("sourceDuration");
+   if(!Number.isFinite(outputDuration))unknownChecks.push("outputDuration");
+   if(!Number.isInteger(sourceMetadata.width)||!Number.isInteger(sourceMetadata.height))unknownChecks.push("sourceDimensions");
+   if(!Number.isInteger(outputMetadata.width)||!Number.isInteger(outputMetadata.height))unknownChecks.push("outputDimensions");
+   if(!Number.isFinite(sourceMetadata.frameRate))unknownChecks.push("sourceFrameRate");
+   if(!Number.isFinite(outputMetadata.frameRate))unknownChecks.push("outputFrameRate");
+   if(!Number.isSafeInteger(outputMetadata.frameCount))unknownChecks.push("outputFrameCount");
+   if(!Number.isSafeInteger(sourceMetadata.audioStreamCount))unknownChecks.push("sourceAudioStreamCount");
+   if(sourceMetadata.audioStreamCount>0&&!Number.isSafeInteger(outputMetadata.audioStreamCount))unknownChecks.push("outputAudioStreamCount");
    const evidence={provider:"runway",model:"aleph2",sourceAssetId:source.id,outputAssetId:outputId,
-    requestId:request?.requestId||null,checks,source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
+    requestId:request?.requestId||null,checks,unknownChecks:Object.freeze(unknownChecks),source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
      height:sourceMetadata.height,frameRate:sourceMetadata.frameRate,audioStreamCount:sourceMetadata.audioStreamCount??null},
     output:{durationSeconds:outputDuration,width:outputMetadata.width,height:outputMetadata.height,
      frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount,audioStreamCount:outputMetadata.audioStreamCount??null},
     decode:{passed:decodeResult?.passed===true,method:decodeResult?.method||"ffmpeg-full-stream-decode",
      warningCount:Number.isSafeInteger(decodeResult?.warningCount)?decodeResult.warningCount:null,
+     warnings:Array.isArray(decodeResult?.warnings)?decodeResult.warnings.slice(0,10):[],
      stderrSha256:HASH.test(String(decodeResult?.stderrSha256||""))?decodeResult.stderrSha256:null,
      code:decodeResult?.code||null}};
    const evidenceId="sha256:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
