@@ -125,8 +125,12 @@ async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,s
   if(connectedProfileId!==undefined&&connectedProfileId!==null&&typeof connectedProfileId!=="string"){
     throw blocked("Connected identity profile selection must be a string identifier.","IDENTITY_PROFILE_INVALID");
   }
-  const profileId=(typeof configuredProfileId==="string"&&configuredProfileId.trim()
-    ?configuredProfileId:connectedProfileId??"").trim();
+  const configuredId=typeof configuredProfileId==="string"?configuredProfileId.trim():"";
+  const connectedId=typeof connectedProfileId==="string"?connectedProfileId.trim():"";
+  if(configuredId&&connectedId&&configuredId!==connectedId){
+    throw blocked("Configured and connected identity profile selections disagree; choose one project identity explicitly.","IDENTITY_PROFILE_CONFLICT");
+  }
+  const profileId=configuredId||connectedId;
   if(!profileId){
     if(config?.identityUseScopes!==undefined||values?.identityUseScopes!==undefined){
       throw blocked("Identity-use scopes cannot be requested without selecting a project identity profile.","IDENTITY_PROFILE_REQUIRED");
