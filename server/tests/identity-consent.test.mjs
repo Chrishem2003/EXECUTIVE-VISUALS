@@ -21,7 +21,7 @@ test("documented permission is accepted only while current",()=>{
 });
 test("invalid scope and missing evidence are rejected",()=>{
  assert.throws(()=>assertIdentityUseAllowed({id:"invalid-scope-fixture",consent:{kind:"fictional"}},"arbitrary",now),{code:"IDENTITY_SCOPE_INVALID"});
- assert.throws(()=>assertIdentityUseAllowed({consent:{kind:"authorized",scopes:["likeness"],expiresAt:"2027-01-01"}},"likeness",now),{code:"IDENTITY_PERMISSION_REQUIRED"});
+ assert.throws(()=>assertIdentityUseAllowed({id:"missing-evidence-fixture",consent:{kind:"authorized",scopes:["likeness"],expiresAt:"2027-01-01"}},"likeness",now),{code:"IDENTITY_PERMISSION_REQUIRED"});
 });
 
 
