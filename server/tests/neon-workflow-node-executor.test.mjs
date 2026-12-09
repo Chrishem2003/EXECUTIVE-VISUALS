@@ -349,16 +349,34 @@ test("enables image.generate only when the governed image adapter is ready",()=>
 test("routes image nodes only through a verified adapter and requires private settled output evidence",async()=>{
  let calls=0;
  const imageAdapter={supported:true,async execute(input){
-  calls++;
   assert.equal(input.node.kind,"image.generate");
+  await input.persistCheckpoint({submissionState:"submitting",provider:"gemini",model:"gemini-3.1-flash-image",requestHash:"a".repeat(64)});
+  calls++;
   return {provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt-1",evidenceId:"image-receipt-id-1"};
  }};
  const execute=createNeonWorkflowNodeExecutor({imageAdapter});
- const output=await execute({node:{id:"image-1",kind:"image.generate",config:{provider:"gemini"},outputs:[{id:"image"}]},job,run});
+ const output=await execute({node:{id:"image-1",kind:"image.generate",config:{provider:"gemini"},outputs:[{id:"image"}]},job,run,
+  financialContext:reservationContext("image-1","gemini","gemini-3.1-flash-image","a".repeat(64)),
+  persistCheckpoint:async()=>{}});
  assert.equal(calls,1);
  assert.equal(output.image,assetId);
  assert.equal(output.assetId,assetId);
  assert.equal(output.evidenceReference,"image-receipt-1");
+});
+
+test("rejects image and video adapter results that omit the pre-submission checkpoint",async()=>{
+ const image=createNeonWorkflowNodeExecutor({imageAdapter:{supported:true,async execute(){
+  return {provider:"gemini",model:"image-model",assetIds:[assetId],actualAmount:0.01,currency:"USD",evidenceReference:"receipt",evidenceId:"evidence"};
+ }}});
+ await assert.rejects(()=>image({node:{id:"image-no-checkpoint",kind:"image.generate"},job,run,
+  financialContext:reservationContext("image-no-checkpoint","gemini","image-model","e".repeat(64))}),
+  error=>error.code==="WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED"&&error.blocked===true);
+ const video=createNeonWorkflowNodeExecutor({videoAdapter:{supported:true,async execute(){
+  return {provider:"runway",model:"video-model",assetIds:[assetId],providerTaskId:"task-1",actualAmount:0.01,currency:"USD",evidenceReference:"receipt"};
+ }}});
+ await assert.rejects(()=>video({node:{id:"video-no-checkpoint",kind:"video.generate"},job,run,
+  financialContext:reservationContext("video-no-checkpoint","runway","video-model","f".repeat(64))}),
+  error=>error.code==="WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED"&&error.blocked===true);
 });
 
 test("blocks image generation before any remote side effect when adapter is absent",async()=>{
@@ -382,13 +400,14 @@ test("routes video nodes through the injected adapter with lease-fenced checkpoi
  const calls=[];
  const videoAdapter={supported:true,async execute(input){
   calls.push(input);
+  await input.persistCheckpoint({submissionState:"submitting",provider:"runway",model:"model-router",requestHash:"d".repeat(64)});
   await input.persistCheckpoint({submissionState:"submitted",providerTaskId:"task-1"});
   return {submissionState:"completed",provider:"runway",model:"model-router",providerTaskId:"task-1",
    assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"receipt-1"};
  }};
  const execute=createNeonWorkflowNodeExecutor({videoAdapter});
  const output=await execute({node:{id:"video-1",kind:"video.generate",config:{provider:"runway",model:"model-router"},outputs:[{id:"video"}]},
-  job,run,financialContext:{state:"reserved"},checkpointOutput:null,idempotencyKey:"workflow:run:video-1",
+  job,run,financialContext:reservationContext("video-1","runway","model-router","d".repeat(64)),checkpointOutput:null,idempotencyKey:"workflow:run:video-1",
   persistCheckpoint:async value=>calls.push(value),assertLease:async()=>{}});
  assert.equal(calls[0].node.id,"video-1");
  assert.equal(output.video,assetId);
