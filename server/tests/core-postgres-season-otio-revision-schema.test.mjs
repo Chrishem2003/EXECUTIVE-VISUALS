@@ -29,6 +29,7 @@ test("approval consumption trigger requires a matching immutable revision in the
 });
 
 test("OTIO revision inserts must match the complete immutable approval snapshot",()=>{
+ assert.ok((migration.match(/AS \\$\\$/g)||[]).length>=3,"every PL/pgSQL trigger function must use valid dollar quoting");
  assert.match(migration,/guard_season_otio_revision_approval_binding/);
  assert.match(migration,/SEASON_OTIO_REVISION_APPROVAL_BINDING_MISMATCH/);
  assert.match(migration,/NEW\.series_id IS DISTINCT FROM approved\.series_id/);
