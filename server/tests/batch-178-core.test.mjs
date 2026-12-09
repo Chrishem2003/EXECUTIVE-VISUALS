@@ -97,23 +97,24 @@ test("ElevenLabs SFX v3 uses the documented text field and private settlement pa
  const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCards:{"sound_effect.generate":{version:"sfx-v3",sourceUrl:"https://elevenlabs.io/pricing"}},
   authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"sfx-v3");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"audio-1"}),
-  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
- const result=await adapter.generateSoundEffect({prompt:"A cinematic whoosh",durationSeconds:2});
+  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"17":null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
+ const result=await adapter.generateSoundEffect({prompt:"A cinematic whoosh",durationSeconds:2,ownerId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"});
  assert.equal(requestBody.text,"A cinematic whoosh");assert.equal(requestBody.text_prompt,undefined);assert.equal(result.assetId,"audio-1");
 });
 
 test("ElevenLabs dubbing persists external project and internal project scope separately",async()=>{
  let persisted;
+ const ownerId="123e4567-e89b-42d3-a456-426614174000",projectId="223e4567-e89b-42d3-a456-426614174000",sourceAssetId="323e4567-e89b-42d3-a456-426614174000";
  const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCards:{"dubbing.create":{version:"dub-v2",sourceUrl:"https://elevenlabs.io/pricing"}},
   authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"dub-v2");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"a1"}),
-  resolveAuthorizedAsset:async()=>({authorized:true,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
+  resolveAuthorizedAsset:async()=>({authorized:true,ownerId,projectId,assetId:sourceAssetId,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
   recordDubbingSubmission:async()=>({created:true}),
   persistDubbingTask:async value=>{persisted=value;},
   getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"owner-1"}),
   fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");assert.equal(init.body.get("target_language"),"fr");assert.equal(init.body.get("model_id"),"dubbing_v2");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
- const result=await adapter.createDubbing({sourceAssetId:"asset_1",targetLanguage:"fr",sourceLanguage:"en",ownerId:"owner-1",projectId:"project_1"});
- assert.equal(result.projectId,"proj_123");assert.equal(persisted.projectId,"proj_123");assert.equal(persisted.projectScopeId,"project_1");assert.equal(persisted.sourceAudioSeconds,30);
+ const result=await adapter.createDubbing({sourceAssetId,targetLanguage:"fr",sourceLanguage:"en",ownerId,projectId});
+ assert.equal(result.projectId,"proj_123");assert.equal(persisted.projectId,"proj_123");assert.equal(persisted.projectScopeId,projectId);assert.equal(persisted.sourceAudioSeconds,30);
 });
 
 test("direct Google Veo submits to private GCS and reports output usage for settlement",async()=>{
@@ -204,7 +205,8 @@ test("Neon Batch 178 repository exposes forced-RLS readiness and atomic dubbing 
 });
 
 test("ElevenLabs dubbing completion is atomically claimed, privately ingested and settled once",async()=>{
- let task={provider:"elevenlabs",ownerId:"owner-1",reservationId:"reservation-1",state:"submitted",sourceAssetId:"source-1",requestHash:"f".repeat(64),sourceAudioSeconds:30};
+ const ownerId="423e4567-e89b-42d3-a456-426614174000",projectScopeId="523e4567-e89b-42d3-a456-426614174000";
+ let task={provider:"elevenlabs",ownerId,projectScopeId,reservationId:"reservation-1",state:"submitted",sourceAssetId:"623e4567-e89b-42d3-a456-426614174000",requestHash:"f".repeat(64),sourceAudioSeconds:30};
  let claimCount=0,downloadCount=0,settlementCount=0,assetCount=0;
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-key",enabled:true,allowRemote:true,
@@ -224,9 +226,9 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
     :{status:"completed"}};
   }
  });
- const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"owner-1"});
+ const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId});
  assert.equal(first.status,"completed");assert.equal(first.assetId,"private-audio-1");
- const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId:"owner-1"});
+ const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId});
  assert.equal(replay.replayed,true);assert.equal(replay.assetId,"private-audio-1");
  assert.equal(claimCount,1);assert.equal(downloadCount,1);assert.equal(assetCount,1);assert.equal(settlementCount,1);
 });

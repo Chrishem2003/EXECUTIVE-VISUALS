@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-02",
+  "generatedAt": "2026-12-01",
   "status": "specification-only",
   "policy": "Capabilities are product targets. No provider is marked supported until a versioned adapter contract and conformance test prove it.",
   "domains": [
@@ -83,6 +83,26 @@
       "audio.diarize",
       "audio",
       "Separate and identify speakers"
+    ],
+    [
+      "audio.dubbing.language",
+      "localization",
+      "Generate additional dubbing language"
+    ],
+    [
+      "audio.dubbing.project",
+      "localization",
+      "Create multilingual dubbing project"
+    ],
+    [
+      "audio.dubbing.regenerate",
+      "localization",
+      "Regenerate edited language dub"
+    ],
+    [
+      "audio.dubbing.transcript-review",
+      "localization",
+      "Review translated dubbing transcript"
     ],
     [
       "audio.lipsync",
@@ -682,6 +702,6 @@
     "Secrets never enter client bundles, prompts or logs."
   ],
   "sourceOfTruth": "src/core/capability-atlas.ts",
-  "capabilityCount": 121,
+  "capabilityCount": 125,
   "domainCount": 23
 }

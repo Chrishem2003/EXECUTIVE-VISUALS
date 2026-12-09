@@ -16,7 +16,7 @@ export type WorkflowNodeKind =
   | "video.extract-audio" | "video.reframe" | "video.replace-audio"
   | "avatar.generate" | "voice.generate" | "voice.transcribe" | "voice.caption"
   | "voice.translate" | "voice.lipsync"
-  | "audio.speech.generate" | "audio.sound_effect.generate" | "audio.dubbing.create"
+  | "audio.speech.generate" | "audio.sound_effect.generate" | "audio.dubbing.create" | "audio.dubbing.add_language"
   | "audio.transcribe" | "audio.align"
   | "llm.prompt" | "llm.analyze"
   | "utility.frame-extract" | "utility.video-stitch" | "utility.audio-add"
