@@ -60,6 +60,7 @@ export function createNeonVideoTransformationWorker({
   [tasks,"markProcessing","provider processing transition"],[tasks,"markFailed","task failure transition"],
   [tasks,"markSucceeded","task success settlement"],
   [mediaIO,"prepareInput","private source preparation"],[mediaIO,"publish","private output publication"],
+  [mediaIO,"discardUnpublished","private output cleanup"],
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
@@ -160,6 +161,17 @@ export function createNeonVideoTransformationWorker({
       if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"publish_private_output"})!==true)
        throw fail("Private output publication authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       return mediaIO.publish(args);
+     },
+     async discardUnpublished(args){
+      await assertQueueLease();
+      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"discard_unpublished_private_output"})!==true)
+       throw fail("Unpublished private output cleanup authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+      const receipt=await mediaIO.discardUnpublished(args);
+      await assertQueueLease();
+      if(!receipt||(receipt.deleted!==true&&receipt.cleanupPending!==true)||
+         (receipt.deleted===true&&receipt.storageRemoved!==true))
+       throw fail("Private output cleanup did not return a confirmed deletion or durable cleanup receipt.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+      return receipt;
      }
     });
     const guardedVisualQa=Object.freeze({
