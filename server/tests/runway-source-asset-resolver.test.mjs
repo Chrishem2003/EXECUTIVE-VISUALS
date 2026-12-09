@@ -19,7 +19,7 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
     async get(args) { calls.push(["get", args]); return asset; },
     async createSignedUrl(args) { calls.push(["sign", args]); return { asset, url: signedUrl }; }
   };
-  const storage={async verifyObject(path,expected){calls.push(["verify",path,expected]);return true;}};
+  const storage={async verifyObject(path,expected){calls.push(["verify",path,expected]);return{bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};}};
   return {
     calls,
     resolver: createRunwaySourceAssetResolver({
