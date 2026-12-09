@@ -105,29 +105,8 @@ export async function startNeonStagingWorkerProcess({
   try {
     const quoteCustomerCredits = createNeonCustomerCreditQuotePolicy({ env: workerEnv });
     const transformationEnabled = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true";
-    let transformationDependencies = null;
-    if (transformationEnabled) {
-      if (typeof createTransformationDependencies !== "function") {
-        throw new Error("NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED requires an explicit transformation dependency factory; no transformation jobs will be claimed.");
-      }
-      transformationDependencies = await createTransformationDependencies({
-        env: workerEnv, provider, quoteCustomerCredits, workerId: workerId + "-transform"
-      });
-      if (!transformationDependencies || !Array.isArray(transformationDependencies.adapters) ||
-          transformationDependencies.adapters.length < 1 ||
-          transformationDependencies.adapters.some(adapter => !adapter || typeof adapter.id !== "string" ||
-            !adapter.id.trim() || typeof adapter.submit !== "function" || typeof adapter.poll !== "function" ||
-            typeof adapter.download !== "function" || typeof adapter.preflight !== "function") ||
-          new Set(transformationDependencies.adapters.map(adapter => adapter.id)).size !== transformationDependencies.adapters.length ||
-          typeof transformationDependencies.mediaIO?.prepareInput !== "function" ||
-          typeof transformationDependencies.mediaIO?.publish !== "function" ||
-          typeof transformationDependencies.visualQa?.inspect !== "function" ||
-          typeof transformationDependencies.resolveActualCost !== "function" ||
-          typeof transformationDependencies.settleCustomerCredits !== "function" ||
-          typeof transformationDependencies.authorizeJob !== "function" ||
-          typeof transformationDependencies.authorizeSubmit !== "function") {
-        throw new Error("Neon transformation dependency factory returned an incomplete adapter, private media, visual QA, billing or authorization contract; no transformation jobs will be claimed.");
-      }
+    if (transformationEnabled && typeof createTransformationDependencies !== "function") {
+      throw new Error("NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED requires an explicit transformation dependency factory; no transformation jobs will be claimed.");
     }
     if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof createWorkflowNodeExecutor !== "function") {
       throw new Error("NEON_WORKFLOW_WORKER_ENABLED requires a registered durable workflow node executor factory; no workflow jobs will be claimed.");
@@ -144,15 +123,12 @@ export async function startNeonStagingWorkerProcess({
       createDubbingWebhookAudioAdapter,
       dubbingWebhookWorkerId: workerId + "-dubbing",
       ...(transformationEnabled ? {
-        transformationAdapters: transformationDependencies.adapters,
-        transformationMediaIO: transformationDependencies.mediaIO,
-        transformationVisualQa: transformationDependencies.visualQa,
-        resolveTransformationActualCost: transformationDependencies.resolveActualCost,
-        settleTransformationCustomerCredits: transformationDependencies.settleCustomerCredits,
-        authorizeTransformationJob: transformationDependencies.authorizeJob,
-        authorizeTransformationSubmit: transformationDependencies.authorizeSubmit,
-        preflightTransformation: transformationDependencies.preflight,
-        transformationWorkerId: transformationDependencies.workerId || workerId + "-transform",
+        createTransformationDependencies: context => createTransformationDependencies({
+          ...context, env: workerEnv, provider, quoteCustomerCredits,
+          workerId: workerId + "-transform"
+        }),
+        transformationProvider: provider,
+        transformationWorkerId: workerId + "-transform",
         transformationWorkerProcessOptions: {
           idlePollMs: boundedInteger(env.NEON_TRANSFORMATION_IDLE_POLL_MS, 1500, 10, 60000, "NEON_TRANSFORMATION_IDLE_POLL_MS"),
           activePollMs: boundedInteger(env.NEON_TRANSFORMATION_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_TRANSFORMATION_ACTIVE_POLL_MS"),
