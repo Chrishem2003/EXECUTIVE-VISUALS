@@ -31,9 +31,9 @@ function validateTimelineEnvelope(timeline){
   if(!tracks||typeof tracks!=="object"||Array.isArray(tracks)||tracks.OTIO_SCHEMA!=="Stack.1"||!Array.isArray(tracks.children)){
     throw new TypeError("The OTIO timeline must contain a valid Stack.1 track container.");
   }
-  const validSchema=value=>typeof value==="string"&&/^[A-Za-z][A-Za-z0-9]*\\.\\d+$/.test(value);
+  const validSchema=value=>typeof value==="string"&&/^[A-Za-z][A-Za-z0-9]*\.\d+$/.test(value);
   if(!tracks.children.every(track=>track&&typeof track==="object"&&!Array.isArray(track)
-    &&typeof track.OTIO_SCHEMA==="string"&&/^Track\\.\\d+$/.test(track.OTIO_SCHEMA)
+    &&typeof track.OTIO_SCHEMA==="string"&&/^Track\.\d+$/.test(track.OTIO_SCHEMA)
     &&Array.isArray(track.children)&&track.children.every(child=>child&&typeof child==="object"&&!Array.isArray(child)
       &&validSchema(child.OTIO_SCHEMA)))){
     throw new TypeError("The OTIO Stack must contain versioned Track objects with versioned composable children.");
