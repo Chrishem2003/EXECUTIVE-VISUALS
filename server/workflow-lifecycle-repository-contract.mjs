@@ -56,10 +56,16 @@ export function createWorkflowLifecycleRepository({executionRepository,queue}={}
 
   const facade={};
   for(const [publicName,adapterName] of Object.entries(EXECUTION_METHODS)){
-    facade[publicName]=delegate(executionRepository,adapterName);
+    const operation=delegate(executionRepository,adapterName);
+    facade[publicName]=operation;
+    // Preserve the native adapter method name so existing application and
+    // worker coordinators can adopt the facade without API-shape translation.
+    facade[adapterName]=operation;
   }
   for(const [publicName,adapterName] of Object.entries(QUEUE_METHODS)){
-    facade[publicName]=delegate(queue,adapterName);
+    const operation=delegate(queue,adapterName);
+    facade[publicName]=operation;
+    facade[adapterName]=operation;
   }
   facade.checkReadiness=async()=>{
     const [execution,queueState]=await Promise.all([
