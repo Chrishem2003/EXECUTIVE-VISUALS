@@ -49,7 +49,12 @@ function fixture({qaOutput,qaAudioCount=1}={}){
 }
 test("requires distinct job and provider-submission authorization callbacks",async()=>{
  const assets={get:async()=>source,softDelete:async()=>({deleted:true})};
- const sourceResolver={prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),resolveMetadata:async()=>({})};
+ const sourceResolver={
+  prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
+  resolveMetadata:async()=>({}),
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode"}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+ };
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
  const authorizeJob=async()=>true;
  assert.throws(()=>createNeonAleph2TransformationDependencies({
@@ -84,7 +89,11 @@ test("rejects cross-project source and keyframe assets before any provider reque
  const {deps}=fixture();
  const crossProject={...source,projectId:"99999999-9999-4999-8999-999999999999"};
  const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame,softDelete:async()=>({deleted:true})};
- const sourceResolver={prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})};
+ const sourceResolver={
+  prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({}),
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode"}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+ };
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
  const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true,authorizeSubmit:async()=>true});
  await assert.rejects(()=>composed.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});
@@ -148,7 +157,11 @@ test("fails closed when the authorization callback denies source preparation",as
  const {deps}=fixture();
  const denied=createNeonAleph2TransformationDependencies({
   assets:{get:async()=>source,softDelete:async()=>({deleted:true})},
-  sourceResolver:{prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})},
+  sourceResolver:{
+   prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({}),
+   verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode"}),
+   checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+  },
   storage:{verifyObject:async()=>({})},
   adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
   authorizeJob:async()=>false,authorizeSubmit:async()=>false
