@@ -136,6 +136,9 @@ export async function createNeonAleph2TransformationDependencies({
     throw fail("Aleph 2.0 publication requires exactly one privately ingested output.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const object=objects[0];
    if(object.private!==true||object.ownerId!==ownerId||object.projectId!==projectId||
+      qaEvidence?.passed!==true||!qaEvidence?.evidence?.qualityReport||
+      qaEvidence.evidence.outputAssetId!==object.assetId||qaEvidence.evidence.sha256!==object.sha256||
+      qaEvidence.evidence.byteSize!==object.byteSize||qaEvidence.evidence.mediaType!==object.mediaType||
       !UUID.test(String(object.assetId||""))||!HASH.test(String(object.sha256||""))||
       !Number.isSafeInteger(object.byteSize)||object.byteSize<1||!MIME_EXTENSION[object.mediaType]||
       typeof object.objectPath!=="string"||!object.objectPath.startsWith((projectId||ownerId)+"/"+object.assetId+"/"))
