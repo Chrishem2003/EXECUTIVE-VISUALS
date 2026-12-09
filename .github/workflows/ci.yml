@@ -1,7 +1,10 @@
 name: Quality checks
 on:
   push:
-    branches: [main]
+    # Run the same quality gates on automation-authored stacked branches. GitHub
+    # requires an owner to approve first-time PR workflows created by automation;
+    # push validation gives these exact commits a normal CI path without weakening PR permissions.
+    branches: [main, "feat/**", "fix/**", "integration/**", "docs/**", "ci/**"]
   pull_request:
     # Stacked PRs target feature/fix/integration branches. Validate them before
     # they become part of a main-targeting release candidate.
