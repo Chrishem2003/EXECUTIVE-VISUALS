@@ -239,6 +239,11 @@ export function createCloudVideoTransformationExecutor({
    try {
     await ensureLease(lease,signal);
     const receipt=await mediaIO.discardUnpublished({ownerId:job.owner_id,projectId:job.project_id,output,providerTaskId,reason});
+    await ensureLease(lease,signal);
+    const deleted=receipt?.deleted===true&&receipt?.storageRemoved===true;
+    const queued=receipt?.cleanupPending===true;
+    if(!deleted&&!queued)return {supported:true,cleanupFailed:true,
+     cleanupErrorCode:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED"};
     return {supported:true,...receipt};
    } catch(error) {
     return {supported:true,cleanupFailed:true,cleanupErrorCode:String(error?.code||"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED")};
