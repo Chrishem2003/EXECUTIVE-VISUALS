@@ -53,18 +53,34 @@ export function createNeonStagingProviderAdapters({
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
+  const runwayAleph2Requested = env.RUNWAY_ALEPH2_ENABLED === "true";
+  const runwayApiKey = env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET;
   let runwayOutputHosts = [];
   if (runwayRouterRequested) {
     if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
-        !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
+        !String(runwayApiKey || "").trim()) {
       throw new Error("Runway Model Router requires its explicit remote gate, router configuration ID and server-side API key.");
     }
-    runwayOutputHosts = String(env.RUNWAY_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
-    if (runwayOutputHosts.length < 1 || runwayOutputHosts.length > 100 ||
-        runwayOutputHosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
+    const hosts = String(env.RUNWAY_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+    if (hosts.length < 1 || hosts.length > 100 ||
+        hosts.some(host => !/^(?:\\*\\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
       throw new Error("Runway output ingestion requires an explicit bounded RUNWAY_OUTPUT_HOSTS allowlist.");
     }
+    runwayOutputHosts.push(...hosts);
   }
+  if (runwayAleph2Requested) {
+    if (env.RUNWAY_ALEPH2_ALLOW_REMOTE !== "true" || env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true" ||
+        !String(runwayApiKey || "").trim()) {
+      throw new Error("Runway Aleph 2.0 requires its explicit remote gate, linked-workspace usage billing and server-side API key.");
+    }
+    const hosts = String(env.RUNWAY_ALEPH2_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+    if (hosts.length < 1 || hosts.length > 100 ||
+        hosts.some(host => !/^(?:\\*\\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("Runway Aleph 2.0 output ingestion requires an explicit bounded RUNWAY_ALEPH2_OUTPUT_HOSTS allowlist.");
+    }
+    runwayOutputHosts.push(...hosts);
+  }
+  runwayOutputHosts = [...new Set(runwayOutputHosts)];
   const neonStorage = storage || createNeonObjectStorage({
     endpoint: env.NEON_STORAGE_ENDPOINT,
     region: env.NEON_STORAGE_REGION,
