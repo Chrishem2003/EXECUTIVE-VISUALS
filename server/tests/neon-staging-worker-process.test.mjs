@@ -175,6 +175,7 @@ const transformationDependencies = {
   resolveActualCost: async () => ({ actualCostMicros: 1, currency: "USD", evidenceId: "cost-evidence" }),
   authorizeJob: async () => true,
   authorizeSubmit: async () => true,
+  preflight: async () => ({ verified: true }),
   workerId: "worker-test-transform"
 };
 
@@ -198,14 +199,7 @@ test("composes and starts the transformation worker only with the complete expli
   };
   const worker = await startNeonStagingWorkerProcess({
     env: enabledEnv, processRef: proc, workerId: "worker-test",
-    createProviderAdapters() { return provider; },
-    createTransformationDependencies: async context => {
-      assert.equal(context.env.NEON_DATABASE_URL, baseEnv.NEON_WORKER_DATABASE_URL);
-      assert.equal(context.provider, provider);
-      assert.equal(typeof context.quoteCustomerCredits, "function");
-      assert.equal(context.workerId, "worker-test-transform");
-      return transformationDependencies;
-    },
+    createProviderAdapters() { return { ...provider, transformationDependencies }; },
     async createRuntime(args) { received = args; return runtime; }
   });
   assert.equal(transformationStarted, 1);
@@ -263,4 +257,24 @@ test("closes the runtime and never starts transformations when transformation-sp
   }), /durable transformation schema, fenced queue, private media, billing and visual-QA readiness/);
   assert.equal(transformationStarted, 0);
   assert.equal(closed, 1);
+});
+
+
+test("rejects aliased submission authorization and missing preflight before creating the runtime",async()=>{
+ const enabledEnv={
+  ...baseEnv,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",
+  CLOUD_VIDEO_WORKER_ENABLED:"true",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"
+ };
+ for(const invalid of [
+  {...transformationDependencies,authorizeSubmit:transformationDependencies.authorizeJob},
+  {...transformationDependencies,preflight:undefined}
+ ]){
+  let runtimeCreated=false;
+  await assert.rejects(startNeonStagingWorkerProcess({
+   env:enabledEnv,processRef:null,
+   createProviderAdapters(){return{...provider,transformationDependencies:invalid};},
+   async createRuntime(){runtimeCreated=true;return{};}
+  }),/incomplete adapter, private media, visual QA, billing or authorization contract/);
+  assert.equal(runtimeCreated,false);
+ }
 });
