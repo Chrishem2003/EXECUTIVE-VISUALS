@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
+
+function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,removeResult=true}={}) {
+  const calls=[];
+  const storage={
+    bucket:"executive-visuals-media",
+    async checkReadiness(){calls.push(["readiness"]);if(readinessError)throw readinessError;return {ready:true,storage:"private"};},
+    async upload(path,bytes,contentType){calls.push(["upload",path,Buffer.from(bytes),contentType]);return {bucket:this.bucket,path,size:bytes.byteLength,contentType};},
+    async verifyObject(path,options){calls.push(["verify",path,options]);if(verifyError)throw verifyError;return verifyReceipt||{
+      bucket:this.bucket,path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType
+    };},
+    async remove(path){calls.push(["remove",path]);return removeResult;}
+  };
+  return {storage,calls};
+}
+
+test("performs a private staging round-trip and removes its unique temporary object",async()=>{
+  const f=storageFixture();
+  const result=await runNeonStorageRoundTrip(f.storage);
+  assert.equal(result.ready,true);
+  assert.equal(result.storage,"private");
+  assert.equal(result.bucket,"executive-visuals-media");
+  assert.equal(result.cleanup,"removed");
+  assert.equal(f.calls[0][0],"readiness");
+  assert.equal(f.calls[1][0],"upload");
+  assert.equal(f.calls[2][0],"verify");
+  assert.equal(f.calls[3][0],"remove");
+  assert.equal(f.calls[1][1],f.calls[2][1]);
+  assert.equal(f.calls[2][1],f.calls[3][1]);
+  assert.match(f.calls[1][1],/^[0-9a-f-]{36}\/acceptance\/[0-9a-f-]{36}\.txt$/);
+  assert.equal(f.calls[1][3],"text/plain");
+  assert.equal(f.calls[2][2].expectedSha256,result.sha256);
+});
+
+test("removes the temporary object when checksum or receipt verification fails",async()=>{
+  const f=storageFixture({verifyError:new Error("checksum mismatch")});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),/checksum mismatch/);
+  assert.equal(f.calls.at(-1)[0],"remove");
+});
+
+test("reports cleanup failure rather than claiming acceptance succeeded",async()=>{
+  const f=storageFixture({removeResult:false});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),/cleanup was not confirmed/);
+});
+
+test("does not attempt an object write when private bucket readiness fails",async()=>{
+  const f=storageFixture({readinessError:new Error("bucket unavailable")});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),/bucket unavailable/);
+  assert.deepEqual(f.calls.map(call=>call[0]),["readiness"]);
+});
+
+test("rejects an unexpected verification receipt and still cleans up",async()=>{
+  const f=storageFixture({verifyReceipt:{bucket:"wrong-bucket",path:"wrong",size:1,sha256:"a".repeat(64),contentType:"text/plain"}});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),/does not match/);
+  assert.equal(f.calls.at(-1)[0],"remove");
+});
