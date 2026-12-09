@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
+import { requireStagingConfiguration, runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
 
 function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,removeResult=true}={}) {
   const calls=[];
@@ -15,6 +15,20 @@ function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null
   };
   return {storage,calls};
 }
+
+test("requires explicit staging scope and every storage credential without printing secret values",()=>{
+ const env={
+  NEON_STORAGE_ACCEPTANCE_SCOPE:"staging-only",
+  NEON_STORAGE_ENDPOINT:"https://storage.example.test",
+  NEON_STORAGE_REGION:"us-east-2",
+  NEON_STORAGE_ACCESS_KEY_ID:"test-access-key",
+  NEON_STORAGE_SECRET_ACCESS_KEY:"test-secret-key",
+  NEON_STORAGE_BUCKET:"executive-visuals-media"
+ };
+ assert.doesNotThrow(()=>requireStagingConfiguration(env));
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ACCEPTANCE_SCOPE:"production"}),/staging-only/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_SECRET_ACCESS_KEY:""}),/NEON_STORAGE_SECRET_ACCESS_KEY/);
+});
 
 test("performs a private staging round-trip and removes its unique temporary object",async()=>{
   const f=storageFixture();
