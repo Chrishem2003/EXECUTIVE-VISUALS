@@ -23,7 +23,7 @@ BEGIN
     OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
-    'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)','EXECUTE')
+    'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'BATCH_190_REQUIRED_RUNTIME_RPC_GRANTS_MISSING';
