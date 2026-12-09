@@ -14,6 +14,7 @@ const snapshot={nodes:[{id:"prompt",kind:"prompt"},{id:"approval",kind:"approval
  runPlan:{includedNodeIds:["prompt","approval","media"],executionOrder:["prompt","approval","media"]}};
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
+const hashSnapshot=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"},{nodeId:"media",status:"pending"}];
 const quoteWorkflow=async({snapshotHash})=>({quote:{quoteHash:"d".repeat(64),snapshotHash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"},providerReservations:[{nodeId:"media",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"e".repeat(64),approvalId:job,reservedAmount:1.25}]});
 function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow,readinessProbe=null,auditService=null}={}){
