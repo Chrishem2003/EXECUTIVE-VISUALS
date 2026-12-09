@@ -609,7 +609,8 @@ test("identity scope declarations must be arrays and are rejected for non-identi
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){calls++;return{
   provider:"elevenlabs",model:"sound",operation:"sound_effect.generate",assetId,usage:{},
   settlement:{settled:true},submissionState:"completed",providerTaskId:"req_1234567890",
-  actualAmount:0.02,currency:"USD",evidenceId:"sound-evidence",evidenceReference:"sound-receipt"};}};
+  actualAmount:0.02,currency:"USD",evidenceId:"sound-evidence",evidenceReference:"sound-receipt"};},
+  async createDubbing(){return{};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"sound-identity-scope",kind:"audio.sound_effect.generate",
   config:{prompt:"rain",estimate:{maximumUsd:1},identityUseScopes:["voice"]}},job,run,
