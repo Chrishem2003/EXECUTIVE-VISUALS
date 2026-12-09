@@ -136,11 +136,12 @@ test("persists provider submission intent and blocks automatic replay until reco
   await persistCheckpoint({nodeId:"audio-1",submissionState:"submitting",provider:"elevenlabs",model:"eleven_multilingual_v2",
    operation:"speech.generate",requestHash:"a".repeat(64),reservationId:"reservation-1",quoteId:"quote-1"});
   providerAttempts++;
-  throw Object.assign(new Error("Provider outcome unknown"),{code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+  throw Object.assign(new Error("Worker lease lost after the provider submission intent was persisted"),{code:"WORKFLOW_LEASE_LOST"});
  }});
- const firstResult=await first.runCycle();
- assert.equal(firstResult.status,"failed");
+ const firstResult=await first.runCycle().catch(error=>error);
+ assert.equal(firstResult.code,"WORKFLOW_LEASE_LOST");
  assert.equal(providerAttempts,1);
+ assert.equal(f.rows[0].status,"running");
  assert.equal(f.rows[0].output.providerSubmission.requestHash,"a".repeat(64));
  assert.equal(f.rows[0].output.providerSubmission.submissionState,"submitting");
 
