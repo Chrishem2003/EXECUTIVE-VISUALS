@@ -117,12 +117,12 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
   quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
   provider:f.provider,workerId:"worker-aleph2"});
  const result=await deps.settleCustomerCredits({ownerId,jobId:sourceAssetId,taskId:"internal-task",
-  providerTaskId,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId,
+  providerTaskId,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64),
   actualCostMicros:20000,currency:"USD",idempotencyKey:"video-transformation:internal-task"});
  assert.equal(result.settled,true);
  const settlement=f.calls.find(x=>x[0]==="financials.settle")[1];
  assert.equal(settlement.provider,"runway");
  assert.equal(settlement.actualCredits,2);
  assert.equal(settlement.evidence.evidenceId,providerTaskId);
- assert.equal(settlement.evidence.evidenceReference,"runway-workspace-task-usage:"+providerTaskId);
+ assert.equal(settlement.evidence.evidenceReference,"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64));
 });
