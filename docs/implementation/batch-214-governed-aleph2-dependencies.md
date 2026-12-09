@@ -7,6 +7,9 @@
 - Uses Runway's direct video-to-video adapter and the linked-workspace per-generation usage resolver; no Model Router configuration or second provider client is required.
 - Composes the transformation adapter inside the canonical Neon runtime using the existing pool, queue, plan/task repositories, workflow asset repository, financial ledger and customer-credit policy.
 - Resolves source and keyframe bytes from owner/project-scoped private asset metadata, checks size/SHA-256, and probes the actual source media before provider upload.
+- Verifies source and keyframe owner/project/media type/size/SHA-256, canonical private object paths and storage readiness receipts before signing or downloading.
+- Binds QA evidence to the exact job, plan, task, provider task and request hash; the full report is stored with the published workflow asset.
+- Persists the provider-accepted submission timestamp using additive Neon migration 0021; actual-usage reconciliation requires that timestamp and the exact provider task ID.
 - Publishes outputs by copying verified private bytes into the canonical owner/project/asset workflow object path, then registers and re-reads the durable workflow asset receipt.
 - Runs technical media QA using FFprobe stream/duration/frame checks and a complete FFmpeg decode with `-xerror`; hard failures block publication, while unrun optional signal checks remain explicit review warnings in the durable QA evidence.
 - Reconciles Runway's exact task-level linked-workspace usage and refund rows, then applies the existing USD-to-customer-credit policy and idempotent Neon settlement RPC.
