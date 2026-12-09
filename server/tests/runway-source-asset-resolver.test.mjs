@@ -45,6 +45,16 @@ test("Runway source preparation reads only authorized project-scoped private ass
   assert.equal(calls[1][1].expiresIn, 300);
 });
 
+test("Runway Aleph2 source preparation inherits the project scope from its claimed job", async () => {
+  const { resolver } = fixture();
+  const result = await resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } });
+  assert.equal(result.sourceVideo.buffer.length, bytes.length);
+  assert.equal(result.sourceMetadata.durationSeconds, 11.2);
+});
+
 test("Runway source preparation rejects cross-project asset references", async () => {
   const { resolver } = fixture();
   await assert.rejects(
