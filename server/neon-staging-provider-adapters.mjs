@@ -183,12 +183,23 @@ export function createNeonStagingProviderAdapters({
       return false;
     }
   };
+  const authorizeSubmit = async ({ ownerId, projectId } = {}) => {
+    if (!runwayAleph2Requested || env.RUNWAY_ALEPH2_ALLOW_REMOTE !== "true" ||
+        env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true" ||
+        typeof ownerId !== "string" || typeof projectId !== "string" || !projectId.trim()) return false;
+    try {
+      return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
+    } catch {
+      return false;
+    }
+  };
 
   return Object.freeze({
     adapters: Object.freeze(adapters),
     storage: neonStorage,
     assets: privateAssets.assets,
     authorizeJob,
+    authorizeSubmit,
     transformation,
     readiness: Object.freeze({
       provider: adapters.length === 1 ? adapters[0].provider : adapters.length === 0 && transformation ? "runway" : "multi-provider",
