@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,registerError=null,jobs=null,cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued",auditService=null}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -42,7 +42,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
   }}};
-  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,audit:(...args)=>calls.push(["audit",...args])});
+  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,audit:auditService||(async(...args)=>calls.push(["audit",...args]))});
   return{dispatch,calls,row};
 }
 
@@ -63,6 +63,18 @@ test("replays consumed approvals idempotently without reopening local approval s
  assert.equal(f.calls.some(x=>x[0]==="audit"),false);
  assert.equal(f.calls.filter(x=>x[0]==="enqueue").length,1);
  assert.equal(f.row.status,"consumed");
+});
+
+test("committed multi-shot dispatch remains successful when the secondary audit sink is unavailable",async()=>{
+ let auditCalls=0;
+ const f=fixture({auditService:async()=>{auditCalls++;throw new Error("audit sink unavailable");}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);
+ assert.equal(result.body.jobs.length,2);
+ assert.equal(result.body.queuedForWorker,true);
+ assert.equal(f.row.status,"consumed");
+ assert.equal(f.calls.filter(x=>x[0]==="enqueue").length,1);
+ assert.equal(auditCalls,1);
 });
 
 test("rejects missing project authorization without contacting Neon",async()=>{
@@ -105,6 +117,17 @@ test("cancels only an owned project-authorized Neon job after the database prove
  assert.ok(f.calls.some(x=>x[0]==="getOwnedJob"));
  assert.ok(f.calls.some(x=>x[0]==="cancelQueuedVideoJob"));
  assert.ok(f.calls.some(x=>x[0]==="audit"));
+});
+
+test("committed pre-submission cancellation remains successful when the secondary audit sink is unavailable",async()=>{
+ let auditCalls=0;
+ const f=fixture({auditService:async()=>{auditCalls++;throw new Error("audit sink unavailable");}});
+ const result=await f.dispatch.cancelJob({jobId:job,ownerId:owner});
+ assert.equal(result.status,200);
+ assert.equal(result.body.job.status,"cancelled");
+ assert.equal(result.body.cancellation.creditAdjustment,100);
+ assert.equal(f.calls.filter(x=>x[0]==="cancelQueuedVideoJob").length,1);
+ assert.equal(auditCalls,1);
 });
 
 test("does not contact Neon cancellation when project write authorization is denied",async()=>{
@@ -152,6 +175,21 @@ test("submits one quote-bound workflow node through the Neon ledger after projec
  assert.equal(result.body.providerRequestsSubmitted,false);
  assert.ok(f.calls.some(x=>x[0]==="enqueueWorkflowNode"&&x[1].requestHash===quote.requestHash));
  assert.ok(f.calls.some(x=>x[0]==="audit"&&x[2]==="workflow.video_generation.neon_job_enqueued"),"audit receives ownerId before event name");
+});
+
+test("committed workflow-node enqueue remains successful when the secondary audit sink is unavailable",async()=>{
+ let auditCalls=0;
+ const f=fixture({auditService:async()=>{auditCalls++;throw new Error("audit sink unavailable");}});
+ const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-audit-outage",
+  requestHash:"f".repeat(64),provider:"runway",model:"model-router",operation:"text-to-video",
+  input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,
+  expiresAt:new Date(Date.now()+60000).toISOString()};
+ const result=await f.dispatch.submitWorkflowNode(quote);
+ assert.equal(result.status,202);
+ assert.equal(result.body.job.id,job);
+ assert.equal(result.body.queuedForWorker,true);
+ assert.equal(f.calls.filter(x=>x[0]==="enqueueWorkflowNode").length,1);
+ assert.equal(auditCalls,1);
 });
 
 test("workflow-node dispatch rejects unauthorized projects before contacting the Neon queue",async()=>{
