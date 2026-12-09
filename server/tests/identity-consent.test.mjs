@@ -23,3 +23,12 @@ test("invalid scope and missing evidence are rejected",()=>{
  assert.throws(()=>assertIdentityUseAllowed({consent:{kind:"fictional"}},"arbitrary",now),{code:"IDENTITY_SCOPE_INVALID"});
  assert.throws(()=>assertIdentityUseAllowed({consent:{kind:"authorized",scopes:["likeness"],expiresAt:"2027-01-01"}},"likeness",now),{code:"IDENTITY_PERMISSION_REQUIRED"});
 });
+
+
+test("identity profile records require a bounded non-empty string identifier",()=>{
+ for(const id of [undefined,null,"","   ",{},42,["character-1"],"x".repeat(257)]){
+  assert.throws(()=>assertIdentityUseAllowed({id,consent:{kind:"fictional"}},"likeness",now),
+   {code:"IDENTITY_PROFILE_INVALID"});
+ }
+ assert.equal(assertIdentityUseAllowed({id:" character-1 ",consent:{kind:"fictional"}},"likeness",now).profileId,"character-1");
+});
