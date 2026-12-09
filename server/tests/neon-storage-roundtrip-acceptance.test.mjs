@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requireStagingConfiguration, runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
 
-function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,readinessBucket=null,uploadReceipt=null,removeResult=true}={}) {
+function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,readinessBucket=null,uploadReceipt=null,removeResult=true,removeError=null}={}) {
   const calls=[];
   const storage={
     bucket:"executive-visuals-media",
@@ -11,7 +11,7 @@ function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null
     async verifyObject(path,options){calls.push(["verify",path,options]);if(verifyError)throw verifyError;return verifyReceipt||{
       bucket:this.bucket,path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType
     };},
-    async remove(path){calls.push(["remove",path]);return removeResult;}
+    async remove(path){calls.push(["remove",path]);if(removeError)throw removeError;return removeResult;}
   };
   return {storage,calls};
 }
@@ -101,4 +101,29 @@ test("rejects a mismatched upload receipt and removes the temporary object",asyn
   );
   assert.deepEqual(f.calls.map(call=>call[0]),["readiness","upload","remove"]);
   assert.equal(f.calls[1][1],f.calls[2][1]);
+});
+
+test("preserves both the primary verification failure and cleanup failure",async()=>{
+  const primary=new Error("verification checksum mismatch");
+  const cleanup=new Error("object deletion transport failure");
+  const f=storageFixture({verifyError:primary,removeError:cleanup});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),error=>{
+    assert.equal(error.name,"AggregateError");
+    assert.match(error.message,/cleanup was not confirmed/);
+    assert.equal(error.errors[0],primary);
+    assert.equal(error.errors[1],cleanup);
+    return true;
+  });
+  assert.deepEqual(f.calls.map(call=>call[0]),["readiness","upload","verify","remove"]);
+});
+
+test("does not report acceptance success when cleanup throws after verified readback",async()=>{
+  const cleanup=new Error("object deletion transport failure");
+  const f=storageFixture({removeError:cleanup});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),error=>{
+    assert.match(error.message,/cleanup was not confirmed/);
+    assert.equal(error.cause,cleanup);
+    return true;
+  });
+  assert.deepEqual(f.calls.map(call=>call[0]),["readiness","upload","verify","remove"]);
 });
