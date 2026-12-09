@@ -33,7 +33,7 @@ function allowedCapabilities(capabilities){
  * enabled Runway adapter; construction itself performs no network requests.
  */
 export function createNeonAleph2TransformationDependencies({
- assets,sourceResolver,storage,adapter,authorizeJob,capabilities=null
+ assets,sourceResolver,storage,adapter,authorizeJob,authorizeSubmit,capabilities=null
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.softDelete!=="function"||typeof storage?.verifyObject!=="function"||
     typeof sourceResolver?.prepare!=="function"||typeof sourceResolver?.resolveMetadata!=="function"){
@@ -42,7 +42,8 @@ export function createNeonAleph2TransformationDependencies({
  if(!adapter||adapter.id!=="runway:aleph2"||typeof adapter.submit!=="function"||
     typeof adapter.poll!=="function"||typeof adapter.download!=="function"||typeof adapter.preflight!=="function"||
     typeof adapter.resolveActualCost!=="function")throw new Error("Aleph 2.0 composition requires the complete governed transformation adapter.");
- if(typeof authorizeJob!=="function")throw new Error("Aleph 2.0 composition requires the owner/project authorization boundary.");
+ if(typeof authorizeJob!=="function"||typeof authorizeSubmit!=="function"||authorizeSubmit===authorizeJob)
+  throw new Error("Aleph 2.0 composition requires distinct owner/project job and provider-submission authorization boundaries.");
  const declared=allowedCapabilities(capabilities);
 
  const mediaIO=Object.freeze({
@@ -211,7 +212,7 @@ export function createNeonAleph2TransformationDependencies({
   return selected.preflight({...context,adapterId});
  };
  return Object.freeze({adapters:Object.freeze(Object.values(registry)),mediaIO,visualQa,
-  resolveActualCost,preflight,authorizeJob,authorizeSubmit:authorizeJob,workerId:null,
+  resolveActualCost,preflight,authorizeJob,authorizeSubmit,workerId:null,
   readiness:Object.freeze({provider:"runway",model:"aleph2",source:"owner-scoped-private-assets",
    output:"private-asset-registration",qa:"ffprobe-technical-media-integrity",billing:"terminal-task-cost"})});
 }
