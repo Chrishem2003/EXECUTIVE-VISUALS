@@ -1,27 +1,28 @@
 # Public release gates
 
 **Current decision: NOT APPROVED for public users.**
-**Last reviewed:** 8 December 2026.
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
+**Last reviewed:** 9 December 2026.
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` (repository head at the time of this review).
 **Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
 
-## Current verified checkpoint — 8 December 2026
+## Current verified checkpoint — 9 December 2026
 
 ### Workflow cutover is not complete
 
 The mainline API workflow executor (`server/workflow-executor.mjs`) still imports synchronous SQLite-backed helpers from `server/db.mjs`. It reads and writes workflow runs, node runs, project workspace documents, asset authorization and model usage through that local database. The isolated Neon runtime/cloud worker code is not yet the API's single workflow source of truth. This is the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
 
-### Open implementation stack — not merged
+### Feature-branch status — not mainline acceptance
 
-- [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
-- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its latest exact-head CI run passed 33 checks with 1 skipped. An earlier attempt had 27 cancelled jobs, but those are not the latest run result. Live staging upload/read-back and tenant-isolation acceptance remain outstanding.
-- [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
-- [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
-- [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
+- Earlier feature-stack PRs [#1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332), [#1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339), [#1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) and [#1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) are closed as merged into feature branches, not `main`. PR [#1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) is closed without merge. Do not treat those feature-branch merges as mainline delivery.
+- Clean PostgreSQL workflow PRs [#954](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/954) and [#956–#958](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/956) are closed as merged within a separate feature-branch chain, not into `main`. Audio PRs [#959](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/959) and [#960](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/960) remain draft/open and their branches are diverged and non-mergeable. The audio features are not mainline or customer-live.
+- Batch 559 [PR #1445](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1445) is draft/open on a separate branch. Its exact head passed Quality, Neon workflow integration, Billing self-service and Financial intelligence workflows. This is CI evidence only; it does not establish a live provider account, staging acceptance or a mainline merge.
+- Batch 561 [PR #1447](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1447) is draft/open on the Batch 182 feature branch. It adds ElevenLabs pre-submission checkpoints, lease-fenced persistence and replay blocking after unresolved provider submissions. At this review, no exact-head GitHub Actions runs or status checks were present; its Node test suites have not yet been executed.
 
-These branches are stacked. Review the exact base/head relationship and merge dependencies before any merge. PR #1341 exact-head CI at this review: 22 successful, 8 queued/in progress, 1 skipped, no reported failures. Because checks remain pending, this is not an exact-head pass.
+### Canonical Neon staging acceptance — incomplete
 
-PR #1341 does not auto-enable media execution. A real staging factory must supply the tenant-scoped PostgreSQL asset repository, lease-aware cloud-media executor and durable compute-cost settlement implementation. Timeline rendering and quality-check nodes remain blocked.
+- Read-only inspection of the canonical Neon staging branch confirmed two distinct databases. `executive_visuals` records migrations 1–23 and contains workflow run/node/asset tables. `executive_visuals_clean` records migrations 1–14 and does **not** contain `workflow_runs`, `workflow_node_runs` or `workflow_assets`.
+- Therefore the clean database is not yet an accepted durable workflow execution target. Feature-branch migrations and CI do not prove that those migrations have been applied to the live clean database. Do not apply migrations to shared or production databases.
+- The API and worker have not yet passed the complete real staging path for private storage upload/read-back/checksum, tenant isolation, provider submission, worker recovery, cancellation and financial settlement.
 
 ### Data recovery and deployment
 
