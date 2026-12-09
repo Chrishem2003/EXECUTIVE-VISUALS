@@ -177,6 +177,6 @@ test("rechecks the worker lease after private-output cleanup",async()=>{
   return{deleted:true,storageRemoved:true,cleanupPending:false};
  };
  dependencies.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
- await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED"});
+ await assert.rejects(()=>execute({job}),{code:"CLOUD_WORKER_LEASE_LOST"});
  assert.equal(calls.includes("publish"),false);
 });
