@@ -112,15 +112,20 @@ export async function approveNeonWorkflowRun({durable,runId,actorId,approvalKey}
     if(!read||!Number.isInteger(read.status))return fail(503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");
     if(read.status!==200)return read;
     const execution=read.body,run=execution?.run;
-    if(!object(execution)||!validRun(run)||!validExecutionNodes(run,execution.nodes)){
+    if(!object(execution)||!validRun(run)||!Array.isArray(execution.nodes)||
+      execution.nodes.some(node=>!validNode(node))||
+      new Set(execution.nodes.map(node=>node.nodeId)).size!==execution.nodes.length){
       return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval read returned an incomplete or malformed execution envelope. No approval was applied.");
     }
     const waitingNodes=execution.nodes.filter(node=>node.status==="awaiting_approval");
     if(waitingNodes.length===0)return fail(409,"APPROVAL_NODE_NOT_FOUND","The durable workflow has no pending approval checkpoint.");
     if(waitingNodes.length!==1)return fail(503,"NEON_WORKFLOW_APPROVAL_AMBIGUOUS","Durable workflow contains multiple pending approval checkpoints. No approval was applied.");
     const waitingNode=waitingNodes[0];
-    const node=run.snapshot.nodes.find(item=>object(item)&&item.id===waitingNode.nodeId);
-    if(!node)return fail(503,"NEON_WORKFLOW_APPROVAL_NODE_INVALID","Pending approval checkpoint does not match the immutable workflow snapshot. No approval was applied.");
+    const nodeIndex=run.snapshot.nodes.findIndex(item=>object(item)&&item.id===waitingNode.nodeId);
+    const node=nodeIndex>=0?run.snapshot.nodes[nodeIndex]:null;
+    if(!node||waitingNode.nodeIndex!==nodeIndex){
+      return fail(503,"NEON_WORKFLOW_APPROVAL_NODE_INVALID","Pending approval checkpoint does not match the immutable workflow snapshot. No approval was applied.");
+    }
     if(node.kind==="video.generate"){
       return fail(503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");
     }
