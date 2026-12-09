@@ -34,7 +34,8 @@ function fixture({qaOutput,qaAudioCount=1}={}){
   };},
   async resolveMetadata({assetId}){calls.push(["probe",assetId]);return assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}
-   :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};}
+   :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};},
+  async verifyReadable({assetId}){calls.push(["decode",assetId]);return {passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)};}
  };
  const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{},
   async submit(){},async poll(){},async download(){},async preflight(){return{};},async resolveActualCost(){return{};}};
@@ -117,6 +118,9 @@ test("issues deterministic ffprobe technical QA evidence and rejects changed out
  assert.equal(result.passed,true);
  assert.match(result.evidenceId,/^sha256:[a-f0-9]{64}$/);
  assert.equal(result.qaType,"technical-media-integrity");
+ assert.equal(result.metadata.checks.outputReadable,true);
+ assert.equal(result.metadata.decode.stderrSha256,"b".repeat(64));
+ assert.equal(calls.some(call=>call[0]==="decode"&&call[1]===outputId),true);
 });
 test("fails technical QA when the output no longer preserves the source dimensions",async()=>{
  const altered={...output};
@@ -125,7 +129,8 @@ test("fails technical QA when the output no longer preserves the source dimensio
   prepare:async()=>({sourceVideo:{buffer:Buffer.from("x")},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
   resolveMetadata:async({assetId})=>assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192}
-   :{durationSeconds:8,frameRate:24,width:1920,height:1080,frameCount:192}
+   :{durationSeconds:8,frameRate:24,width:1920,height:1080,frameCount:192},
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)})
  };
  const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null,softDelete:async()=>({deleted:true})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
@@ -173,4 +178,25 @@ test("refuses unpublished-output cleanup for a different provider task",async()=
    objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",private:true}]}}),
   {code:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID"});
  assert.equal(calls.some(call=>call[0]==="delete"),false);
+});
+
+
+test("technical QA fails closed when full-stream FFmpeg decoding detects corrupt output",async()=>{
+ const sourceResolver={
+  prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
+  resolveMetadata:async()=>({durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}),
+  verifyReadable:async({assetId})=>({passed:false,assetId,method:"ffmpeg-full-stream-decode",code:"FFMPEG_DECODE_FAILED",warningCount:2,stderrSha256:"c".repeat(64)})
+ };
+ const failed=createNeonAleph2TransformationDependencies({
+  assets:{get:async({assetId})=>({[sourceId]:source,[outputId]:output})[assetId]||null,softDelete:async()=>({deleted:true})},
+  sourceResolver,storage:{verifyObject:async()=>({})},
+  adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
+  authorizeJob:async()=>true,authorizeSubmit:async()=>true
+ });
+ const result=await failed.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
+ assert.equal(result.passed,false);
+ assert.equal(result.metadata.checks.outputReadable,false);
+ assert.equal(result.metadata.decode.code,"FFMPEG_DECODE_FAILED");
+ assert.equal(result.metadata.decode.stderrSha256,"c".repeat(64));
 });
