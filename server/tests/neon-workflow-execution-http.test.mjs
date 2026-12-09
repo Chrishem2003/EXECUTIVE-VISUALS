@@ -145,3 +145,40 @@ test("workflow cancellation fails closed without durable read or cancel adapters
  assert.equal(result.body.error.code,"NEON_WORKFLOW_CANCELLATION_UNAVAILABLE");
 });
 
+
+
+test("rejects malformed durable list envelopes instead of returning empty history",async()=>{
+ for(const body of [{runs:null},{runs:{}},{runs:[{...baseRun,snapshot:{}}]},{runs:Array.from({length:51},()=>baseRun)}]){
+  const result=await listNeonWorkflowRuns({durable:{async list(){return{status:200,body};}},workflowId:baseRun.workflowId,actorId:ownerId,projectId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_LIST_INVALID");
+ }
+});
+
+test("rejects malformed durable execution envelopes and node checkpoints",async()=>{
+ for(const body of [{run:baseRun},{run:{...baseRun,snapshot:{nodes:null}},nodes:[node]},{run:baseRun,nodes:[null]},{run:baseRun,nodes:[{...node,nodeId:""}]}]){
+  const result=await getNeonWorkflowRun({durable:{async get(){return{status:200,body};}},runId,actorId:ownerId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+ }
+});
+
+test("approval fails closed for multiple pending nodes or a checkpoint missing from the immutable snapshot",async()=>{
+ for(const nodes of [[node,{...node,nodeId:"approval-2"}],[node]]){
+  const run=nodes.length===1?{...baseRun,snapshot:{nodes:[]}}:baseRun;
+  const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run,nodes}};},async approve(){throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
+  assert.equal(result.status,503);
+  assert.match(result.body.error.code,/NEON_WORKFLOW_APPROVAL_(AMBIGUOUS|NODE_INVALID)/);
+ }
+});
+
+test("cancellation refuses malformed durable read scopes before calling cancel",async()=>{
+ let calls=0;
+ const result=await cancelNeonWorkflowRun({durable:{
+  async get(){return{status:200,body:{run:{...baseRun,projectId:null},nodes:[]}};},
+  async cancel(){calls++;return{status:202,body:{}};}
+ },runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+ assert.equal(calls,0);
+});
