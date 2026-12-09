@@ -50,7 +50,7 @@ function fixture(){
   calls.push(["exec",binary,args]);
   if(binary==="ffprobe")callback(null,JSON.stringify({format:{duration:"8"},streams:[{
    codec_type:"video",width:1920,height:1080,nb_read_frames:"192",avg_frame_rate:"24/1"
-  }]}),"");
+  },{codec_type:"audio",sample_rate:"48000"}]}),"");
   else callback(null,"","");
  };
  return{calls,assets,runwayAdapter,sourceResolver,storage,workflowAssets,financials,provider,fetchImpl,execFileImpl};
