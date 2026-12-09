@@ -108,13 +108,13 @@ export async function approveNeonWorkflowRun({durable,runId,actorId,approvalKey}
     if(waitingNodes.length===0)return fail(409,"APPROVAL_NODE_NOT_FOUND","The durable workflow has no pending approval checkpoint.");
     if(waitingNodes.length!==1)return fail(503,"NEON_WORKFLOW_APPROVAL_AMBIGUOUS","Durable workflow contains multiple pending approval checkpoints. No approval was applied.");
     const waitingNode=waitingNodes[0];
-    const expectedNodeIds=getNeonWorkflowExpectedNodeIds(run.snapshot);
-    if(!expectedNodeIds)return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval snapshot has an invalid included-node plan. No approval was applied.");
-    const nodeIndex=expectedNodeIds.indexOf(waitingNode.nodeId);
-    const node=run.snapshot.nodes.find(item=>object(item)&&item.id===waitingNode.nodeId)||null;
+    const node=Array.isArray(run.snapshot.nodes)?run.snapshot.nodes.find(item=>object(item)&&item.id===waitingNode.nodeId)||null:null;
     if(!node){
       return fail(503,"NEON_WORKFLOW_APPROVAL_NODE_INVALID","Pending approval checkpoint does not exist in the immutable workflow snapshot. No approval was applied.");
     }
+    const expectedNodeIds=getNeonWorkflowExpectedNodeIds(run.snapshot);
+    if(!expectedNodeIds)return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval snapshot has an invalid included-node plan. No approval was applied.");
+    const nodeIndex=expectedNodeIds.indexOf(waitingNode.nodeId);
     if(nodeIndex<0||waitingNode.nodeIndex!==nodeIndex){
       return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval checkpoint index does not match the immutable included-node plan. No approval was applied.");
     }
