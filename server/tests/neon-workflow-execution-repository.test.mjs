@@ -171,6 +171,12 @@ test("migration pins secure search path, role grants and lease checks",async()=>
  assert.ok(sql.includes("graph_node.value->>'id'=item.value->>'nodeId'"));
  assert.ok(sql.includes("existing_node.run_id=p_run_id"));
  assert.ok(sql.includes("approval_node.status='awaiting_approval'"));
+ assert.ok(sql.includes("WORKFLOW_APPROVAL_NODE_KIND_INVALID"));
+ assert.ok(sql.includes("WORKFLOW_APPROVAL_RUN_PLAN_INVALID"));
+ assert.ok(sql.includes("WORKFLOW_APPROVAL_CHECKPOINT_INVALID"));
+ assert.ok(sql.includes("graph_node.value->>'kind'='approval'"));
+ assert.ok(sql.includes("v_node.output->>'approvedBy'=p_approver_id::text"));
+ assert.ok(sql.includes("jsonb_array_elements_text(v_run.snapshot->'runPlan'->'includedNodeIds')"));
  assert.ok(sql.includes("enqueue_job_v1"));
  assert.ok(sql.includes("lease_token=p_lease_token"));
  assert.ok(sql.includes("lease_expires_at>clock_timestamp()"));
