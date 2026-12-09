@@ -227,7 +227,7 @@ export function createRunwaySourceAssetResolver({
       const result = await new Promise((resolve, reject) => {
         execFileImpl(ffmpegPath, [
           "-nostdin", "-hide_banner", "-v", "warning", "-xerror", "-err_detect", "explode",
-          "-i", file, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"
+          "-threads", "1", "-i", file, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"
         ], { timeout: Math.min(timeoutMs, 60000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
           if (error) { error.mediaStderr = String(stderr || "").slice(0, 8192); reject(error); }
           else resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
