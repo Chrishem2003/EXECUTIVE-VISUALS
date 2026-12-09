@@ -136,7 +136,7 @@ test("approval rejects ambiguous, misindexed and snapshot-detached durable check
  ];
  for(const item of cases){
   const f=fixture({ready:true,execution:item.execution});
-  const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId,nodeId:"approval",approvalKey:"approval-request-02"});
+  const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-02"});
   assert.equal(result.status,503);
   assert.equal(result.body.error.code,item.code);
   assert.equal(f.calls.some(call=>call[0]==="resume"),false);
@@ -152,7 +152,7 @@ test("approval refuses non-approval nodes and paid video quote nodes until their
    {nodeId:"media",nodeIndex:2,status:"pending",attempt:0}
   ]};
   const f=fixture({ready:true,execution});
-  const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId,nodeId:"approval",approvalKey:"approval-request-03"});
+  const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-03"});
   assert.equal(result.status,status);
   assert.equal(result.body.error.code,expected);
   assert.equal(f.calls.some(call=>call[0]==="resume"),false);
