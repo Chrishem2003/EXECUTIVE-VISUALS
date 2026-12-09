@@ -11,7 +11,7 @@ const requiredEnvironment = [
   "NEON_STORAGE_BUCKET"
 ];
 
-function requireStagingConfiguration(env = process.env) {
+export function requireStagingConfiguration(env = process.env) {
   if (env.NEON_STORAGE_ACCEPTANCE_SCOPE !== "staging-only") {
     throw new Error("Private storage acceptance requires NEON_STORAGE_ACCEPTANCE_SCOPE=staging-only.");
   }
