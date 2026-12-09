@@ -121,6 +121,7 @@ export async function startNeonStagingWorkerProcess({
           new Set(transformationDependencies.adapters.map(adapter => adapter.id)).size !== transformationDependencies.adapters.length ||
           typeof transformationDependencies.mediaIO?.prepareInput !== "function" ||
           typeof transformationDependencies.mediaIO?.publish !== "function" ||
+          typeof transformationDependencies.mediaIO?.discardUnpublished !== "function" ||
           typeof transformationDependencies.visualQa?.inspect !== "function" ||
           typeof transformationDependencies.resolveActualCost !== "function" ||
           typeof transformationDependencies.preflight !== "function" ||
