@@ -145,7 +145,7 @@ test("workflow-only worker uses the Core PostgreSQL workspace resolver instead o
   NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
   CORE_POSTGRES_PROJECTS_ENABLED:"true",NEON_DATABASE_URL:"postgresql://user:password@ep-example-pooler.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
   AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
- class PoolStub{constructor(options){this.options=options;}async query(){return{rows:[]};}async end(){closed++;}}
+ class PoolStub{constructor(options){this.options=options;}async query(){return{rows:[]};}async connect(){return{async query(){return{rows:[]};},release(){}};}async end(){closed++;}}
  const worker=await startNeonStagingWorkerProcess({env,processRef:proc,Pool:PoolStub,workerId:"core-workspace-worker",
   fetchImpl:async()=>{throw new Error("No network access is expected during startup.");},
   async createRuntime(args){received=args;return{
