@@ -1,3 +1,45 @@
+# Current release status — 9 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint records repository and CI evidence only. It does not claim that the open workflow stacks are merged, that live staging acceptance has passed, or that production has been deployed or accepted.
+
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` (verified 9 December 2026). The 9 December batches below are open draft pull requests and are not part of main.
+
+## 9 December implementation and CI evidence
+
+The following exact PR heads have completed their listed GitHub Actions workflow runs successfully:
+
+- **PR #1443 — Batch 557:** provider submission is checked against the exact immutable reservation and quote at adapter submission checkpoints; regression repairs. 3/3 listed workflows succeeded.
+- **PR #1441 — Batch 555:** reservation integrity regression matrix across seven external provider node families. 4/4 listed workflows succeeded.
+- **PR #1440 — Batch 554:** durable workflow snapshot identity and retry-admission validation. 4/4 listed workflows succeeded.
+- **PR #1439 — Batch 553:** preserves storage verification and cleanup failures. 3/3 listed workflows succeeded.
+- **PR #1438 — Batch 552:** validates private-storage upload receipts before readback. 3/3 listed workflows succeeded.
+- **PR #1437 — Batch 551:** binds private-storage acceptance to the exact bucket identity. 3/3 listed workflows succeeded.
+- **PR #1436 — Batch 550:** adds the missing staging-only private-storage round-trip acceptance runner and manual workflow. 8/8 listed workflows succeeded.
+- **PR #1435 — Batch 549:** gates all external provider node families on exact financial reservations. 4/4 listed workflows succeeded.
+
+These are code/CI results, not live storage acceptance. The PRs remain open and draft. They form multiple dependent stacks: #1437–#1439 build on #1436; #1441 builds on the provider reservation work in #1435; #1443 builds on #1441. #1440 is a separate workflow-admission change. Review and integrate bottom-up only after checking each exact base/head relationship and rerunning CI on the final integrated head.
+
+## Release blockers remain
+
+1. The active API workflow executor still has SQLite-backed lifecycle paths; the PostgreSQL cutover in issue #953 is not complete.
+2. The isolated staging private-storage round-trip and tenant-isolation acceptance have not been demonstrated by these CI runs.
+3. Durable worker restart/recovery, cancellation, duplicate-delivery protection and full end-to-end creative workflow acceptance remain required.
+4. Exact quote → approval → reservation → provider execution → actual-cost settlement/release must be proven end to end.
+5. The customer journey from brief through storyboard, editable timeline, private assets, finishing, review and delivery remains a release gate.
+6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, backup/restore and operational alert delivery remain outstanding.
+
+## Safety and deployment boundary
+
+- Preserve the existing production and canonical staging services, databases and unrelated resources.
+- Do not infer a live production deployment from a workflow name or a green CI run.
+- No production migration, deploy, restart, paid provider execution, live checkout, new paid infrastructure, secret change, merge or destructive cleanup is authorized by this checkpoint.
+- Keep provider execution and customer-facing paid generation fail-closed until their independent gates pass.
+- Report capabilities separately as **implemented**, **CI verified**, **staging accepted** and **production accepted**. These states are not interchangeable.
+
+Historical checkpoints below are retained for audit context; this dated checkpoint supersedes older current-status labels.
+
+---
+
 # Current release status — 8 December 2026
 
 **Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
