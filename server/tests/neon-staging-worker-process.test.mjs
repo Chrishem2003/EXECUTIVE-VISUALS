@@ -110,7 +110,7 @@ test("worker process recovery limit matches the worker's maximum bounded batch",
 });
 
 
-test("starts a workflow-only worker with Supabase project authorization and workspace context",async()=>{
+test("keeps Supabase project authorization separate from Core PostgreSQL workspace context",async()=>{
  const proc=processStub();let received,workflowStarted=0,videoStarted=0,providerCalls=0,closed=0;
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
   NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
