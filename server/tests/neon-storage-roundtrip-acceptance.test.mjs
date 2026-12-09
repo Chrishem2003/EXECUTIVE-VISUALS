@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requireStagingConfiguration, runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
 
-function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,readinessBucket=null,removeResult=true}={}) {
+function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,readinessBucket=null,uploadReceipt=null,removeResult=true}={}) {
   const calls=[];
   const storage={
     bucket:"executive-visuals-media",
     async checkReadiness(){calls.push(["readiness"]);if(readinessError)throw readinessError;return {ready:true,storage:"private",bucket:readinessBucket||this.bucket};},
-    async upload(path,bytes,contentType){calls.push(["upload",path,Buffer.from(bytes),contentType]);return {bucket:this.bucket,path,size:bytes.byteLength,contentType};},
+    async upload(path,bytes,contentType){calls.push(["upload",path,Buffer.from(bytes),contentType]);return uploadReceipt||{bucket:this.bucket,path,size:bytes.byteLength,contentType};},
     async verifyObject(path,options){calls.push(["verify",path,options]);if(verifyError)throw verifyError;return verifyReceipt||{
       bucket:this.bucket,path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType
     };},
@@ -91,4 +91,14 @@ test("rejects a readiness receipt for a different bucket before writing",async()
     /exact private bucket/
   );
   assert.deepEqual(f.calls.map(call=>call[0]),["readiness"]);
+});
+
+test("rejects a mismatched upload receipt and removes the temporary object",async()=>{
+  const f=storageFixture({uploadReceipt:{bucket:"unexpected-bucket",path:"wrong",size:1,contentType:"text/plain"}});
+  await assert.rejects(
+    runNeonStorageRoundTrip(f.storage),
+    /upload returned a receipt that does not match/
+  );
+  assert.deepEqual(f.calls.map(call=>call[0]),["readiness","upload","remove"]);
+  assert.equal(f.calls[1][1],f.calls[2][1]);
 });
