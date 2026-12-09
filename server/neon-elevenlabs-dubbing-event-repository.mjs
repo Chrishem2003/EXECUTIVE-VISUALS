@@ -164,7 +164,9 @@ export function createNeonElevenLabsDubbingTaskRepository({pool}={}){
   async markDubbingProjectState({providerProjectId,state}={}){
    const result=await query("select executive_visuals.mark_dubbing_project_state_v1($1,$2) as changed",
     [text(providerProjectId,"Provider dubbing project ID",120),text(state,"Dubbing project state",40)]);
-   return Number(result.rows?.[0]?.changed)||0;
+   const changed=result.rows?.[0]?.changed;
+   if(!Number.isSafeInteger(changed)||changed<0)throw fail("Neon returned an invalid Dubbing project state receipt.","NEON_DUBBING_PROJECT_STATE_INVALID");
+   return changed;
   },
   async claimDubbingReconciliationBatch({workerId,limit=20,leaseSeconds=900}={}){
    text(workerId,"Dubbing worker ID");
