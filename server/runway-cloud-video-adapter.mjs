@@ -81,7 +81,7 @@ export function createRunwayCloudVideoAdapter({
     if (!key) throw fail("Configure the Runway API key on the server.", "RUNWAY_CONFIG_INVALID");
   };
 
-  async function request(path, { method = "GET", body = null, submission = false } = {}) {
+  async function request(path, { method = "GET", body = null, submission = false, tags = [] } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -93,7 +93,8 @@ export function createRunwayCloudVideoAdapter({
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
             accept: "application/json",
-            ...(body === null ? {} : { "content-type": "application/json" })
+            ...(body === null ? {} : { "content-type": "application/json" }),
+            ...(Array.isArray(tags)&&tags.length?{"X-Runway-Tags":tags.join(",")}: {})
           },
           ...(body === null ? {} : { body: JSON.stringify(body) }),
           signal: controller.signal,
@@ -590,7 +591,11 @@ export function createRunwayCloudVideoAdapter({
         } else {
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
-        const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
+        const tags=selectedModel==="aleph2"?[
+          ...(typeof job?.id==="string"?["ev_job:"+job.id]:[]),
+          ...(typeof idempotencyKey==="string"?["ev_task:"+idempotencyKey]:[])
+        ]:[];
+        const submitted = await request("/video_to_video", { method: "POST", submission: true, body, tags });
         return selectedModel === "aleph2"
           ? { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
           : { taskId: taskId(submitted.id), status: "queued" };
