@@ -131,12 +131,32 @@ test("starts a workflow-only worker with Supabase project authorization and work
  assert.equal(typeof received.workflowAuthorizeProjectWrite,"function");
  assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
  assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
- assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(received.workflowWorkspaceContext,null,"Supabase project authorization must not be reused as a workspace-document source");
  assert.equal(typeof received.workerProcessOptions.onEvent,"function");
  received.workerProcessOptions.onEvent({type:"workflow.worker.started",at:"2026-12-08T18:00:00.000Z",accessToken:"must-not-log"});
  assert.match(proc.stdout.last,/workflow.worker.started/);
  assert.doesNotMatch(proc.stdout.last,/must-not-log/);
  await worker.close();assert.equal(closed,1);
+});
+
+test("workflow-only worker uses the Core PostgreSQL workspace resolver instead of Supabase workspace reads",async()=>{
+ const proc=processStub();let received,closed=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  CORE_POSTGRES_PROJECTS_ENABLED:"true",NEON_DATABASE_URL:"postgresql://user:password@ep-example-pooler.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ class PoolStub{constructor(options){this.options=options;}async query(){return{rows:[]};}async end(){closed++;}}
+ const worker=await startNeonStagingWorkerProcess({env,processRef:proc,Pool:PoolStub,workerId:"core-workspace-worker",
+  fetchImpl:async()=>{throw new Error("No network access is expected during startup.");},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){return{started:true};},async close(){}
+  };}
+ });
+ assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(received.workflowWorkspaceContext,received.workflowTimelineWorkspaceContext);
+ await worker.close();
+ assert.equal(closed,1,"Core PostgreSQL workspace pool must close with the worker");
 });
 
 test("workflow-only worker forwards configured providers to durable workflow execution without starting legacy queue",async()=>{
