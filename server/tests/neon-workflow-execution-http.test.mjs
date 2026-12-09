@@ -182,3 +182,24 @@ test("cancellation refuses malformed durable read scopes before calling cancel",
  assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
  assert.equal(calls,0);
 });
+
+
+test("list refuses records that escape the requested workflow or project scope",async()=>{
+ for(const run of [{...baseRun,workflowId:ownerId},{...baseRun,projectId:ownerId}]){
+  const result=await listNeonWorkflowRuns({durable:{async list(){return{status:200,body:{runs:[run]}};}},workflowId:baseRun.workflowId,actorId:ownerId,projectId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_LIST_INVALID");
+ }
+});
+
+test("approval endpoint only resumes a checkpoint whose immutable node kind is approval",async()=>{
+ let calls=0;
+ const run={...baseRun,snapshot:{nodes:[{id:"approval-1",kind:"prompt"}]}};
+ const result=await approveNeonWorkflowRun({durable:{
+  async get(){return{status:200,body:{run,nodes:[node]}};},
+  async approve(){calls++;return{status:202,body:{}};}
+ },runId,actorId:ownerId,approvalKey:"approval-key-123"});
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"APPROVAL_NODE_KIND_INVALID");
+ assert.equal(calls,0);
+});
