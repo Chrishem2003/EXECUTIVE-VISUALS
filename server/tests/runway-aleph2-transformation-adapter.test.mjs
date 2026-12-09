@@ -11,7 +11,7 @@ function fixture(){
  const runwayAdapter={
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
-  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
+  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued",metadata:{submittedAt:"2026-12-01T10:00:00.000Z"}};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
