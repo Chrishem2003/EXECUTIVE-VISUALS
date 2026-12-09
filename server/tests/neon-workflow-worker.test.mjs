@@ -55,7 +55,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async get(){return execution;},
   async getFinancialSettlementContext({runId:requestedRunId,jobId:requestedJobId,ownerId:requestedOwnerId}={}){return {
    state:"reserved",runId:requestedRunId||runId,jobId:requestedJobId||jobId,ownerId:requestedOwnerId||owner,
-   projectId:project,snapshotHash,quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[]
+   projectId:project,snapshotHash:execution.run.snapshotHash,quoteHash:"f".repeat(64),providerBudgetReservations:[],providerReservations:[]
   };},
   async finalizeFinancials(input){calls.financialFinalizations.push(input);if(!leaseValid)return {finalized:false};execution.run.status=input.status;return {finalized:true};},
   async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
