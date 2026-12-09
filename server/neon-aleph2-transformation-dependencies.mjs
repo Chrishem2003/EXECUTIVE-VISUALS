@@ -150,7 +150,8 @@ export async function createNeonAleph2TransformationDependencies({
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
    const workflowObjectPath=ownerId+"/"+projectId+"/"+object.assetId+"/original."+MIME_EXTENSION[asset.mediaType];
    const existing=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
-   const sameProvenance=record=>record?.metadata?.jobId===jobId&&record?.metadata?.transformationPlanId===planId&&
+   const sameProvenance=record=>record?.metadata?.jobId===jobId&&record?.metadata?.sourceAssetId===sourceAssetId&&
+    record?.metadata?.idempotencyKey===idempotencyKey&&record?.metadata?.transformationPlanId===planId&&
     record?.metadata?.taskId===taskId&&record?.metadata?.providerTaskId===providerTaskId&&
     record?.metadata?.requestHash===requestHash&&record?.metadata?.qaEvidenceId===qaEvidenceId&&
     record?.metadata?.costEvidenceId===costEvidenceId;
