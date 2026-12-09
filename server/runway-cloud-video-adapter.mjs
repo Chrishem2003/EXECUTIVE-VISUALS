@@ -448,7 +448,7 @@ export function createRunwayCloudVideoAdapter({
       }
     } : {}),
 
-    async submit(input) {
+    async submit(input, { job, idempotencyKey } = {}) {
       assertEnabled();
       if (!input || input.provider !== "runway" || input.model !== selectedModel) {
         throw fail("Runway job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
