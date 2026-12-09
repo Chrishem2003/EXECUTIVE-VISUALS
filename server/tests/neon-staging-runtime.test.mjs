@@ -490,12 +490,23 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const storage={async checkReadiness(){return{ready:true};}};
  const enabledEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
   VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"};
+ const bundle={adapters:[adapter],mediaIO:{async prepareInput(){},async publish(){}},
+  visualQa:{async inspect(){}},resolveActualCost:async()=>({}),
+  settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
+  authorizeJob:async()=>true,authorizeSubmit:async()=>true,
+  preflight:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})};
+ let factoryContext;
  const runtime=await createNeonStagingRuntime({env:enabledEnv,pool,storage,includeStorage:true,enableBatch178Persistence:false,
-  transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
-  transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
-  settleTransformationCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
-  authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
-  transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
+  transformationWorkerId:"worker-transform",
+  createTransformationDependencies:async context=>{factoryContext=context;return bundle;}});
+ assert.equal(factoryContext.pool,pool);
+ assert.equal(factoryContext.queue,runtime.queue);
+ assert.equal(factoryContext.plans,runtime.videoTransformations);
+ assert.equal(factoryContext.tasks,runtime.videoTransformations.tasks);
+ assert.equal(factoryContext.workflowAssets,runtime.workflowAssets);
+ assert.equal(factoryContext.financials,runtime.financials);
+ assert.equal(factoryContext.storage,storage);
+ assert.equal(factoryContext.workerId,"worker-transform");
  const status=await runtime.checkReadiness();
  assert.equal(status.videoTransformations.workerConfigured,true);
  assert.equal(status.videoTransformations.workerReady,true);
