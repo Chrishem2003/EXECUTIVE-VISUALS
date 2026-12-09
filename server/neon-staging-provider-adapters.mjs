@@ -169,9 +169,8 @@ export function createNeonStagingProviderAdapters({
       });
     };
     transformation = Object.freeze({ runwayAdapter, sourceResolver, validateOutputUrl });
-    adapters.push(runwayAdapter);
   }
-  if (adapters.length < 1) {
+  if (adapters.length < 1 && !transformation) {
     throw new Error("Neon staging requires at least one explicitly configured, billing-capable video provider adapter.");
   }
 
