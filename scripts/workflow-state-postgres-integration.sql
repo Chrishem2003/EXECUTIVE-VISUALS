@@ -103,6 +103,54 @@ BEGIN
   IF event_count <> 5 THEN RAISE EXCEPTION 'expected 5 atomic job events, got %',event_count; END IF;
 END $$;
 
+
+-- A live worker may extend only its own current lease. The same function
+-- rejects a wrong worker, a wrong token, and an already expired lease.
+INSERT INTO executive_visuals.jobs(
+  id,owner_id,job_type,status,input,lease_owner,lease_token,lease_expires_at
+) VALUES (
+  '88888888-8888-4888-8888-888888888888',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'workflow.execute','processing',
+  '{"runId":"99999999-9999-4999-8999-999999999999"}'::jsonb,
+  'heartbeat-worker','aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',clock_timestamp()+interval '30 seconds'
+);
+SET ROLE service_role;
+DO $
+DECLARE
+  ok boolean;
+  before_expiry timestamptz;
+  after_expiry timestamptz;
+  heartbeat_at timestamptz;
+BEGIN
+  SELECT lease_expires_at INTO before_expiry FROM executive_visuals.jobs
+  WHERE id='88888888-8888-4888-8888-888888888888';
+  ok := executive_visuals.heartbeat_workflow_lease_v1(
+    '88888888-8888-4888-8888-888888888888','heartbeat-worker',
+    'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    '99999999-9999-4999-8999-999999999999',180
+  );
+  IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'current lease heartbeat was rejected'; END IF;
+  SELECT lease_expires_at,lease_heartbeat_at INTO after_expiry,heartbeat_at
+  FROM executive_visuals.jobs WHERE id='88888888-8888-4888-8888-888888888888';
+  IF after_expiry <= before_expiry OR heartbeat_at IS NULL THEN
+    RAISE EXCEPTION 'lease expiry/heartbeat timestamp was not extended';
+  END IF;
+  ok := executive_visuals.heartbeat_workflow_lease_v1(
+    '88888888-8888-4888-8888-888888888888','wrong-worker',
+    'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    '99999999-9999-4999-8999-999999999999',180
+  );
+  IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'wrong worker heartbeat was accepted'; END IF;
+  ok := executive_visuals.heartbeat_workflow_lease_v1(
+    '88888888-8888-4888-8888-888888888888','heartbeat-worker',
+    'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    '99999999-9999-4999-8999-999999999999',180
+  );
+  IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'wrong token heartbeat was accepted'; END IF;
+END $;
+RESET ROLE;
+
 -- Expired lease and wrong worker must not change a workflow run.
 INSERT INTO executive_visuals.jobs(
   id,owner_id,job_type,status,input,lease_owner,lease_token,lease_expires_at
