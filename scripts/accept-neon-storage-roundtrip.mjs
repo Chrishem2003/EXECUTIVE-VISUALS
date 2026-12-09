@@ -72,10 +72,13 @@ export async function runNeonStorageRoundTrip(storage, { bucket = storage?.bucke
       const removed = await storage.remove(path);
       if (removed !== true) throw new Error("Private storage acceptance object cleanup was not confirmed.");
     } catch (cleanupError) {
+      const cleanupMessage = String(cleanupError?.message || cleanupError).slice(0, 300);
+      const message = "Private storage acceptance cleanup was not confirmed for temporary object " +
+        path + ": " + cleanupMessage;
       if (primaryError) {
-        throw new AggregateError([primaryError, cleanupError], "Private storage acceptance failed and its temporary object cleanup was not confirmed.");
+        throw new AggregateError([primaryError, cleanupError], message);
       }
-      throw cleanupError;
+      throw new Error(message, { cause: cleanupError });
     }
   }
 }
