@@ -212,6 +212,7 @@ test("composes direct Runway Aleph 2.0 transformation dependencies with private 
   assert.equal(typeof result.transformationDependencies.preflight, "function");
   assert.equal(result.readiness.transformation.model, "aleph2");
   assert.equal(result.readiness.transformation.billing, "terminal-task-cost");
+  assert.equal(result.readiness.transformation.qa, "ffprobe-plus-ffmpeg-full-decode");
   assert.equal(networkCalls, 0);
 });
 
