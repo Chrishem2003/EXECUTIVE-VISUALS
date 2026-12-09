@@ -43,6 +43,8 @@ export async function createNeonStagingRuntime({
   dubbingWebhookWorkerId = null,
   dubbingWebhookWorkerProcessOptions = {},
   transformationAdapters = null,
+  createTransformationDependencies = null,
+  transformationProvider = null,
   transformationMediaIO = null,
   transformationVisualQa = null,
   resolveTransformationActualCost = null,
@@ -115,34 +117,60 @@ export async function createNeonStagingRuntime({
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
     const transformationWorkerRequested = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true";
+    let resolvedTransformationDependencies = null;
+    if (transformationWorkerRequested && typeof createTransformationDependencies === "function") {
+      resolvedTransformationDependencies = await createTransformationDependencies({
+        env, pool, storage, queue, plans: videoTransformations, tasks: videoTransformations.tasks,
+        workflowAssets, financials, customerCredits: financials, provider: transformationProvider,
+        quoteCustomerCredits, workerId: transformationWorkerId, fetchImpl
+      });
+      if (!resolvedTransformationDependencies || typeof resolvedTransformationDependencies !== "object" ||
+          Array.isArray(resolvedTransformationDependencies)) {
+        throw new Error("Neon transformation dependency factory must return a complete runtime-owned dependency bundle.");
+      }
+    }
+    const resolvedTransformationAdapters = resolvedTransformationDependencies?.adapters ?? transformationAdapters;
+    const resolvedTransformationMediaIO = resolvedTransformationDependencies?.mediaIO ?? transformationMediaIO;
+    const resolvedTransformationVisualQa = resolvedTransformationDependencies?.visualQa ?? transformationVisualQa;
+    const resolvedTransformationActualCost = resolvedTransformationDependencies?.resolveActualCost ?? resolveTransformationActualCost;
+    const resolvedTransformationSettlement = resolvedTransformationDependencies?.settleCustomerCredits ?? settleTransformationCustomerCredits;
+    const resolvedTransformationAuthorization = resolvedTransformationDependencies?.authorizeJob ?? authorizeTransformationJob;
+    const resolvedTransformationSubmitAuthorization = resolvedTransformationDependencies?.authorizeSubmit ?? authorizeTransformationSubmit;
+    const resolvedTransformationPreflight = resolvedTransformationDependencies?.preflight ?? preflightTransformation;
+    const resolvedTransformationWorkerId = resolvedTransformationDependencies?.workerId ?? transformationWorkerId;
     let transformationAdapterRegistry = null;
     let transformationActualCostResolver = null;
     let transformationPreflightResolver = null;
-    if (transformationWorkerRequested && (!Array.isArray(transformationAdapters) || transformationAdapters.length < 1 ||
-        transformationAdapters.some(adapter => !adapter || typeof adapter.id !== "string" || !adapter.id.trim() || adapter.id.length > 80) ||
-        new Set(transformationAdapters.map(adapter => adapter.id)).size !== transformationAdapters.length ||
-        typeof transformationMediaIO?.prepareInput !== "function" || typeof transformationMediaIO?.publish !== "function" ||
-        typeof transformationVisualQa?.inspect !== "function" || typeof resolveTransformationActualCost !== "function" ||
-        typeof settleTransformationCustomerCredits !== "function" || typeof authorizeTransformationJob !== "function" ||
-        typeof transformationWorkerId !== "string" || !transformationWorkerId.trim())) {
+    if (transformationWorkerRequested && (!Array.isArray(resolvedTransformationAdapters) || resolvedTransformationAdapters.length < 1 ||
+        resolvedTransformationAdapters.some(adapter => !adapter || typeof adapter.id !== "string" || !adapter.id.trim() || adapter.id.length > 80) ||
+        new Set(resolvedTransformationAdapters.map(adapter => adapter.id)).size !== resolvedTransformationAdapters.length ||
+        resolvedTransformationAdapters.some(adapter => typeof adapter.submit !== "function" || typeof adapter.poll !== "function" || typeof adapter.download !== "function" || typeof adapter.preflight !== "function") ||
+        typeof resolvedTransformationMediaIO?.prepareInput !== "function" || typeof resolvedTransformationMediaIO?.publish !== "function" ||
+        typeof resolvedTransformationVisualQa?.inspect !== "function" || typeof resolvedTransformationActualCost !== "function" ||
+        typeof resolvedTransformationSettlement !== "function" || typeof resolvedTransformationAuthorization !== "function" ||
+        typeof resolvedTransformationSubmitAuthorization !== "function" ||
+        typeof resolvedTransformationWorkerId !== "string" || !resolvedTransformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
     if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
       throw new Error("Neon transformation worker requires explicitly configured private object storage with a readiness probe.");
     }
     if (transformationWorkerRequested) {
-      transformationAdapterRegistry = Object.fromEntries(transformationAdapters.map(adapter => [adapter.id, adapter]));
-      transformationActualCostResolver = resolveTransformationActualCost || createTransformationActualCostResolver(transformationAdapterRegistry);
-      transformationPreflightResolver = preflightTransformation || createTransformationPreflightResolver(transformationAdapterRegistry);
+      transformationAdapterRegistry = Object.fromEntries(resolvedTransformationAdapters.map(adapter => [adapter.id, adapter]));
+      transformationActualCostResolver = resolvedTransformationActualCost || createTransformationActualCostResolver(transformationAdapterRegistry);
+      transformationPreflightResolver = resolvedTransformationPreflight || createTransformationPreflightResolver(transformationAdapterRegistry);
     }
     const transformationWorker = transformationWorkerRequested
       ? createNeonVideoTransformationWorker({
           queue, plans: videoTransformations, tasks: videoTransformations.tasks,
-          mediaIO: transformationMediaIO, visualQa: transformationVisualQa,
+          mediaIO: resolvedTransformationMediaIO, visualQa: resolvedTransformationVisualQa,
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
-          settleCustomerCredits: settleTransformationCustomerCredits,
-          authorizeJob: authorizeTransformationJob, workerId: transformationWorkerId, env
+          settleCustomerCredits: resolvedTransformationSettlement,
+          authorizeJob: async context => {
+            if (context?.operation === "submit" && await resolvedTransformationSubmitAuthorization(context) !== true) return false;
+            return await resolvedTransformationAuthorization(context) === true;
+          }, workerId: resolvedTransformationWorkerId, env
         })
       : null;
     const transformationWorkerProcess = transformationWorker
@@ -319,10 +347,10 @@ export async function createNeonStagingRuntime({
         if (!transformationWorker || !transformationWorkerProcess) {
           throw Object.assign(new Error("Neon video-transformation dispatch is disabled; no job was created."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
-        if (typeof authorizeTransformationSubmit !== "function") {
+        if (typeof resolvedTransformationSubmitAuthorization !== "function") {
           throw new Error("Neon transformation submission requires an explicit authenticated project-authorization callback.");
         }
-        const allowed = await authorizeTransformationSubmit({ ownerId, projectId, planId, operation: "submit" });
+        const allowed = await resolvedTransformationSubmitAuthorization({ ownerId, projectId, planId, operation: "submit" });
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
         if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
