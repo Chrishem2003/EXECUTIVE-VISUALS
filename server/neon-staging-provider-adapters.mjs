@@ -134,7 +134,7 @@ export function createNeonStagingProviderAdapters({
   let sourceResolver = null;
   if (runwayRouterRequested || runwayAleph2Requested) {
     sourceResolver = createRunwaySourceAssetResolver({
-      assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
+      assets: privateAssets.assets, storage: privateAssets.storage, fetchImpl, supabaseUrl: env.SUPABASE_URL,
       storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
       neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
     });
