@@ -163,9 +163,13 @@ test("rejects malformed durable execution envelopes and node checkpoints",async(
  }
 });
 
-test("approval fails closed for multiple pending nodes or a checkpoint missing from the immutable snapshot",async()=>{
- for(const nodes of [[node,{...node,nodeId:"approval-2"}],[node]]){
-  const run=nodes.length===1?{...baseRun,snapshot:{nodes:[]}}:baseRun;
+test("approval fails closed for ambiguous, missing or misindexed immutable checkpoints",async()=>{
+ const cases=[
+  {run:baseRun,nodes:[node,{...node,nodeId:"approval-2"}]},
+  {run:{...baseRun,snapshot:{nodes:[]}},nodes:[node]},
+  {run:baseRun,nodes:[{...node,nodeIndex:1}]}
+ ];
+ for(const {run,nodes} of cases){
   const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run,nodes}};},async approve(){throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
   assert.equal(result.status,503);
   assert.match(result.body.error.code,/NEON_WORKFLOW_APPROVAL_(AMBIGUOUS|NODE_INVALID)/);
