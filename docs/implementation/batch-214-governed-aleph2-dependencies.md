@@ -8,7 +8,7 @@
 - Composes the transformation adapter inside the canonical Neon runtime using the existing pool, queue, plan/task repositories, workflow asset repository, financial ledger and customer-credit policy.
 - Resolves source and keyframe bytes from owner/project-scoped private asset metadata, checks size/SHA-256, and probes the actual source media before provider upload.
 - Publishes outputs by copying verified private bytes into the canonical owner/project/asset workflow object path, then registers and re-reads the durable workflow asset receipt.
-- Runs technical media QA using FFprobe stream/duration/frame checks and a complete FFmpeg decode with `-xerror`; unknown or failed checks do not pass.
+- Runs technical media QA using FFprobe stream/duration/frame checks and a complete FFmpeg decode with `-xerror`; hard failures block publication, while unrun optional signal checks remain explicit review warnings in the durable QA evidence.
 - Reconciles Runway's exact task-level linked-workspace usage and refund rows, then applies the existing USD-to-customer-credit policy and idempotent Neon settlement RPC.
 - Persists provider cost evidence through the transformation executor result and rechecks the queue lease before customer-credit settlement.
 - Adds focused tests for factory gates, source resolution, provider submission, private output promotion, technical QA and financial settlement.
