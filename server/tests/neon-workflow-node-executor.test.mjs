@@ -786,3 +786,54 @@ test("speech generation preserves voice consent evidence across preflight, submi
   assert.equal(checkpoint.identityConsentState,"verified");
  }
 });
+
+
+test("video generation passes the verified consent audit into the adapter and final durable output",async()=>{
+ const checkpoints=[];
+ const expected=[{profileId:"character-a",scope:"face-animation",basis:"fictional"}];
+ let providerCalls=0;
+ const videoAdapter={supported:true,async execute(input){
+  providerCalls++;
+  assert.deepEqual(input.identityConsent,expected);
+  assert.deepEqual(checkpoints[0].identityConsent,expected);
+  return{provider:"runway",model:"model-router",providerTaskId:"runway-task-522",
+   assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"runway:task-522"};
+ }};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter,workspaceContext:async()=>({document:{
+  characters:[{id:"character-a",consent:{kind:"fictional"}}]
+ }})});
+ const output=await execute({node:{id:"video-consent-audit",kind:"video.generate",config:{identityProfileId:"character-a"}},
+  job,run,financialContext:{state:"reserved"},idempotencyKey:"workflow:"+run.ownerId+":video-consent-audit",
+  persistCheckpoint:async value=>{checkpoints.push(value);}});
+ assert.equal(providerCalls,1);
+ assert.deepEqual(output.identityConsent,expected);
+ assert.equal(checkpoints[0].identityConsentState,"verified");
+});
+
+test("dubbing consent remains attached to the durable asynchronous provider task receipt",async()=>{
+ const checkpoints=[];
+ const expected=[{profileId:"character-a",scope:"voice",basis:"fictional"}];
+ let providerCalls=0;
+ const audioAdapter={provider:"elevenlabs",
+  async generateSpeech(){return{};},async generateSoundEffect(){return{};},
+  async createDubbing(input){
+   providerCalls++;
+   assert.deepEqual(input.identityConsent,expected);
+   await input.onSubmitting({model:"dubbing_v2",operation:"dubbing",requestHash:"c".repeat(64)});
+   return{provider:"elevenlabs",status:"queued",projectId:"provider-project-1",languageId:"provider-language-1"};
+  }
+ };
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter,workspaceContext:async()=>({document:{
+  characters:[{id:"character-a",consent:{kind:"fictional"}}]
+ }})});
+ await assert.rejects(()=>execute({node:{id:"dubbing-consent-audit",kind:"audio.dubbing.create",config:{
+  identityProfileId:"character-a",sourceAssetId:assetId,targetLanguage:"fr",sourceDurationSeconds:4,estimate:{maximumUsd:2}
+ }},job,run,idempotencyKey:"workflow:"+run.ownerId+":dubbing-consent-audit",
+  persistCheckpoint:async value=>{checkpoints.push(value);}}),error=>error.code==="WORKFLOW_NODE_DEFERRED");
+ assert.equal(providerCalls,1);
+ assert.equal(checkpoints.length,3);
+ for(const checkpoint of checkpoints){
+  assert.deepEqual(checkpoint.identityConsent,expected);
+  assert.equal(checkpoint.identityConsentState,"verified");
+ }
+});
