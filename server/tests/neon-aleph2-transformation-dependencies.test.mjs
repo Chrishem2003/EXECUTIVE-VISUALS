@@ -93,7 +93,9 @@ test("private output publication copies to canonical owner/project storage and r
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
- const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId});
+ const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId,
+  jobId:"99999999-9999-4999-8999-999999999999",planId:"88888888-8888-4888-8888-888888888888",
+  taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha});
  const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
  const providerEvidence="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
  const published=await deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
