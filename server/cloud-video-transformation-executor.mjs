@@ -31,7 +31,7 @@ export function createCloudVideoTransformationExecutor({
 }={}){
  const required=[
   [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
-  [tasks,"markSubmitted"],[tasks,"markSubmissionUnknown"],[tasks,"markProcessing"],
+  [tasks,"markSubmitted"],[tasks,"markSubmissionUnknown"],[tasks,"markProcessing"],[tasks,"get"],
   [tasks,"markFailed"],[tasks,"markSucceeded"],[mediaIO,"prepareInput"],
   [mediaIO,"publish"],[visualQa,"inspect"]
  ];
