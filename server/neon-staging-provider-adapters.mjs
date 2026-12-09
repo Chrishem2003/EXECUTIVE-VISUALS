@@ -204,7 +204,7 @@ export function createNeonStagingProviderAdapters({
       metadata: "supabase",
       billing: adapters.length === 1
         ? (adapters[0].provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost")
-        : "provider-specific-task-cost"
+        : adapters.length === 0 && transformation ? "runway-linked-workspace-task-usage" : "provider-specific-task-cost"
     })
   });
 }
