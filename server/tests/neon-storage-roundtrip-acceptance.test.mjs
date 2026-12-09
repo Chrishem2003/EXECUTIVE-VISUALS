@@ -54,9 +54,13 @@ test("removes the temporary object when checksum or receipt verification fails",
   assert.equal(f.calls.at(-1)[0],"remove");
 });
 
-test("reports cleanup failure rather than claiming acceptance succeeded",async()=>{
+test("reports the exact temporary object path when cleanup cannot be confirmed",async()=>{
   const f=storageFixture({removeResult:false});
-  await assert.rejects(runNeonStorageRoundTrip(f.storage),/cleanup was not confirmed/);
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),error=>{
+    assert.match(error.message,/cleanup was not confirmed/);
+    assert.match(error.message,/[0-9a-f-]{36}\\/acceptance\\/[0-9a-f-]{36}\\.txt/);
+    return true;
+  });
 });
 
 test("does not attempt an object write when private bucket readiness fails",async()=>{
