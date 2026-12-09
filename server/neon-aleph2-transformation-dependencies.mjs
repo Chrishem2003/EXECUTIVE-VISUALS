@@ -93,7 +93,7 @@ export async function createNeonAleph2TransformationDependencies({
  const adapter=createRunwayAleph2TransformationAdapter({
   runwayAdapter,
   validateOutputUrl:runway.validateOutputUrl,
-  capabilities:{operations:["object_replace","background_replace"],preserves:["camera_motion","timing","composition"],
+  capabilities:{operations:["object_replace","background_replace"],preserves:["camera_motion","timing","composition","source_audio"],
    maxDurationSeconds:30,maxKeyframes:5,maxReferenceImages:0}
  });
  const adapterRegistry=Object.freeze({[adapter.id]:adapter});
