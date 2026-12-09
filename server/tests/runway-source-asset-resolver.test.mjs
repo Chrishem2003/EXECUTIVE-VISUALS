@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
@@ -7,10 +8,10 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
-    size: bytes.length, storageBucket: "executive-visuals-media",
+    size: bytes.length, sha256, storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
   const calls = [];
@@ -21,7 +22,7 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
   return {
     calls,
     resolver: createRunwaySourceAssetResolver({
-      assets, supabaseUrl: "https://storage.example.com",
+      assets, supabaseUrl: "https://storage.example.com", storageProvider,
       fetchImpl: fetchImpl || (async () => new Response(bytes, {
         status: 200, headers: { "content-type": mediaType, "content-length": String(bytes.length) }
       })),
@@ -43,6 +44,16 @@ test("Runway source preparation reads only authorized project-scoped private ass
   assert.equal(calls[0][1].ownerId, OWNER);
   assert.equal(calls[1][1].ownerId, OWNER);
   assert.equal(calls[1][1].expiresIn, 300);
+});
+
+test("Runway Aleph2 source preparation inherits the project scope from its claimed job", async () => {
+  const { resolver } = fixture();
+  const result = await resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } });
+  assert.equal(result.sourceVideo.buffer.length, bytes.length);
+  assert.equal(result.sourceMetadata.durationSeconds, 11.2);
 });
 
 test("Runway source preparation rejects cross-project asset references", async () => {
