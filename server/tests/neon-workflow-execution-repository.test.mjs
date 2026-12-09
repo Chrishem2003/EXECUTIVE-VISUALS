@@ -311,4 +311,6 @@ test("lists project executions across owners with a strict project and workflow 
  await assert.rejects(oversized.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
  const empty=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:null}]})}});
  assert.deepEqual(await empty.listForProject({workflowId,projectId}),[]);
+ const duplicate=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[runs[0],runs[0]]}]})}});
+ await assert.rejects(duplicate.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });
