@@ -111,23 +111,6 @@ export function createSeasonOtioConformApprovalStore(pool,{idFactory=randomUUID,
       });
     },
 
-    async consume({actorId,projectId,approvalId}={}){
-      const actor=textValue(actorId,"actorId"),project=textValue(projectId,"projectId"),id=textValue(approvalId,"approvalId");
-      return withCorePostgresActorTransaction(pool,actor,async client=>{
-        const timestamp=new Date(now()).toISOString();
-        const result=await client.query(
-          `UPDATE executive_visuals_core.season_otio_conform_approvals
-           SET status='consumed',consumed_at=$4
-           WHERE project_id=$1 AND id=$2 AND approved_by=$3 AND status='approved'
-           RETURNING *`,
-          [project,id,actor,timestamp]
-        );
-        if(!result.rows[0])return null;
-        await audit(client,actor,project,"season.otio.conform.consumed",id,{consumedAt:timestamp});
-        return mapApproval(result.rows[0]);
-      });
-    },
-
     async revoke({actorId,projectId,approvalId}={}){
       const actor=textValue(actorId,"actorId"),project=textValue(projectId,"projectId"),id=textValue(approvalId,"approvalId");
       return withCorePostgresActorTransaction(pool,actor,async client=>{
