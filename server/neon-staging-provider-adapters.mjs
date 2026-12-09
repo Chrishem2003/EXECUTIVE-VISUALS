@@ -63,7 +63,7 @@ export function createNeonStagingProviderAdapters({
     }
     const hosts = String(env.RUNWAY_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
     if (hosts.length < 1 || hosts.length > 100 ||
-        hosts.some(host => !/^(?:\\*\\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
+        hosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
       throw new Error("Runway output ingestion requires an explicit bounded RUNWAY_OUTPUT_HOSTS allowlist.");
     }
     runwayOutputHosts.push(...hosts);
@@ -75,7 +75,7 @@ export function createNeonStagingProviderAdapters({
     }
     const hosts = String(env.RUNWAY_ALEPH2_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
     if (hosts.length < 1 || hosts.length > 100 ||
-        hosts.some(host => !/^(?:\\*\\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
+        hosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
       throw new Error("Runway Aleph 2.0 output ingestion requires an explicit bounded RUNWAY_ALEPH2_OUTPUT_HOSTS allowlist.");
     }
     runwayOutputHosts.push(...hosts);
