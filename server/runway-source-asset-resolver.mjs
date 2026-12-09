@@ -233,14 +233,16 @@ export function createRunwaySourceAssetResolver({
           else resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
         });
       });
-      const warnings = result.stderr.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-      return Object.freeze({ passed: true, assetId, method: "ffmpeg-full-stream-decode", warningCount: warnings.length,
-        stderrSha256: createHash("sha256").update(result.stderr).digest("hex") });
+      const diagnostic = result.stderr.split(/\r?\n/).map(line => line.replaceAll(file, "[private-media]").trim()).filter(Boolean);
+      const warnings = diagnostic.slice(0, 10).map(line => line.slice(0, 240));
+      return Object.freeze({ passed: true, assetId, method: "ffmpeg-full-stream-decode", warningCount: diagnostic.length,
+        warnings: Object.freeze(warnings), stderrSha256: createHash("sha256").update(result.stderr).digest("hex") });
     } catch (error) {
       const diagnostic = String(error?.mediaStderr || "");
+      const lines = diagnostic.split(/\r?\n/).map(line => line.replaceAll(file, "[private-media]").trim()).filter(Boolean);
       return Object.freeze({ passed: false, assetId, method: "ffmpeg-full-stream-decode",
         code: String(error?.code || "FFMPEG_DECODE_FAILED").slice(0, 80),
-        warningCount: diagnostic.split(/\r?\n/).filter(Boolean).length,
+        warningCount: lines.length, warnings: Object.freeze(lines.slice(0, 10).map(line => line.slice(0, 240))),
         stderrSha256: createHash("sha256").update(diagnostic).digest("hex") });
     } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
   }
