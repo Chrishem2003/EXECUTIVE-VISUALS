@@ -174,16 +174,16 @@ export function createCloudVideoTransformationExecutor({
    await sleepImpl(pollIntervalMs,signal);
   }
   if(providerState!=="SUCCEEDED")throw fail("Transformation provider polling limit was reached; the task remains recoverable.","VIDEO_TRANSFORM_POLL_LIMIT");
+  const persistedTask=await tasks.get(task.id);
+  if(!persistedTask||typeof persistedTask.providerSubmittedAt!=="string"||
+     !Number.isFinite(Date.parse(persistedTask.providerSubmittedAt)))
+   throw fail("Durable provider submission timestamp is missing; exact task-usage reconciliation is blocked before output ingestion.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   await ensureLease(lease,signal);
   const output=await adapter.download({taskId:providerTaskId,result,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
   const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
    throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-  const persistedTask=await tasks.get(task.id);
-  if(!persistedTask||typeof persistedTask.providerSubmittedAt!=="string"||
-     !Number.isFinite(Date.parse(persistedTask.providerSubmittedAt)))
-   throw fail("Durable provider submission timestamp is missing; exact task-usage reconciliation is blocked.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
    providerTaskId,result,request,task:persistedTask,providerSubmittedAt:persistedTask.providerSubmittedAt});
   if(!cost||!Number.isSafeInteger(cost.actualCostMicros)||cost.actualCostMicros<0||
