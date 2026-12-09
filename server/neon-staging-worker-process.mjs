@@ -118,7 +118,7 @@ export async function startNeonStagingWorkerProcess({
         ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
         : null,
       quoteCustomerCredits,
-      workerAdapters: provider.adapters,
+      workerAdapters: provider.adapters.length > 0 ? provider.adapters : null,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
       createDubbingWebhookAudioAdapter,
