@@ -58,8 +58,8 @@ test("requires distinct job and provider-submission authorization callbacks",asy
   assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob,authorizeSubmit
  });
  assert.notEqual(deps.authorizeJob,deps.authorizeSubmit);
- assert.equal(await deps.authorizeSubmit({operation:"submit",adapterId:"runway:aleph2"}),true);
- assert.equal(await deps.authorizeSubmit({operation:"submit",adapterId:"runway:other"}),false);
+ assert.equal(await deps.authorizeSubmit({operation:"submit",adapterId:"runway:aleph2",ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333",jobId:"11111111-1111-4111-8111-111111111111"}),true);
+ assert.equal(await deps.authorizeSubmit({operation:"submit",adapterId:"runway:other",ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333",jobId:"11111111-1111-4111-8111-111111111111"}),false);
 });
 
 test("prepares Aleph 2.0 source and keyframes through the tenant-scoped private resolver",async()=>{
