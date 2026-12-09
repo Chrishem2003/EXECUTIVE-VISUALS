@@ -468,3 +468,41 @@ test("rejects identity use when recorded consent does not cover the requested wo
  await assert.rejects(()=>execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1"}},job,run}),error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
  assert.equal(calls,0);
 });
+
+
+test("video identity execution enforces every explicitly declared consent scope before provider invocation",async()=>{
+ const providerCalls=[];
+ const imageProfile={id:"character-1",consent:{kind:"authorized",scopes:["face-animation","lip-sync"],
+  evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
+ const videoAdapter={supported:true,async execute(){providerCalls.push("video");return{
+  provider:"runway",model:"model-router",providerTaskId:"task-512",assetIds:[assetId],
+  actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter,
+  workspaceContext:async()=>({document:{characters:[imageProfile]}})});
+ const node={id:"video-multiscope",kind:"video.generate",
+  config:{identityProfileId:"character-1",identityUseScopes:["face-animation","lip-sync"]},outputs:[{id:"video"}]};
+ await execute({node,job,run,financialContext:{state:"reserved"},
+  idempotencyKey:"workflow:run-1:video-multiscope",persistCheckpoint:async()=>{},assertLease:async()=>{}});
+ assert.deepEqual(providerCalls,["video"]);
+});
+
+test("video identity execution blocks when any declared consent scope is missing or malformed",async()=>{
+ let calls=0;
+ const profile={id:"character-1",consent:{kind:"authorized",scopes:["face-animation"],
+  evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
+ const videoAdapter={supported:true,async execute(){calls++;return{
+  provider:"runway",model:"model-router",providerTaskId:"task-512",assetIds:[assetId],
+  actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter,
+  workspaceContext:async()=>({document:{characters:[profile]}})});
+ const baseNode={id:"video-multiscope",kind:"video.generate",
+  config:{identityProfileId:"character-1",identityUseScopes:["face-animation","lip-sync"]}};
+ await assert.rejects(()=>execute({node:baseNode,job,run,financialContext:{state:"reserved"},
+  idempotencyKey:"workflow:run-1:video-multiscope",persistCheckpoint:async()=>{},assertLease:async()=>{}}),
+  error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
+ await assert.rejects(()=>execute({node:{...baseNode,config:{...baseNode.config,identityUseScopes:"lip-sync"}},
+  job,run,financialContext:{state:"reserved"},idempotencyKey:"workflow:run-1:video-malformed",
+  persistCheckpoint:async()=>{},assertLease:async()=>{}}),
+  error=>error.code==="IDENTITY_SCOPE_INVALID"&&error.blocked===true);
+ assert.equal(calls,0);
+});
