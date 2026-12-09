@@ -10,6 +10,7 @@
 - Verifies source and keyframe owner/project/media type/size/SHA-256, canonical private object paths and storage readiness receipts before signing or downloading.
 - Binds QA evidence to the exact job, plan, task, provider task and request hash; the full report is stored with the published workflow asset.
 - Persists the provider-accepted submission timestamp using additive Neon migration 0021; actual-usage reconciliation requires that timestamp and the exact provider task ID.
+- Tags Runway Aleph 2.0 tasks with opaque job/task IDs for linked-workspace usage attribution; no user PII is sent in provider tags.
 - Publishes outputs by copying verified private bytes into the canonical owner/project/asset workflow object path, then registers and re-reads the durable workflow asset receipt.
 - Runs technical media QA using FFprobe stream/duration/frame checks and a complete FFmpeg decode with `-xerror`; hard failures block publication, while unrun optional signal checks remain explicit review warnings in the durable QA evidence.
 - Reconciles Runway's exact task-level linked-workspace usage and refund rows, then applies the existing USD-to-customer-credit policy and idempotent Neon settlement RPC.
