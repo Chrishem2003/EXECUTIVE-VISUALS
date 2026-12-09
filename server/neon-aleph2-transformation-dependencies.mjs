@@ -170,9 +170,13 @@ export function createNeonAleph2TransformationDependencies({
    if(await authorizeJob({ownerId,projectId,operation:"visual_qa"})!==true)
     throw fail("Aleph 2.0 QA authorization was denied.","VIDEO_TENANT_AUTHORIZATION_DENIED");
    const outputId=output.privateObjects[0].assetId;
-   const [sourceMetadata,outputMetadata]=await Promise.all([
+   const [sourceMetadata,outputMetadata,decodeResult]=await Promise.all([
     sourceResolver.resolveMetadata({ownerId,projectId,assetId:source.id}),
-    sourceResolver.resolveMetadata({ownerId,projectId,assetId:outputId})
+    sourceResolver.resolveMetadata({ownerId,projectId,assetId:outputId}),
+    typeof sourceResolver.verifyReadable==="function"
+     ?sourceResolver.verifyReadable({ownerId,projectId,assetId:outputId}).catch(error=>({passed:false,assetId:outputId,
+       method:"ffmpeg-full-stream-decode",code:String(error?.code||"FFMPEG_DECODE_FAILED").slice(0,80)}))
+     :Promise.resolve({passed:false,assetId:outputId,method:"ffmpeg-full-stream-decode",code:"DECODER_VERIFICATION_UNAVAILABLE"})
    ]);
    const sourceDuration=Number(sourceMetadata.durationSeconds),outputDuration=Number(outputMetadata.durationSeconds);
    const frameTolerance=Math.max(0.5,2/Math.max(1,Number(sourceMetadata.frameRate)||1));
@@ -187,13 +191,18 @@ export function createNeonAleph2TransformationDependencies({
     sourceFrameRateSupported:Number.isFinite(sourceMetadata.frameRate)&&sourceMetadata.frameRate>0&&sourceMetadata.frameRate<=30,
     frameCountValid:Number.isSafeInteger(outputMetadata.frameCount)&&outputMetadata.frameCount>0,
     audioPreserved:!Number.isSafeInteger(sourceMetadata.audioStreamCount)||sourceMetadata.audioStreamCount===0||
-      Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0
+      Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0,
+    outputReadable:decodeResult?.passed===true&&decodeResult.assetId===outputId&&decodeResult.method==="ffmpeg-full-stream-decode"
    };
    const evidence={provider:"runway",model:"aleph2",sourceAssetId:source.id,outputAssetId:outputId,
     requestId:request?.requestId||null,checks,source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
      height:sourceMetadata.height,frameRate:sourceMetadata.frameRate,audioStreamCount:sourceMetadata.audioStreamCount??null},
     output:{durationSeconds:outputDuration,width:outputMetadata.width,height:outputMetadata.height,
-     frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount,audioStreamCount:outputMetadata.audioStreamCount??null}};
+     frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount,audioStreamCount:outputMetadata.audioStreamCount??null},
+    decode:{passed:decodeResult?.passed===true,method:decodeResult?.method||"ffmpeg-full-stream-decode",
+     warningCount:Number.isSafeInteger(decodeResult?.warningCount)?decodeResult.warningCount:null,
+     stderrSha256:HASH.test(String(decodeResult?.stderrSha256||""))?decodeResult.stderrSha256:null,
+     code:decodeResult?.code||null}};
    const evidenceId="sha256:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
    return Object.freeze({passed:Object.values(checks).every(value=>value===true),evidenceId,
     metadata:Object.freeze(evidence),qaType:"technical-media-integrity"});
@@ -214,5 +223,5 @@ export function createNeonAleph2TransformationDependencies({
  return Object.freeze({adapters:Object.freeze(Object.values(registry)),mediaIO,visualQa,
   resolveActualCost,preflight,authorizeJob,authorizeSubmit,workerId:null,
   readiness:Object.freeze({provider:"runway",model:"aleph2",source:"owner-scoped-private-assets",
-   output:"private-asset-registration",qa:"ffprobe-technical-media-integrity",billing:"terminal-task-cost"})});
+   output:"private-asset-registration",qa:"ffprobe-plus-ffmpeg-full-decode",billing:"terminal-task-cost"})});
 }
