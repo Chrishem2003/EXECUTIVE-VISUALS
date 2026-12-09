@@ -351,8 +351,9 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           sourceAssetId,subtitleAssetIds:result.subtitleAssetIds||[],actualAmounts:result.actualAmounts||[],
           evidenceIds:result.evidenceIds,evidenceReferences:result.evidenceReferences,settlementId:result.settlementId,
           settlementReference:result.settlementReference,actualAmount:result.actualAmount,currency:result.currency,
-          submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true});
-        await persistCheckpoint(output);
+          submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true,
+          ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+        await identityAudit.persistCheckpoint(output);
       }else{
         if(result.status!=="queued"||result.submissionState!=="submitted"||result.financialState!=="reserved")
           throw blocked("HeyGen translation was not durably journaled as a reserved asynchronous task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
@@ -360,8 +361,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{status:"queued",provider:"heygen",model:"video-translation",operation:"video.translate",
           translationIds:result.translationIds,targetLanguages:result.targetLanguages,sourceAssetId,
           submissionState:"submitted",financialState:"reserved",reservationId:result.reservationId||null,
-          replayed:result.replayed===true});
-        await persistCheckpoint(output);
+          replayed:result.replayed===true,...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+        await identityAudit.persistCheckpoint(output);
         throw Object.assign(new Error("HeyGen video translation is processing; workflow execution will resume after each language task is reconciled."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
       }
     }else if(node.kind==="video.generate"){
