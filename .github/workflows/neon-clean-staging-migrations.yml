@@ -19,6 +19,7 @@ on:
       - "server/tests/neon-elevenlabs-dubbing-event-repository.test.mjs"
       - "server/elevenlabs-dubbing-worker.mjs"
       - "server/tests/elevenlabs-dubbing-worker.test.mjs"
+      - "scripts/elevenlabs-dubbing-webhook-postgres-integration.sql"
       - "server/neon-elevenlabs-dubbing-event-repository.mjs"
       - "server/tests/neon-elevenlabs-dubbing-event-repository.test.mjs"
       - "server/elevenlabs-dubbing-worker.mjs"
@@ -88,7 +89,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Test migration runner and runtime role grant contracts
-        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs server/tests/neon-elevenlabs-dubbing-event-repository.test.mjs server/tests/elevenlabs-dubbing-worker.test.mjs
       - name: Wait for disposable PostgreSQL
         run: |
           for attempt in $(seq 1 30); do
@@ -107,5 +108,7 @@ jobs:
           psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select c.relname as tablename, c.relrowsecurity as rowsecurity, c.relforcerowsecurity as forcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='executive_visuals' and c.relkind='r' order by c.relname"
       - name: Verify workflow execution creation, fencing, checkpoints and role grants
         run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
+      - name: Verify Dubbing webhook project scope and state reconciliation
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/elevenlabs-dubbing-webhook-postgres-integration.sql
       - name: Verify idempotent rerun and checksum lock
         run: node scripts/apply-neon-postgres-migrations.mjs
