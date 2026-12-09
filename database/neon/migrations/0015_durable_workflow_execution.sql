@@ -375,9 +375,29 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_APPROVAL_NODE_KIND_INVALID' USING ERRCODE='22023';
   END IF;
   v_expected_index:=NULL;
+  IF v_run.snapshot ? 'runPlan'
+    AND jsonb_typeof(v_run.snapshot->'runPlan') IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_RUN_PLAN_INVALID' USING ERRCODE='22023';
+  END IF;
   IF jsonb_typeof(v_run.snapshot->'runPlan')='object'
     AND (v_run.snapshot->'runPlan' ? 'includedNodeIds') THEN
-    IF jsonb_typeof(v_run.snapshot->'runPlan'->'includedNodeIds') IS DISTINCT FROM 'array' THEN
+    IF jsonb_typeof(v_run.snapshot->'runPlan'->'includedNodeIds') IS DISTINCT FROM 'array'
+      OR jsonb_array_length(v_run.snapshot->'runPlan'->'includedNodeIds') NOT BETWEEN 1 AND 500
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_run.snapshot->'runPlan'->'includedNodeIds') item(value)
+        WHERE jsonb_typeof(item.value) IS DISTINCT FROM 'string'
+      )
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(v_run.snapshot->'runPlan'->'includedNodeIds') item(value)
+        GROUP BY item.value HAVING count(*)>1
+      )
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(v_run.snapshot->'runPlan'->'includedNodeIds') item(value)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(v_run.snapshot->'nodes') graph_node(value)
+          WHERE graph_node.value->>'id'=item.value
+        )
+      ) THEN
       RAISE EXCEPTION 'WORKFLOW_APPROVAL_RUN_PLAN_INVALID' USING ERRCODE='22023';
     END IF;
     SELECT (item.ordinality-1)::integer INTO v_expected_index
