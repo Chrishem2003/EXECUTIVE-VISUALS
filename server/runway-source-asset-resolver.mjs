@@ -88,9 +88,12 @@ export function createRunwaySourceAssetResolver({
       if (typeof storage?.verifyObject !== "function") {
         throw fail("Aleph 2.0 source and keyframe assets require canonical private-object readiness verification.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
       }
-      await storage.verifyObject(asset.objectPath, {
+      const verified=await storage.verifyObject(asset.objectPath, {
         expectedSize: asset.size, expectedSha256: String(asset.sha256).toLowerCase(), contentType: asset.mediaType
       });
+      if(!verified||verified.path!==asset.objectPath||verified.size!==asset.size||
+         verified.sha256!==String(asset.sha256).toLowerCase()||verified.contentType!==asset.mediaType)
+       throw fail("Canonical private object is not in its expected ready state.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
     if (!signed?.asset || signed.asset.id !== assetId || requireChecksum && signed.asset.ownerId !== ownerId ||
