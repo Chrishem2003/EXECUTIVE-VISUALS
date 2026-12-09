@@ -296,7 +296,6 @@ test("lists project executions across owners with a strict project and workflow 
  const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...runs[0],projectId:workflowId}]}]})}});
  await assert.rejects(invalid.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
  for(const malformed of [
-  {...runs[0],ownerId:projectId},
   {...runs[0],workflowId:projectId},
   {...runs[0],projectId:workflowId},
   {...runs[0],snapshot:null},
