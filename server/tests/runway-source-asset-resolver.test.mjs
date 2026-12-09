@@ -8,7 +8,7 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
     size: bytes.length, sha256, storageBucket: "executive-visuals-media",
@@ -22,7 +22,7 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
   return {
     calls,
     resolver: createRunwaySourceAssetResolver({
-      assets, supabaseUrl: "https://storage.example.com",
+      assets, supabaseUrl: "https://storage.example.com", storageProvider,
       fetchImpl: fetchImpl || (async () => new Response(bytes, {
         status: 200, headers: { "content-type": mediaType, "content-length": String(bytes.length) }
       })),
