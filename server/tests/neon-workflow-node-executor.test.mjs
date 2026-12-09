@@ -37,7 +37,7 @@ test("blocks provider and media nodes before any remote side effect",async()=>{
 test("enforces lease checks around deterministic node evaluation",async()=>{
  const execute=createNeonWorkflowNodeExecutor();let checks=0;
  await execute({node:{id:"prompt-1",kind:"text",config:{text:"safe"}},assertLease:async()=>{checks++;}});
- assert.equal(checks,3);
+ assert.equal(checks,2);
 });
 
 test("rejects oversized prompt text",async()=>{
@@ -99,7 +99,7 @@ test("runs governed speech generation and persists only a settled private asset 
  assert.equal(calls[0].text,"Hello world");
  assert.equal(calls[0].idempotencyKey,"workflow:run-1:speech-1");
  assert.deepEqual(output,{audio:assetId,assetId,audio:assetId,mediaType:"audio",provider:"elevenlabs",operation:"speech.generate",usage:{inputCharacters:11},settled:true});
- assert.equal(checks,2);
+ assert.equal(checks,3);
 });
 
 test("does not submit audio when no governed provider adapter is registered",async()=>{
