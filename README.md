@@ -1,28 +1,28 @@
-# Current release status — 8 December 2026
+# Current release status — 9 December 2026
 
-**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that feature-branch code is merged, deployed or accepted in live staging.
+**Public release decision: NOT APPROVED.** This checkpoint distinguishes mainline implementation from unmerged feature branches, CI verification, live staging acceptance and production acceptance.
 
-**Current GitHub main:** `372859d28568a27721024b0ad7b071b3c461f475` (8 December documentation checkpoint). **Latest production deployment:** not re-verified; do not infer deployment from GitHub main.
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511`. Quality checks, Release integration gate and Google Drive export recovery passed on this exact main SHA. **Latest production deployment:** not re-verified; do not infer deployment from GitHub main.
 
 ## Verified implementation status
 
-- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports SQLite-backed helpers from `server/db.mjs` for workflow runs, node runs, project workspace context, asset authorization and model usage. The Neon runtime and cloud worker are not yet the API's single workflow source of truth. This remains the central cutover blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
-- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The customer journey must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests work together.
-- [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276) is the open draft parent integration from Batch 379 to main. Its exact head `54329ad` passed the current Quality, build, PostgreSQL, Neon workflow, billing, financial and release checks, but the PR is not merged and is not live staging acceptance.
-- [PR #1361](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1361) is the draft Batch 460 integration from the Batch 451 feature chain back into the Batch 379 parent. It consolidates Batches 431–459: core PostgreSQL workspace/tenant isolation, Supabase-canonical workflow definitions, durable Neon execution, governed providers, private storage, Series Producer/OTIO, deterministic branch/export, FFmpeg media, quality gates, timeline rendering and measured compute settlement. Fresh exact-head CI and staging acceptance are required.
-- Constituent feature-branch verification is not production acceptance. Batch 459 recorded 30 successful checks and 1 skipped check; its hosted storage, database migration and runtime gates remain disabled. Migration `0030_workflow_internal_ffmpeg_compute_settlement.sql` has not been applied to hosted staging or production.
-- The Batch 444 storage work was integrated into the Batch 451 feature chain by PR #1356; PR #1337 was closed as superseded, not discarded. Batches #1339, #1340 and #1341 were likewise integrated into the feature chain, not merged to main.
+- The active application workflow executor on main (`server/workflow-executor.mjs`) still uses SQLite-backed helpers for workflow runs, node runs, project workspace context, asset authorization and model usage. The Neon runtime and cloud worker are not yet the API's single workflow source of truth. This remains the central cutover blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- End-to-end productization remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). Customer readiness requires one connected UI → API → authorization → persistence → worker → delivery path.
+- The current durable-workflow integration chain is draft/open and unmerged: [PR #1424](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1424) (Batch 538, shared lifecycle repository contract), [PR #1425](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1425) (Batch 539, staging API/worker composition), [PR #1426](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1426) (Batch 540, shared lifecycle repository across adapters), [PR #1427](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1427) (Batch 541, durable API route precedence), and [PR #1428](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1428) (Batch 542, non-blocking post-commit audit).
+- Batches 538, 539 and 540 passed their exact-head quality, Neon workflow execution and applicable financial/billing checks. Batch 541's financial, PostgreSQL financial and billing checks passed, but its exact-head Quality checks were still in progress at this checkpoint. Batch 542's financial intelligence check passed; its Neon workflow integration and billing checks were in progress and Quality checks were queued. Do not describe Batches 541–542 as fully green until their exact-head workflows finish.
+- Batch 542 addresses a post-commit reporting defect: secondary audit-sink failure no longer converts a committed workflow creation or approval resume into an API failure. Regression tests cover both paths. This code remains on an unmerged feature branch.
+- The earlier Core PostgreSQL/Series Producer sequence [PR #1417–#1421](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pulls?q=is%3Apr+is%3Aopen) remains draft/stacked; review and integrate dependency order before merging. The OTIO conform approval/persistence work is not hosted-staging acceptance.
 - The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. Do not restart/redeploy the service or use a new export endpoint as a recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or verified host-support recovery path.
 
 ## Release blockers that remain
 
 1. One PostgreSQL source of truth for workflow runs, nodes, approvals, cancellation, recovery, workspace context, asset authorization, usage and cost accounting; no SQLite fallback or dual-write.
-2. Durable queue/worker lease, heartbeat, fencing, retries, cancellation, crash recovery and duplicate-delivery acceptance.
+2. Durable queue/worker lease, heartbeat, fencing, retries, cancellation, crash recovery and duplicate-delivery acceptance in isolated staging.
 3. Private object-storage upload/read-back, tenant isolation, revocation, publication and recovery acceptance on the canonical staging service.
 4. Exact provider quote → explicit approval → reservation → execution → actual-cost settlement/refund/release with idempotent ledger evidence.
 5. Complete customer journey: brief → editable storyboard → approved generation → private assets → timeline → finishing/QC → client review → delivery receipt.
 6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, tested backups/restore and operational alert delivery.
-7. Fresh exact-head CI and manual staging acceptance for every release-critical stack.
+7. Fresh exact-head CI and authenticated manual staging acceptance for every release-critical stack.
 
 ## Safety and deployment boundary
 
