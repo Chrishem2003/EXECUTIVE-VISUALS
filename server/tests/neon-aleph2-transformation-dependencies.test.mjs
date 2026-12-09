@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createNeonAleph2TransformationDependencies } from "../neon-aleph2-transformation-dependencies.mjs";
 
 const ownerId="22222222-2222-4222-8222-222222222222";
@@ -7,8 +8,8 @@ const projectId="33333333-3333-4333-8333-333333333333";
 const sourceAssetId="44444444-4444-4444-8444-444444444444";
 const outputAssetId="66666666-6666-4666-8666-666666666666";
 const providerTaskId="77777777-7777-4777-8777-777777777777";
-const sha="a".repeat(64);
 const bytes=Buffer.from("private verified video bytes");
+const sha=createHash("sha256").update(bytes).digest("hex");
 const sourceMetadata={durationSeconds:8.01,frameRate:24,width:1920,height:1080};
 const env={NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true"};
 
