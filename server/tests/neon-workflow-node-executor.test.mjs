@@ -652,3 +652,23 @@ test("malformed identity profile record IDs are blocked before provider executio
   error=>error.code==="IDENTITY_PROFILE_INVALID"&&error.blocked===true);
  assert.equal(providerCalls,0);
 });
+
+
+test("duplicate project identity profile IDs are rejected as ambiguous before provider execution",async()=>{
+ let providerCalls=0,workspaceCalls=0;
+ const imageAdapter={supported:true,async execute(){providerCalls++;return{
+  provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
+  evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter,workspaceContext:async()=>{
+  workspaceCalls++;
+  return{document:{characters:[
+   {id:"character-duplicate",consent:{kind:"fictional"}},
+   {id:" character-duplicate ",consent:{kind:"fictional"}}
+  ]}};
+ }});
+ await assert.rejects(()=>execute({node:{id:"image-ambiguous-identity",kind:"image.generate",
+  config:{identityProfileId:"character-duplicate"}},job,run}),
+  error=>error.code==="IDENTITY_PROFILE_NOT_FOUND"&&error.blocked===true);
+ assert.equal(workspaceCalls,1);
+ assert.equal(providerCalls,0);
+});
