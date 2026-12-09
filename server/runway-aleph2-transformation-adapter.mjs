@@ -145,13 +145,16 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     privateIngestion:Object.freeze(ingestion),privateObjects:Object.freeze([...privateObjects]),
     assetIds:Object.freeze(privateObjects.map(object=>object.assetId))});
   },
-  async resolveActualCost({providerTaskId,result,job,request}={}){
+  async resolveActualCost({providerTaskId,result,job,request,task,providerSubmittedAt}={}){
+   const submittedAt=task?.providerSubmittedAt||providerSubmittedAt;
+   if(typeof submittedAt!=="string"||!Number.isFinite(Date.parse(submittedAt)))
+    throw fail("Durable provider-accepted submission timestamp is required for exact Runway usage reconciliation.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    const resolved=await runwayAdapter.resolveActualCost({
     provider:"runway",model:"aleph2",
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
     task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
-    submissionMetadata:{submittedAt:job?.created_at||job?.createdAt}
+    submissionMetadata:{submittedAt:new Date(submittedAt).toISOString()}
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
