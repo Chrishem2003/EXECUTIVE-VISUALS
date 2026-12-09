@@ -258,9 +258,10 @@ export function createRunwaySourceAssetResolver({
     const check = executable => new Promise((resolve, reject) => {
       execFileImpl(executable, ["-version"], {
         timeout: Math.min(timeoutMs, 10000), maxBuffer: 16 * 1024, windowsHide: true
-      }, (error, stdout) => {
-        if (error) reject(fail("Required media executable is unavailable: " + executable + ".", "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE"));
-        else resolve(String(stdout || "").split(/\r?\n/)[0].slice(0, 160));
+      }, (error, stdout, stderr) => {
+        const versionLine = String(stdout || stderr || "").split(/\r?\n/).find(line => line.trim()) || "";
+        if (error || !versionLine) reject(fail("Required media executable is unavailable or returned no version evidence: " + executable + ".", "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE"));
+        else resolve(versionLine.slice(0, 160));
       });
     });
     const [probeVersion,decodeVersion] = await Promise.all([check(ffprobePath),check(ffmpegPath)]);
