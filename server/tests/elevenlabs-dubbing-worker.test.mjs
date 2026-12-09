@@ -37,7 +37,7 @@ function eventRepository(){
   finishDubbingWebhookEvent:async input=>processed.push(input),
   retryDubbingWebhookEvent:async input=>retried.push(input),
   findDubbingTaskByProviderIds:async()=>({provider:"elevenlabs",ownerId,projectScopeId}),
-  markDubbingProjectState:async input=>projectStates.push(input),
+  markDubbingProjectState:async input=>{projectStates.push(input);return 1;},
   markDubbingTaskState:async input=>taskStates.push(input),
   claimDubbingReconciliationBatch:async()=>[],
   finishDubbingReconciliationTask:async input=>reconciled.push(input)
@@ -215,4 +215,18 @@ test("polling reconciliation restores project readiness when the ready webhook w
 test("webhook ingress returns a retryable persistence failure when Neon is temporarily unavailable",async()=>{
  const handler=createElevenLabsDubbingWebhookHandler({secret,repository:{enqueueDubbingWebhookEvent:async()=>{throw new Error("database unavailable");}},nowSeconds:()=>nowSeconds});
  await assert.rejects(()=>handler.handle(signed()),{code:"ELEVENLABS_WEBHOOK_PERSISTENCE_FAILED",status:503});
+});
+
+
+test("project webhook events are not acknowledged when no persisted tenant submission matches",async()=>{
+ const repository=eventRepository();
+ repository.markDubbingProjectState=async()=>0;
+ repository.setNext({id:"event-missing-project",lease_token:"lease-1",event_key:"e".repeat(64),event_type:"dubbing_project_ready",provider_project_id:providerProjectId,provider_language_id:null});
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({}),getDubbingStatus:async()=>({})}});
+ const result=await worker.runEventCycle();
+ assert.equal(result.status,"failed");
+ assert.equal(repository.processed.length,0);
+ assert.equal(repository.retried.length,1);
+ assert.equal(repository.retried[0].retryable,false);
+ assert.equal(repository.retried[0].errorCode,"ELEVENLABS_DUBBING_PROJECT_NOT_FOUND");
 });
