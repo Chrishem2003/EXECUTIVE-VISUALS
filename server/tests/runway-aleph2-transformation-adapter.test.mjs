@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createRunwayAleph2TransformationAdapter,createRunwayAleph2ActualCostResolver,createRunwayAleph2InputResolver} from "../runway-aleph2-transformation-adapter.mjs";
 
 const job={id:"11111111-1111-4111-8111-111111111111",owner_id:"22222222-2222-4222-8222-222222222222",
- project_id:"33333333-3333-4333-8333-333333333333",lease_owner:"worker-1"};
+ project_id:"33333333-3333-4333-8333-333333333333",lease_owner:"worker-1",created_at:"2026-12-01T00:00:00.000Z"};
 const capabilities={operations:["object_replace","background_replace"],preserves:["camera_motion","timing","composition"],
  maxDurationSeconds:30,maxKeyframes:5,maxReferenceImages:0};
 function fixture(){
