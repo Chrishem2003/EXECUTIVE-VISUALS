@@ -408,6 +408,7 @@ test("composes workflow worker independently from legacy video worker adapters a
   createWorkflowNodeExecutor:async context=>{
    assert.equal(typeof context.queue.claim,"function");
    assert.equal(typeof context.repository.setNodeState,"function");
+   assert.equal(context.queue,context.repository,"worker claim/lease and workflow execution state must share one lifecycle facade");
    assert.equal(typeof context.workflowAssets.get,"function");
    assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");
    assert.equal(typeof context.workflowDubbingRepository.getDubbingTaskByNode,"function");
@@ -417,6 +418,9 @@ test("composes workflow worker independently from legacy video worker adapters a
   }
  });
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
+ assert.equal(typeof runtime.workflowLifecycle.create,"function");
+ assert.equal(typeof runtime.workflowLifecycle.claim,"function");
+ assert.equal(typeof runtime.workflowLifecycle.finalizeFinancials,"function");
  const readiness=await runtime.checkReadiness();
  assert.equal(readiness.workflowExecution.runtimeReady,true);
  assert.equal(readiness.workflowExecution.audioExecutionReady,false);
