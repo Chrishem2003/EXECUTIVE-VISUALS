@@ -1,0 +1,34 @@
+# Batch 214 — governed Aleph 2.0 dependency composition
+
+## Delivered
+
+- Adds a default-off, explicitly allowlisted `runway:aleph2` provider profile to the existing Neon staging provider registry.
+- Reuses the provider registry's existing private asset repository, Neon object storage, source resolver, private output ingestor and owner/project authorizer.
+- Uses Runway's direct video-to-video adapter and the linked-workspace per-generation usage resolver; no Model Router configuration or second provider client is required.
+- Composes the transformation adapter inside the canonical Neon runtime using the existing pool, queue, plan/task repositories, workflow asset repository, financial ledger and customer-credit policy.
+- Resolves source and keyframe bytes from owner/project-scoped private asset metadata, checks size/SHA-256, and probes the actual source media before provider upload.
+- Publishes outputs by copying verified private bytes into the canonical owner/project/asset workflow object path, then registers and re-reads the durable workflow asset receipt.
+- Runs technical media QA using FFprobe stream/duration/frame checks and a complete FFmpeg decode with `-xerror`; unknown or failed checks do not pass.
+- Reconciles Runway's exact task-level linked-workspace usage and refund rows, then applies the existing USD-to-customer-credit policy and idempotent Neon settlement RPC.
+- Persists provider cost evidence through the transformation executor result and rechecks the queue lease before customer-credit settlement.
+- Adds focused tests for factory gates, source resolution, provider submission, private output promotion, technical QA and financial settlement.
+
+## Explicit enablement
+
+The composition remains disabled unless the staging worker is deliberately configured with:
+- `NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED=true`
+- `RUNWAY_ALEPH2_ENABLED=true`
+- `RUNWAY_ALEPH2_ALLOW_REMOTE=true`
+- `RUNWAY_WORKSPACE_USAGE_ENABLED=true`
+- `RUNWAY_ALEPH2_OUTPUT_HOSTS` containing an explicit bounded HTTPS hostname allowlist
+- The existing staging, storage, database, provider API-key and customer-credit configuration
+
+The factory checks linked-workspace billing readiness during startup before the worker is constructed. It does not start a generation during construction.
+
+## Known acceptance boundary
+
+This is a source-level integration batch, not a live acceptance run. The operator-triggered staging run in issue #994 is still separate and requires an approved non-production asset and explicit spend ceiling. Provider submission timestamp persistence must be confirmed against the durable task receipt before claiming exact submission-time binding; no production run or spend is authorized here.
+
+## Safety
+
+No provider generation, hosted database/storage write, migration application, secrets mutation, billing activation, paid infrastructure, Render configuration change, deployment, restart, production change, merge or deletion was performed. All new provider/worker gates remain default-off. The historical SQLite source and canonical staging service remain untouched.
