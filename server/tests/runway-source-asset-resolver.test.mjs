@@ -599,6 +599,7 @@ test("Aleph output readability performs a bounded full FFmpeg video/audio decode
   assert.ok(decode);
   assert.ok(decode.args.includes("-xerror"));
   assert.ok(decode.args.includes("-err_detect"));
+  assert.deepEqual(decode.args.slice(decode.args.indexOf("-threads"), decode.args.indexOf("-threads") + 2), ["-threads", "1"]);
   assert.ok(decode.args.includes("0:v:0"));
   assert.ok(decode.args.includes("0:a?"));
   assert.ok(decode.options.timeout <= 60000);
