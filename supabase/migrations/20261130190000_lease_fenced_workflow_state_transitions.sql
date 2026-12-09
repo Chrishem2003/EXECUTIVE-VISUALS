@@ -225,10 +225,50 @@ BEGIN
 END;
 $function$;
 
+
+-- Extend only a still-live workflow lease held by the exact worker and
+-- per-attempt token. Heartbeats do not append noisy job events.
+CREATE OR REPLACE FUNCTION executive_visuals.heartbeat_workflow_lease_v1(
+  p_job_id uuid,
+  p_worker_id text,
+  p_lease_token uuid,
+  p_run_id uuid,
+  p_lease_seconds integer DEFAULT 120
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, executive_visuals
+AS $function$
+BEGIN
+  IF p_job_id IS NULL OR p_lease_token IS NULL OR p_run_id IS NULL
+    OR p_worker_id IS NULL OR char_length(btrim(p_worker_id)) NOT BETWEEN 1 AND 128
+    OR p_lease_seconds IS NULL OR p_lease_seconds NOT BETWEEN 15 AND 600 THEN
+    RAISE EXCEPTION 'WORKFLOW_STATE_LEASE_HEARTBEAT_INPUT_INVALID' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE executive_visuals.jobs
+  SET lease_expires_at = clock_timestamp() + make_interval(secs => p_lease_seconds),
+      lease_heartbeat_at = clock_timestamp(),
+      updated_at = clock_timestamp()
+  WHERE id = p_job_id
+    AND job_type = 'workflow.execute'
+    AND status = 'processing'
+    AND lease_owner = p_worker_id
+    AND lease_token = p_lease_token
+    AND lease_expires_at > clock_timestamp()
+    AND input->>'runId' = p_run_id::text;
+
+  RETURN FOUND;
+END;
+$function$;
+
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION executive_visuals.heartbeat_workflow_lease_v1(uuid,text,uuid,uuid,integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION executive_visuals.heartbeat_workflow_lease_v1(uuid,text,uuid,uuid,integer) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
