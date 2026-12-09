@@ -506,3 +506,38 @@ test("video identity execution blocks when any declared consent scope is missing
   error=>error.code==="IDENTITY_SCOPE_INVALID"&&error.blocked===true);
  assert.equal(calls,0);
 });
+
+
+test("blocks identity-use scope declarations that omit a selected identity profile before provider execution",async()=>{
+ let calls=0;
+ const videoAdapter={supported:true,async execute(){calls++;return{
+  provider:"runway",model:"model-router",providerTaskId:"task-513",assetIds:[assetId],
+  actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter});
+ await assert.rejects(()=>execute({node:{id:"video-no-profile",kind:"video.generate",
+  config:{identityUseScopes:["face-animation"]}},job,run,financialContext:{state:"reserved"},
+  idempotencyKey:"workflow:run-1:video-no-profile",persistCheckpoint:async()=>{},assertLease:async()=>{}}),
+  error=>error.code==="IDENTITY_PROFILE_REQUIRED"&&error.blocked===true);
+ await assert.rejects(()=>execute({node:{id:"video-invalid-profile",kind:"video.generate",
+  config:{identityProfileId:{id:"character-1"}}},job,run,financialContext:{state:"reserved"},
+  idempotencyKey:"workflow:run-1:video-invalid-profile",persistCheckpoint:async()=>{},assertLease:async()=>{}}),
+  error=>error.code==="IDENTITY_PROFILE_INVALID"&&error.blocked===true);
+ assert.equal(calls,0);
+});
+
+test("resolves a blank configured identity profile from the connected identity input",async()=>{
+ const calls=[];
+ const profile={id:"character-1",consent:{kind:"authorized",scopes:["face-animation"],
+  evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
+ const videoAdapter={supported:true,async execute(){calls.push("video");return{
+  provider:"runway",model:"model-router",providerTaskId:"task-513",assetIds:[assetId],
+  actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter,
+  workspaceContext:async()=>({document:{characters:[profile]}})});
+ await execute({node:{id:"video-connected-profile",kind:"video.generate",
+  config:{identityProfileId:"",provider:"runway",model:"model-router"}},
+  dependencies:[{edge:{targetPortId:"identityProfileId",sourcePortId:"identity"},
+   output:{identity:"character-1"}}],job,run,financialContext:{state:"reserved"},
+  idempotencyKey:"workflow:run-1:video-connected-profile",persistCheckpoint:async()=>{},assertLease:async()=>{}});
+ assert.deepEqual(calls,["video"]);
+});
