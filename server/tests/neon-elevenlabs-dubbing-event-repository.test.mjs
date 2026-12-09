@@ -79,3 +79,16 @@ test("Neon inbox asserts and renews only the original active worker lease",async
  assert.match(calls[1].sql,/renew_dubbing_webhook_event_lease_v1/);
  assert.deepEqual(calls[1].values,[eventId,"worker-1",leaseToken,600]);
 });
+
+
+test("Dubbing project state receipts preserve a strict affected-row count",async()=>{
+ const {pool,calls}=poolWith([{rows:[{changed:3}]}]);
+ const repository=createNeonElevenLabsDubbingEventRepository({pool});
+ assert.equal(await repository.markDubbingProjectState({providerProjectId:"proj_123456",state:"ready"}),3);
+ assert.match(calls[0].sql,/mark_dubbing_project_state_v1/);
+ assert.deepEqual(calls[0].values,["proj_123456","ready"]);
+ for(const changed of [null,"3",-1,1.5]){
+  const {pool}=poolWith([{rows:[{changed}]}]);
+  await assert.rejects(()=>createNeonElevenLabsDubbingEventRepository({pool}).markDubbingProjectState({providerProjectId:"proj_123456",state:"ready"}),{code:"NEON_DUBBING_PROJECT_STATE_INVALID"});
+ }
+});
