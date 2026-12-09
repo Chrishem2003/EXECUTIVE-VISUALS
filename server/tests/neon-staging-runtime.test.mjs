@@ -486,7 +486,8 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const adapter={id:"runway-aleph2",provider:"runway",model:"aleph2",capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   async submit(){throw new Error("Provider execution must not occur during dispatch.");},
   async poll(){throw new Error("Provider execution must not occur during dispatch.");},
-  async download(){throw new Error("Provider execution must not occur during dispatch.");}};
+  async download(){throw new Error("Provider execution must not occur during dispatch.");},
+  async preflight(){return{verified:true};}};
  const storage={async checkReadiness(){return{ready:true};}};
  const enabledEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
   VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"};
