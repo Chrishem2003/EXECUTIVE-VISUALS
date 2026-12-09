@@ -184,7 +184,14 @@ BEGIN
     '66666666-6666-4666-8666-666666666666','running',NULL
   );
   IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'wrong worker was accepted'; END IF;
-END $$;
+
+  ok := executive_visuals.heartbeat_workflow_lease_v1(
+    '55555555-5555-4555-8555-555555555555','worker-b',
+    '77777777-7777-4777-8777-777777777777',
+    '66666666-6666-4666-8666-666666666666',180
+  );
+  IF ok IS DISTINCT FROM false THEN RAISE EXCEPTION 'expired lease heartbeat was accepted'; END IF;
+END $;
 RESET ROLE;
 
 DO $$
@@ -197,6 +204,13 @@ BEGIN
   END IF;
   IF NOT has_function_privilege('service_role','executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'service_role is missing workflow run RPC permission';
+  END IF;
+  IF has_function_privilege('anon','executive_visuals.heartbeat_workflow_lease_v1(uuid,text,uuid,uuid,integer)','EXECUTE')
+    OR has_function_privilege('authenticated','executive_visuals.heartbeat_workflow_lease_v1(uuid,text,uuid,uuid,integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'untrusted role unexpectedly has workflow heartbeat RPC permission';
+  END IF;
+  IF NOT has_function_privilege('service_role','executive_visuals.heartbeat_workflow_lease_v1(uuid,text,uuid,uuid,integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'service_role is missing workflow heartbeat RPC permission';
   END IF;
 END $$;
 
