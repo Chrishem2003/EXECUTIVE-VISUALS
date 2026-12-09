@@ -562,7 +562,6 @@ test("rejects an incomplete financial settlement resolver before terminal state 
 test("defers a running workflow node without losing its provider submission checkpoint",async()=>{
  const f=fixture({executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
  f.rows[0].output={submissionState:"submitted",providerTaskId:"runway-task-1"};
- installProviderReservation(f,"video");
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
@@ -584,7 +583,7 @@ test("reconciles an already-submitted video task before honoring workflow cancel
   checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,
    output:{submissionState:"submitted",providerTaskId:"runway-task-1"}}],
   executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
- installProviderReservation(f,"dub",{provider:"elevenlabs",model:"dubbing_v2"});
+ installProviderReservation(f,"video");
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
@@ -619,6 +618,7 @@ test("reconciles a submitted dubbing task before honoring workflow cancellation"
  const f=fixture({snapshot:audioGraph,cancelled:true,
   checkpoints:[{nodeId:"dub",nodeIndex:0,status:"pending",attempt:1,output:receipt}],
   executeNode:async()=>{throw Object.assign(new Error("dubbing task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30,blocked:false});}});
+ installProviderReservation(f,"dub",{provider:"elevenlabs",model:"dubbing_v2"});
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
