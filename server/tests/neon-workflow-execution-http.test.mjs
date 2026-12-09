@@ -15,7 +15,7 @@ const jobId="423e4567-e89b-42d3-a456-426614174000";
 const baseRun={
   id:runId,workflowId:"523e4567-e89b-42d3-a456-426614174000",ownerId,projectId,
   revision:3,status:"awaiting_approval",jobId,snapshotHash:"a".repeat(64),
-  snapshot:{runPlan:{target:{kind:"all"},executionOrder:["prompt-1"]},nodes:[{id:"approval-1",kind:"approval"}]},
+  snapshot:{runPlan:{target:{kind:"all"},executionOrder:["approval-1"]},nodes:[{id:"approval-1",kind:"approval"}]},
   error:null,createdAt:"2026-12-02T10:00:00.000Z",updatedAt:"2026-12-02T10:01:00.000Z",completedAt:null
 };
 const node={nodeId:"approval-1",nodeIndex:0,status:"awaiting_approval",attempt:1,input:{text:"hello"},output:null,error:null,startedAt:"2026-12-02T10:00:00.000Z",completedAt:null};
