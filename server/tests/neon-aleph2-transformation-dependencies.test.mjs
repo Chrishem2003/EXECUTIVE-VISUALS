@@ -22,7 +22,7 @@ const frame={id:frameId,ownerId:owner,projectId:project,mediaType:"image/png",st
 const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",media_type:"video/mp4",
  storageBucket:"executive-visuals-media",objectPath:project+"/"+outputId+"/original.mp4",size:1100,sha256:digest,
  metadata:{provider:"runway",model:"aleph2",providerTaskId,outputIndex:0,validated:true}};
-function fixture({qaOutput,qaAudioCount=1}={}){
+function fixture({qaOutput,qaAudioCount=1,sourceAudioCount=1}={}){
  const calls=[];
  const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;},
   async softDelete({assetId}){calls.push(["delete",assetId]);return {id:assetId,deleted:true,storageRemoved:true,cleanupPending:false};}};
@@ -33,7 +33,7 @@ function fixture({qaOutput,qaAudioCount=1}={}){
    keyframes:[{buffer:frameBytes,filename:"frame.png",mimeType:"image/png",at:2}]
   };},
   async resolveMetadata({assetId}){calls.push(["probe",assetId]);return assetId===sourceId
-   ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}
+   ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:sourceAudioCount}
    :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};},
   async verifyReadable({assetId}){calls.push(["decode",assetId]);return {passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)};},
   async checkReadiness(){return {ready:true,ffprobe:true,ffmpeg:true};}
@@ -122,7 +122,7 @@ test("rejects a private output whose durable object path or checksum does not ma
    sha256:digest,private:true}]}}),{code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
 });
 test("issues deterministic ffprobe technical QA evidence and rejects changed output dimensions",async()=>{
- const {deps}=fixture();
+ const {deps,calls}=fixture();
  const result=await deps.visualQa.inspect({request:{requestId:"plan-1"},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,true);
@@ -221,7 +221,7 @@ test("technical QA fails closed when full-stream FFmpeg decoding detects corrupt
 
 
 test("technical QA records unknown stream metadata and never treats it as a passing audio check",async()=>{
- const {deps}=fixture({qaAudioCount:null});
+ const {deps}=fixture({sourceAudioCount:null});
  const result=await deps.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
