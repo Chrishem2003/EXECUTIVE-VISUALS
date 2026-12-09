@@ -101,6 +101,24 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
    actorId:ownerId,projectId,seriesId,seasonId,sourceRevisionToken:assembly.sourceRevisionToken,
    plan,idempotencyKey:"batch381-owner-approval-"+suffix
   });
+  const forgedSnapshot=JSON.parse(JSON.stringify(timeline));
+  forgedSnapshot.metadata=forgedSnapshot.metadata||{};
+  forgedSnapshot.metadata.executive_visuals=forgedSnapshot.metadata.executive_visuals||{};
+  forgedSnapshot.metadata.executive_visuals.lastConform={
+   approvalId:ownerApproval.approval.id,approvedBy:ownerId,sourceRevisionToken:assembly.sourceRevisionToken,
+   actionIds:ownerApproval.approval.approvedActionIds,appliedInMemory:true,persisted:true
+  };
+  await assert.rejects(
+   withCorePostgresActorTransaction(pool,ownerId,client=>client.query(
+    `INSERT INTO executive_visuals_core.season_otio_conform_revisions
+      (id,project_id,series_id,season_id,revision,parent_revision_id,approval_id,source_revision_token,
+       plan_fingerprint,otio_snapshot,checksum,applied_by,idempotency_key)
+     VALUES ($1,$2,$3,$4,1,NULL,$5,$6,$7,$8::jsonb,$9,$10,$11)`,
+    ["forged-"+suffix,projectId,seriesId,seasonId,ownerApproval.approval.id,assembly.sourceRevisionToken,
+     "0".repeat(64),JSON.stringify(forgedSnapshot),"0".repeat(64),ownerId,"forged-"+suffix]
+   )),
+   error=>error.code==="23514"&&String(error.message).includes("SEASON_OTIO_REVISION_APPROVAL_BINDING_MISMATCH")
+  );
   await assert.rejects(
    withCorePostgresActorTransaction(pool,ownerId,client=>client.query(
     "UPDATE executive_visuals_core.season_otio_conform_approvals SET status='consumed',consumed_at=$3 WHERE project_id=$1 AND id=$2 RETURNING id",
