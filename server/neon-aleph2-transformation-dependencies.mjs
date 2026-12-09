@@ -110,7 +110,11 @@ export async function createNeonAleph2TransformationDependencies({
       !HASH.test(String(prepared.sourceAsset.sha256||""))||
       !Number.isSafeInteger(prepared.sourceAsset.byteSize)||prepared.sourceAsset.byteSize<1||
       !prepared.sourceMetadata||!Number.isFinite(prepared.sourceMetadata.durationSeconds)||
-      !Number.isFinite(prepared.sourceMetadata.frameRate))
+      !Number.isFinite(prepared.sourceMetadata.frameRate)||
+      prepared.sourceAsset.privateObjectVerified!==true||
+      typeof prepared.sourceAsset.objectPath!=="string"||
+      !prepared.sourceAsset.objectPath.startsWith(projectId+"/"+sourceAssetId+"/")||
+      prepared.sourceAsset.byteSize!==prepared.sourceVideo?.buffer?.byteLength)
     throw fail("Aleph 2.0 source resolver did not return checksum-bound, probed owner/project media.","VIDEO_TRANSFORM_SOURCE_INVALID");
    return prepared;
   },
