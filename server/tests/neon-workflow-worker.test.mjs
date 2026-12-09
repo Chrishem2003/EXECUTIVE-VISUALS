@@ -493,3 +493,31 @@ test("serializes slow lease heartbeats and waits for the in-flight renewal befor
  assert.equal(result.status,"completed",JSON.stringify(result));
  assert.equal(renewCalls,1);
 });
+
+
+test("bounds expired lease recovery to positive batches of at most 100",async()=>{
+ const f=fixture();
+ const calls=[];
+ f.queue.recover=async limit=>{calls.push(limit);return limit===100?17:0;};
+ assert.equal(await f.worker.recoverExpired(),17);
+ assert.equal(await f.worker.recoverExpired(1),0);
+ assert.deepEqual(calls,[100,1]);
+});
+
+test("rejects invalid expired lease recovery limits before touching the queue",async()=>{
+ const f=fixture();
+ let calls=0;
+ f.queue.recover=async()=>{calls++;return 0;};
+ for(const limit of [0,-1,101,1.5,NaN,Infinity,"10",null]){
+  await assert.rejects(()=>f.worker.recoverExpired(limit),error=>
+   error.code==="WORKFLOW_RECOVERY_LIMIT_INVALID");
+ }
+ assert.equal(calls,0);
+});
+
+test("rejects impossible expired lease recovery counts from the queue adapter",async()=>{
+ const f=fixture();
+ f.queue.recover=async()=>101;
+ await assert.rejects(()=>f.worker.recoverExpired(100),error=>
+  error.code==="WORKFLOW_RECOVERY_RESULT_INVALID");
+});
