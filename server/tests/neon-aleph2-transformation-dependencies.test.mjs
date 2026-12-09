@@ -89,11 +89,19 @@ test("private output publication copies to canonical owner/project storage and r
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
- const published=await deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:"task-1",
-  metadata:{transformationPlanId:"plan",taskId:"task-1",requestHash:sha,qaEvidenceId:"qa",costEvidenceId:"cost"}});
+ const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId});
+ const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const providerEvidence="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+ const published=await deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+  metadata:{jobId:"99999999-9999-4999-8999-999999999999",transformationPlanId:"88888888-8888-4888-8888-888888888888",
+   taskId,providerTaskId,requestHash:sha,qaEvidenceId:qa.evidenceId,qaEvidence:qa,costEvidenceId:providerEvidence}});
  assert.equal(published.private,true);
  assert.equal(published.objectPath,ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4");
  assert.equal(f.calls.some(x=>x[0]==="workflow.register"),true);
+ const registration=f.calls.find(x=>x[0]==="workflow.register")[1];
+ assert.equal(registration.metadata.jobId,"99999999-9999-4999-8999-999999999999");
+ assert.equal(registration.metadata.qaEvidence.evidenceId,qa.evidenceId);
+ assert.equal(registration.metadata.qaEvidence.evidence.qualityReport.status,"review");
  assert.equal(f.calls.some(x=>x[0]==="storage.upload"),true);
 });
 
@@ -107,6 +115,8 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
   sha256:sha,originalName:"generated.mp4",private:true}]};
  const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId});
  assert.equal(qa.passed,true);
+ assert.equal(qa.status,"review");
+ assert.ok(qa.warnings.length>=6);
  assert.match(qa.evidenceId,/^aleph2-qa:[a-f0-9]{64}$/);
  assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,1);
 });
