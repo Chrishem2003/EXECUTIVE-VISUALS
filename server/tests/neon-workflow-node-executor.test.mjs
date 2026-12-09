@@ -441,7 +441,7 @@ test("enforces Supabase identity consent for image, video and voice generation b
  const videoAdapter={supported:true,async execute(){providerCalls.push("video");return{provider:"runway",model:"model-router",providerTaskId:"task-1",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){providerCalls.push("voice");return{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,usage:{inputCharacters:5},settlement:{settled:true},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"voice-evidence",evidenceReference:"elevenlabs:req_1234567890"};},async generateSoundEffect(){},async createDubbing(){}};
  const execute=createNeonWorkflowNodeExecutor({workspaceContext,imageAdapter,videoAdapter,audioAdapter});
- await execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1",provider:"gemini"},outputs:[{id:"image"}]},job,run});
+ await execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1",provider:"gemini"},outputs:[{id:"image"}]},job,run,persistCheckpoint:async()=>{}});
  await execute({node:{id:"video-consent",kind:"video.generate",config:{identityProfileId:"character-1",provider:"runway",model:"model-router"},outputs:[{id:"video"}]},job,run,financialContext:{state:"reserved"},idempotencyKey:"workflow:run-1:video-consent",persistCheckpoint:async()=>{},assertLease:async()=>{}});
  await execute({node:{id:"voice-consent",kind:"audio.speech.generate",config:{identityProfileId:"character-1",text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}},outputs:[{id:"audio"}]},job,run,persistCheckpoint:async()=>{}});
  assert.deepEqual(providerCalls,["image","video","voice"]);
@@ -714,10 +714,10 @@ test("image identity consent is durably checkpointed before provider invocation 
  assert.equal(providerCalls,1);
  assert.deepEqual(output.identityConsent,expected);
  assert.equal(checkpoints.at(-1).identityConsentState,"verified");
- assert.equal(checkpoints[2].submissionState,"submitting");
+ assert.equal(checkpoints.length,3,"consent preflight and two incremental provider receipts are persisted");
+ assert.equal(checkpoints[2].submissionState,"submitting","incremental checkpoints must preserve prior submission state");
  assert.equal(checkpoints[2].provider,"gemini");
- assert.equal(checkpoints[3].submissionState,"submitting","incremental checkpoints must preserve prior submission state");
- assert.equal(checkpoints[3].providerTaskId,"gemini-task-522");
+ assert.equal(checkpoints[2].providerTaskId,"gemini-task-522");
 });
 
 test("identity-based image generation blocks before provider submission when consent audit cannot be checkpointed",async()=>{
