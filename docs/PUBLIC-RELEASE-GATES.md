@@ -1,43 +1,54 @@
 # Public release gates
 
 **Current decision: NOT APPROVED for public users.**
-**Last reviewed:** 8 December 2026.
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
+**Last reviewed:** 9 December 2026.
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511`.
+**Mainline CI:** Quality checks, Release integration gate and Google Drive export recovery passed on this exact main SHA.
 **Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
 
-## Current verified checkpoint — 8 December 2026
+## Current verified checkpoint — 9 December 2026
 
 ### Workflow cutover is not complete
 
-The mainline API workflow executor (`server/workflow-executor.mjs`) still imports synchronous SQLite-backed helpers from `server/db.mjs`. It reads and writes workflow runs, node runs, project workspace documents, asset authorization and model usage through that local database. The isolated Neon runtime/cloud worker code is not yet the API's single workflow source of truth. This is the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+The mainline API workflow executor (`server/workflow-executor.mjs`) still imports and uses synchronous SQLite-backed helpers for workflow runs, node runs, project workspace documents, asset authorization and model usage. The isolated Neon runtime/cloud worker is not yet the API's single workflow source of truth. This remains the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
 
-### Open implementation stack — not merged
+### Current implementation chain — draft and unmerged
 
-- [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
-- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its latest exact-head CI run passed 33 checks with 1 skipped. An earlier attempt had 27 cancelled jobs, but those are not the latest run result. Live staging upload/read-back and tenant-isolation acceptance remain outstanding.
-- [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
-- [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
-- [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
+The current Core PostgreSQL/Series Producer sequence is stacked in this order:
 
-These branches are stacked. Review the exact base/head relationship and merge dependencies before any merge. PR #1341 exact-head CI at this review: 22 successful, 8 queued/in progress, 1 skipped, no reported failures. Because checks remain pending, this is not an exact-head pass.
+- [PR #1417](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1417) — Batch 531: Core PostgreSQL workspace context across API runtime.
+- [PR #1418](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1418) — Batch 532: partial-run checkpoint validation and durable approval fencing.
+- [PR #1419](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1419) — Batch 533: immutable approval snapshot in PostgreSQL RPC.
+- [PR #1420](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1420) — Batch 534: worker checkpoint indexes fenced to partial execution plans.
+- [PR #1421](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1421) — Batch 535: approval consumption atomic with immutable OTIO conform revision persistence.
 
-PR #1341 does not auto-enable media execution. A real staging factory must supply the tenant-scoped PostgreSQL asset repository, lease-aware cloud-media executor and durable compute-cost settlement implementation. Timeline rendering and quality-check nodes remain blocked.
+All five PRs are draft/open and not part of main. Preserve their exact dependency order; do not merge a child before its base is accepted. On Batch 535's latest exact head `141d5b83491db44cdbba3469f48def31a9726926`, Financial intelligence and Billing self-service workflows passed, while Quality checks were still queued at the latest read. Exact-head CI is therefore pending, not green.
+
+Batch 535 migration 0006 replaces the approval-transition guard function introduced by migration 0005. It requires a matching immutable conform revision before an approval can transition to consumed, including when an update is attempted directly at the database boundary. This migration exists only on the draft branch and has not been applied to hosted staging or production.
+
+### Remaining cutover and productization gates
+
+1. Convert every active API workflow executor read/write to one asynchronous PostgreSQL repository. Remove SQLite workflow/job/asset/usage fallbacks and do not dual-write.
+2. Bind workspace/timeline context, asset metadata and authorization, provider usage and financial settlement to the same tenant-scoped durable run/job identity.
+3. Connect the actual worker to the durable queue with heartbeat, lease fencing, bounded retries, cancellation, expired-lease recovery and atomic terminal finalization.
+4. Prove provider quote, explicit approval, credit reservation, execution, actual-cost settlement/refund/release and private output publication are idempotent and auditable.
+5. Complete private object-storage upload/read-back, tenant isolation, revocation, publication and recovery on the one canonical staging service.
+6. Complete the customer journey from brief and storyboard through approved generation, asset library, timeline, review, export and delivery receipt. [Productization issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open.
+7. Complete Paddle/Pesapal sandbox/webhook and entitlement reconciliation, backup/restore rehearsal and operational alert delivery.
 
 ### Data recovery and deployment
 
 The Free staging filesystem is ephemeral, and no independently verified historical SQLite backup is available in the current evidence. Do not restart/redeploy the service to attempt a new export. Treat historical SQLite records as unavailable unless a pre-existing external backup or host-support recovery path is independently verified. Never fabricate a backup or silently declare a data migration complete.
 
-The latest production deployment was not re-verified during this review. The older deployment details below are historical evidence only and must not be described as current.
+The latest production deployment was not re-verified during this review. Historical deployment details below are not current deployment evidence.
 
-### Productization and public launch
+### Safety boundary
 
-[Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Customer-facing readiness requires the complete brief-to-delivery journey, live private storage and tenant isolation, durable workflow lifecycle, real billing/webhook acceptance, recovery drills, monitoring and truthful UI capability states. Keep paid generation, public customer uploads and live checkout fail-closed until their respective gates pass.
-
-No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure or production data change is authorized by this documentation update.
+Keep the existing production + canonical staging service architecture. No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure, public customer upload, live checkout or production data change is authorized by this documentation update. No secrets should be requested in chat or committed to source control.
 
 ---
 
-# Public release gates
+## Historical checkpoints (superseded)
 
 **Current decision: NOT APPROVED for public users.**  
 **Last reviewed:** 17 November 2026.  
