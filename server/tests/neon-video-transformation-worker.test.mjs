@@ -135,7 +135,7 @@ test("executes a new approved transformation through authorized private media, p
  const {worker,calls,deps}=fixture();
  const authorized=[],submissionAuthorized=[];
  deps.authorizeJob=async context=>{authorized.push(context.operation);return true;};
- deps.authorizeSubmit=async context=>{submissionAuthorized.push(context.operation+":"+context.adapterId);return true;};
+ deps.authorizeSubmit=async context=>{submissionAuthorized.push({...context});return true;};
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
   beginSubmission:async()=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
@@ -149,6 +149,9 @@ test("executes a new approved transformation through authorized private media, p
  assert.equal(result.status,"succeeded");
  for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","reserve_customer_credits","settle_customer_credits"])
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
- assert.equal(submissionAuthorized.includes("submit:test"),true,"missing separate submission authorization");
+ assert.equal(submissionAuthorized.length,1,"missing separate submission authorization");
+ assert.equal(submissionAuthorized[0].operation,"submit");
+ assert.equal(submissionAuthorized[0].adapterId,"test");
+ assert.equal(submissionAuthorized[0].jobId,jobId,"submission authorization must bind the exact durable job");
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
