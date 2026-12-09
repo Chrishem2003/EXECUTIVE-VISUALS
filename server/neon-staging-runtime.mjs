@@ -347,10 +347,10 @@ export async function createNeonStagingRuntime({
         if (!transformationWorker || !transformationWorkerProcess) {
           throw Object.assign(new Error("Neon video-transformation dispatch is disabled; no job was created."),{code:"TRANSFORMATION_WORKER_NOT_READY"});
         }
-        if (typeof authorizeTransformationSubmit !== "function") {
+        if (typeof resolvedTransformationSubmitAuthorization !== "function") {
           throw new Error("Neon transformation submission requires an explicit authenticated project-authorization callback.");
         }
-        const allowed = await authorizeTransformationSubmit({ ownerId, projectId, planId, operation: "submit" });
+        const allowed = await resolvedTransformationSubmitAuthorization({ ownerId, projectId, planId, operation: "submit" });
         if (allowed !== true) throw new Error("Owner/project authorization failed; transformation submission is blocked.");
         const plan = await videoTransformations.get(planId, { ownerId, projectId });
         if (!plan || plan.status !== "approved" || !plan.approval?.approvedAt) {
