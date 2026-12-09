@@ -19,10 +19,11 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
     async get(args) { calls.push(["get", args]); return asset; },
     async createSignedUrl(args) { calls.push(["sign", args]); return { asset, url: signedUrl }; }
   };
+  const storage={async verifyObject(path,expected){calls.push(["verify",path,expected]);return true;}};
   return {
     calls,
     resolver: createRunwaySourceAssetResolver({
-      assets, supabaseUrl: "https://storage.example.com", storageProvider,
+      assets, storage, supabaseUrl: "https://storage.example.com", storageProvider,
       fetchImpl: fetchImpl || (async () => new Response(bytes, {
         status: 200, headers: { "content-type": mediaType, "content-length": String(bytes.length) }
       })),
@@ -54,6 +55,19 @@ test("Runway Aleph2 source preparation inherits the project scope from its claim
   }, { job: { owner_id: OWNER, project_id: PROJECT } });
   assert.equal(result.sourceVideo.buffer.length, bytes.length);
   assert.equal(result.sourceMetadata.durationSeconds, 11.2);
+});
+
+test("Aleph 2.0 refuses source reads when canonical private-object readiness cannot be verified",async()=>{
+ const noStorage=createRunwaySourceAssetResolver({
+  assets:{async get(){return{id:ASSET,ownerId:OWNER,projectId:PROJECT,name:"source.mp4",mediaType:"video/mp4",
+   size:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),storageBucket:"executive-visuals-media",
+   objectPath:PROJECT+"/"+ASSET+"/original.mp4"};},
+   async createSignedUrl(){throw new Error("must fail before signing");}},
+  supabaseUrl:"https://storage.example.com",storageProvider:"supabase",
+  fetchImpl:async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}})
+ });
+ await assert.rejects(()=>noStorage.prepare({model:"aleph2",operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},
+  {job:{owner_id:OWNER,project_id:PROJECT}}),{code:"VIDEO_INPUT_ASSET_RESOLUTION_FAILED"});
 });
 
 test("Runway source preparation rejects cross-project asset references", async () => {
