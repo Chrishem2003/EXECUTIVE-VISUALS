@@ -199,6 +199,11 @@ test("composes direct Runway Aleph 2.0 transformation dependencies with private 
   assert.notEqual(result.transformationDependencies.authorizeJob, result.transformationDependencies.authorizeSubmit);
   assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "poll", adapterId: "runway:aleph2" }), false);
   assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "submit", adapterId: "runway:other" }), false);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({
+    operation: "submit", adapterId: "runway:aleph2",
+    ownerId: "22222222-2222-4222-8222-222222222222",
+    projectId: "33333333-3333-4333-8333-333333333333"
+  }), false, "provider dispatch must include the durable job identity");
   assert.equal(typeof result.transformationDependencies.mediaIO.prepareInput, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.publish, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.discardUnpublished, "function");
