@@ -111,10 +111,11 @@ export function createElevenLabsDubbingWorker({workerId,repository,audioAdapter,
    await assertLease();
    if(!eventId||!event.event_key||!EVENT_TYPES.has(event.event_type))throw fail("Claimed dubbing webhook event is malformed.","ELEVENLABS_WEBHOOK_EVENT_INVALID");
    if(event.event_type==="dubbing_project_ready"||event.event_type==="dubbing_project_failed"){
-    await repository.markDubbingProjectState({
+    const changed=await repository.markDubbingProjectState({
      providerProjectId:providerId(event.provider_project_id),state:event.event_type==="dubbing_project_ready"?"ready":"failed",
      eventKey:event.event_key
     });
+    if(!Number.isSafeInteger(changed)||changed<1)throw fail("Dubbing project webhook did not match a persisted tenant-owned submission.","ELEVENLABS_DUBBING_PROJECT_NOT_FOUND",404);
    }else{
     const providerProjectId=providerId(event.provider_project_id),languageId=providerId(event.provider_language_id);
     const task=await repository.findDubbingTaskByProviderIds({providerProjectId,languageId});
