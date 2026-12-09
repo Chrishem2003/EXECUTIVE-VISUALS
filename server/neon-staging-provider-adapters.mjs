@@ -191,12 +191,15 @@ export function createNeonStagingProviderAdapters({
     authorizeJob,
     transformation,
     readiness: Object.freeze({
-      provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",
-      model: adapters.length === 1 ? adapters[0].model : null,
-      providers: Object.freeze(adapters.map(adapter => Object.freeze({
-        provider: adapter.provider, model: adapter.model,
-        billing: adapter.provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost"
-      }))),
+      provider: adapters.length === 1 ? adapters[0].provider : adapters.length === 0 && transformation ? "runway" : "multi-provider",
+      model: adapters.length === 1 ? adapters[0].model : adapters.length === 0 && transformation ? "aleph2" : null,
+      providers: Object.freeze([
+        ...adapters.map(adapter => Object.freeze({
+          provider: adapter.provider, model: adapter.model,
+          billing: adapter.provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost"
+        })),
+        ...(transformation ? [Object.freeze({provider:"runway",model:"aleph2",billing:"runway-linked-workspace-task-usage"})] : [])
+      ]),
       storage: "neon-private",
       metadata: "supabase",
       billing: adapters.length === 1
