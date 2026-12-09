@@ -108,6 +108,16 @@ test("does not submit audio when no governed provider adapter is registered",asy
   error=>error.code==="WORKFLOW_AUDIO_ADAPTER_NOT_READY"&&error.blocked===true);
 });
 
+test("blocks audio before adapter invocation when no durable submission checkpoint writer exists",async()=>{
+ let calls=0;
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"speech-no-checkpoint",kind:"audio.speech.generate",
+  config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:0.02}}},job,run}),
+  error=>error.code==="WORKFLOW_CHECKPOINT_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
+});
+
 test("rejects audio operations without an immutable cost estimate before invoking the provider",async()=>{
  let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
