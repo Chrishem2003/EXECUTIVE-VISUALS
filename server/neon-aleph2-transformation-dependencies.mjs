@@ -150,9 +150,14 @@ export async function createNeonAleph2TransformationDependencies({
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
    const workflowObjectPath=ownerId+"/"+projectId+"/"+object.assetId+"/original."+MIME_EXTENSION[asset.mediaType];
    const existing=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
+   const sameProvenance=record=>record?.metadata?.jobId===jobId&&record?.metadata?.transformationPlanId===planId&&
+    record?.metadata?.taskId===taskId&&record?.metadata?.providerTaskId===providerTaskId&&
+    record?.metadata?.requestHash===requestHash&&record?.metadata?.qaEvidenceId===qaEvidenceId&&
+    record?.metadata?.costEvidenceId===costEvidenceId;
    if(existing&&(existing.state!=="ready"||existing.objectPath!==workflowObjectPath||
-      existing.sha256!==asset.sha256||Number(existing.byteSize)!==asset.size||existing.mediaType!==asset.mediaType))
-    throw fail("Existing workflow asset identity conflicts with the verified provider output; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+      existing.sha256!==asset.sha256||Number(existing.byteSize)!==asset.size||existing.mediaType!==asset.mediaType||
+      !sameProvenance(existing)))
+    throw fail("Existing workflow asset identity or execution provenance conflicts with the verified provider output; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    if(!existing)await storage.upload(workflowObjectPath,bytes,asset.mediaType);
    const registration=await workflowAssets.register({
     assetId:object.assetId,ownerId,projectId,objectPath:workflowObjectPath,mediaType:asset.mediaType,
@@ -163,7 +168,8 @@ export async function createNeonAleph2TransformationDependencies({
    });
    const saved=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
    if(!registration||registration.assetId!==object.assetId||!saved||saved.state!=="ready"||
-      saved.objectPath!==workflowObjectPath||saved.sha256!==asset.sha256||Number(saved.byteSize)!==asset.size)
+      saved.objectPath!==workflowObjectPath||saved.sha256!==asset.sha256||Number(saved.byteSize)!==asset.size||
+      saved.mediaType!==asset.mediaType||!sameProvenance(saved))
     throw fail("Canonical workflow asset registration could not be verified.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    return Object.freeze({id:object.assetId,ownerId,projectId,private:true,objectPath:workflowObjectPath,
     mediaType:asset.mediaType,byteSize:asset.size,sha256:asset.sha256,replayed:registration.replayed===true});
