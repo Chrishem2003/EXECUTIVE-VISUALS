@@ -145,7 +145,7 @@ export async function createNeonAleph2TransformationDependencies({
   }
  });
  const visualQa=Object.freeze({
-  async inspect({source,output,ownerId,projectId}={}){
+  async inspect({source,request,output,ownerId,projectId}={}){
    const objects=output?.privateObjects;
    if(!Array.isArray(objects)||objects.length!==1)throw fail("Aleph 2.0 QA requires one private output object.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
    const object=objects[0];
