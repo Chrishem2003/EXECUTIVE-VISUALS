@@ -431,3 +431,40 @@ test("timeline rendering remains fail-closed when the adapter is absent or its r
   job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"}}),
   error=>error.code==="WORKFLOW_TIMELINE_RESULT_UNVERIFIED");
 });
+
+
+test("enforces Supabase identity consent for image, video and voice generation before provider execution",async()=>{
+ const profile={id:"character-1",consent:{kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
+ const workspaceCalls=[],providerCalls=[];
+ const workspaceContext=async input=>{workspaceCalls.push(input);return{revision:3,document:{characters:[profile]}};};
+ const imageAdapter={supported:true,async execute(){providerCalls.push("image");return{provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const videoAdapter={supported:true,async execute(){providerCalls.push("video");return{provider:"runway",model:"model-router",providerTaskId:"task-1",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){providerCalls.push("voice");return{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,usage:{inputCharacters:5},settlement:{settled:true},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"voice-evidence",evidenceReference:"elevenlabs:req_1234567890"};},async generateSoundEffect(){},async createDubbing(){}};
+ const execute=createNeonWorkflowNodeExecutor({workspaceContext,imageAdapter,videoAdapter,audioAdapter});
+ await execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1",provider:"gemini"},outputs:[{id:"image"}]},job,run});
+ await execute({node:{id:"video-consent",kind:"video.generate",config:{identityProfileId:"character-1",provider:"runway",model:"model-router"},outputs:[{id:"video"}]},job,run,financialContext:{state:"reserved"},idempotencyKey:"workflow:run-1:video-consent",persistCheckpoint:async()=>{},assertLease:async()=>{}});
+ await execute({node:{id:"voice-consent",kind:"audio.speech.generate",config:{identityProfileId:"character-1",text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}},outputs:[{id:"audio"}]},job,run,persistCheckpoint:async()=>{}});
+ assert.deepEqual(providerCalls,["image","video","voice"]);
+ assert.deepEqual(workspaceCalls.map(call=>({ownerId:call.ownerId,projectId:call.projectId})),[{ownerId,projectId},{ownerId,projectId},{ownerId,projectId}]);
+});
+
+test("fails closed on missing workspace context or missing identity profile before image provider execution",async()=>{
+ let calls=0;
+ const imageAdapter={supported:true,async execute(){calls++;return{provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0,currency:"USD",evidenceReference:"receipt",evidenceId:"evidence"};}};
+ const node={id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1"},outputs:[{id:"image"}]};
+ const missingResolver=createNeonWorkflowNodeExecutor({imageAdapter});
+ await assert.rejects(()=>missingResolver({node,job,run}),error=>error.code==="WORKFLOW_WORKSPACE_CONTEXT_NOT_READY"&&error.blocked===true);
+ const missingProfile=createNeonWorkflowNodeExecutor({imageAdapter,workspaceContext:async()=>({document:{characters:[]}})});
+ await assert.rejects(()=>missingProfile({node,job,run}),error=>error.code==="IDENTITY_PROFILE_NOT_FOUND"&&error.blocked===true);
+ assert.equal(calls,0);
+});
+
+test("rejects identity use when recorded consent does not cover the requested workflow scope",async()=>{
+ let calls=0;
+ const imageAdapter={supported:true,async execute(){calls++;return{provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0,currency:"USD",evidenceReference:"receipt",evidenceId:"evidence"};}};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter,workspaceContext:async()=>({document:{characters:[
+  {id:"character-1",consent:{kind:"authorized",scopes:["voice"],evidenceReference:"release",expiresAt:"2099-01-01"}}
+ ]}})});
+ await assert.rejects(()=>execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1"}},job,run}),error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
+});
