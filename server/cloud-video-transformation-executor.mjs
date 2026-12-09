@@ -144,7 +144,18 @@ export function createCloudVideoTransformationExecutor({
    }
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
-   await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability,providerSubmittedAt:submitted?.submittedAt||submitted?.metadata?.submittedAt||null},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   const providerSubmittedAt=submitted?.submittedAt||submitted?.metadata?.submittedAt||null;
+   if(typeof providerSubmittedAt!=="string"||!Number.isFinite(Date.parse(providerSubmittedAt))){
+    await ensureLease(lease,signal);
+    if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_SUBMISSION_TIMESTAMP_MISSING",providerTaskId,
+      provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)
+     throw fail("Provider accepted the task but its missing submission timestamp could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+    throw fail("Provider accepted the task without a durable submission timestamp; reconciliation is required before cost settlement.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   }
+   await ensureLease(lease,signal);
+   if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,
+    model:adapter.model||approval.capability,providerSubmittedAt:new Date(providerSubmittedAt).toISOString()},lease)!==true)
+    throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
