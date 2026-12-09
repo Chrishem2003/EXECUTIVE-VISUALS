@@ -199,11 +199,12 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
   assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
-  const submitted = await adapter.submit(prepared);
+  const submitted = await adapter.submit(prepared,{job:{id:"99999999-9999-4999-8999-999999999999"},idempotencyKey:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"});
   assert.equal(submitted.taskId,id);
   assert.equal(submitted.status,"queued");
   assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
+  assert.equal(post.options.headers["X-Runway-Tags"],"ev_job:99999999-9999-4999-8999-999999999999,ev_task:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
     model: "aleph2", videoUri: "runway://ephemeral/asset-1",
