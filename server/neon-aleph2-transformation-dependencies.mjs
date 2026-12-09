@@ -203,7 +203,7 @@ export async function createNeonAleph2TransformationDependencies({
  const authorizeSubmit=async context=>{
   if(env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||env.RUNWAY_ALEPH2_ENABLED!=="true"||
      env.RUNWAY_ALEPH2_ALLOW_REMOTE!=="true")return false;
-  return provider.authorizeJob(context)===true;
+  return await provider.authorizeJob(context)===true;
  };
  return Object.freeze({
   adapters:Object.freeze([adapter]),mediaIO,visualQa,resolveActualCost,settleCustomerCredits,
