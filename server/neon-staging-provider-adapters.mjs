@@ -3,6 +3,9 @@ import { createCloudAssetService } from "./cloud-asset-service.mjs";
 import { createFfprobeVideoOutputValidator, createPrivateVideoOutputIngestor } from "./private-video-output-ingestion.mjs";
 import { createFalVideoProviderAdapter } from "./fal-video-provider-registration.mjs";
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
+import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs";
+import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
+import { createRunwayAleph2InputResolver } from "./runway-aleph2-transformation-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
@@ -112,19 +115,45 @@ export function createNeonStagingProviderAdapters({
       env, fetchImpl, ingestOutputs
     }));
   }
-  if (runwayRouterRequested) {
-    const sourceResolver = createRunwaySourceAssetResolver({
+  let sourceResolver = null;
+  if (runwayRouterRequested || runwayAleph2Requested) {
+    sourceResolver = createRunwaySourceAssetResolver({
       assets: privateAssets.assets, fetchImpl, supabaseUrl: env.SUPABASE_URL,
       storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
       neonBucket: bucket, ffprobePath, maxBytes: maxBytesPerOutput, timeoutMs
     });
+  }
+  if (runwayRouterRequested) {
     adapters.push(createRunwayModelRouterVideoAdapter({
       configId: env.RUNWAY_VIDEO_ROUTER_CONFIG,
-      apiKey: env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET,
+      apiKey: runwayApiKey,
       enabled: true, allowRemote: true, fetchImpl,
       prepareInput: sourceResolver.prepare,
       ingestOutputs, timeoutMs: Math.min(timeoutMs, 30000)
     }));
+  }
+  let transformation = null;
+  if (runwayAleph2Requested) {
+    const taskBilling = createRunwayTaskActualCostResolver({
+      apiKey: runwayApiKey, enabled: true, fetchImpl, timeoutMs: Math.min(timeoutMs, 15000)
+    });
+    const runwayAdapter = createRunwayCloudVideoAdapter({
+      model: "aleph2", apiKey: runwayApiKey, enabled: true, allowRemote: true, fetchImpl,
+      prepareInput: createRunwayAleph2InputResolver(), ingestOutputs,
+      resolveActualCost: taskBilling, assertActualCostReady: taskBilling.assertAvailable,
+      timeoutMs: Math.min(timeoutMs, 30000)
+    });
+    const validateOutputUrl = async value => {
+      let url; try { url = new URL(value); } catch { return false; }
+      if (url.protocol !== "https:" || url.username || url.password || url.hash || url.port) return false;
+      return runwayOutputHosts.some(entry => {
+        const host = entry.toLowerCase();
+        return host.startsWith("*.") ? url.hostname.toLowerCase().endsWith(host.slice(1)) :
+          url.hostname.toLowerCase() === host;
+      });
+    };
+    transformation = Object.freeze({ runwayAdapter, sourceResolver, validateOutputUrl });
+    adapters.push(runwayAdapter);
   }
   if (adapters.length < 1) {
     throw new Error("Neon staging requires at least one explicitly configured, billing-capable video provider adapter.");
@@ -145,6 +174,7 @@ export function createNeonStagingProviderAdapters({
     storage: neonStorage,
     assets: privateAssets.assets,
     authorizeJob,
+    transformation,
     readiness: Object.freeze({
       provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",
       model: adapters.length === 1 ? adapters[0].model : null,
