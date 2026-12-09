@@ -71,11 +71,11 @@ export function createRunwaySourceAssetResolver({
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
     const asset = await assets.get({ ownerId, assetId });
-    const expectedPathPrefix = (projectId || ownerId) + "/" + assetId + "/";
+    const expectedObjectPathPrefix = (projectId || ownerId) + "/" + assetId + "/";
     if (!asset || asset.id !== assetId || requireChecksum && asset.ownerId !== ownerId ||
         (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
-        typeof asset.objectPath !== "string" || !asset.objectPath.startsWith(expectedPathPrefix) ||
+        typeof asset.objectPath !== "string" || !asset.objectPath.startsWith(expectedObjectPathPrefix) ||
         asset.objectPath.includes("\\") || asset.objectPath.split("/").some(part => !part || part === "." || part === "..") ||
         !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > maxBytes ||
         requireChecksum && !/^[a-f0-9]{64}$/i.test(String(asset.sha256 || ""))) {
