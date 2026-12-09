@@ -120,7 +120,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
 test("routes authoritative cost resolution only to the selected adapter",async()=>{
  const {adapter}=fixture();
  const resolve=createRunwayAleph2ActualCostResolver({"runway:aleph2":adapter});
- const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job});
+ const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at}});
  assert.equal(cost.actualCostMicros,125000);
  await assert.rejects(()=>resolve({adapterId:"missing"}),{code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });
