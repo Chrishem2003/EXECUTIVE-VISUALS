@@ -68,7 +68,6 @@ export function createElevenLabsAudioAdapter({
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({submissionState:"submitting",provider:"elevenlabs",model,operation,requestHash,reservationId:reservation.reservationId,quoteId:reservation.quoteId});
-   if(typeof onSubmitting==="function")await onSubmitting({submissionState:"submitting",provider:"elevenlabs",model,operation,requestHash,reservationId:reservation.reservationId,quoteId:reservation.quoteId});
    const result=await run(reservation);
    providerCompleted=true;
    const usage=usageFromResponse(result);
@@ -115,6 +114,7 @@ export function createElevenLabsAudioAdapter({
    reservation=await authorizeAndReserve({provider:"elevenlabs",operation,requestHash,idempotencyKey:stableKey,input,estimate,rateCard:selectedRateCard,...scope});
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
+   if(typeof onSubmitting==="function")await onSubmitting({submissionState:"submitting",provider:"elevenlabs",model,operation,requestHash,reservationId:reservation.reservationId,quoteId:reservation.quoteId});
    const result=await run(reservation);
    providerCompleted=true;
    const usage=usageFromResponse(result);
