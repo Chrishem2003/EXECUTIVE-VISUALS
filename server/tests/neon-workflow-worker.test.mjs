@@ -16,7 +16,10 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true}),scheduleInterval=setInterval,cancelInterval=clearInterval}={}){
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
  const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
- const rows=(checkpoints||snapshot.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
+ const checkpointOrder=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:
+  Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:snapshot.nodes.map(node=>node.id);
+ const rows=(checkpoints||checkpointOrder.map(nodeId=>({nodeId,status:"pending",attempt:0,output:null})))
+  .map((x,index)=>({...x,nodeIndex:x.nodeIndex??index,attempt:x.attempt??0}));
  const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash,snapshot,status:"queued",...(run||{})},nodes:rows};
  const job={id:jobId,owner_id:owner,project_id:project,job_type:"workflow.execute",status:"processing",lease_owner:workerId,lease_token:lease,input:{runId,workflowId:owner,snapshotHash}};
  const queue={
@@ -175,6 +178,27 @@ test("aborts an in-flight node and discards its output when a heartbeat loses th
  assert.equal(result.code,"WORKFLOW_LEASE_LOST");
  assert.equal(signal.aborted,true);
  assert.equal(f.calls.nodeStates.some(x=>x.status==="completed"),false);
+});
+
+test("quarantines full-graph indexes when a partial run requires included-node indexes",async()=>{
+ const partial={nodes:[{id:"excluded",kind:"prompt"},{id:"selected",kind:"prompt"}],edges:[],
+  runPlan:{executionOrder:["selected"]}};
+ const f=fixture({snapshot:partial,checkpoints:[{nodeId:"selected",nodeIndex:1,status:"pending",attempt:0}]});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"quarantined");
+ assert.equal(result.code,"WORKFLOW_CHECKPOINTS_INVALID");
+ assert.equal(f.calls.runStates.length,0);
+ assert.equal(f.calls.nodeStates.length,0);
+ assert.equal(f.calls.executions.length,0);
+});
+
+test("accepts partial-run checkpoints indexed by execution order when includedNodeIds is omitted",async()=>{
+ const partial={nodes:[{id:"excluded",kind:"prompt"},{id:"selected",kind:"prompt"}],edges:[],
+  runPlan:{executionOrder:["selected"]}};
+ const f=fixture({snapshot:partial,checkpoints:[{nodeId:"selected",nodeIndex:0,status:"pending",attempt:0}]});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.deepEqual(f.calls.nodeStates.filter(x=>x.status==="completed").map(x=>x.nodeId),["selected"]);
 });
 
 test("rejects cyclic workflow graphs without executing a node",async()=>{
