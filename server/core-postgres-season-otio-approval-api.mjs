@@ -39,14 +39,17 @@ export function createCorePostgresSeasonOtioApprovalApi({store,repository}={}){
      return approval?response(200,{approval,backend:"postgres"}):errorResponse(404,"OTIO_APPROVAL_NOT_FOUND","Conform approval not found.");
     }
     if(method==="POST"&&approvalId!==null&&transition==="consume"){
-     const approval=await store.consume({actorId:user.id,projectId,approvalId});
-     return approval?response(200,{approval,backend:"postgres"}):errorResponse(409,"OTIO_APPROVAL_NOT_CONSUMABLE","Approval is missing, already used, revoked or belongs to another approver.");
+     // Consumption must be committed in the same PostgreSQL transaction as
+     // the immutable conform revision. A standalone transition can strand
+     // an approved plan without its saved OTIO result.
+     return errorResponse(409,"OTIO_APPROVAL_REQUIRES_ATOMIC_APPLY",
+      "Conform approvals are consumed only when the approved OTIO revision is persisted. Use the conform apply endpoint.");
     }
     if(method==="POST"&&approvalId!==null&&transition==="revoke"){
      const approval=await store.revoke({actorId:user.id,projectId,approvalId});
      return approval?response(200,{approval,backend:"postgres"}):errorResponse(409,"OTIO_APPROVAL_NOT_REVOCABLE","Approval is missing, already used, revoked or cannot be revoked by this actor.");
     }
-    return errorResponse(405,"METHOD_NOT_ALLOWED","Use GET/POST on the approvals collection, GET on an approval, or POST to its consume/revoke action.");
+    return errorResponse(405,"METHOD_NOT_ALLOWED","Use GET/POST on the approvals collection, GET on an approval, or POST to revoke an unused approval.");
    }catch(error){
     if(error?.code==="42501")return errorResponse(403,"PROJECT_PERMISSION_DENIED","Your project role does not permit this approval operation.");
     if(error?.code==="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT")return errorResponse(409,error.code,error.message);
