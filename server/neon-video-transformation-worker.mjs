@@ -154,10 +154,12 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"settle_customer_credits"})!==true)
      throw fail("Customer-credit settlement authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+    await assertQueueLease();
     let settlement;
     try{
      settlement=await settleCustomerCredits({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
+      providerTaskId:result.providerTaskId,costEvidenceId:result.costEvidenceId,
       actualCostMicros:result.actualCostMicros,currency:result.currency,
       idempotencyKey:"video-transformation:"+result.taskId,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
      });
