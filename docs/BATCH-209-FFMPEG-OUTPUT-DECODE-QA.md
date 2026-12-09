@@ -34,3 +34,8 @@ Exact-head CI is required before treating this batch as verified. A unit-test pa
 ## Safety
 
 No provider requests, private object writes, live database changes, migrations, secrets changes, billing mutations, Render changes, deployments or production changes. All remote execution gates remain default-off.
+
+
+## Worker-entrypoint composition gate
+
+The dedicated Neon worker consumes the provider registry's default `transformationDependencies` bundle. Before creating the runtime or starting any queue worker, it requires the full adapter preflight and actual-cost methods, private input/output/cleanup methods, visual QA, and separate job/submission authorization callbacks. Aliased authorization callbacks and incomplete bundles fail startup closed.
