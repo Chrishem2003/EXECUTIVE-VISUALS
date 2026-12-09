@@ -104,6 +104,8 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
  assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
+ await assert.rejects(()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}}),
+  {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
