@@ -180,7 +180,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:400,body:{error:{code:"VIDEO_WORKFLOW_APPROVAL_INVALID",message:"A valid quote, authenticated account and project are required."},providerRequestsSubmitted:false}};
     }
     let allowed=false;
-    try{allowed=await canWriteProject(ownerId,projectId)===true;}catch{}
+    try{allowed=await canActorWriteProject(ownerId,projectId);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."},providerRequestsSubmitted:false}};
     if(typeof runtime?.videoApprovals?.approvals?.enqueueWorkflowNode!=="function"){
       return {status:503,body:{error:{code:"VIDEO_WORKFLOW_DISPATCH_UNAVAILABLE",message:"The Neon workflow-node adapter is not configured."},providerRequestsSubmitted:false}};
