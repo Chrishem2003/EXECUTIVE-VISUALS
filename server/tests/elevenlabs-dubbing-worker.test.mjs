@@ -101,6 +101,18 @@ test("worker records project readiness without trusting arbitrary provider outpu
  assert.equal(result.status,"processed");
  assert.equal(repository.projectStates[0].state,"ready");
 });
+test("provider project failure is recorded for every matching language submission without automatic refund",async()=>{
+ const repository=eventRepository();
+ repository.setNext({id:"event-project-failed",lease_token:"lease-1",event_key:"f".repeat(64),event_type:"dubbing_project_failed",provider_project_id:providerProjectId,provider_language_id:null});
+ const worker=createElevenLabsDubbingWorker({workerId:"dubbing-worker-1",repository,audioAdapter:{provider:"elevenlabs",completeDubbing:async()=>({}),getDubbingStatus:async()=>({})}});
+ const result=await worker.runEventCycle();
+ assert.equal(result.status,"processed");
+ assert.equal(repository.projectStates.length,1);
+ assert.equal(repository.projectStates[0].state,"failed");
+ assert.equal(repository.processed.length,1);
+ assert.equal(repository.retried.length,0);
+});
+
 test("provider language failure is quarantined for financial reconciliation rather than auto-refunded",async()=>{
  const repository=eventRepository();
  repository.setNext({id:"event-3",lease_token:"lease-1",event_key:"c".repeat(64),event_type:"dubbing_language_failed",provider_project_id:providerProjectId,provider_language_id:languageId});
