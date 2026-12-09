@@ -22,14 +22,20 @@ function requireProviderReservationContext(context,{job,run,node}={}){
   throw fail("Provider execution requires exactly one immutable quote line and one durable reservation for this node.","WORKFLOW_PROVIDER_RESERVATION_REQUIRED");
  }
  const reservation=reservations[0],quoteLine=quoteLines[0];
- const amount=String(reservation.reservedAmount??"");
- const validAmount=/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$/.test(amount)&&Number.isFinite(Number(amount))&&Number(amount)>0&&Number(amount)<=1_000_000&&Number(amount)*1_000_000===Math.round(Number(amount)*1_000_000);
- if(!validAmount||!UUID.test(String(reservation.approvalId||""))||!HASH.test(String(reservation.requestHash||""))||
+ const amountMicros=value=>{
+  const text=String(value??"");
+  if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$/.test(text))return null;
+  const micros=Number(text)*1_000_000;
+  return Number.isSafeInteger(micros)&&micros>0&&micros<=1_000_000_000_000?micros:null;
+ };
+ const reservedMicros=amountMicros(reservation.reservedAmount);
+ const quoteMicros=amountMicros(quoteLine.reservedAmount);
+ if(reservedMicros===null||quoteMicros!==reservedMicros||
+    !UUID.test(String(reservation.approvalId||""))||!HASH.test(String(reservation.requestHash||""))||
     typeof reservation.provider!=="string"||!reservation.provider.trim()||
     typeof reservation.model!=="string"||!reservation.model.trim()||reservation.currency!=="USD"||
     quoteLine.provider!==reservation.provider||quoteLine.model!==reservation.model||quoteLine.currency!==reservation.currency||
-    quoteLine.requestHash!==reservation.requestHash||quoteLine.approvalId!==reservation.approvalId||
-    String(quoteLine.reservedAmount)!==amount){
+    quoteLine.requestHash!==reservation.requestHash||quoteLine.approvalId!==reservation.approvalId){
   throw fail("Provider reservation does not match the immutable quote line for this workflow node.","WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
  }
  return context;
