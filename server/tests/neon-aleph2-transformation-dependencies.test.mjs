@@ -11,7 +11,7 @@ const providerTaskId="77777777-7777-4777-8777-777777777777";
 const bytes=Buffer.from("private verified video bytes");
 const sha=createHash("sha256").update(bytes).digest("hex");
 const sourceMetadata={durationSeconds:8.01,frameRate:24,width:1920,height:1080};
-const env={NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true"};
+const env={NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_WORKSPACE_USAGE_ENABLED:"true"};
 
 function fixture(){
  const calls=[];
