@@ -28,7 +28,7 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
-  createTransformationDependencies = async ({ provider }) => provider?.transformationDependencies || null,
+  createTransformationDependencies = null,
   createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
   createDubbingWebhookAudioAdapter = null,
   createRuntime = createNeonStagingRuntime
