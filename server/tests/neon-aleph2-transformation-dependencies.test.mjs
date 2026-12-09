@@ -129,7 +129,7 @@ test("fails technical QA when the output no longer preserves the source dimensio
  };
  const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null,softDelete:async()=>({deleted:true})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
- const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true}).visualQa;
+ const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true,authorizeSubmit:async()=>true}).visualQa;
  const result=await qa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
@@ -142,7 +142,7 @@ test("fails closed when the authorization callback denies source preparation",as
   sourceResolver:{prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})},
   storage:{verifyObject:async()=>({})},
   adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
-  authorizeJob:async()=>false
+  authorizeJob:async()=>false,authorizeSubmit:async()=>false
  });
  await assert.rejects(()=>denied.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),
   {code:"VIDEO_TENANT_AUTHORIZATION_DENIED"});
