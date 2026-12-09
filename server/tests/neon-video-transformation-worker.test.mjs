@@ -41,7 +41,8 @@ function fixture(overrides={}){
   submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
   mediaIO:{prepareInput:async()=>({sourceAsset:{id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,media_type:"video/mp4"}}),
-   publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
+   publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true}),
+   discardUnpublished:async args=>{calls.push(["discard",args.reason]);return{deleted:true,storageRemoved:true,cleanupPending:false};}},
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
   reserveCustomerCredits:async()=>({reserved:true}),
@@ -186,4 +187,29 @@ test("executes a new approved transformation through authorized private media, p
  assert.equal(submissionAuthorized[0].adapterId,"test");
  assert.equal(submissionAuthorized[0].jobId,jobId,"submission authorization must bind the exact durable job");
  assert.equal(calls.some(x=>x[0]==="finish"),true);
+});
+
+
+test("authorizes and lease-fences unpublished private output cleanup after visual QA failure",async()=>{
+ const {worker,calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ const operations=[];
+ deps.authorizeJob=async context=>{operations.push(context.operation);return true;};
+ deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"failed");
+ assert.equal(calls.some(call=>Array.isArray(call)&&call[0]==="discard"&&call[1]==="qa_failed"),true);
+ assert.equal(operations.includes("discard_unpublished_private_output"),true);
+ assert.equal(operations.includes("visual_qa"),true);
+});
+
+test("quarantines output cleanup when storage deletion has no durable receipt",async()=>{
+ const {worker,calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ deps.mediaIO.discardUnpublished=async()=>({deleted:false,storageRemoved:false,cleanupPending:false});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+ assert.equal(calls.some(call=>Array.isArray(call)&&call[0]==="finish"&&call[3]==="succeeded"),false);
 });
