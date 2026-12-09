@@ -1,3 +1,27 @@
+# Release gate status — 9 December 2026
+
+**Public release remains NOT APPROVED.** This update records source and CI status; it is not a staging or production acceptance report.
+
+Current main: `5ba4335e6f6554e2da11716d3ecd08deee3e7511`.
+
+The open draft implementation stack has successful listed GitHub Actions runs on the exact heads for PRs #1435–#1443:
+- #1435 / Batch 549: 4 successful workflows.
+- #1436 / Batch 550: 8 successful workflows.
+- #1437 / Batch 551: 3 successful workflows.
+- #1438 / Batch 552: 3 successful workflows.
+- #1439 / Batch 553: 3 successful workflows.
+- #1440 / Batch 554: 4 successful workflows.
+- #1441 / Batch 555: 4 successful workflows.
+- #1443 / Batch 557: 3 successful workflows.
+
+All remain open draft PRs. PRs #1437–#1439 are stacked on #1436; #1441 extends the provider-reservation path in #1435; #1443 extends #1441; #1440 is a separate admission-validation branch. Passing CI does not prove live staging acceptance, and no merge/deployment is implied.
+
+Outstanding gates remain: PostgreSQL source-of-truth cutover (issue #953); isolated private-storage round-trip and tenant isolation; durable worker recovery and cancellation; quote/approval/reservation/provider/settlement reconciliation; complete brief-to-private-delivery workflow; payment sandbox/webhook reconciliation; backup/restore and operational alerts.
+
+Preserve production and shared resources. No production migration/deploy/restart, paid provider execution, live checkout, new paid infrastructure, secret change, merge or destructive cleanup is authorized by this checkpoint. Keep paid execution disabled until separately approved acceptance evidence exists.
+
+---
+
 # Public release gates
 
 **Current decision: NOT APPROVED for public users.**
