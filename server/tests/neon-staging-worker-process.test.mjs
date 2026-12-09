@@ -237,6 +237,7 @@ test("does not create the Neon runtime when transformation execution is enabled 
     },
     processRef: null,
     createProviderAdapters() { return provider; },
+    createTransformationDependencies: null,
     async createRuntime() { runtimeCreated = true; return {}; }
   }), /requires an explicit transformation dependency factory/);
   assert.equal(runtimeCreated, false);
