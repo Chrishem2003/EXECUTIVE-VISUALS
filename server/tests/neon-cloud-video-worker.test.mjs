@@ -77,6 +77,19 @@ test("Neon worker quarantines unverified failures rather than releasing customer
   await contracts.queue.claim(workerId, 90, ["video.generate"]);
   const result = await contracts.enqueue.finish({
     jobId, workerId, leaseToken: lease, status: "failed",
+    error: { code: "PROVIDER_SUBMISSION_OUTCOME_UNKNOWN", message: "Submission may have reached provider." }
+  });
+  assert.deepEqual(result, { finished: true, status: "blocked" });
+  assert.equal(f.calls[0][0], "quarantine");
+  assert.equal(f.calls[0][4].code, "PROVIDER_SUBMISSION_OUTCOME_UNKNOWN");
+});
+
+test("Neon worker persists a path-free private temp cleanup receipt in quarantine", async () => {
+  const f = fixture();
+  const contracts = createNeonVideoWorkerContracts({ runtime: f.runtime, workerId, quoteCustomerCredits: f.quoteCustomerCredits });
+  await contracts.queue.claim(workerId, 90, ["video.generate"]);
+  await contracts.enqueue.finish({
+    jobId, workerId, leaseToken: lease, status: "failed",
     error: {
       code: "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED",
       message: "Private media temporary data could not be removed.",
@@ -88,8 +101,6 @@ test("Neon worker quarantines unverified failures rather than releasing customer
       }
     }
   });
-  assert.deepEqual(result, { finished: true, status: "blocked" });
-  assert.equal(f.calls[0][0], "quarantine");
   assert.equal(f.calls[0][4].code, "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
   assert.match(f.calls[0][4].message, /private-media-cleanup=b{64}/);
   assert.match(f.calls[0][4].message, /cleanup-code=EACCES/);
