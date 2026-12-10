@@ -148,16 +148,23 @@ export async function startNeonStagingWorkerProcess({
       }
     });
     const readiness = await runtime.checkReadiness();
-    if (readiness?.workerReady !== true || readiness?.storage?.ready !== true) {
-      throw new Error("Neon staging worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
+    const hasGenericVideoAdapters = provider.adapters.length > 0;
+    const transformationReady = transformationEnabled && readiness?.videoTransformations?.workerReady === true;
+    if (readiness?.storage?.ready !== true ||
+        (hasGenericVideoAdapters && readiness?.workerReady !== true) ||
+        (!hasGenericVideoAdapters && !transformationReady)) {
+      throw new Error("Neon staging worker startup blocked: the configured worker type, PostgreSQL, financial ledger, queue and private storage must all be ready.");
     }
-    const started = await runtime.startVideoWorker();
-    if (started?.started !== true && started?.reason !== "already_running") {
-      throw new Error("Neon staging worker process did not confirm startup.");
+    let started = null;
+    if (hasGenericVideoAdapters) {
+      started = await runtime.startVideoWorker();
+      if (started?.started !== true && started?.reason !== "already_running") {
+        throw new Error("Neon staging video worker process did not confirm startup.");
+      }
     }
     let transformationStarted = null;
     if (transformationEnabled) {
-      if (readiness.videoTransformations?.workerReady !== true ||
+      if (!transformationReady ||
           typeof runtime.startVideoTransformationWorker !== "function") {
         throw new Error("Neon transformation worker startup blocked: durable transformation schema, fenced queue, private media, billing and visual-QA readiness must all pass.");
       }
