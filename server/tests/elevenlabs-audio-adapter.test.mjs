@@ -259,7 +259,7 @@ test("ElevenLabs rejects a non-FLAC lossless dubbing payload before private inge
    request++;
    if(request<3)return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.flac"}}};
    let read=false;return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>{throw new Error("must not buffer");},
-    body:{getReader:()=>({read:async()=>read?{done:true}:{done:false,value:new Uint8Array([0x52,0x49,0x46,0x46])},cancel:async()=>{},releaseLock:()=>{read=true;}})}};
+    body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:new Uint8Array([0x52,0x49,0x46,0x46])};},cancel:async()=>{},releaseLock:()=>{read=true;}})}};
   }
  });
  await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"language-1",ownerId,projectScopeId:projectId}),
