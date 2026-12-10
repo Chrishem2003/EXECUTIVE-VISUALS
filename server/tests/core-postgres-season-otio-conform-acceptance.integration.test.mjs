@@ -121,6 +121,33 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
    importedTimeline:timeline,expectedParentRevisionId:null,idempotencyKey:"batch381-stale-parent-"+suffix
   }),error=>error.code==="OTIO_REVISION_PARENT_CONFLICT");
 
+  const rollbackSuffix=suffix.replace(/-/g,"");
+  const rollbackFunction="test_otio_audit_failure_"+rollbackSuffix;
+  const rollbackTrigger="test_otio_audit_failure_trigger_"+rollbackSuffix;
+  await pool.query(`CREATE FUNCTION public.${rollbackFunction}() RETURNS trigger
+    LANGUAGE plpgsql AS $ BEGIN
+      IF NEW.event_type='season.otio.conform.persisted' THEN
+        RAISE EXCEPTION 'TEST_OTIO_AUDIT_FAILURE';
+      END IF;
+      RETURN NEW;
+    END $`);
+  await pool.query(`CREATE TRIGGER ${rollbackTrigger}
+    BEFORE INSERT ON executive_visuals_core.audit_events
+    FOR EACH ROW EXECUTE FUNCTION public.${rollbackFunction}()`);
+  try{
+   await assert.rejects(()=>service.apply({
+    actorId:ownerId,projectId,seriesId,seasonId,approvalId:ownerApproval.approval.id,
+    importedTimeline:timeline,expectedParentRevisionId:saved.id,idempotencyKey:"batch381-rollback-"+suffix
+   }),error=>String(error.message).includes("TEST_OTIO_AUDIT_FAILURE"));
+   assert.equal((await approvalStore.get({actorId:ownerId,projectId,approvalId:ownerApproval.approval.id})).status,"approved",
+    "an audit failure must roll back approval consumption");
+   assert.equal((await revisionStore.list({actorId:ownerId,projectId,seriesId,seasonId})).length,1,
+    "an audit failure must roll back the new conform revision");
+  }finally{
+   await pool.query(`DROP TRIGGER IF EXISTS ${rollbackTrigger} ON executive_visuals_core.audit_events`);
+   await pool.query(`DROP FUNCTION IF EXISTS public.${rollbackFunction}()`);
+  }
+
   for(const actorId of [reviewerId,viewerId,strangerId]){
    await assert.rejects(()=>service.apply({
     actorId,projectId,seriesId,seasonId,approvalId:ownerApproval.approval.id,
