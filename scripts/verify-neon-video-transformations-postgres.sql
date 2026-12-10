@@ -8,6 +8,13 @@ BEGIN
      OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL THEN
     RAISE EXCEPTION 'BATCH_190_TRANSFORMATION_TABLES_MISSING';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='executive_visuals' AND table_name='video_transformation_tasks'
+      AND column_name='provider_submitted_at' AND data_type='timestamp with time zone'
+  ) THEN
+    RAISE EXCEPTION 'BATCH_223_PROVIDER_SUBMISSION_TIMESTAMP_COLUMN_MISSING';
+  END IF;
 
   IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_plans','SELECT,INSERT,UPDATE,DELETE')
      OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_tasks','SELECT,INSERT,UPDATE,DELETE')
@@ -23,10 +30,15 @@ BEGIN
     OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
-    'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)','EXECUTE')
+    'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text,timestamptz)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
     'executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'BATCH_190_REQUIRED_RUNTIME_RPC_GRANTS_MISSING';
+  END IF;
+
+  IF has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'BATCH_223_LEGACY_TRANSITION_RPC_MUST_BE_REVOKED';
   END IF;
 
   IF has_function_privilege('executive_visuals_api_login',
