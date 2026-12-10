@@ -256,7 +256,14 @@ export function createElevenLabsAudioAdapter({
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId)),{}),
     request("/v1/dubbing/project/"+encodeURIComponent(safeId(projectId))+"/language/"+encodeURIComponent(safeId(languageId)),{})
    ]);
-   const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,error:languageState.error||projectState.error||null};
+   const state={projectId:safeId(projectId),languageId:safeId(languageId),projectStatus:String(projectState.status||"unknown"),status:String(languageState.status||"unknown"),targetLanguage:languageState.target_language||null,outputs:languageState.outputs||null,revision:languageState.revision,outputRevision:languageState.output_revision,error:languageState.error||projectState.error||null};
+   if(state.status==="completed"&&state.outputs?.lossless_audio&&
+      (!Number.isSafeInteger(state.revision)||state.revision<0||
+       !Number.isSafeInteger(state.outputRevision)||state.outputRevision<0||
+       state.outputRevision!==state.revision)){
+    await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"reconciliation_required",errorCode:"ELEVENLABS_DUBBING_OUTPUT_STALE"});
+    throw fail("ElevenLabs returned a completed dub whose output revision does not match the current transcript revision; refusing to publish or settle stale audio.","ELEVENLABS_DUBBING_OUTPUT_STALE");
+   }
    if(state.status!=="completed"||!state.outputs?.lossless_audio){
     if(["failed","error"].includes(state.status))await markDubbingState({ownerId,projectId,projectScopeId,languageId,state:"failed",errorCode:"ELEVENLABS_DUBBING_FAILED"});
     return Object.freeze({status:state.status,projectId,languageId});
