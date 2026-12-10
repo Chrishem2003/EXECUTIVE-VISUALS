@@ -19,11 +19,32 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 
 test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale parent, immutable snapshot and tenant isolation",
  {skip:!connectionString},async()=>{
- const pool=new Pool({connectionString,max:8,ssl:false});
+ const adminPool=new Pool({connectionString,max:4,ssl:false});
+ const suffix=randomUUID();
+ const testRole="ev_otio_test_"+suffix.replace(/-/g,"");
+ const testPassword=randomUUID()+randomUUID();
+ let pool=null;
+ await adminPool.query(
+  "CREATE ROLE "+testRole+" LOGIN PASSWORD '"+testPassword+"' NOSUPERUSER NOBYPASSRLS"
+ );
+ try{
+  await adminPool.query("GRANT USAGE ON SCHEMA executive_visuals_core TO "+testRole);
+  await adminPool.query("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA executive_visuals_core TO "+testRole);
+  await adminPool.query("GRANT SELECT,INSERT ON executive_visuals_core.season_otio_conform_revisions TO "+testRole);
+  await adminPool.query("GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA executive_visuals_core TO "+testRole);
+  await adminPool.query("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core TO "+testRole);
+  const appUrl=new URL(connectionString);
+  appUrl.username=testRole;
+  appUrl.password=testPassword;
+  pool=new Pool({connectionString:appUrl.toString(),max:8,ssl:false});
+ }catch(error){
+  await adminPool.query("DROP ROLE IF EXISTS "+testRole).catch(()=>{});
+  await adminPool.end();
+  throw error;
+ }
  const repository=createCorePostgresProjectRepository(pool);
  const approvalStore=createSeasonOtioConformApprovalStore(pool);
  const revisionStore=createSeasonOtioConformRevisionStore(pool);
- const suffix=randomUUID();
  const ownerId="batch381-owner-"+suffix,editorId="batch381-editor-"+suffix;
  const reviewerId="batch381-reviewer-"+suffix,viewerId="batch381-viewer-"+suffix;
  const strangerId="batch381-stranger-"+suffix,projectId="batch381-project-"+suffix;
@@ -124,12 +145,12 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   const rollbackSuffix=suffix.replace(/-/g,"");
   const rollbackFunction="test_otio_audit_failure_"+rollbackSuffix;
   const rollbackTrigger="test_otio_audit_failure_trigger_"+rollbackSuffix;
-  await pool.query(
+  await adminPool.query(
    "CREATE FUNCTION public."+rollbackFunction+"() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN " +
    "IF NEW.event_type = ''season.otio.conform.persisted'' THEN " +
    "RAISE EXCEPTION ''TEST_OTIO_AUDIT_FAILURE''; END IF; RETURN NEW; END;'"
   );
-  await pool.query(`CREATE TRIGGER ${rollbackTrigger}
+  await adminPool.query(`CREATE TRIGGER ${rollbackTrigger}
     BEFORE INSERT ON executive_visuals_core.audit_events
     FOR EACH ROW EXECUTE FUNCTION public.${rollbackFunction}()`);
   try{
@@ -142,8 +163,8 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
    assert.equal((await revisionStore.list({actorId:ownerId,projectId,seriesId,seasonId})).length,1,
     "an audit failure must roll back the new conform revision");
   }finally{
-   await pool.query(`DROP TRIGGER IF EXISTS ${rollbackTrigger} ON executive_visuals_core.audit_events`);
-   await pool.query(`DROP FUNCTION IF EXISTS public.${rollbackFunction}()`);
+   await adminPool.query(`DROP TRIGGER IF EXISTS ${rollbackTrigger} ON executive_visuals_core.audit_events`);
+   await adminPool.query(`DROP FUNCTION IF EXISTS public.${rollbackFunction}()`);
   }
 
   for(const actorId of [reviewerId,viewerId,strangerId]){
@@ -155,7 +176,7 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   assert.equal(await revisionStore.get({actorId:strangerId,projectId,revisionId:saved.id}),null,
    "a different tenant must not read the conform snapshot");
 
-  const immutableTrigger=await pool.query(
+  const immutableTrigger=await adminPool.query(
    `SELECT pg_get_functiondef(t.tgfoid) AS function_definition
     FROM pg_trigger t
     WHERE t.tgrelid='executive_visuals_core.season_otio_conform_revisions'::regclass
@@ -180,6 +201,8 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   assert.equal(reloaded.checksum,saved.checksum);
   assert.deepEqual(reloaded.otioSnapshot,saved.otioSnapshot);
  }finally{
-  await pool.end();
+  if(pool)await pool.end();
+  await adminPool.query("DROP ROLE IF EXISTS "+testRole).catch(()=>{});
+  await adminPool.end();
  }
 });
