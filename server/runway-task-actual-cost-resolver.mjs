@@ -39,7 +39,7 @@ export function createRunwayTaskActualCostResolver({
     if (!end) throw fail("Runway workspace usage readiness check has an invalid clock.", "RUNWAY_TASK_BILLING_CONFIG_INVALID");
     const url = new URL(API_ORIGIN + "/v1/organization/webapp/usage");
     url.searchParams.set("from", new Date(end.getTime() - 86400000).toISOString());
-    url.searchParams.set("to", new Date(end.getTime() + 60000).toISOString());
+    url.searchParams.set("to", end.toISOString());
     url.searchParams.set("limit", "1");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -60,15 +60,16 @@ export function createRunwayTaskActualCostResolver({
     let page;
     try { page = JSON.parse(raw); } catch { throw fail("Runway workspace usage returned invalid JSON.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID"); }
     if (!page || typeof page !== "object" || !Array.isArray(page.data) || page.data.length > 1 ||
-        typeof page.hasMore !== "boolean" || (page.nextCursor !== null && typeof page.nextCursor !== "string") ||
-        page.hasMore && !page.nextCursor) {
-      throw fail("Runway workspace usage readiness response is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+        typeof page.hasMore !== "boolean" ||
+        (page.hasMore && (typeof page.nextCursor !== "string" || !page.nextCursor.trim() || page.nextCursor.length > 1000)) ||
+        (!page.hasMore && page.nextCursor !== null)) {
+      throw fail("Runway workspace usage readiness response is malformed or has an inconsistent pagination envelope.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
     }
     return true;
   }
 
   const resolveRunwayTaskActualCost = async function({
-    job, input, task, providerTaskId, submissionMetadata
+    input, task, providerTaskId, submissionMetadata
   } = {}) {
     const model = input?.model || task?.model;
     const expectedTool = TOOL_BY_MODEL[model];
@@ -77,17 +78,19 @@ export function createRunwayTaskActualCostResolver({
         task?.taskId !== providerTaskId || task?.status !== "succeeded") {
       throw fail("Runway settlement requires the exact succeeded task and supported model identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
     }
-    const submittedAt = validTimestamp(submissionMetadata?.submittedAt || job?.created_at || job?.createdAt);
+    const submittedAt = typeof submissionMetadata?.submittedAt === "string" && submissionMetadata.submittedAt.trim()
+      ? validTimestamp(submissionMetadata.submittedAt) : null;
     const current = validTimestamp(now());
     if (!submittedAt || !current || submittedAt.getTime() > current.getTime() + 300000 ||
         current.getTime() - submittedAt.getTime() > 90 * 86400000) {
-      throw fail("Runway task settlement requires a submission timestamp within the last 90 days.", "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
+      throw fail("Runway task settlement requires the provider-accepted submission timestamp within the last 90 days.", "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
     }
 
     const from = new Date(submittedAt.getTime() - 5 * 60000).toISOString();
     const to = new Date(current.getTime() + 5 * 60000).toISOString();
     let cursor = null;
     let pages = 0;
+    const seenCursors = new Set();
     const transactions = new Map();
     let matchingTool = null;
     while (true) {
@@ -124,11 +127,18 @@ export function createRunwayTaskActualCostResolver({
       let page;
       try { page = JSON.parse(raw); } catch { throw fail("Runway workspace usage returned invalid JSON.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID"); }
       if (!page || typeof page !== "object" || !Array.isArray(page.data) || page.data.length > 100 ||
-          typeof page.hasMore !== "boolean" || (page.nextCursor !== null && typeof page.nextCursor !== "string")) {
-        throw fail("Runway workspace usage page is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+          typeof page.hasMore !== "boolean" ||
+          (page.hasMore && (typeof page.nextCursor !== "string" || !page.nextCursor.trim())) ||
+          (!page.hasMore && page.nextCursor !== null)) {
+        throw fail("Runway workspace usage page is malformed or has an inconsistent pagination envelope.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
       for (const row of page.data) {
-        if (row?.taskId !== providerTaskId) continue;
+        if (!row || typeof row !== "object" || Array.isArray(row) ||
+            typeof row.transactionId !== "string" || !row.transactionId.trim() || row.transactionId.length > 256 ||
+            (row.taskId !== null && (typeof row.taskId !== "string" || !row.taskId.trim()))) {
+          throw fail("Runway workspace usage contains a malformed transaction record.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+        }
+        if (row.taskId !== providerTaskId) continue;
         const timestamp = validTimestamp(row.timestamp);
         const validCreditRow = row?.type === "charge"
           ? Number.isSafeInteger(row.credits) && row.credits > 0
@@ -146,9 +156,11 @@ export function createRunwayTaskActualCostResolver({
         matchingTool = row.tool;
       }
       if (!page.hasMore) break;
-      if (!page.nextCursor || page.nextCursor.length > 1000 || page.nextCursor === cursor) {
-        throw fail("Runway workspace usage returned an invalid pagination cursor.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+      if (typeof page.nextCursor !== "string" || !page.nextCursor.trim() ||
+          page.nextCursor.length > 1000 || seenCursors.has(page.nextCursor)) {
+        throw fail("Runway workspace usage returned a missing, oversized or repeated pagination cursor.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
+      seenCursors.add(page.nextCursor);
       cursor = page.nextCursor;
     }
 

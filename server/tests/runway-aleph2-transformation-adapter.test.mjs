@@ -107,6 +107,27 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
  await assert.rejects(()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}}),
   {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });
+test("rejects negative or malformed authoritative actual-cost micros instead of falling back to a display amount",async()=>{
+ const {adapter,runwayAdapter}=fixture();
+ for(const invalid of [-1,1.5,"125000",Number.MAX_SAFE_INTEGER+1]){
+  runwayAdapter.resolveActualCost=async()=>({actualCostMicros:invalid,amount:0.125,currency:"USD",evidenceReference:"runway:usage:invalid-micros"});
+  await assert.rejects(
+   ()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+   {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"}
+  );
+ }
+});
+
+test("allows zero-cost evidence and converts amount only when integer micros are absent",async()=>{
+ const {adapter,runwayAdapter}=fixture();
+ runwayAdapter.resolveActualCost=async()=>({actualCostMicros:0,currency:"USD",evidenceReference:"runway:usage:zero"});
+ assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+  {actualCostMicros:0,currency:"USD",evidenceId:"runway:usage:zero"});
+ runwayAdapter.resolveActualCost=async()=>({amount:0.125,currency:"USD",evidenceReference:"runway:usage:amount"});
+ assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+  {actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:amount"});
+});
+
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
  const {runwayAdapter}=fixture();
