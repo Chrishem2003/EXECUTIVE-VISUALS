@@ -204,7 +204,7 @@ export function createNeonAleph2TransformationDependencies({
    if(!Number.isFinite(outputMetadata.frameRate))unknownChecks.push("outputFrameRate");
    if(!Number.isSafeInteger(outputMetadata.frameCount))unknownChecks.push("outputFrameCount");
    if(!Number.isSafeInteger(sourceMetadata.audioStreamCount))unknownChecks.push("sourceAudioStreamCount");
-   if(sourceMetadata.audioStreamCount>0&&!Number.isSafeInteger(outputMetadata.audioStreamCount))unknownChecks.push("outputAudioStreamCount");
+   if(!Number.isSafeInteger(outputMetadata.audioStreamCount))unknownChecks.push("outputAudioStreamCount");
    const evidence={provider:"runway",model:"aleph2",sourceAssetId:source.id,outputAssetId:outputId,
     requestId:request?.requestId||null,checks,unknownChecks:Object.freeze(unknownChecks),source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
      height:sourceMetadata.height,frameRate:sourceMetadata.frameRate,audioStreamCount:sourceMetadata.audioStreamCount??null},
