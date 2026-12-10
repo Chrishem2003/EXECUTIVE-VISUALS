@@ -518,5 +518,8 @@ test("composes a separately gated Neon transformation worker and dispatches only
  assert.equal(enqueue.values[2],"video.transform");
  assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway-aleph2",preflightQuote:{verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}});
  assert.equal(enqueue.values[4],"video-transformation:"+planId);
+ await assert.rejects(()=>createNeonStagingRuntime({env:enabledEnv,pool,storage,includeStorage:true,enableBatch178Persistence:false,
+  transformationWorkerId:"worker-transform",
+  createTransformationDependencies:async()=>({...bundle,authorizeSubmit:bundle.authorizeJob})}),/explicit adapters, private media I\/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity/);
  await runtime.close();
 });
