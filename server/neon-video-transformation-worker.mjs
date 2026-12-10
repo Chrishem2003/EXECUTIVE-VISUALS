@@ -1,5 +1,6 @@
 import { createCloudVideoTransformationExecutor } from "./cloud-video-transformation-executor.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
+import { privateMediaCleanupReceiptSuffix } from "./private-media-temp-directory.mjs";
 
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -180,7 +181,7 @@ export function createNeonVideoTransformationWorker({
    }catch(error){
     if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
-    const message=String(error?.message||"Video transformation failed.").slice(0,500);
+    const message=(String(error?.message||"Video transformation failed.")+privateMediaCleanupReceiptSuffix(error)).slice(0,500);
     if(QUARANTINE.has(code)){
      const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{code,message});
      if(quarantined!==true)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
