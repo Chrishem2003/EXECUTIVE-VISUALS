@@ -227,4 +227,5 @@ test("technical QA records unknown stream metadata and never treats it as a pass
  assert.equal(result.passed,false);
  assert.equal(result.metadata.checks.audioPreserved,false);
  assert.ok(result.metadata.unknownChecks.includes("sourceAudioStreamCount"));
+ assert.ok(result.metadata.unknownChecks.includes("outputAudioStreamCount"));
 });
