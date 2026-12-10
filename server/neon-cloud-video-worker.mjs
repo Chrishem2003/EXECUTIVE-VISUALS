@@ -1,5 +1,6 @@
 import { createProviderAwareCloudVideoWorker } from "./cloud-video-provider-worker.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
+import { privateMediaCleanupReceiptSuffix } from "./private-media-temp-directory.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (message, code) => Object.assign(new Error(message), { code });
@@ -64,7 +65,7 @@ export function createNeonVideoWorkerContracts({ runtime, workerId, quoteCustome
       if (status !== "succeeded") {
         const quarantined = await durableQueue.quarantine(jobId, workerId, leaseToken, {
           code: typeof error?.code === "string" ? error.code.slice(0, 100) : "VIDEO_FAILURE_REQUIRES_RECONCILIATION",
-          message: typeof error?.message === "string" ? error.message.slice(0, 500) : "Job failed without verified no-charge evidence; credits remain reserved."
+          message: (typeof error?.message === "string" ? error.message : "Job failed without verified no-charge evidence; credits remain reserved.").concat(privateMediaCleanupReceiptSuffix(error)).slice(0, 500)
         });
         if (quarantined) activeJobs.delete(jobId);
         return quarantined ? Object.freeze({ finished: true, status: "blocked" }) : false;
