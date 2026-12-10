@@ -239,8 +239,26 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
       const actor=textValue(actorId,"actorId"),project=textValue(projectId,"projectId");
       const series=textValue(seriesId,"seriesId"),season=textValue(seasonId,"seasonId");
       return withCorePostgresActorTransaction(pool,actor,async client=>{
+        const scope=project+"|"+series+"|"+season;
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",[scope]);
+        const size=await client.query(
+          `SELECT count(*)::bigint AS revision_count,
+                  coalesce(sum(pg_column_size(otio_snapshot)),0)::bigint AS snapshot_bytes
+           FROM executive_visuals_core.season_otio_conform_revisions
+           WHERE project_id=$1 AND series_id=$2 AND season_id=$3`,
+          [project,series,season]
+        );
+        const revisionCount=Number(size.rows[0]?.revision_count||0);
+        const snapshotBytes=Number(size.rows[0]?.snapshot_bytes||0);
+        if(!Number.isSafeInteger(revisionCount)||revisionCount>5000||
+          !Number.isSafeInteger(snapshotBytes)||snapshotBytes>64*1024*1024){
+          const error=new Error("The OTIO revision history exceeds the bounded integrity-verification limits.");
+          error.code="OTIO_REVISION_HISTORY_LIMIT_EXCEEDED";
+          throw error;
+        }
         const result=await client.query(
-          `SELECT * FROM executive_visuals_core.season_otio_conform_revisions
+          `SELECT id,project_id,series_id,season_id,revision,parent_revision_id,otio_snapshot,checksum
+           FROM executive_visuals_core.season_otio_conform_revisions
            WHERE project_id=$1 AND series_id=$2 AND season_id=$3
            ORDER BY revision ASC,id ASC`,
           [project,series,season]
