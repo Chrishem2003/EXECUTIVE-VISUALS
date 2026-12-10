@@ -141,8 +141,8 @@ test("PostgreSQL conform apply serializes competing approvals against the same p
   assert.equal(history.length,1,"a competing apply must never create a fork");
   assert.equal(history[0].revision,1);
   const statuses=await Promise.all([
-   approvals.get({actorId:owner,projectId,approvalId:left.approval.id}),
-   approvals.get({actorId:owner,projectId,approvalId:right.approval.id})
+   approvals.get({actorId:owner,projectId:project,approvalId:left.approval.id}),
+   approvals.get({actorId:owner,projectId:project,approvalId:right.approval.id})
   ]);
   assert.deepEqual(statuses.map(x=>x.status).sort(),["approved","consumed"],
    "the losing approval must remain available and must not be consumed");
@@ -173,7 +173,7 @@ test("PostgreSQL conform apply treats concurrent duplicate delivery as one idemp
   assert.equal(outcomes[0].revision.checksum,outcomes[1].revision.checksum);
   const history=await revisions.list({actorId:owner,projectId:project,seriesId:"series-replay",seasonId:"season-replay"});
   assert.equal(history.length,1,"duplicate delivery must not append a second revision");
-  assert.equal((await approvals.get({actorId:owner,projectId,approvalId:approved.approval.id})).status,"consumed");
+  assert.equal((await approvals.get({actorId:owner,projectId:project,approvalId:approved.approval.id})).status,"consumed");
  }finally{await pool.end();}
 });
 
