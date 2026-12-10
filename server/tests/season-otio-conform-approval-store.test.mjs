@@ -6,6 +6,8 @@ import { createCorePostgresProjectRepository, withCorePostgresActorTransaction }
 import { createSeasonOtioConformApprovalStore } from "../season-otio-conform-approval-store.mjs";
 
 const connectionString=process.env.CORE_POSTGRES_TEST_URL;
+const reverseKeysDeep=value=>Array.isArray(value)?value.map(reverseKeysDeep):
+ value&&typeof value==="object"?Object.fromEntries(Object.entries(value).reverse().map(([key,item])=>[key,reverseKeysDeep(item)])):value;
 const plan=()=>({
  schemaVersion:1,kind:"executive_visuals.season_otio_conform_plan",sourceRevisionMatches:true,
  sourceRevisionVerified:true,actionCount:1,
@@ -41,6 +43,10 @@ test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and revo
   const duplicate=await store.create({actorId:ownerId,...input});
   assert.equal(duplicate.duplicate,true);
   assert.equal(duplicate.approval.id,created.approval.id);
+
+  const reordered=await store.create({actorId:ownerId,...input,plan:reverseKeysDeep(plan())});
+  assert.equal(reordered.duplicate,true,"JSON object key order must not change the canonical plan fingerprint");
+  assert.equal(reordered.approval.id,created.approval.id);
   await assert.rejects(
    store.create({actorId:ownerId,...input,plan:{...plan(),actions:[{id:"restore_missing_shot:other",kind:"restore_missing_shot"}]}}),
    error=>error.code==="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT"
