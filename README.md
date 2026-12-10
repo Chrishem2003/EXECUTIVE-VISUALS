@@ -14,7 +14,7 @@ The current feature work remains isolated from main and from production.
 - **PostgreSQL workflow cutover — issue #953:** the target remains the Supabase application-state + Neon durable-execution architecture. The old SQLite workflow executor is not considered cut over on main; do not dual-write or attempt historical recovery without a verified backup/host recovery path.
 - **Productization — issue #1196:** first-run customer journey, integrated studio navigation, private asset lifecycle, timeline handoff, agency campaign delivery, commercial billing and customer profitability still require end-to-end product acceptance.
 
-Runway Dev's current Model Router documentation describes `dryRun: true` as a non-billable routing/cost-estimation check that does not create a task. It is an optional future quote cross-check, not a substitute for Executive Visuals' own approval, reservation, actual-cost and ledger controls. See [Runway Model Router dry run](https://dev.runwayml.com/learn/choosing-the-right-model) and [current API model/pricing guide](https://dev.runway.com/learn/ai-video-api-pricing).
+The mainline Runway Model Router adapter already exposes a non-billable `preflight` using the documented `dryRun: true` route/cost estimate without creating a task. This applies to `POST /v1/generate/video` only; it is not a preflight for direct Aleph 2.0 `POST /v1/video_to_video`. Neither path replaces Executive Visuals' own approval, spend ceiling, reservation, actual-cost reconciliation and immutable ledger controls. See [Runway Model Router dry run](https://dev.runwayml.com/learn/choosing-the-right-model) and [current API model/pricing guide](https://dev.runway.com/learn/ai-video-api-pricing).
 
 ## 10 December implementation and verification snapshot
 
