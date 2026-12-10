@@ -270,3 +270,66 @@ test("closes the runtime and never starts transformations when transformation-sp
   assert.equal(transformationStarted, 0);
   assert.equal(closed, 1);
 });
+
+
+test("accepts a transformation-only provider registry without requiring an unrelated generic video adapter", async () => {
+  const proc = processStub();
+  const transformationProvider = {
+    adapters: [],
+    transformation: { runwayAdapter: { provider: "runway", model: "aleph2" } },
+    storage: provider.storage,
+    authorizeJob: provider.authorizeJob,
+    authorizeSubmit: async () => true
+  };
+  let received, started = 0, closed = 0;
+  const enabledEnv = {
+    ...baseEnv,
+    NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true",
+    CLOUD_VIDEO_WORKER_ENABLED: "true",
+    VIDEO_GATEWAY_ENABLED: "true",
+    VIDEO_GATEWAY_ALLOW_REMOTE: "true"
+  };
+  const runtime = {
+    async checkReadiness() {
+      return {
+        workerReady: true,
+        storage: { ready: true },
+        videoTransformations: { workerReady: true, supportedAdapters: ["runway:aleph2"] }
+      };
+    },
+    async startVideoWorker() { return { started: true }; },
+    async startVideoTransformationWorker() { started++; return { started: true }; },
+    async close() { closed++; }
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: enabledEnv,
+    processRef: proc,
+    workerId: "worker-aleph2-only",
+    createProviderAdapters() { return transformationProvider; },
+    createTransformationDependencies: async context => {
+      assert.equal(context.provider, transformationProvider);
+      return transformationDependencies;
+    },
+    async createRuntime(args) {
+      received = args;
+      assert.equal(args.workerAdapters, null);
+      assert.equal(args.transformationProvider, transformationProvider);
+      const dependencies = await args.createTransformationDependencies({
+        pool: {},
+        storage: transformationProvider.storage,
+        queue: {},
+        plans: {},
+        tasks: {},
+        workflowAssets: {},
+        financials: {}
+      });
+      assert.equal(dependencies, transformationDependencies);
+      return runtime;
+    }
+  });
+  assert.equal(started, 1);
+  assert.equal(received.transformationWorkerId, "worker-aleph2-only-transform");
+  assert.match(proc.stdout.last, /"transformationWorker":"started"/);
+  await worker.close();
+  assert.equal(closed, 1);
+});
