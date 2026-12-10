@@ -97,7 +97,7 @@ test("fails closed and closes the runtime when staging readiness is incomplete",
         async close() { closed++; }
       };
     }
-  }), /PostgreSQL, financial ledger, queue and private storage/);
+  }), /configured worker type, PostgreSQL, financial ledger, queue and private storage/);
   assert.equal(closed, 1);
 });
 
@@ -292,12 +292,12 @@ test("accepts a transformation-only provider registry without requiring an unrel
   const runtime = {
     async checkReadiness() {
       return {
-        workerReady: true,
+        workerReady: false,
         storage: { ready: true },
         videoTransformations: { workerReady: true, supportedAdapters: ["runway:aleph2"] }
       };
     },
-    async startVideoWorker() { return { started: true }; },
+    async startVideoWorker() { throw new Error("generic video worker must remain unconfigured"); },
     async startVideoTransformationWorker() { started++; return { started: true }; },
     async close() { closed++; }
   };
