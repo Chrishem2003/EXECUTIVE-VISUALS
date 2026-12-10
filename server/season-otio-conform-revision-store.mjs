@@ -1,13 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { withCorePostgresActorTransaction } from "./core-postgres-project-repository.mjs";
+import { canonicalJson } from "./canonical-json.mjs";
 
 const textValue=(value,label,max=256)=>{
   if(typeof value!=="string"||!value.trim()||value.length>max)throw new TypeError(label+" must be a non-empty string of at most "+max+" characters.");
   return value.trim();
 };
 const parseJson=value=>typeof value==="string"?JSON.parse(value):value;
-const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":
-  value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const mapRevisionSummary=row=>row?({
   id:row.id,projectId:row.project_id,seriesId:row.series_id,seasonId:row.season_id,
   revision:Number(row.revision),parentRevisionId:row.parent_revision_id,approvalId:row.approval_id,
@@ -39,7 +38,7 @@ function validateTimelineEnvelope(timeline){
     throw new TypeError("The OTIO Stack must contain versioned Track objects with versioned composable children.");
   }
   let serialized;
-  try{serialized=stableJson(timeline);}catch{
+  try{serialized=canonicalJson(timeline);}catch{
     throw new TypeError("The OTIO snapshot must be JSON serializable.");
   }
   if(typeof serialized!=="string"||Buffer.byteLength(serialized,"utf8")>20*1024*1024){
@@ -65,7 +64,7 @@ function validateConformSnapshot(timeline,approvalId,actorId,sourceRevisionToken
   detachedEv.lastConform={...detachedEv.lastConform,persisted:true};
   detachedMeta.executive_visuals=detachedEv;
   detached.metadata=detachedMeta;
-  const persistedJson=stableJson(detached);
+  const persistedJson=canonicalJson(detached);
   return {snapshot:detached,serialized:persistedJson,checksum:createHash("sha256").update(persistedJson,"utf8").digest("hex")};
 }
 
