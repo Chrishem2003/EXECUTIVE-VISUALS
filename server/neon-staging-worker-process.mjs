@@ -95,7 +95,8 @@ export async function startNeonStagingWorkerProcess({
   resolveNeonStagingIdentity({ env: workerEnv });
 
   const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
-  if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
+  if (!provider || !Array.isArray(provider.adapters) ||
+      (provider.adapters.length < 1 && !provider.transformation) ||
       !provider.storage || typeof provider.authorizeJob !== "function") {
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
   }
