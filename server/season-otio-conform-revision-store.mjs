@@ -33,6 +33,39 @@ export function verifySeasonOtioConformRevisionIntegrity(row){
   }
   return snapshot;
 }
+export function verifySeasonOtioConformRevisionHistory(rows){
+  if(!Array.isArray(rows))throw new TypeError("A revision history array is required.");
+  let previous=null;
+  for(let index=0;index<rows.length;index+=1){
+    const row=rows[index];
+    const revision=Number(row?.revision);
+    if(!Number.isSafeInteger(revision)||revision!==index+1){
+      const error=new Error("The OTIO revision history contains a missing, duplicated, or out-of-order revision number.");
+      error.code="OTIO_REVISION_HISTORY_INTEGRITY_FAILURE";
+      throw error;
+    }
+    if(index===0){
+      if(row.parent_revision_id!==null){
+        const error=new Error("The first OTIO revision must not reference a parent revision.");
+        error.code="OTIO_REVISION_HISTORY_INTEGRITY_FAILURE";
+        throw error;
+      }
+    }else if(row.parent_revision_id!==previous.id||
+      row.project_id!==previous.project_id||row.series_id!==previous.series_id||row.season_id!==previous.season_id){
+      const error=new Error("The OTIO revision history contains a broken parent link or crosses production scope.");
+      error.code="OTIO_REVISION_HISTORY_INTEGRITY_FAILURE";
+      throw error;
+    }
+    verifySeasonOtioConformRevisionIntegrity(row);
+    previous=row;
+  }
+  return Object.freeze({
+    valid:true,
+    revisionCount:rows.length,
+    latestRevisionId:previous?.id??null,
+    latestRevision:previous?Number(previous.revision):0
+  });
+}
 const mapRevision=row=>row?({
   id:row.id,projectId:row.project_id,seriesId:row.series_id,seasonId:row.season_id,
   revision:Number(row.revision),parentRevisionId:row.parent_revision_id,
@@ -199,6 +232,20 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
           [project,series,season,safeLimit]
         );
         return result.rows.map(mapRevisionSummary);
+      });
+    },
+
+    async verifyHistory({actorId,projectId,seriesId,seasonId}={}){
+      const actor=textValue(actorId,"actorId"),project=textValue(projectId,"projectId");
+      const series=textValue(seriesId,"seriesId"),season=textValue(seasonId,"seasonId");
+      return withCorePostgresActorTransaction(pool,actor,async client=>{
+        const result=await client.query(
+          `SELECT * FROM executive_visuals_core.season_otio_conform_revisions
+           WHERE project_id=$1 AND series_id=$2 AND season_id=$3
+           ORDER BY revision ASC,id ASC`,
+          [project,series,season]
+        );
+        return verifySeasonOtioConformRevisionHistory(result.rows);
       });
     }
   });

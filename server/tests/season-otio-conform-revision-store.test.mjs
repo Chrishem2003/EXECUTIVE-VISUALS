@@ -1,7 +1,39 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../canonical-json.mjs";
-import { verifySeasonOtioConformRevisionIntegrity } from "../season-otio-conform-revision-store.mjs";
+import { verifySeasonOtioConformRevisionIntegrity, verifySeasonOtioConformRevisionHistory } from "../season-otio-conform-revision-store.mjs";
+
+test("revision history verifies contiguous numbering, parent links, scope and checksums",()=>{
+ const make=(id,revision,parent,series="series",season="season")=>{
+  const snapshot={OTIO_SCHEMA:"Timeline.1",name:"Revision "+revision};
+  return {id,revision,parent_revision_id:parent,project_id:"project",series_id:series,season_id:season,
+   otio_snapshot:JSON.stringify(snapshot),checksum:createHash("sha256").update(canonicalJson(snapshot),"utf8").digest("hex")};
+ };
+ const first=make("r1",1,null),second=make("r2",2,"r1"),third=make("r3",3,"r2");
+ assert.deepEqual(verifySeasonOtioConformRevisionHistory([first,second,third]),{
+  valid:true,revisionCount:3,latestRevisionId:"r3",latestRevision:3
+ });
+ assert.deepEqual(verifySeasonOtioConformRevisionHistory([]),{
+  valid:true,revisionCount:0,latestRevisionId:null,latestRevision:0
+ });
+});
+
+test("revision history rejects gaps, broken parents, cross-scope rows and corrupt snapshots",()=>{
+ const make=(id,revision,parent,series="series",season="season")=>{
+  const snapshot={OTIO_SCHEMA:"Timeline.1",name:"Revision "+revision};
+  return {id,revision,parent_revision_id:parent,project_id:"project",series_id:series,season_id:season,
+   otio_snapshot:JSON.stringify(snapshot),checksum:createHash("sha256").update(canonicalJson(snapshot),"utf8").digest("hex")};
+ };
+ const first=make("r1",1,null),second=make("r2",2,"r1");
+ assert.throws(()=>verifySeasonOtioConformRevisionHistory([first,{...second,revision:3}]),
+  error=>error.code==="OTIO_REVISION_HISTORY_INTEGRITY_FAILURE");
+ assert.throws(()=>verifySeasonOtioConformRevisionHistory([first,{...second,parent_revision_id:"other"}]),
+  error=>error.code==="OTIO_REVISION_HISTORY_INTEGRITY_FAILURE");
+ assert.throws(()=>verifySeasonOtioConformRevisionHistory([first,make("r2",2,"r1","other-series")]),
+  error=>error.code==="OTIO_REVISION_HISTORY_INTEGRITY_FAILURE");
+ assert.throws(()=>verifySeasonOtioConformRevisionHistory([first,{...second,checksum:"0".repeat(64)}]),
+  error=>error.code==="OTIO_REVISION_INTEGRITY_FAILURE");
+});
 
 test("revision read integrity verifies the canonical snapshot checksum",()=>{
  const snapshot={OTIO_SCHEMA:"Timeline.1",metadata:{name:"Season",nested:{z:1,a:2}}};
@@ -88,6 +120,9 @@ test("PostgreSQL conform persistence atomically consumes approval and appends im
   const readBack=await revisions.get({actorId:owner,projectId:project,revisionId:first.revision.id});
   assert.equal(readBack.checksum,first.revision.checksum);
   assert.deepEqual(readBack.otioSnapshot,first.revision.otioSnapshot);
+  assert.deepEqual(await revisions.verifyHistory({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1"}),{
+   valid:true,revisionCount:1,latestRevisionId:first.revision.id,latestRevision:1
+  });
   assert.equal((await approvals.get({actorId:owner,projectId:project,approvalId:approved.approval.id})).status,"consumed");
   const replay=await revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
    timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});
