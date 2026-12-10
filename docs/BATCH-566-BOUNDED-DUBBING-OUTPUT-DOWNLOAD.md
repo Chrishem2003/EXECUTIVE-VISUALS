@@ -8,7 +8,7 @@ The ElevenLabs dubbing completion path now consumes the provider's private outpu
 - Read streaming response chunks incrementally and stop/cancel the reader as soon as the cumulative byte count exceeds the ceiling.
 - Release the stream reader lock after success or failure.
 - Preserve the existing empty-output rejection and private-ingestion-only handoff. The provider URL is never returned to the customer.
-- Retain a bounded post-read check for minimal test/runtime response shims that do not expose a readable body.
+- Require a readable response stream; reject responses without one rather than falling back to an unbounded `arrayBuffer()` allocation.
 
 ## Verification added
 

@@ -213,14 +213,14 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
   settleActualCost:async()=>{settlementCount++;return {settled:true,reference:"receipt-1"};},
   releaseReservation:async()=>({released:true}),
   resolveVoice:async()=>({authorized:true,consentVerified:true}),
-  ingestPrivateAudio:async({bytes})=>{assetCount++;assert.equal(bytes.byteLength,4);return {assetId:"private-audio-1"};},
+  ingestPrivateAudio:async({bytes,mimeType})=>{assetCount++;assert.equal(bytes.byteLength,4);assert.equal(mimeType,"audio/flac");return {assetId:"private-audio-1"};},
   getDubbingTask:async()=>({...task}),
   claimDubbingCompletion:async()=>{claimCount++;if(task.state!=="submitted")return {claimed:false};task.state="processing";return {claimed:true};},
   markDubbingState:async({state,assetId})=>{task={...task,state,outputAssetId:assetId||task.outputAssetId};return task;},
   fetchImpl:async(url)=>{
-   if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};}
+   if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;let read=false;return {ok:true,status:200,arrayBuffer:async()=>{throw new Error("dubbing output must use bounded streaming");},body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:new Uint8Array([0x66,0x4c,0x61,0x43])};},cancel:async()=>{},releaseLock:()=>{read=true;}})}};}
    return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language/lang-1")
-    ?{status:"completed",target_language:"fr",revision:0,output_revision:0,outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.wav"}}
+    ?{status:"completed",target_language:"fr",revision:0,output_revision:0,outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.flac"}}
     :{status:"completed"}};
   }
  });
