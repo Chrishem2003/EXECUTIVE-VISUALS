@@ -490,7 +490,7 @@ function canonicalSeasonOtioJson(value:unknown):string{
  if(!value||typeof value!=="object")throw new TypeError("The conform plan is not JSON-compatible.");
  if(Array.isArray(value)){
   const keys=Reflect.ownKeys(value).filter(key=>key!=="length");
-  if(keys.length!==value.length||keys.some(key=>typeof key!=="string"||!/^\\d+$/.test(key)))throw new TypeError("The conform plan contains a sparse or extended array.");
+  if(keys.length!==value.length||keys.some(key=>typeof key!=="string"||!/^\d+$/.test(key)))throw new TypeError("The conform plan contains a sparse or extended array.");
   const items:string[]=[];
   for(let index=0;index<value.length;index++){const descriptor=Object.getOwnPropertyDescriptor(value,String(index));if(!descriptor?.enumerable||!Object.hasOwn(descriptor,"value"))throw new TypeError("The conform plan contains an invalid array element.");items.push(canonicalSeasonOtioJson(descriptor.value));}
   return "["+items.join(",")+"]";
