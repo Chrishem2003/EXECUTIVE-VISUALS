@@ -43,6 +43,9 @@ test("cleanup failure is explicit and preserves the primary media-processing err
       assert.equal(error.cleanupReceipt.cleanupErrorCode, "EACCES");
       assert.equal(error.message.includes(directory), false);
       assert.equal(JSON.stringify(error.cleanupReceipt).includes(directory), false);
+      assert.equal(JSON.stringify(error).includes(directory), false);
+      assert.equal(Object.keys(error).includes("primaryError"), false);
+      assert.equal(Object.keys(error).includes("cleanupError"), false);
       return true;
     }
   );
