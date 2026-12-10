@@ -176,6 +176,53 @@ test("ElevenLabs refuses completed dubbing output when revision metadata is miss
  }
 });
 
+test("ElevenLabs rejects oversized declared dubbing output before buffering or ingesting it",async()=>{
+ const calls={claim:[],mark:[],ingest:[],settle:[]};let request=0,bufferReads=0;
+ const {adapter}=harness({
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"reservation-1",ownerId,state:"submitted",sourceAudioSeconds:12,sourceAssetId:"private-source-1",requestHash:"a".repeat(64)}),
+  claimDubbingCompletion:async input=>{calls.claim.push(input);return {claimed:true};},
+  markDubbingState:async input=>{calls.mark.push(input);},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-output-1"};},
+  settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+  fetchImpl:async()=>{
+   request++;
+   if(request<3)return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}}};
+   return {ok:true,status:200,headers:{get:name=>name==="content-length"?"536870913":null},arrayBuffer:async()=>{bufferReads++;return new Uint8Array([1]).buffer;}};
+  }
+ });
+ await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"provider-language-1",ownerId,projectScopeId:projectId}),
+  {code:"ELEVENLABS_OUTPUT_TOO_LARGE"});
+ assert.equal(request,3);
+ assert.equal(bufferReads,0,"declared oversized output must be rejected before allocation");
+ assert.equal(calls.claim.length,1);
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
+ assert.equal(calls.mark.at(-1).state,"reconciliation_required");
+});
+
+test("ElevenLabs streams bounded dubbing output into private ingestion without arrayBuffer allocation",async()=>{
+ const calls={ingest:[],settle:[],mark:[]};let request=0;
+ const {adapter}=harness({
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"reservation-1",ownerId,state:"submitted",sourceAudioSeconds:12,sourceAssetId:"private-source-1",requestHash:"a".repeat(64)}),
+  claimDubbingCompletion:async()=>({claimed:true}),
+  markDubbingState:async input=>{calls.mark.push(input);},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-output-1"};},
+  settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+  fetchImpl:async()=>{
+   request++;
+   if(request<3)return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}}};
+   let index=0;const chunks=[new Uint8Array([1,2]),new Uint8Array([3,4])];
+   return {ok:true,status:200,headers:{get:name=>name==="content-length"?"4":null},arrayBuffer:async()=>{throw new Error("buffering path must not be used");},
+    body:{getReader:()=>({read:async()=>index<chunks.length?{done:false,value:chunks[index++]}:{done:true},cancel:async()=>{},releaseLock:()=>{}})}};
+  }
+ });
+ const result=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"provider-language-1",ownerId,projectScopeId:projectId});
+ assert.equal(result.assetId,"private-output-1");
+ assert.deepEqual([...calls.ingest[0].bytes],[1,2,3,4]);
+ assert.equal(calls.settle.length,1);
+ assert.equal(calls.mark.at(-1).state,"completed");
+});
+
 test("ElevenLabs invokes the durable speech submission checkpoint before the remote request",async()=>{
  const order=[];
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};}});
