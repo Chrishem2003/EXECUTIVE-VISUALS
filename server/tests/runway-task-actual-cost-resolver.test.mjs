@@ -85,6 +85,39 @@ test("paginates all exact task charge transactions without inventing refund sema
 });
 
 
+test("rejects pagination cursor cycles instead of re-reading pages until the hard cap", async () => {
+  let page = 0;
+  const resolve = resolver(async () => {
+    page += 1;
+    if (page === 1) return response({ data: [], hasMore: true, nextCursor: "cursor-A" });
+    if (page === 2) return response({ data: [], hasMore: true, nextCursor: "cursor-B" });
+    return response({ data: [], hasMore: true, nextCursor: "cursor-A" });
+  });
+  await assert.rejects(
+    () => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+  );
+  assert.equal(page, 3);
+});
+
+test("rejects malformed usage records even when they do not identify the target task", async () => {
+  for (const malformed of [null, [], {}, { taskId: " " }, { taskId: 42 }]) {
+    const resolve = resolver(async () => response({ data: [malformed], hasMore: false, nextCursor: null }));
+    await assert.rejects(
+      () => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+      error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+    );
+  }
+});
+
+test("rejects whitespace-only pagination cursors", async () => {
+  const resolve = resolver(async () => response({ data: [], hasMore: true, nextCursor: "   " }));
+  await assert.rejects(
+    () => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+  );
+});
+
 test("settles Aleph 2.0 from exact task usage and nets documented refund rows", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
   const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };

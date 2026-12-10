@@ -89,6 +89,7 @@ export function createRunwayTaskActualCostResolver({
     const to = new Date(current.getTime() + 5 * 60000).toISOString();
     let cursor = null;
     let pages = 0;
+    const seenCursors = new Set();
     const transactions = new Map();
     let matchingTool = null;
     while (true) {
@@ -129,7 +130,11 @@ export function createRunwayTaskActualCostResolver({
         throw fail("Runway workspace usage page is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
       for (const row of page.data) {
-        if (row?.taskId !== providerTaskId) continue;
+        if (!row || typeof row !== "object" || Array.isArray(row) ||
+            typeof row.taskId !== "string" || !row.taskId.trim()) {
+          throw fail("Runway workspace usage contains a malformed transaction record.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+        }
+        if (row.taskId !== providerTaskId) continue;
         const timestamp = validTimestamp(row.timestamp);
         const validCreditRow = row?.type === "charge"
           ? Number.isSafeInteger(row.credits) && row.credits > 0
@@ -147,9 +152,11 @@ export function createRunwayTaskActualCostResolver({
         matchingTool = row.tool;
       }
       if (!page.hasMore) break;
-      if (!page.nextCursor || page.nextCursor.length > 1000 || page.nextCursor === cursor) {
-        throw fail("Runway workspace usage returned an invalid pagination cursor.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+      if (typeof page.nextCursor !== "string" || !page.nextCursor.trim() ||
+          page.nextCursor.length > 1000 || seenCursors.has(page.nextCursor)) {
+        throw fail("Runway workspace usage returned a missing, oversized or repeated pagination cursor.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
+      seenCursors.add(page.nextCursor);
       cursor = page.nextCursor;
     }
 
