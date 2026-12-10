@@ -68,7 +68,7 @@ export function createRunwayTaskActualCostResolver({
   }
 
   const resolveRunwayTaskActualCost = async function({
-    job, input, task, providerTaskId, submissionMetadata
+    input, task, providerTaskId, submissionMetadata
   } = {}) {
     const model = input?.model || task?.model;
     const expectedTool = TOOL_BY_MODEL[model];
