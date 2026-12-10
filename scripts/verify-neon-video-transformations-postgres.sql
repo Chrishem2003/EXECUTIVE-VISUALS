@@ -13,6 +13,11 @@ BEGIN
       AND attname='provider_submitted_at' AND NOT attisdropped) THEN
     RAISE EXCEPTION 'BATCH_214_PROVIDER_SUBMISSION_TIMESTAMP_MISSING';
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint
+    WHERE conname='ev_video_transform_provider_submitted_at_check'
+      AND conrelid=to_regclass('executive_visuals.video_transformation_tasks')) THEN
+    RAISE EXCEPTION 'BATCH_214_PROVIDER_SUBMISSION_TIMESTAMP_CONSTRAINT_MISSING';
+  END IF;
 
   IF has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_plans','SELECT,INSERT,UPDATE,DELETE')
      OR has_table_privilege('executive_visuals_api_login','executive_visuals.video_transformation_tasks','SELECT,INSERT,UPDATE,DELETE')
