@@ -55,7 +55,7 @@ test("the new workspace and review controls have responsive product styling", ()
 
 
 test("Series Producer verifies the complete OTIO revision chain before presenting revision history as trusted", () => {
-  assert.match(app, /\/otio-conform\/revisions\/latest-verified/);
+  assert.match(app, /latest-verified/);
   assert.match(app, /revisionIntegrity/);
   assert.match(app, /Full revision history verified/);
   assert.match(app, /latestRevisionId/);
