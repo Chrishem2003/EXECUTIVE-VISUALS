@@ -26,6 +26,7 @@ declare existing executive_visuals.video_transformation_plans%rowtype;
  inserted integer; ref_id uuid; frame jsonb; frame_id uuid; frame_at numeric; previous_at numeric:=-1;
 begin
  if p_id is null or p_owner_id is null or p_project_id is null or p_source_asset_id is null
+  or p_operation is null or p_duration_seconds is null
   or p_operation not in ('vehicle_replace','wardrobe_replace','wardrobe_transform','object_replace','background_replace',
    'person_replace','style_transfer','visual_restyle','object_remove','relight')
   or p_prompt is null or char_length(btrim(p_prompt)) not between 8 and 8000
