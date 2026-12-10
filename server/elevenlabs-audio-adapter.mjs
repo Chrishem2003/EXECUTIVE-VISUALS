@@ -101,7 +101,7 @@ export function createElevenLabsAudioAdapter({
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({submissionState:"submitting",provider:"elevenlabs",model,operation,requestHash,reservationId:reservation.reservationId,quoteId:reservation.quoteId});
-   const result=await run(reservation,{markProviderAccepted:()=>{providerCompleted=true;}});
+   const result=await run(reservation);
    providerCompleted=true;
    const usage=usageFromResponse(result);
    if(!usage||!Number.isFinite(usage.audioSeconds)||usage.audioSeconds<=0)
@@ -148,7 +148,7 @@ export function createElevenLabsAudioAdapter({
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({submissionState:"submitting",provider:"elevenlabs",model,operation,requestHash,reservationId:reservation.reservationId,quoteId:reservation.quoteId});
-   const result=await run(reservation);
+   const result=await run(reservation,{markProviderAccepted:()=>{providerCompleted=true;}});
    providerCompleted=true;
    const usage=usageFromResponse(result);
    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation,bytes:result.bytes,mimeType:result.mimeType,metadata:{...scope,model:result.model,voiceId:result.voiceId||null,usage,requestHash,reservationId:reservation.reservationId}});
