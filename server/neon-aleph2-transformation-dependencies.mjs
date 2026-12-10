@@ -159,7 +159,30 @@ export async function createNeonAleph2TransformationDependencies({
       existing.sha256!==asset.sha256||Number(existing.byteSize)!==asset.size||existing.mediaType!==asset.mediaType||
       !sameProvenance(existing)))
     throw fail("Existing workflow asset identity or execution provenance conflicts with the verified provider output; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
-   if(!existing)await storage.upload(workflowObjectPath,bytes,asset.mediaType);
+   const storageExpectation={expectedSize:asset.size,expectedSha256:asset.sha256,contentType:asset.mediaType};
+   const storageReceiptMatches=receipt=>receipt&&receipt.path===workflowObjectPath&&
+    receipt.size===asset.size&&receipt.sha256===asset.sha256&&receipt.contentType===asset.mediaType;
+   let storedObject=null;
+   try{
+    storedObject=await storage.verifyObject(workflowObjectPath,storageExpectation);
+   }catch(error){
+    if(error?.code!=="NEON_STORAGE_HTTP_404")
+     throw fail("Canonical workflow object could not be verified safely; publication is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+   }
+   if(storedObject&&!storageReceiptMatches(storedObject))
+    throw fail("A conflicting canonical workflow object already exists; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+   if(existing&&!storedObject)
+    throw fail("The existing workflow asset points to a missing canonical object; repair is required before publication.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+   if(!existing&&!storedObject){
+    await storage.upload(workflowObjectPath,bytes,asset.mediaType);
+    try{
+     storedObject=await storage.verifyObject(workflowObjectPath,storageExpectation);
+    }catch{
+     throw fail("Uploaded canonical workflow object failed read-back verification.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+    }
+    if(!storageReceiptMatches(storedObject))
+     throw fail("Uploaded canonical workflow object does not match its verified size, SHA-256 and media type.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+   }
    const registration=await workflowAssets.register({
     assetId:object.assetId,ownerId,projectId,objectPath:workflowObjectPath,mediaType:asset.mediaType,
     byteSize:asset.size,sha256:asset.sha256,originalName:asset.name,
