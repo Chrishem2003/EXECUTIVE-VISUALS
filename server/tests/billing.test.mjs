@@ -232,7 +232,12 @@ test("verified provider prices convert to credits using configured value and mar
   const estimate=resolveBillingCreditCost(db,{
     provider:"runway",model:"seedance2_5",capability:"video.generate",
     unit:"second",quantity:5,
-    env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"}
+    env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
   });
   assert.equal(estimate.source,"verified_model_price");
   assert.equal(estimate.rawCostMicros,1500000);
@@ -267,14 +272,17 @@ test("dynamic billing estimates reject overflow rather than silently underchargi
   saveBillingModelPrice(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",priceMicros:Number.MAX_SAFE_INTEGER,currency:"USD",
-    sourceUrl:"https://example.com/pricing",verifiedAt:new Date().toISOString()
+    sourceUrl:"https://example.com/pricing",verifiedAt:"2026-12-10T15:00:00.000Z"
   });
   assert.throws(()=>resolveBillingCreditCost(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",quantity:2,
-    env:{BILLING_CREDIT_VALUE_MICROS:"1",BILLING_COST_MARKUP_BPS:"50000"}
+    env:{BILLING_CREDIT_VALUE_MICROS:"1",BILLING_COST_MARKUP_BPS:"50000"},
   }),error=>error.code==="BILLING_COST_ESTIMATE_INVALID");
   db.close();
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
 });
 
 
@@ -289,6 +297,9 @@ test("invalid finance pricing configuration fails closed instead of falling back
     env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"999999"}
   }),error=>error.code==="BILLING_COST_CONFIG_INVALID");
   db.close();
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
 });
 
 
@@ -376,7 +387,12 @@ test("Runway Model Router image preflight estimates are converted into marked-up
     const estimate=resolveBillingCreditCost(db,{
       provider:"runway",model:"gpt_image_2_6_flare",capability:"image.generate",
       unit:"image",quantity:3,runwayRouterEstimateCredits:42,
-      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"}
+      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
     });
     assert.equal(estimate.source,"runway_model_router_preflight_estimate");
     assert.equal(estimate.providerCostCredits,42);
@@ -398,7 +414,12 @@ test("Runway image and video reservations use exact published model pricing befo
       provider:"runway",model:"gpt_image_2_6_flare",capability:"image.generate",
       unit:"image",quantity:1,
       runwayPricing:{ratio:"1920:1920",quality:"high",reasoningEffort:"high",background:"auto",outputCount:1,referenceImageCount:2},
-      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"}
+      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
     });
     assert.equal(image.source,"runway_published_price_estimate");
     assert.equal(image.providerCostCredits,13);
@@ -410,7 +431,12 @@ test("Runway image and video reservations use exact published model pricing befo
       provider:"runway",model:"kling_4_flash",capability:"video.generate",
       unit:"second",quantity:5,
       runwayPricing:{durationSeconds:5,resolution:"720p",inputType:"text",hasStartFrame:false,referenceImageCount:0,audio:true},
-      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"}
+      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
     });
     assert.equal(kling.providerCostCredits,47);
     assert.equal(kling.credits,71);
@@ -419,7 +445,12 @@ test("Runway image and video reservations use exact published model pricing befo
       provider:"runway",model:"gemini_omni_flash_1.2",capability:"video.generate",
       unit:"second",quantity:5,
       runwayPricing:{durationSeconds:5,resolution:"720p",inputType:"text",hasStartFrame:false,referenceImageCount:0,audio:true},
-      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"}
+      env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
     });
     assert.equal(gemini.providerCostCredits,35);
     assert.equal(gemini.credits,53);
