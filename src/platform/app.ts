@@ -496,11 +496,12 @@ async function applySeasonOtioReview(){
   const history=await apiRequest<{revisions:Array<{id:string}>}>(base+"/revisions");
   const expectedParentRevisionId=history.revisions[0]?.id??null;
   review.applyIdempotencyKey=review.applyIdempotencyKey||"otio-apply-"+uid();
-  const result=await apiRequest<{revision:{id:string;revision:number;checksum:string;otioSnapshot:unknown};duplicate:boolean}>(base+"/apply",{
+  const result=await apiRequest<{revision:{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string;otioSnapshot:unknown};duplicate:boolean}>(base+"/apply",{
    method:"POST",headers:{"content-type":"application/json"},
    body:JSON.stringify({approvalId:review.approvalId,importedTimeline:review.importedTimeline,expectedParentRevisionId,idempotencyKey:review.applyIdempotencyKey})
   });
   review.revision={id:result.revision.id,revision:result.revision.revision,checksum:result.revision.checksum};
+  review.revisionHistory=[{id:result.revision.id,revision:result.revision.revision,parentRevisionId:result.revision.parentRevisionId,checksum:result.revision.checksum,createdAt:result.revision.createdAt},...(review.revisionHistory||[]).filter(item=>item.id!==result.revision.id)].sort((left,right)=>right.revision-left.revision).slice(0,50);
   review.appliedTimeline=result.revision.otioSnapshot;review.approvalStatus="consumed";
   seriesExportMessage="Approved conform persisted as revision "+result.revision.revision+". The original imported OTIO and authoritative series plan were not mutated; no media or provider jobs were submitted.";
  }catch(error){seriesExportMessage="Conform was not applied: "+(error instanceof Error?error.message:"The request failed.");}
@@ -2995,9 +2996,14 @@ document.addEventListener("change",event=>{
       seasonOtioReview.approvalId=prior.id;seasonOtioReview.approvalStatus=prior.status;
       if(prior.status==="consumed"){
        const base="/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/series/"+encodeURIComponent(series.id)+"/seasons/"+encodeURIComponent(season.id)+"/otio-conform";
-       const history=await apiRequest<{revisions:Array<{id:string;revision:number;checksum:string;approvalId:string;otioSnapshot:unknown}>}>(base+"/revisions");
+       const history=await apiRequest<{revisions:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;approvalId:string;createdAt:string}>}>(base+"/revisions");
+       seasonOtioReview.revisionHistory=history.revisions.map(item=>({id:item.id,revision:item.revision,parentRevisionId:item.parentRevisionId,checksum:item.checksum,createdAt:item.createdAt}));
        const persisted=history.revisions.find(item=>item.approvalId===prior.id);
-       if(persisted){seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};seasonOtioReview.appliedTimeline=persisted.otioSnapshot;}
+       if(persisted){
+        const detail=await apiRequest<{revision:{otioSnapshot:unknown}}>(base+"/revisions/"+encodeURIComponent(persisted.id));
+        seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};
+        seasonOtioReview.appliedTimeline=detail.revision.otioSnapshot;
+       }
       }
      }
     }catch(error){approvalRestoreWarning="The durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
