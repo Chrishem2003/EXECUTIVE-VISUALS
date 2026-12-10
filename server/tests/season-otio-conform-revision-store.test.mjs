@@ -3,6 +3,39 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "../canonical-json.mjs";
 import { verifySeasonOtioConformRevisionIntegrity, verifySeasonOtioConformRevisionHistory } from "../season-otio-conform-revision-store.mjs";
 
+test("history verification locks the append scope and bounds reads before loading snapshots",async()=>{
+ const statements=[];
+ const client={
+  async query(sql){
+   statements.push(sql);
+   if(sql.includes("AS revision_count"))return{rows:[{revision_count:"5001",snapshot_bytes:"1024"}]};
+   return{rows:[]};
+  },
+  release(){}
+ };
+ const store=createSeasonOtioConformRevisionStore({connect:async()=>client});
+ await assert.rejects(store.verifyHistory({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season"}),
+  error=>error.code==="OTIO_REVISION_HISTORY_LIMIT_EXCEEDED");
+ const lockIndex=statements.findIndex(sql=>sql.includes("pg_advisory_xact_lock"));
+ const sizeIndex=statements.findIndex(sql=>sql.includes("AS revision_count"));
+ const snapshotReadIndex=statements.findIndex(sql=>sql.includes("otio_snapshot,checksum"));
+ assert.ok(lockIndex>=0&&sizeIndex>lockIndex,"the append scope must be locked before measuring history");
+ assert.equal(snapshotReadIndex,-1,"oversized history must be rejected before loading snapshot bodies");
+});
+
+test("history verification also rejects aggregate snapshot payloads above 64 MiB",async()=>{
+ const client={
+  async query(sql){
+   if(sql.includes("AS revision_count"))return{rows:[{revision_count:"3",snapshot_bytes:String(64*1024*1024+1)}]};
+   return{rows:[]};
+  },
+  release(){}
+ };
+ const store=createSeasonOtioConformRevisionStore({connect:async()=>client});
+ await assert.rejects(store.verifyHistory({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season"}),
+  error=>error.code==="OTIO_REVISION_HISTORY_LIMIT_EXCEEDED");
+});
+
 test("revision history verifies contiguous numbering, parent links, scope and checksums",()=>{
  const make=(id,revision,parent,series="series",season="season")=>{
   const snapshot={OTIO_SCHEMA:"Timeline.1",name:"Revision "+revision};
