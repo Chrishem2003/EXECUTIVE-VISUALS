@@ -71,7 +71,7 @@ export function createElevenLabsAudioAdapter({
     typeof settleActualCost!=="function"||typeof releaseReservation!=="function")
   throw fail("ElevenLabs requires governance, cost settlement and reservation-release dependencies.","ELEVENLABS_GOVERNANCE_REQUIRED");
  const assertEnabled=()=>{if(!enabled)throw fail("ElevenLabs audio is disabled.","ELEVENLABS_DISABLED");if(!allowRemote)throw fail("ElevenLabs remote execution requires explicit opt-in.","ELEVENLABS_REMOTE_DISABLED");if(!apiKey)throw fail("ElevenLabs server API key is not configured.","ELEVENLABS_CONFIGURATION_REQUIRED");};
- const request=async(path,{method="GET",body,headers={},signal,responseType="json"}={})=>{
+ const request=async(path,{method="GET",body,headers={},signal,responseType="json",maxResponseBytes=512*1024*1024,onResponseAccepted}={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   const abort=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener("abort",abort,{once:true});
   try{
@@ -80,8 +80,9 @@ export function createElevenLabsAudioAdapter({
    if(response.status===429){const seconds=Number(response.headers?.get?.("retry-after"))||30;throw Object.assign(fail("ElevenLabs rate limit reached.","ELEVENLABS_RATE_LIMITED"),{retryAfterSeconds:Math.max(5,Math.min(900,seconds))});}
    if(response.status>=500)throw fail("ElevenLabs returned a server error after submission was attempted; the provider outcome must be reconciled before retrying.",method==="POST"?"ELEVENLABS_SUBMISSION_UNKNOWN":"ELEVENLABS_TEMPORARY_ERROR");
    if(!response.ok)throw fail("ElevenLabs rejected the request ("+response.status+").","ELEVENLABS_REQUEST_REJECTED");
-   if(responseType==="bytes")return new Uint8Array(await response.arrayBuffer());
-   if(responseType==="bytesWithHeaders")return {bytes:new Uint8Array(await response.arrayBuffer()),headers:response.headers};
+   if(typeof onResponseAccepted==="function")onResponseAccepted({status:response.status,headers:response.headers});
+   if(responseType==="bytes")return await readBoundedResponseBytes(response,maxResponseBytes);
+   if(responseType==="bytesWithHeaders")return {bytes:await readBoundedResponseBytes(response,maxResponseBytes),headers:response.headers};
    return await response.json();
   }finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
  };
@@ -100,7 +101,7 @@ export function createElevenLabsAudioAdapter({
    if(!reservation||reservation.approved!==true||!reservation.reservationId||!reservation.quoteId)
     throw fail("An approved quote and customer/provider reservations are required before ElevenLabs execution.","ELEVENLABS_APPROVAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({submissionState:"submitting",provider:"elevenlabs",model,operation,requestHash,reservationId:reservation.reservationId,quoteId:reservation.quoteId});
-   const result=await run(reservation);
+   const result=await run(reservation,{markProviderAccepted:()=>{providerCompleted=true;}});
    providerCompleted=true;
    const usage=usageFromResponse(result);
    if(!usage||!Number.isFinite(usage.audioSeconds)||usage.audioSeconds<=0)
@@ -175,8 +176,8 @@ export function createElevenLabsAudioAdapter({
     throw fail("The selected voice is not authorized for this project or lacks verified consent.","ELEVENLABS_VOICE_CONSENT_REQUIRED");
    if(!["eleven_multilingual_v2","eleven_flash_v2_5","eleven_turbo_v2_5","eleven_v3"].includes(modelId))
     throw fail("The selected ElevenLabs speech model is not in the server allowlist.","ELEVENLABS_MODEL_NOT_ALLOWED");
-   return execute({ownerId,projectId,idempotencyKey,operation:"speech.generate",model:modelId,onSubmitting,input:{text:content,voiceId,modelId,outputFormat,settings},estimate,run:async()=>{
-    const bytes=await request("/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format="+encodeURIComponent(outputFormat),{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text:content,model_id:modelId,voice_settings:settings}),signal,responseType:"bytes"});
+   return execute({ownerId,projectId,idempotencyKey,operation:"speech.generate",model:modelId,onSubmitting,input:{text:content,voiceId,modelId,outputFormat,settings},estimate,run:async(_,lifecycle)=>{
+    const bytes=await request("/v1/text-to-speech/"+encodeURIComponent(voiceId)+"?output_format="+encodeURIComponent(outputFormat),{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text:content,model_id:modelId,voice_settings:settings}),signal,responseType:"bytes",onResponseAccepted:lifecycle.markProviderAccepted});
     return {bytes,mimeType:outputFormat.startsWith("pcm")?"audio/pcm":"audio/mpeg",model:modelId,voiceId,receipt:null};
    },usageFromResponse:()=>({inputCharacters:content.length,billingUnit:"characters",modelId})});
   },
@@ -186,8 +187,8 @@ export function createElevenLabsAudioAdapter({
    if(durationSeconds!==undefined&&durationSeconds!==null&&(!Number.isFinite(durationSeconds)||durationSeconds<0.5||durationSeconds>30))throw fail("Sound-effect duration must be between 0.5 and 30 seconds when specified.","ELEVENLABS_INPUT_INVALID");
    if(modelId!=="eleven_text_to_sound_v3")throw fail("Only the current SFX v3 model is enabled.","ELEVENLABS_MODEL_NOT_ALLOWED");
    if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw fail("Prompt influence must be between 0 and 1.","ELEVENLABS_INPUT_INVALID");
-   return execute({ownerId,projectId,idempotencyKey,operation:"sound_effect.generate",model:modelId,onSubmitting,input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async()=>{
-    const response=await request("/v1/sound-generation",{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text,...(durationSeconds===undefined||durationSeconds===null?{}:{duration_seconds:durationSeconds}),model_id:modelId,prompt_influence:promptInfluence}),signal,responseType:"bytesWithHeaders"});
+   return execute({ownerId,projectId,idempotencyKey,operation:"sound_effect.generate",model:modelId,onSubmitting,input:{prompt:text,durationSeconds,modelId,promptInfluence},estimate,run:async(_,lifecycle)=>{
+    const response=await request("/v1/sound-generation",{method:"POST",headers:{"content-type":"application/json","accept":"audio/mpeg"},body:JSON.stringify({text,...(durationSeconds===undefined||durationSeconds===null?{}:{duration_seconds:durationSeconds}),model_id:modelId,prompt_influence:promptInfluence}),signal,responseType:"bytesWithHeaders",onResponseAccepted:lifecycle.markProviderAccepted});
     return {bytes:response.bytes,responseHeaders:response.headers,mimeType:"audio/mpeg",model:modelId,receipt:null};
    },usageFromResponse:result=>{
     const characterCost=Number(result.responseHeaders?.get?.("character-cost"));
