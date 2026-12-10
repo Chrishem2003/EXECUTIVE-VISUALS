@@ -7,6 +7,12 @@ const safeId=value=>{const id=bounded(value,120,"Provider task ID");if(!/^[a-zA-
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const requireScope=(ownerId,projectId)=>{if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Audio operations require canonical owner and project scope.","ELEVENLABS_SCOPE_REQUIRED");return {ownerId,projectId};};
 const sha=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function detectDubbingLosslessAudioMimeType(bytes){
+ if(!(bytes instanceof Uint8Array)||bytes.byteLength<4||
+    bytes[0]!==0x66||bytes[1]!==0x4c||bytes[2]!==0x61||bytes[3]!==0x43)
+  throw fail("ElevenLabs lossless dubbing output is not a valid FLAC stream; refusing to mislabel or publish it.","ELEVENLABS_OUTPUT_FORMAT_INVALID");
+ return "audio/flac";
+}
 async function readBoundedResponseBytes(response,maxBytes){
  const declaredLength=Number(response.headers?.get?.("content-length"));
  if(Number.isFinite(declaredLength)&&declaredLength>maxBytes)
@@ -302,15 +308,16 @@ export function createElevenLabsAudioAdapter({
     const audioUrl=new URL(state.outputs.lossless_audio);
     if(audioUrl.protocol!=="https:"||audioUrl.hostname!=="storage.googleapis.com"||audioUrl.username||audioUrl.password||audioUrl.port||audioUrl.hash)throw fail("ElevenLabs returned an unsafe dubbing output URL.","ELEVENLABS_OUTPUT_URL_REJECTED");
     const downloadController=new AbortController(),downloadTimer=setTimeout(()=>downloadController.abort(),timeoutMs);
-    let bytes;
+    let bytes,mimeType;
     try{
      const response=await fetchImpl(audioUrl.toString(),{redirect:"error",signal:downloadController.signal});
      if(!response.ok)throw fail("Dubbed audio download failed.","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
      const data=await readBoundedResponseBytes(response,512*1024*1024);
      if(data.byteLength<1)throw fail("Dubbed audio is empty or exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+     mimeType=detectDubbingLosslessAudioMimeType(data);
      bytes=data;
     }finally{clearTimeout(downloadTimer);}
-    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType:"audio/wav",metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
+    const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType,metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
     if(!asset?.assetId)throw fail("Private dubbing output ingestion failed.","ELEVENLABS_PRIVATE_INGESTION_FAILED");
     const settled=await settleActualCost({reservationId:task.reservationId,provider:"elevenlabs",operation:"dubbing.create",usage:{sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:state.targetLanguage},providerReceipt:{projectId,languageId},rateCard:rateCardFor("dubbing.create","dubbing_v2"),ownerId,projectId:projectScopeId});
     if(!settled?.settled)throw fail("Dubbing cost settlement requires reconciliation.","VIDEO_BUDGET_COST_UNRESOLVED");
