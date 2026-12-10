@@ -74,7 +74,7 @@ export async function createNeonAleph2TransformationDependencies({
  env=process.env,pool,storage,queue,plans,tasks,workflowAssets,financials,customerCredits,
  quoteCustomerCredits,provider,workerId,fetchImpl=globalThis.fetch,execFileImpl=execFile,
  ffprobePath=env.FFPROBE_PATH||"ffprobe",ffmpegPath=env.FFMPEG_PATH||"ffmpeg",
- maxBytes=250*1024*1024,timeoutMs=30000
+ maxBytes=250*1024*1024,timeoutMs=30000,mkdtempImpl=mkdtemp,rmImpl=rm,tempRoot=tmpdir()
 }={}){
  if(env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true")
   throw new Error("Aleph 2.0 transformation composition is default-off.");
