@@ -333,3 +333,21 @@ test("accepts a transformation-only provider registry without requiring an unrel
   await worker.close();
   assert.equal(closed, 1);
 });
+
+
+test("does not accept a transformation-only registry when the dedicated worker gate is off", async () => {
+  let runtimeCreated = false;
+  const transformationProvider = {
+    adapters: [],
+    transformation: { runwayAdapter: { provider: "runway", model: "aleph2" } },
+    storage: provider.storage,
+    authorizeJob: provider.authorizeJob
+  };
+  await assert.rejects(startNeonStagingWorkerProcess({
+    env: baseEnv,
+    processRef: null,
+    createProviderAdapters() { return transformationProvider; },
+    async createRuntime() { runtimeCreated = true; return {}; }
+  }), /at least one video adapter or an explicit transformation boundary/);
+  assert.equal(runtimeCreated, false);
+});
