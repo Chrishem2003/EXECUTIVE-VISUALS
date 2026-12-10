@@ -48,6 +48,16 @@ test("PostgreSQL OTIO approval ledger enforces project RLS, idempotency and revo
   assert.equal(reordered.duplicate,true,"JSON object key order must not change the canonical plan fingerprint");
   assert.equal(reordered.approval.id,created.approval.id);
   await assert.rejects(
+   store.create({actorId:ownerId,...input,seriesId:"different-series"}),
+   error=>error.code==="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT",
+   "an idempotency key cannot be rebound to another series even when the plan bytes match"
+  );
+  await assert.rejects(
+   store.create({actorId:ownerId,...input,seasonId:"different-season"}),
+   error=>error.code==="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT",
+   "an idempotency key cannot be rebound to another season even when the plan bytes match"
+  );
+  await assert.rejects(
    store.create({actorId:ownerId,...input,plan:{...plan(),actions:[{id:"restore_missing_shot:other",kind:"restore_missing_shot"}]}}),
    error=>error.code==="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT"
   );
