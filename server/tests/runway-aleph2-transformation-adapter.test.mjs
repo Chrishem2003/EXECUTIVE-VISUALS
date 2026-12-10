@@ -11,7 +11,7 @@ function fixture(){
  const runwayAdapter={
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
-  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
+  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued",submittedAt:new Date().toISOString()};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
@@ -44,6 +44,22 @@ test("enforces Aleph 2.0 source duration, frame-rate and resolution limits befor
  await assert.rejects(()=>submit({durationSeconds:8,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED"});
  assert.equal(calls.filter(call=>call[0]==="prepare").length,0,"invalid media must be rejected before ephemeral provider upload");
 });
+test("binds the approved Aleph quote to the independently probed source billing duration",async()=>{
+ const {adapter,calls}=fixture();
+ const base={prompt:"Preserve the shot",sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
+ const signal=new AbortController().signal;
+ await assert.rejects(()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8.01,fps:24,width:1920,height:1080}},
+  signal,request:{...base,durationSeconds:8}}),
+  {code:"RUNWAY_ALEPH2_APPROVED_QUOTE_DURATION_MISMATCH"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0,
+  "a quote that under-reserves the probed source must fail before ephemeral upload");
+ const accepted=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8.01,fps:24,width:1920,height:1080}},
+  signal,request:{...base,durationSeconds:8.5}});
+ assert.equal(accepted.taskId,"provider-task-1");
+ assert.equal(calls.find(call=>call[0]==="prepare")[1].durationSeconds,8.01,
+  "the provider request must use probed source duration, not the caller's estimate");
+});
+
 test("enforces the documented prompt and five-keyframe limits before provider upload",async()=>{
  const {adapter,calls}=fixture();
  const base={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"}};
@@ -82,12 +98,24 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
  const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
- const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
+ const submissionMetadata={submittedAt:new Date().toISOString()};
+ const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"},submissionMetadata});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
- assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
+ assert.deepEqual(billingCall.submissionMetadata,submissionMetadata);
+ await assert.rejects(()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}}),
+  {code:"VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING"});
+});
+test("rejects negative authoritative Runway usage micros",async()=>{
+ const {runwayAdapter}=fixture();
+ runwayAdapter.resolveActualCost=async()=>({actualCostMicros:-1,currency:"USD",evidenceReference:"runway:usage:negative"});
+ const guarded=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,
+  validateOutputUrl:async()=>true,preflightQuote:async()=>({verified:true})});
+ await assert.rejects(()=>guarded.resolveActualCost({providerTaskId:"provider-task-1",job,
+  result:{status:"SUCCEEDED"},submissionMetadata:{submittedAt:new Date().toISOString()}}),
+  {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
@@ -102,7 +130,8 @@ test("rejects incomplete capability profiles and missing private ingestion evide
 test("routes authoritative cost resolution only to the selected adapter",async()=>{
  const {adapter}=fixture();
  const resolve=createRunwayAleph2ActualCostResolver({"runway:aleph2":adapter});
- const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job});
+ const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job,
+  submissionMetadata:{submittedAt:new Date().toISOString()}});
  assert.equal(cost.actualCostMicros,125000);
  await assert.rejects(()=>resolve({adapterId:"missing"}),{code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });

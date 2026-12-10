@@ -34,7 +34,7 @@ function fixture(overrides={}){
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
-  submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
+  submit:async()=>({taskId:"provider-task",submittedAt:new Date().toISOString()}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
   mediaIO:{prepareInput:async()=>({sourceAsset:{id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,media_type:"video/mp4"}}),
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true})},
@@ -61,7 +61,7 @@ test("quarantines ambiguous provider submissions and never retries the paid requ
 });
 test("defers recoverable polling interruptions without losing the durable task",async()=>{
  const {worker,calls,deps}=fixture();
- deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task"});
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task",providerSubmittedAt:new Date().toISOString()});
  deps.adapters.test.poll=async()=>{const e=new Error("temporary");e.code="VIDEO_GATEWAY_UNAVAILABLE";e.retryable=true;throw e;};
  const result=await worker.runCycle();assert.equal(result.status,"queued");
  assert.equal(calls.some(x=>x[0]==="defer"),true);assert.equal(calls.some(x=>x[0]==="finish"),false);

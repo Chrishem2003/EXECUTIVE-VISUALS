@@ -21,7 +21,7 @@ function fixture(overrides={}){
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
-  submit:async()=>{calls.push("submit");return {taskId:"provider-task-1"};},
+  submit:async()=>{calls.push("submit");return {taskId:"provider-task-1",submittedAt:new Date().toISOString()};},
   poll:async()=>{calls.push("poll");return {status:"SUCCEEDED"};},
   download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
  const tasks={
@@ -40,7 +40,7 @@ function fixture(overrides={}){
    publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};}
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
-  resolveActualCost:async()=>({actualCostMicros:125,currency:"USD",evidenceId:"cost-evidence-1"}),
+  resolveActualCost:async args=>{calls.push(["cost",args]);return{actualCostMicros:125,currency:"USD",evidenceId:"cost-evidence-1"};},
   adapters:{"test-adapter":adapter},assertLease:async()=>true,sleepImpl:async()=>{},pollIntervalMs:1000,maxPolls:2,
   ...overrides
  };
@@ -56,6 +56,17 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+ const costCall=calls.find(x=>Array.isArray(x)&&x[0]==="cost");
+ assert.ok(Number.isFinite(Date.parse(costCall[1].submissionMetadata.submittedAt)));
+});
+
+test("does not settle resumed provider tasks without their persisted submission timestamp",async()=>{
+ const resumed={id:"77777777-7777-4777-8777-777777777777",state:"submitted",providerTaskId:"provider-task-existing"};
+ const {execute,calls,dependencies}=fixture();
+ dependencies.tasks.reserveSubmission=async()=>resumed;
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING"});
+ assert.equal(calls.includes("submit"),false);
+ assert.equal(calls.includes("publish"),false);
 });
 
 test("does not publish when visual QA does not pass",async()=>{
@@ -104,7 +115,7 @@ test("converts normalized keyframe positions to probed source timestamps before 
    {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame1"),filename:"frame1.png",mimeType:"image/png",at:8}
   ]});
  let submittedRequest;
- dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes"};};
+ dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes",submittedAt:new Date().toISOString()};};
  const result=await execute({job});
  assert.equal(result.providerTaskId,"provider-task-keyframes");
  assert.deepEqual(submittedRequest.keyframes,[
