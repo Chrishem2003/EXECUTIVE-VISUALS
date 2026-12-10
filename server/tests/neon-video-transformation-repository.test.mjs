@@ -90,7 +90,7 @@ test("persists the exact provider submission timestamp under the active lease",a
   if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state,providerSubmittedAt:null}}]};
   if(sql.includes("transition_video_transformation_task_v1")){state=values[5];return{rows:[{changed:true}]};}
   return{rows:[]};
- }}}});
+ }}});
  await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  const submittedAt=new Date().toISOString();
