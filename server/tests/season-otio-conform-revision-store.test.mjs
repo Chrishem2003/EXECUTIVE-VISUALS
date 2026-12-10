@@ -120,6 +120,9 @@ test("PostgreSQL conform persistence atomically consumes approval and appends im
   const readBack=await revisions.get({actorId:owner,projectId:project,revisionId:first.revision.id});
   assert.equal(readBack.checksum,first.revision.checksum);
   assert.deepEqual(readBack.otioSnapshot,first.revision.otioSnapshot);
+  assert.deepEqual(await revisions.verifyHistory({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1"}),{
+   valid:true,revisionCount:1,latestRevisionId:first.revision.id,latestRevision:1
+  });
   assert.equal((await approvals.get({actorId:owner,projectId:project,approvalId:approved.approval.id})).status,"consumed");
   const replay=await revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
    timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});
