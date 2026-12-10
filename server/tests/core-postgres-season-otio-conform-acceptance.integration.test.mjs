@@ -127,7 +127,7 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   await pool.query(
    "CREATE FUNCTION public."+rollbackFunction+"() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN " +
    "IF NEW.event_type = ''season.otio.conform.persisted'' THEN " +
-   "RAISE EXCEPTION ''TEST_OTIO_AUDIT_FAILURE''; END IF; RETURN NEW; END'"
+   "RAISE EXCEPTION ''TEST_OTIO_AUDIT_FAILURE''; END IF; RETURN NEW; END;'"
   );
   await pool.query(`CREATE TRIGGER ${rollbackTrigger}
     BEFORE INSERT ON executive_visuals_core.audit_events
