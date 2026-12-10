@@ -38,6 +38,7 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   appUrl.password=testPassword;
   pool=new Pool({connectionString:appUrl.toString(),max:8,ssl:false});
  }catch(error){
+  await adminPool.query("DROP OWNED BY "+testRole).catch(()=>{});
   await adminPool.query("DROP ROLE IF EXISTS "+testRole).catch(()=>{});
   await adminPool.end();
   throw error;
