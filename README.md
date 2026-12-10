@@ -4,6 +4,18 @@
 
 **Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` (read-only branch-head check on 10 December 2026). **Latest production deployment:** not re-verified; do not infer deployment from GitHub main.
 
+## Latest engineering refresh — 10 December 2026, evening
+
+The current feature work remains isolated from main and from production.
+
+- **Private-media temporary cleanup — PR #1497 / Batch 234:** the shared temp-directory cleanup boundary now covers Runway source video, Seedance reference audio and Aleph 2.0 visual QA. A cleanup failure is non-retryable, quarantined and recorded with a path-free SHA-256 fingerprint. The first exact-head run caught an incorrect test tuple index; the test was corrected in commit `acb4a29dc93a75f41b58e712da7bb39d9a5cc04f`. At this checkpoint, Financial Intelligence, Billing and Neon PostgreSQL workflows passed; Quality checks were queued. This is **not** a full exact-head CI pass.
+- **Series Producer OTIO review/recovery — PRs #1492–#1496:** Batches 540–543 share a canonical plan fingerprint, restore immutable revision history, verify revision-detail receipts and match restored approvals to the exact plan snapshot. The observed exact-head checks for PRs #1493–#1496 passed their required quality, financial, billing and PostgreSQL workflows. Cloudflare production deployment steps were skipped in the reviewed run; no Cloudflare production deploy was performed. These PRs remain draft/stacked and unmerged.
+- **Aleph 2.0 staging gate — issue #994:** the real dependency factory and dedicated worker composition exist in the feature stack, but hosted transformation migrations, private-storage read-back/tenant isolation, linked-workspace billing readiness and one owner-approved non-production run with an explicit spend ceiling remain outstanding. Do not mark the end-to-end Aleph path accepted.
+- **PostgreSQL workflow cutover — issue #953:** the target remains the Supabase application-state + Neon durable-execution architecture. The old SQLite workflow executor is not considered cut over on main; do not dual-write or attempt historical recovery without a verified backup/host recovery path.
+- **Productization — issue #1196:** first-run customer journey, integrated studio navigation, private asset lifecycle, timeline handoff, agency campaign delivery, commercial billing and customer profitability still require end-to-end product acceptance.
+
+Runway Dev's current Model Router documentation describes `dryRun: true` as a non-billable routing/cost-estimation check that does not create a task. It is an optional future quote cross-check, not a substitute for Executive Visuals' own approval, reservation, actual-cost and ledger controls. See [Runway Model Router dry run](https://dev.runwayml.com/learn/choosing-the-right-model) and [current API model/pricing guide](https://dev.runway.com/learn/ai-video-api-pricing).
+
 ## 10 December implementation and verification snapshot
 
 The following source changes are integrated only into their respective feature-branch stacks. They are not merged to GitHub main or deployed to production.
