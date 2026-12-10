@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { withPrivateMediaTempDirectory } from "../private-media-temp-directory.mjs";
+import { withPrivateMediaTempDirectory, privateMediaCleanupReceiptSuffix } from "../private-media-temp-directory.mjs";
 
 test("private media temporary work returns only after its directory is removed", async () => {
   let removed = null;
@@ -44,6 +42,7 @@ test("cleanup failure is explicit and preserves the primary media-processing err
       assert.equal(error.cleanupReceipt.primaryErrorCode, "VIDEO_INPUT_ASSET_PROBE_FAILED");
       assert.equal(error.cleanupReceipt.cleanupErrorCode, "EACCES");
       assert.equal(error.message.includes(directory), false);
+      assert.equal(JSON.stringify(error.cleanupReceipt).includes(directory), false);
       return true;
     }
   );
@@ -67,4 +66,22 @@ test("cleanup failure is quarantinable even when the media operation itself succ
       error.primaryError === undefined
   );
   await rm(directory, { recursive: true, force: true });
+});
+
+test("durable quarantine summary includes only the path-free cleanup fingerprint and error codes", () => {
+  const error = {
+    code: "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED",
+    cleanupReceipt: {
+      version: "private-media-temp-cleanup-v1",
+      directoryFingerprint: "a".repeat(64),
+      cleanupErrorCode: "EACCES",
+      primaryErrorCode: "VIDEO_TRANSFORM_VISUAL_QA_FAILED"
+    }
+  };
+  const suffix = privateMediaCleanupReceiptSuffix(error);
+  assert.match(suffix, /private-media-cleanup=a{64}/);
+  assert.match(suffix, /cleanup-code=EACCES/);
+  assert.match(suffix, /primary-code=VIDEO_TRANSFORM_VISUAL_QA_FAILED/);
+  assert.equal(suffix.includes("/tmp/"), false);
+  assert.equal(privateMediaCleanupReceiptSuffix({ code: "OTHER" }), "");
 });
