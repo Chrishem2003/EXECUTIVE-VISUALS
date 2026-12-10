@@ -109,6 +109,9 @@ test("private output publication copies to canonical owner/project storage and r
  assert.equal(registration.metadata.qaEvidence.evidenceId,qa.evidenceId);
  assert.equal(registration.metadata.qaEvidence.evidence.qualityReport.status,"review");
  assert.equal(f.calls.some(x=>x[0]==="storage.upload"),true);
+ const storageVerification=f.calls.find(x=>x[0]==="storage.verify");
+ assert.deepEqual(storageVerification.slice(1),[ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",
+  {expectedSize:bytes.length,expectedSha256:sha,contentType:"video/mp4"}]);
 });
 
 test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async()=>{
@@ -144,4 +147,29 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
  assert.equal(settlement.actualCredits,2);
  assert.equal(settlement.evidence.evidenceId,providerTaskId);
  assert.equal(settlement.evidence.evidenceReference,"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64));
+});
+
+
+test("private output publication refuses registration when canonical storage read-back verification fails",async()=>{
+ const f=fixture();
+ f.storage.verifyObject=async(path,expected)=>{f.calls.push(["storage.verify",path,expected]);return false;};
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const jobId="99999999-9999-4999-8999-999999999999";
+ const planId="88888888-8888-4888-8888-888888888888";
+ const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  sha256:sha,originalName:"generated.mp4",private:true}]};
+ const qaEvidence={passed:true,evidenceId:"aleph2-qa:verified",evidence:{
+  ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
+  outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"review"}
+ }};
+ const costEvidenceId="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+ await assert.rejects(deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+  metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
+   qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
+  error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID");
+ assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,"unverified private bytes must never be registered as a ready asset");
 });
