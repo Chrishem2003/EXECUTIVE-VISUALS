@@ -1,0 +1,97 @@
+# AI Upscale Quality Evidence
+
+Executive Visuals separates three different claims:
+
+1. **Configured** — the NCNN/Vulkan executable and selected model files are readable.
+2. **Execution verified** — a model-specific self-test completed successfully on the worker.
+3. **Quality verified** — a complete, model-specific fixture benchmark passed human review.
+
+All three states are required before the corresponding model preset becomes eligible for execution. The worker checks model installation, explicit enablement, the model-specific execution self-test and the model-specific reviewed benchmark both when rendering readiness and when accepting a job. A successful process exit, valid image header, or correct output dimensions is not proof of perceptual quality. The inference worker also pins the source file's device, inode, size and nanosecond timestamps before processing, then checks them again before accepting the derivative. If the source is replaced, modified, removed or changed into a symlink during inference, the derivative is deleted and the job fails closed.
+
+## Local evidence file
+
+The worker reads an operator-managed JSON file from the local filesystem when `GET /api/providers` is requested. Configure the server-side environment variable:
+
+```text
+AI_UPSCALE_QUALITY_EVIDENCE_PATH=/absolute/private/path/upscale-quality-evidence.json
+```
+
+The path must refer to a regular, non-symlink file no larger than 4 MiB. The reader opens the file without following symlinks where the host supports `O_NOFOLLOW`, checks the opened file descriptor, and enforces the byte limit again after reading. The file is read-only; the application does not write review evidence. Do not commit real review artifacts, private source media, or customer assets to Git.
+
+The JSON document has one top-level `records` array.
+
+Run `npm run verify:upscale-evidence` on the worker host to validate the configured file and print a sanitized per-model readiness report. Exit code `0` means at least one model has passed; `1` means the file is configured but no model passed; `2` means no evidence file is configured. The report does not print reviewer notes, evidence paths or source media.
+
+## Generating a local execution benchmark
+
+The benchmark runner creates execution records but never approves visual quality. Prepare a local manifest containing exactly one fixture for each required category:
+
+```json
+{
+  "fixtures": [
+    { "fixtureId": "portrait-01", "fixtureCategory": "portrait", "path": "fixtures/portrait.png", "scale": 4 },
+    { "fixtureId": "texture-01", "fixtureCategory": "fine_texture", "path": "fixtures/texture.png", "scale": 4 },
+    { "fixtureId": "text-01", "fixtureCategory": "text", "path": "fixtures/text.png", "scale": 4 },
+    { "fixtureId": "animation-01", "fixtureCategory": "animation", "path": "fixtures/animation.png", "scale": 4 },
+    { "fixtureId": "lowlight-01", "fixtureCategory": "low_light_noisy", "path": "fixtures/lowlight.png", "scale": 4 }
+  ]
+}
+```
+
+Run this only on an isolated local worker with the NCNN/Vulkan executable and model files already installed. Explicitly enable the local engine for this operator-invoked command:
+
+```sh
+AI_UPSCALE_ENABLED=true REALESRGAN_NCNN_PATH=/absolute/path/realesrgan-ncnn-vulkan REALESRGAN_MODEL_DIR=/absolute/path/models npm run benchmark:upscale -- realesrgan-x4plus ./benchmark-fixtures.json ./benchmark-output
+
+The optional final argument selects the NCNN tile size: `128` is the default, `256` selects a larger explicit tile, and `0` selects the NCNN executable's automatic tile mode; if that attempt reports a recognized GPU-memory allocation failure, the worker retries with bounded smaller explicit tiles. For a controlled visual comparison, run the same pinned five fixtures and model into separate output directories at (for example) `128`, `256` and `0`. Review each report independently; do not combine records from different tile strategies into one five-fixture quality approval. Each report records the requested tile, actual tile, fallback flag and ordered attempts.
+```
+
+Use `realesrgan-x4plus-anime` to benchmark the anime model separately. The runner validates the exact five-category manifest and resolves and hashes every fixture (including its size bound) before probing or self-testing the model, so a missing, oversized or unsafe later fixture cannot waste a GPU self-test or partial inference run. It rechecks each fixture immediately before inference, executes all five fixtures, checks exact output dimensions, hashes the executable, model files, inputs and outputs, and confirms those artifacts did not change during the run. It stores output images in a unique run folder and writes a separate JSON report. It rejects symlinked fixtures and unsafe paths.
+
+Every generated record records its requested tile size, final tile size, fallback flag and ordered tile attempts. This is required to reproduce the exact execution path and interpret tile-boundary artifacts during review. The current benchmark uses an explicit 128-pixel tile; automatic tile fallback is tested separately and is never silently substituted for an explicit tile selection.
+
+Every generated record deliberately has `qualityReview: "not_reviewed"`. Compare each source/output pair at native and enlarged viewing scales, record visible artifacts, text/edge integrity, detail retention, noise behavior and temporal consistency where relevant, then add the required human-review fields and review-artifact digest. Only after a genuine review may the records be copied into the configured evidence file. A successful benchmark command is not permission to enable production inference. Each model must have a distinct, complete set of records covering all five categories:
+
+- `portrait`
+- `fine_texture`
+- `text`
+- `animation`
+- `low_light_noisy`
+
+Every record must include the benchmark fields validated by `server/upscale-benchmark.mjs`, including pinned model/version, executable and model-file SHA-256 hashes, source/output hashes, integer dimensions, exact scale, duration, execution status and timestamp. Successful outputs must exactly match the declared 2×, 3× or 4× dimensions.
+
+Within each model's five-fixture benchmark summary, every record must use the same `model`, `modelVersion`, `binarySha256` and `modelFilesSha256`. A benchmark that mixes model versions, executable builds or model weights is invalid even when each fixture record is otherwise valid. Re-run all five fixtures against one pinned artifact set rather than combining records from different runs.
+
+Every passing review must additionally include the exact field names enforced by `server/upscale-benchmark.mjs`:
+
+- `qualityReview: "reviewed_pass"`
+- `qualityReviewer`: stable reviewer identifier
+- `qualityReviewedAt`: ISO-8601 timestamp
+- `qualityReviewNotes`: substantive notes of at least 20 characters
+- `qualityReviewArtifactPath`: relative path to the actual review report/artifact, stored beside the evidence JSON
+- `qualityReviewArtifactSha256`: SHA-256 digest of the artifact bytes
+
+The evidence loader opens each referenced artifact as a regular non-symlink file beneath the evidence directory, enforces a 25 MiB limit, and recomputes its SHA-256. Missing files, traversal paths, symlinks, oversized artifacts or changed bytes invalidate the model review. A digest-shaped string alone is not accepted as proof that a review artifact exists.
+
+Optional SSIM and LPIPS values must be normalized to the 0–1 range. Do not invent metric values when no suitable reference exists. A review artifact should document the source/output comparison and the checks performed.
+
+## Model isolation
+
+Evidence is grouped and evaluated independently by model. A passing general-purpose model review does not approve the anime model, and vice versa. Each model needs its own complete five-category fixture set and review artifacts.
+
+The API exposes only each model's readiness state and a short reason. It does not return reviewer notes, evidence-file paths, source media, or the evidence document.
+
+## Fail-closed behavior
+
+The model remains unavailable when the file is missing, malformed, oversized, symlinked, incomplete, invalid, or contains an unreviewed/rejected record. Presets remain visible but disabled in the Asset Library with the relevant blocker. The authenticated job-creation API independently enforces the same per-model evidence gate, so direct API requests cannot bypass the disabled UI.
+
+This evidence file does not install model weights, enable `AI_UPSCALE_ENABLED`, run inference, or authorize remote AI spending. Production workers must remain disabled until the worker executable, model files, execution self-test, benchmark evidence, derivative storage, cancellation, provenance and capacity have all been independently verified.
+
+
+## GPU-memory recovery and tile provenance
+
+The local NCNN adapter starts with the requested tile setting. When the operator leaves tile size at automatic (`0`), the worker retries only recognized GPU-memory allocation failures with progressively smaller tiles: 256, 192, 128, 96, 64, then 32. It does not retry generic process failures. Explicit non-zero tile selections are never silently changed.
+
+Every retry removes any partial output from the failed attempt before starting the next one. If a run succeeds, the actual tile, requested tile, fallback flag and ordered tile attempts are attached to the derivative's processing metadata. If output validation fails, the invalid output is removed and no derivative is published.
+
+Smaller tiles reduce peak GPU memory use but may introduce tile-boundary inconsistencies; inspect large flat areas, fine textures and high-contrast edges during visual review. This recovery behavior is an execution reliability aid, not a quality improvement or a substitute for human approval.

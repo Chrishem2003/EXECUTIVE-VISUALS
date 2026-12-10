@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+const source=await readFile(new URL("../../src/platform/workflow-workspace.ts",import.meta.url),"utf8");
+const core=await readFile(new URL("../../src/core/workflow.ts",import.meta.url),"utf8");
+
+test("workflow canvas exposes typed, capability-gated ElevenLabs speech, effects and dubbing nodes",()=>{
+ for(const kind of ["audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"]){
+  assert.ok(core.includes('"'+kind+'"'),"missing workflow kind "+kind);
+  assert.ok(source.includes('kind:"'+kind+'"'),"missing canvas node "+kind);
+ }
+ assert.match(source,/state\.capabilityStatus==="ready"&&capability\?\.ready!==true/);
+});
+
+test("speech configuration validates text, voice, model, format and bounded voice settings",()=>{
+ assert.match(source,/function renderElevenLabsSpeechConfig/);
+ assert.match(source,/name="speechText"/);
+ assert.match(source,/name="speechVoiceId"/);
+ assert.match(source,/eleven_multilingual_v2/);
+ assert.match(source,/text\.length>10000/);
+ assert.match(source,/Voice settings must be between 0 and 1/);
+});
+
+test("sound-effect configuration requires explicit duration and bounded prompt influence",()=>{
+ assert.match(source,/function renderElevenLabsSoundEffectConfig/);
+ assert.match(source,/name="sfxDuration"/);
+ assert.match(source,/name="sfxLoop"/);
+ assert.match(source,/name="sfxOutputFormat"/);
+ assert.match(source,/config\.outputFormat=outputFormat/);
+ assert.match(source,/mp3_22050_32/);
+ assert.match(source,/mp3_44100_128/);
+ assert.match(source,/config\.loop=loop/);
+ assert.match(source,/durationSeconds<0\.5\|\|durationSeconds>30/);
+ assert.match(source,/promptInfluence<0\|\|promptInfluence>1/);
+});
+
+test("new sound-effect nodes default to SFX v3 while retaining legacy approval labels",()=>{
+ assert.match(source,/definition==="audioSfx"\?\{modelId:"eleven_text_to_sound_v3"/);
+ assert.match(source,/config\.modelId="eleven_text_to_sound_v3"/);
+ assert.match(source,/definition==="audioSfx"\?\{modelId:"eleven_text_to_sound_v3",durationSeconds:5,promptInfluence:0\.3,loop:false,outputFormat:"mp3_44100_128"\}/);
+ assert.match(source,/Model: ElevenLabs Sound Effects v3/);
+ assert.match(source,/eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3/);
+});
+
+test("dubbing configuration is scoped to private project media and validates locale and duration",()=>{
+ assert.match(source,/function renderElevenLabsDubbingConfig/);
+ assert.ok(source.includes('state.assets.filter(asset=>/^(audio|video)\\//i.test(asset.mediaType)'));
+ assert.match(source,/name="dubbingSourceAssetId"/);
+ assert.match(source,/languagePattern=\/\^\[A-Za-z\]/);
+ assert.match(source,/sourceDurationSeconds<0\.5\|\|sourceDurationSeconds>10800/);
+ assert.match(source,/q\?\.model==="dubbing_v2"\?"Approve quote and start dubbing"/);
+ assert.match(source,/\(q\?\.model==="eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3"\)\?"Approve quote and generate sound effect"/);
+});

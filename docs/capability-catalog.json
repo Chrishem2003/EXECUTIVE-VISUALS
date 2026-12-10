@@ -1,0 +1,687 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-02",
+  "status": "specification-only",
+  "policy": "Capabilities are product targets. No provider is marked supported until a versioned adapter contract and conformance test prove it.",
+  "domains": [
+    "agent",
+    "assets",
+    "audio",
+    "campaign",
+    "capture",
+    "cinema",
+    "collaboration",
+    "design",
+    "direction",
+    "editing",
+    "enhancement",
+    "identity",
+    "image",
+    "integration",
+    "localization",
+    "motion",
+    "operations",
+    "preproduction",
+    "production",
+    "quality",
+    "spatial",
+    "video",
+    "workflow"
+  ],
+  "capabilities": [
+    [
+      "agent.checkpoint",
+      "agent",
+      "Persist and resume task checkpoint"
+    ],
+    [
+      "agent.plan",
+      "agent",
+      "Plan multi-step creative task"
+    ],
+    [
+      "agent.text-generate",
+      "agent",
+      "Generate and transform text"
+    ],
+    [
+      "assets.ingest",
+      "assets",
+      "Ingest and fingerprint asset"
+    ],
+    [
+      "assets.package",
+      "assets",
+      "Package project for delivery"
+    ],
+    [
+      "assets.proxy-cache",
+      "assets",
+      "Generate and invalidate preview proxies and caches"
+    ],
+    [
+      "assets.retention-verify",
+      "assets",
+      "Verify output availability and retention policy"
+    ],
+    [
+      "assets.semantic-search",
+      "assets",
+      "Find media by meaning, content and production context"
+    ],
+    [
+      "assets.verify-integrity",
+      "assets",
+      "Verify checksum and asset lineage"
+    ],
+    [
+      "audio.clone",
+      "audio",
+      "Create authorized voice profile"
+    ],
+    [
+      "audio.diarize",
+      "audio",
+      "Separate and identify speakers"
+    ],
+    [
+      "audio.lipsync",
+      "audio",
+      "Synchronize speech to presenter"
+    ],
+    [
+      "audio.master",
+      "audio",
+      "Master audio to EBU R128 loudness and true-peak targets"
+    ],
+    [
+      "audio.sound-design",
+      "audio",
+      "Generate music and sound effects"
+    ],
+    [
+      "audio.speech",
+      "audio",
+      "Generate speech"
+    ],
+    [
+      "audio.transcribe",
+      "audio",
+      "Transcribe audio with timing"
+    ],
+    [
+      "audio.voice-isolation",
+      "audio",
+      "Isolate dialogue from background noise"
+    ],
+    [
+      "campaign.product-ingest",
+      "campaign",
+      "Ingest product facts and media"
+    ],
+    [
+      "campaign.variants",
+      "campaign",
+      "Generate campaign variant matrix"
+    ],
+    [
+      "capture.live",
+      "capture",
+      "Operate live capture session"
+    ],
+    [
+      "capture.record",
+      "capture",
+      "Capture synchronized media sources"
+    ],
+    [
+      "capture.remote-recording",
+      "capture",
+      "Record remote participants as synchronized isolated tracks"
+    ],
+    [
+      "capture.resumable-ingest",
+      "capture",
+      "Resume interrupted media ingest"
+    ],
+    [
+      "cinema.shot-direct",
+      "cinema",
+      "Direct a cinematic shot"
+    ],
+    [
+      "collaboration.annotation",
+      "collaboration",
+      "Attach frame-accurate review annotation"
+    ],
+    [
+      "collaboration.live-presence",
+      "collaboration",
+      "Coordinate presence and editing locks in shared sessions"
+    ],
+    [
+      "collaboration.lock",
+      "collaboration",
+      "Acquire project or sequence edit lock"
+    ],
+    [
+      "collaboration.presence",
+      "collaboration",
+      "Track collaborator presence and activity"
+    ],
+    [
+      "collaboration.publish",
+      "collaboration",
+      "Publish a reviewed revision to collaborators"
+    ],
+    [
+      "collaboration.review",
+      "collaboration",
+      "Collect timecoded review"
+    ],
+    [
+      "design.autofill",
+      "design",
+      "Populate brand template from data"
+    ],
+    [
+      "design.brand-glossary",
+      "design",
+      "Manage brand terminology and localization rules"
+    ],
+    [
+      "design.template-autofill",
+      "design",
+      "Populate reusable designs from structured data"
+    ],
+    [
+      "direction.brief-analyze",
+      "direction",
+      "Analyze creative brief"
+    ],
+    [
+      "direction.critique",
+      "direction",
+      "Creative critique and continuity review"
+    ],
+    [
+      "direction.plan",
+      "direction",
+      "Build creative production plan"
+    ],
+    [
+      "editing.motion-graphics",
+      "editing",
+      "Create motion graphics"
+    ],
+    [
+      "editing.proxy-review",
+      "editing",
+      "Review low-bandwidth proxies with source-linked annotations"
+    ],
+    [
+      "editing.timeline-assemble",
+      "editing",
+      "Assemble multitrack timeline"
+    ],
+    [
+      "enhance.ai-video-upscale",
+      "enhancement",
+      "Enhance video with AI super-resolution"
+    ],
+    [
+      "enhance.denoise",
+      "enhancement",
+      "Denoise media"
+    ],
+    [
+      "enhance.interpolate",
+      "enhancement",
+      "Interpolate frames"
+    ],
+    [
+      "enhance.remove-object",
+      "enhancement",
+      "Remove object with tracked mask"
+    ],
+    [
+      "enhance.stabilize",
+      "enhancement",
+      "Stabilize video"
+    ],
+    [
+      "enhance.upscale",
+      "enhancement",
+      "Upscale media"
+    ],
+    [
+      "identity.profile",
+      "identity",
+      "Create reusable identity profile"
+    ],
+    [
+      "identity.train",
+      "identity",
+      "Train provider-scoped identity"
+    ],
+    [
+      "image.composite",
+      "image",
+      "Composite product into generated scene"
+    ],
+    [
+      "image.edit",
+      "image",
+      "Edit image with instruction and mask"
+    ],
+    [
+      "image.generate",
+      "image",
+      "Generate image"
+    ],
+    [
+      "image.restore",
+      "image",
+      "Restore and repair image"
+    ],
+    [
+      "image.upscale",
+      "image",
+      "Upscale image"
+    ],
+    [
+      "integration.discover-model-capabilities",
+      "integration",
+      "Discover model-specific inputs, limits and costs"
+    ],
+    [
+      "integration.webhook",
+      "integration",
+      "Receive verified provider event"
+    ],
+    [
+      "localization.audio-dub",
+      "localization",
+      "Dub approved audio into a target language"
+    ],
+    [
+      "localization.dub",
+      "localization",
+      "Dub and synchronize language version"
+    ],
+    [
+      "localization.translate",
+      "localization",
+      "Translate and localize content"
+    ],
+    [
+      "media.ingest",
+      "capture",
+      "Ingest and verify source media"
+    ],
+    [
+      "media.proxy",
+      "capture",
+      "Create and link proxies"
+    ],
+    [
+      "motion.template-render",
+      "motion",
+      "Render parameterized motion-graphics templates"
+    ],
+    [
+      "operations.cost-estimate",
+      "operations",
+      "Estimate execution cost"
+    ],
+    [
+      "operations.model-benchmark",
+      "operations",
+      "Benchmark candidate models against a shared evaluation set"
+    ],
+    [
+      "operations.model-route",
+      "operations",
+      "Route a task to the best eligible model"
+    ],
+    [
+      "production.analytics-feedback",
+      "production",
+      "Turn campaign performance into creative recommendations"
+    ],
+    [
+      "production.compare",
+      "production",
+      "Compare media versions"
+    ],
+    [
+      "production.review",
+      "production",
+      "Review and approve versioned media"
+    ],
+    [
+      "production.track",
+      "production",
+      "Track production work"
+    ],
+    [
+      "quality.preflight",
+      "quality",
+      "Validate media delivery requirements"
+    ],
+    [
+      "review.approval",
+      "collaboration",
+      "Record approval or requested changes"
+    ],
+    [
+      "review.share-link",
+      "collaboration",
+      "Create controlled review link"
+    ],
+    [
+      "runtime.discover-models",
+      "operations",
+      "Discover installed model and node capabilities"
+    ],
+    [
+      "runtime.preflight",
+      "operations",
+      "Preflight execution against runtime resources"
+    ],
+    [
+      "runtime.schedule",
+      "operations",
+      "Schedule jobs across eligible workers"
+    ],
+    [
+      "spatial.animation",
+      "spatial",
+      "Rig and animate character"
+    ],
+    [
+      "spatial.procedural",
+      "spatial",
+      "Build procedural geometry and materials"
+    ],
+    [
+      "spatial.render",
+      "spatial",
+      "Render 3D scene"
+    ],
+    [
+      "spatial.scene",
+      "spatial",
+      "Manage 3D scene and assets"
+    ],
+    [
+      "speech.diarize",
+      "audio",
+      "Separate speakers and align transcript"
+    ],
+    [
+      "speech.glossary-apply",
+      "localization",
+      "Apply pronunciation and translation glossary"
+    ],
+    [
+      "speech.live-translation",
+      "localization",
+      "Translate incoming speech in real time"
+    ],
+    [
+      "speech.remove-filler",
+      "audio",
+      "Remove filler words and long silences"
+    ],
+    [
+      "speech.stream-transcription",
+      "audio",
+      "Transcribe audio with partial streaming events"
+    ],
+    [
+      "speech.stream-tts",
+      "audio",
+      "Stream speech from incremental text"
+    ],
+    [
+      "speech.voice-isolation",
+      "audio",
+      "Isolate speech and suppress background noise"
+    ],
+    [
+      "speech.word-alignment",
+      "audio",
+      "Align transcript words to audio timestamps"
+    ],
+    [
+      "story.research",
+      "preproduction",
+      "Research story topic"
+    ],
+    [
+      "story.script",
+      "preproduction",
+      "Write and revise script"
+    ],
+    [
+      "story.shot-plan",
+      "preproduction",
+      "Create shot plan"
+    ],
+    [
+      "story.storyboard",
+      "preproduction",
+      "Create storyboard"
+    ],
+    [
+      "timeline.clip",
+      "editing",
+      "Trim, split and place timeline clips"
+    ],
+    [
+      "timeline.export",
+      "editing",
+      "Export editorial interchange package"
+    ],
+    [
+      "timeline.interchange",
+      "capture",
+      "Import or export timeline interchange"
+    ],
+    [
+      "timeline.relink",
+      "editing",
+      "Relink missing source media"
+    ],
+    [
+      "timeline.render-master",
+      "editing",
+      "Render a timeline to a video master"
+    ],
+    [
+      "timeline.sequence",
+      "editing",
+      "Create and version an editorial sequence"
+    ],
+    [
+      "timeline.track",
+      "editing",
+      "Manage ordered media tracks"
+    ],
+    [
+      "video.audio-replace",
+      "video",
+      "Replace video soundtrack with an approved audio derivative"
+    ],
+    [
+      "video.continuity-check",
+      "video",
+      "Evaluate visual and narrative continuity across shots"
+    ],
+    [
+      "video.conversational-edit",
+      "video",
+      "Iteratively edit video through a stateful session"
+    ],
+    [
+      "video.extend",
+      "video",
+      "Extend video"
+    ],
+    [
+      "video.extend-scene",
+      "video",
+      "Continue or extend an existing video scene"
+    ],
+    [
+      "video.finish-pipeline",
+      "video",
+      "Run a checkpointed video transformation and finishing pipeline"
+    ],
+    [
+      "video.generate",
+      "video",
+      "Generate video from prompt"
+    ],
+    [
+      "video.image-to-video",
+      "video",
+      "Animate image"
+    ],
+    [
+      "video.keyframe-control",
+      "video",
+      "Generate video between pinned keyframes"
+    ],
+    [
+      "video.native-audio",
+      "video",
+      "Generate synchronized video with native audio"
+    ],
+    [
+      "video.reference-directing",
+      "video",
+      "Direct video with subject, style and audio references"
+    ],
+    [
+      "video.regional-edit",
+      "video",
+      "Edit selected video region"
+    ],
+    [
+      "video.transform-object",
+      "video",
+      "Replace or remove selected objects in existing footage"
+    ],
+    [
+      "video.transform-person",
+      "video",
+      "Replace a person in existing footage with consent"
+    ],
+    [
+      "video.transform-scene",
+      "video",
+      "Transform the background or visual style of existing footage"
+    ],
+    [
+      "video.transform-vehicle",
+      "video",
+      "Transform or replace a vehicle in existing footage"
+    ],
+    [
+      "video.transform-wardrobe",
+      "video",
+      "Transform wardrobe in existing footage"
+    ],
+    [
+      "workflow.batch",
+      "workflow",
+      "Run workflow across a batch of inputs"
+    ],
+    [
+      "workflow.batch-execution",
+      "workflow",
+      "Execute a workflow against a batch of inputs"
+    ],
+    [
+      "workflow.execute",
+      "workflow",
+      "Execute approved workflow snapshot"
+    ],
+    [
+      "workflow.partial-run",
+      "workflow",
+      "Execute selected outputs and dependencies only"
+    ],
+    [
+      "workflow.simulate",
+      "workflow",
+      "Simulate workflow without paid execution"
+    ],
+    [
+      "workflow.subgraph",
+      "workflow",
+      "Create reusable workflow subgraph"
+    ],
+    [
+      "workflow.validate",
+      "workflow",
+      "Validate workflow graph"
+    ],
+    [
+      "workflow.version-diff",
+      "workflow",
+      "Compare two workflow revisions"
+    ]
+  ],
+  "requiredCapabilityFields": [
+    "stableId",
+    "version",
+    "inputSchema",
+    "outputSchema",
+    "semanticMediaRoles",
+    "providerModelPlanConstraints",
+    "fileAndDurationLimits",
+    "executionMode",
+    "costModel",
+    "consentAndRights",
+    "retryAndIdempotency",
+    "cancellation",
+    "webhookBehavior",
+    "dataResidency",
+    "retention",
+    "readiness",
+    "evidence",
+    "lastVerifiedAt"
+  ],
+  "jobStates": [
+    "draft",
+    "validated",
+    "needs_input",
+    "blocked",
+    "awaiting_approval",
+    "queued",
+    "submitted",
+    "processing",
+    "reviewing",
+    "completed",
+    "partial",
+    "failed",
+    "cancelled",
+    "expired"
+  ],
+  "invariants": [
+    "Planning and validation are free of paid side effects.",
+    "Paid execution requires an approved immutable run snapshot.",
+    "Successful outputs are immutable and preserve lineage.",
+    "A failed node cannot erase successful sibling outputs.",
+    "Unknown constraints are never guessed.",
+    "Consent and rights are scoped, auditable and revocable.",
+    "Provider outputs are persisted before remote URLs expire.",
+    "Secrets never enter client bundles, prompts or logs."
+  ],
+  "sourceOfTruth": "src/core/capability-atlas.ts",
+  "capabilityCount": 121,
+  "domainCount": 23
+}

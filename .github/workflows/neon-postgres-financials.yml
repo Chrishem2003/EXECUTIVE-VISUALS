@@ -1,0 +1,211 @@
+name: Neon PostgreSQL financial integration
+on:
+  push:
+    branches:
+      - feat/neon-postgres-worker-20261119
+    paths:
+      - "database/neon/migrations/**"
+      - "server/neon-postgres-video-financials.mjs"
+      - "server/neon-postgres-video-enqueue.mjs"
+      - "server/neon-postgres-video-approvals.mjs"
+      - "server/tests/neon-postgres-video-approvals.test.mjs"
+      - "server/cloud-video-enqueue.mjs"
+      - "server/tests/cloud-video-enqueue.test.mjs"
+      - "server/tests/neon-postgres-video-enqueue.test.mjs"
+      - "server/tests/neon-postgres-video-financials.test.mjs"
+      - "server/neon-postgres-pool.mjs"
+      - "server/neon-postgres-queue.mjs"
+      - "server/neon-customer-credit-policy.mjs"
+      - "server/neon-cloud-video-worker.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/neon-workflow-*.mjs"
+      - "server/supabase-project-access.mjs"
+      - "server/supabase-workflow-repository.mjs"
+      - "server/supabase-neon-workflow-api.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/supabase-*.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
+      - "server/neon-staging-worker-process.mjs"
+      - "server/neon-staging-provider-adapters.mjs"
+      - "server/neon-staging-application-runtime.mjs"
+      - "server/runway-model-router-video-adapter.mjs"
+      - "server/runway-source-asset-resolver.mjs"
+      - "server/tests/neon-customer-credit-policy.test.mjs"
+      - "server/tests/neon-cloud-video-worker.test.mjs"
+      - "server/tests/neon-staging-runtime.test.mjs"
+      - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/tests/neon-staging-provider-adapters.test.mjs"
+      - "server/tests/runway-model-router-video-adapter.test.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
+      - "server/tests/neon-staging-application-dispatch.test.mjs"
+      - "server/tests/neon-queued-cancellation.test.mjs"
+      - "server/index.mjs"
+      - "server/cloud-timeline-api.mjs"
+      - "server/workflow-cloud-video-bridge.mjs"
+      - "server/tests/cloud-timeline-api.test.mjs"
+      - "server/tests/workflow-cloud-video-bridge.test.mjs"
+      - ".env.example"
+      - "src/platform/app.ts"
+      - "scripts/verify-neon-queued-cancellation-postgres.sql"
+      - "server/neon-postgres-video-submissions.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/neon-staging-provider-adapters.mjs"
+      - "server/neon-staging-worker-process.mjs"
+      - "server/tests/neon-staging-provider-adapters.test.mjs"
+      - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/tests/neon-postgres-queue.test.mjs"
+      - "server/tests/neon-postgres-video-submissions.test.mjs"
+      - "server/tests/neon-staging-runtime.test.mjs"
+      - "server/tests/neon-postgres-pool-runtime.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/verify-neon-financials-postgres.sql"
+      - "scripts/verify-neon-video-enqueue-postgres.sql"
+      - "scripts/verify-neon-video-approval-bridge-postgres.sql"
+      - "scripts/verify-neon-queue-postgres.sql"
+      - "scripts/verify-neon-worker-concurrency.mjs"
+      - ".github/workflows/neon-postgres-financials.yml"
+  pull_request:
+    paths:
+      - "database/neon/migrations/**"
+      - "server/neon-postgres-video-financials.mjs"
+      - "server/neon-postgres-video-enqueue.mjs"
+      - "server/neon-postgres-video-approvals.mjs"
+      - "server/tests/neon-postgres-video-approvals.test.mjs"
+      - "server/cloud-video-enqueue.mjs"
+      - "server/tests/cloud-video-enqueue.test.mjs"
+      - "server/tests/neon-postgres-video-enqueue.test.mjs"
+      - "server/tests/neon-postgres-video-financials.test.mjs"
+      - "server/neon-postgres-pool.mjs"
+      - "server/neon-postgres-queue.mjs"
+      - "server/neon-customer-credit-policy.mjs"
+      - "server/neon-cloud-video-worker.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/neon-staging-worker-process.mjs"
+      - "server/neon-staging-provider-adapters.mjs"
+      - "server/neon-staging-application-runtime.mjs"
+      - "server/runway-model-router-video-adapter.mjs"
+      - "server/runway-source-asset-resolver.mjs"
+      - "server/tests/neon-customer-credit-policy.test.mjs"
+      - "server/tests/neon-cloud-video-worker.test.mjs"
+      - "server/tests/neon-staging-runtime.test.mjs"
+      - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/tests/neon-staging-provider-adapters.test.mjs"
+      - "server/tests/runway-model-router-video-adapter.test.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
+      - "server/tests/neon-staging-application-dispatch.test.mjs"
+      - "server/tests/neon-queued-cancellation.test.mjs"
+      - "server/index.mjs"
+      - "server/cloud-timeline-api.mjs"
+      - "server/workflow-cloud-video-bridge.mjs"
+      - "server/tests/cloud-timeline-api.test.mjs"
+      - "server/tests/workflow-cloud-video-bridge.test.mjs"
+      - ".env.example"
+      - "src/platform/app.ts"
+      - "scripts/verify-neon-queued-cancellation-postgres.sql"
+      - "server/neon-postgres-video-submissions.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/neon-staging-provider-adapters.mjs"
+      - "server/neon-staging-worker-process.mjs"
+      - "server/tests/neon-staging-provider-adapters.test.mjs"
+      - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/tests/neon-postgres-queue.test.mjs"
+      - "server/tests/neon-postgres-video-submissions.test.mjs"
+      - "server/tests/neon-staging-runtime.test.mjs"
+      - "server/tests/neon-postgres-pool-runtime.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/verify-neon-financials-postgres.sql"
+      - "scripts/verify-neon-video-enqueue-postgres.sql"
+      - "scripts/verify-neon-video-approval-bridge-postgres.sql"
+      - "scripts/verify-neon-queue-postgres.sql"
+      - "scripts/verify-neon-worker-concurrency.mjs"
+      - ".github/workflows/neon-postgres-financials.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: neon-postgres-financials-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  neon-financials:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: neon_ci
+          POSTGRES_PASSWORD: neon_ci_only
+          POSTGRES_DB: executive_visuals_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U neon_ci -d executive_visuals_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://neon_ci:neon_ci_only@localhost:5432/executive_visuals_ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked Node dependencies
+        run: npm ci
+      - name: Verify Neon PostgreSQL adapters and real pg driver
+        run: npm run verify:neon-postgres
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Wait for disposable PostgreSQL
+        run: |
+          for attempt in $(seq 1 30); do
+            pg_isready -d "$DATABASE_URL" && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Apply Neon queue, submission and financial migrations to disposable PostgreSQL
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0001_worker_queue.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0002_video_submission_ledger.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0003_video_financial_controls.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0004_queue_admission_and_recovery.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0005_pre_ingestion_credit_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0006_atomic_video_enqueue.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0007_video_approval_bridge.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0008_retryable_submission_recovery.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0009_safe_queued_video_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0015_durable_workflow_execution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0016_durable_workflow_asset_registry.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0017_workflow_execution_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0018_workflow_financial_admission.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0019_workflow_financial_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0020_workflow_budget_approval_resolution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_deferred_video_polling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0023_workflow_asset_upload_reservations_and_flac.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0024_workflow_dubbing_settlement_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0025_workflow_heygen_video_translation_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0026_workflow_provider_operation_journal.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0027_workflow_dubbing_financial_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0031_project_scoped_workflow_execution_reads.sql
+      - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
+      - name: Verify queued video cancellation and atomic verified-no-submission credit release
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-queued-cancellation-postgres.sql
+      - name: Verify real PostgreSQL queue admission, deferral, quarantine and event history
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-queue-postgres.sql
+      - name: Verify concurrent workers, lease fencing, stale callbacks and retry ceilings
+        run: node scripts/verify-neon-worker-concurrency.mjs
+      - name: Verify atomic video enqueue, reservation, replay and rollback
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-enqueue-postgres.sql
+      - name: Verify multi-shot approval bridge schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-bridge-postgres.sql
+      - name: Verify durable workflow admission, idempotency, immutable snapshots and checkpoint transitions
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
+      - name: Verify durable ElevenLabs dubbing tasks, signed webhook inbox, upload reservations and settlement evidence
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-dubbing-postgres-integration.sql
