@@ -122,7 +122,7 @@ test("rejects a private output whose durable object path or checksum does not ma
    sha256:digest,private:true}]}}),{code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
 });
 test("issues deterministic ffprobe technical QA evidence and rejects changed output dimensions",async()=>{
- const {deps}=fixture();
+ const {deps,calls}=fixture();
  const result=await deps.visualQa.inspect({request:{requestId:"plan-1"},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,true);
@@ -226,5 +226,5 @@ test("technical QA records unknown stream metadata and never treats it as a pass
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
  assert.equal(result.metadata.checks.audioPreserved,false);
- assert.ok(result.metadata.unknownChecks.includes("sourceAudioStreamCount"));
+ assert.ok(result.metadata.unknownChecks.includes("outputAudioStreamCount"));
 });
