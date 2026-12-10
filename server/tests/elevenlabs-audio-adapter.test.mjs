@@ -16,7 +16,7 @@ function harness(overrides={}){
   apiKey:"test-elevenlabs-secret",enabled:true,allowRemote:true,
   fetchImpl:async(url,options={})=>{
    calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
-   return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer,json:async()=>({})};
+   let read=false;return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>{throw new Error("generated audio must use bounded streaming");},body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:new Uint8Array([1,2,3,4])};},cancel:async()=>{},releaseLock:()=>{}})},json:async()=>({})};
   },
   authorizeAndReserve:async input=>{calls.reserve.push(input);return {approved:true,reservationId:"reservation-1",quoteId:"quote-1"};},
   settleActualCost:async input=>{calls.settle.push(input);return {settled:true,reference:"receipt-1"};},
@@ -56,6 +56,47 @@ test("ElevenLabs speech requires project consent, reserves before generation, in
  assert.equal(calls.reserve[0].ownerId,ownerId);
  assert.equal(calls.reserve[0].projectId,projectId);
  assert.equal(JSON.stringify(result).includes("test-elevenlabs-secret"),false);
+});
+
+test("ElevenLabs bounds generated speech output and retains reservation after provider acceptance",async()=>{
+ const calls={provider:[],reserve:[],release:[],settle:[],ingest:[]};let bufferReads=0;
+ const {adapter}=harness({
+  fetchImpl:async(url,options={})=>{
+   calls.provider.push({url,method:options.method});
+   return {ok:true,status:200,headers:{get:name=>name==="content-length"?"536870913":null},
+    arrayBuffer:async()=>{bufferReads++;return new Uint8Array([1]).buffer;},json:async()=>({})};
+  },
+  authorizeAndReserve:async input=>{calls.reserve.push(input);return {approved:true,reservationId:"reservation-1",quoteId:"quote-1"};},
+  releaseReservation:async input=>{calls.release.push(input);},
+  settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-asset-1"};}
+ });
+ await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,text:"Bound this audio response",voiceId:"voice_123"}),
+  {code:"ELEVENLABS_OUTPUT_TOO_LARGE"});
+ assert.equal(calls.provider.length,1);
+ assert.equal(bufferReads,0);
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.release.length,0,"a successful provider response must not release a potentially billable reservation");
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs rejects unstreamable generated sound-effect output without releasing an accepted reservation",async()=>{
+ const calls={reserve:[],release:[],settle:[],ingest:[]};let bufferReads=0;
+ const {adapter}=harness({
+  fetchImpl:async()=>({ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>{bufferReads++;return new Uint8Array([1,2,3,4]).buffer;},json:async()=>({})}),
+  authorizeAndReserve:async input=>{calls.reserve.push(input);return {approved:true,reservationId:"reservation-1",quoteId:"quote-1"};},
+  releaseReservation:async input=>{calls.release.push(input);},
+  settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-asset-1"};}
+ });
+ await assert.rejects(()=>adapter.generateSoundEffect({ownerId,projectId,prompt:"A cinematic transition whoosh"}),
+  {code:"ELEVENLABS_OUTPUT_STREAM_REQUIRED"});
+ assert.equal(bufferReads,0);
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.release.length,0);
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
 });
 
 test("ElevenLabs preserves a speech reservation when POST transport fails before a response",async()=>{
