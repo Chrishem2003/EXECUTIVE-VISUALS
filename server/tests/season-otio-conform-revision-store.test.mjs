@@ -148,3 +148,32 @@ test("PostgreSQL conform apply serializes competing approvals against the same p
    "the losing approval must remain available and must not be consumed");
  }finally{await pool.end();}
 });
+
+test("PostgreSQL conform apply treats concurrent duplicate delivery as one idempotent revision",{skip:!connectionString},async()=>{
+ const pool=new Pool({connectionString,max:4,ssl:false});
+ const repository=createCorePostgresProjectRepository(pool);
+ const approvals=createSeasonOtioConformApprovalStore(pool);
+ const revisions=createSeasonOtioConformRevisionStore(pool);
+ const suffix=randomUUID(),owner="otio-replay-race-owner-"+suffix,project="otio-replay-race-project-"+suffix;
+ try{
+  await repository.ensureActorIdentity(owner,{email:owner+"@example.invalid",authSource:"supabase"});
+  await repository.createProject(owner,{id:project,name:"OTIO duplicate delivery",description:"Disposable concurrency fixture",settings:{}});
+  const sourceRevisionToken="replay-source-"+suffix,plan=makePlan();
+  const approved=await approvals.create({actorId:owner,projectId:project,seriesId:"series-replay",seasonId:"season-replay",sourceRevisionToken,plan,idempotencyKey:"approval-replay-"+suffix});
+  const args={actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,
+   planFingerprint:approved.approval.planFingerprint,timeline:timeline(approved.approval.id,owner,sourceRevisionToken),
+   expectedParentRevisionId:null,idempotencyKey:"apply-replay-"+suffix};
+  const outcomes=await Promise.all([
+   revisions.persistApprovedConform(args),
+   revisions.persistApprovedConform(args)
+  ]);
+  assert.equal(outcomes.filter(x=>x.duplicate===false).length,1,"one delivery creates the revision");
+  assert.equal(outcomes.filter(x=>x.duplicate===true).length,1,"the concurrent retry resolves to the same revision");
+  assert.equal(outcomes[0].revision.id,outcomes[1].revision.id);
+  assert.equal(outcomes[0].revision.checksum,outcomes[1].revision.checksum);
+  const history=await revisions.list({actorId:owner,projectId:project,seriesId:"series-replay",seasonId:"season-replay"});
+  assert.equal(history.length,1,"duplicate delivery must not append a second revision");
+  assert.equal((await approvals.get({actorId:owner,projectId,approvalId:approved.approval.id})).status,"consumed");
+ }finally{await pool.end();}
+});
+
