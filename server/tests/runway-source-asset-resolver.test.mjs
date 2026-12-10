@@ -89,7 +89,7 @@ test("Runway source preparation rejects untrusted signed URL origins before fetc
     fetchImpl: async () => { fetched = true; return new Response(bytes); }
   });
   await assert.rejects(
-    () => resolver.prepare({ operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, { job: { owner_id: OWNER } }),
+    () => resolver.prepare({ provider: "runway", model: "aleph2", operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, { job: { owner_id: OWNER } }),
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   assert.equal(fetched, false);
