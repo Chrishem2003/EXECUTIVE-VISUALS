@@ -42,7 +42,7 @@ pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_url" "$dump_fi
 after="$(psql "$restore_url" -X -v ON_ERROR_STOP=1 -Atc "
   SELECT COALESCE(string_agg(
     r.project_id || ':' || r.series_id || ':' || r.season_id || ':' ||
-    r.revision::text || ':' || r.id || ':' || r.parent_revision_id || ':' ||
+    r.revision::text || ':' || r.id || ':' || COALESCE(r.parent_revision_id,'<root>') || ':' ||
     r.checksum || ':' || a.status,
     E'\\n' ORDER BY r.project_id,r.series_id,r.season_id,r.revision
   ), '')
