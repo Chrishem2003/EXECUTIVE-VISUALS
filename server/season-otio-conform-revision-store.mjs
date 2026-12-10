@@ -115,7 +115,7 @@ export function createSeasonOtioConformRevisionStore(pool,{idFactory=randomUUID,
         );
         if(existing.rows[0]){
           const prior=mapRevision(existing.rows[0]);
-          if(prior.approvalId!==approval||prior.checksum!==checksum||prior.planFingerprint!==fingerprint){
+          if(prior.approvalId!==approval||prior.idempotencyKey!==key||prior.checksum!==checksum||prior.planFingerprint!==fingerprint){
             throw Object.assign(new Error("The idempotency key or approval was already used for a different conform snapshot."),{code:"OTIO_REVISION_IDEMPOTENCY_CONFLICT"});
           }
           return {revision:prior,duplicate:true};
