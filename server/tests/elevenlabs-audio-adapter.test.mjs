@@ -225,6 +225,28 @@ test("ElevenLabs cancels a streamed dubbing response as soon as its cumulative b
  assert.equal(calls.mark.at(-1).state,"reconciliation_required");
 });
 
+test("ElevenLabs refuses unstreamable dubbing responses instead of allocating an unbounded arrayBuffer",async()=>{
+ const calls={ingest:[],settle:[],mark:[]};let request=0,bufferReads=0;
+ const {adapter}=harness({
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"reservation-1",ownerId,state:"submitted",sourceAudioSeconds:12,sourceAssetId:"private-source-1",requestHash:"a".repeat(64)}),
+  claimDubbingCompletion:async()=>({claimed:true}),
+  markDubbingState:async input=>{calls.mark.push(input);},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-output-1"};},
+  settleActualCost:async input=>{calls.settle.push(input);},
+  fetchImpl:async()=>{
+   request++;
+   if(request<3)return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.flac"}}};
+   return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>{bufferReads++;return new Uint8Array([0x66,0x4c,0x61,0x43]).buffer;}};
+  }
+ });
+ await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"language-1",ownerId,projectScopeId:projectId}),
+  {code:"ELEVENLABS_OUTPUT_STREAM_REQUIRED"});
+ assert.equal(bufferReads,0);
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
+ assert.equal(calls.mark.at(-1).state,"reconciliation_required");
+});
+
 test("ElevenLabs rejects a non-FLAC lossless dubbing payload before private ingestion or settlement",async()=>{
  const calls={ingest:[],settle:[],mark:[]};let request=0;
  const {adapter}=harness({
@@ -236,7 +258,8 @@ test("ElevenLabs rejects a non-FLAC lossless dubbing payload before private inge
   fetchImpl:async()=>{
    request++;
    if(request<3)return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.flac"}}};
-   return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([0x52,0x49,0x46,0x46]).buffer};
+   let read=false;return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>{throw new Error("must not buffer");},
+    body:{getReader:()=>({read:async()=>read?{done:true}:{done:false,value:new Uint8Array([0x52,0x49,0x46,0x46])},cancel:async()=>{},releaseLock:()=>{read=true;}})}};
   }
  });
  await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"language-1",ownerId,projectScopeId:projectId}),
