@@ -58,6 +58,51 @@ test("ElevenLabs speech requires project consent, reserves before generation, in
  assert.equal(JSON.stringify(result).includes("test-elevenlabs-secret"),false);
 });
 
+test("ElevenLabs preserves reservations after ambiguous 5xx speech submission",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:false,status:503,headers:{get:()=>null},json:async()=>({error:"temporary upstream failure"})};
+ }});
+ await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,text:"Reconcile ambiguous speech",voiceId:"voice_123"}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.release.length,0,"a 5xx after POST may hide a completed billable operation");
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs preserves reservations after ambiguous 5xx transcription submission",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:false,status:502,headers:{get:()=>null},json:async()=>({error:"upstream failure"})};
+ }});
+ await assert.rejects(()=>adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source-1"}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.release.length,0);
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs preserves dubbing reservation after ambiguous 5xx project creation",async()=>{
+ const calls={provider:[],reserve:[],release:[],journal:[],persist:[]};
+ const rateCards={"dubbing.create":{"dubbing_v2":card("dubbing.create","dubbing_v2")}};
+ const {adapter}=harness({
+  rateCards,
+  recordDubbingSubmission:async input=>{calls.journal.push(input);return {created:true};},
+  persistDubbingTask:async input=>{calls.persist.push(input);},
+  fetchImpl:async(url,options={})=>{calls.provider.push({url,method:options.method});return {ok:false,status:503,headers:{get:()=>null},json:async()=>({})};},
+  authorizeAndReserve:async input=>{calls.reserve.push(input);return {approved:true,reservationId:"reservation-1",quoteId:"quote-1"};},
+  releaseReservation:async input=>{calls.release.push(input);}
+ });
+ await assert.rejects(()=>adapter.createDubbing({sourceAssetId:"private-source-1",targetLanguage:"es",ownerId,projectId}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.journal.length,1);
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.persist.length,0);
+ assert.equal(calls.release.length,0);
+});
+
 test("ElevenLabs invokes the durable speech submission checkpoint before the remote request",async()=>{
  const order=[];
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};}});
