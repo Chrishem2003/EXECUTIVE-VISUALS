@@ -16,3 +16,20 @@ The dedicated worker process previously invoked the transformation dependency fa
 ## Safety
 
 This is composition and contract work only. No provider call, live storage/database write, migration, secret change, billing mutation, paid infrastructure, Render configuration change, deployment, restart, production change, merge or deletion. No historical SQLite source is touched. The transformation flag remains default-off.
+
+## Batch 231 — transformation-only provider registry
+
+- Permit a provider registry with an empty legacy `adapters` array when the explicit `transformation` bundle is present.
+- Keep the legacy worker adapter list null/empty; pass the transformation provider registry separately to the canonical runtime.
+- Add a process-level regression proving the Aleph-only configuration starts only after the transformation-specific readiness gate.
+
+## Batch 232 — canonical private output read-back
+
+- After copying a provider-ingested output into the canonical owner/project private storage path, call the storage adapter's `verifyObject` with the exact expected byte size, SHA-256 and media type.
+- Fail closed if verification returns false or throws.
+- Do not register/promote the output in the workflow asset repository until the canonical private object is independently verified.
+- Add positive verification-argument assertions and a negative regression proving unverified bytes never become a ready workflow asset.
+
+## Verification status
+
+The new source and regression changes are committed on this feature branch. Exact-head CI for the latest branch head is still pending; no new passing claim is made. The PR remains draft and non-mergeable pending dependency-branch reconciliation and exact-head CI.
