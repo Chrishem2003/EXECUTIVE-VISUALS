@@ -9,6 +9,8 @@ import { buildSeasonOtioConformPlan } from "../../src/core/season-otio-conform-p
 import { createSeasonOtioConformExecutionService } from "../season-otio-conform-execution-service.mjs";
 
 const PROJECT="project-001",ACTOR="actor-001",APPROVAL="approval-001";
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":
+ value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 function fixture(){
  const series=buildSeriesProductionPlan({
   title:"Northstar Stories",premise:"A short-form documentary series about independent makers.",
@@ -25,7 +27,7 @@ function fixture(){
  const picture=timeline.tracks.children.find(track=>track.metadata.executive_visuals.lane==="picture");
  picture.children.splice(2,1);
  const plan=buildSeasonOtioConformPlan(reconcileSeasonOpenTimelineIO(assembly,timeline));
- const planFingerprint=createHash("sha256").update(JSON.stringify(plan),"utf8").digest("hex");
+ const planFingerprint=createHash("sha256").update(stableJson(plan),"utf8").digest("hex");
  const approval={id:APPROVAL,projectId:PROJECT,seriesId,seasonId,
   sourceRevisionToken:assembly.sourceRevisionToken,planFingerprint,planSnapshot:plan,
   approvedActionIds:plan.actions.map(action=>action.id),approvedBy:ACTOR,
