@@ -107,6 +107,7 @@ test("validates worker polling and recovery limits before starting", async () =>
     env: { ...baseEnv, NEON_WORKER_IDLE_POLL_MS: "1" },
     processRef: null,
     createProviderAdapters() { return provider; },
+    createTransformationDependencies: null,
     async createRuntime() { runtimeCreated = true; return {}; }
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
@@ -236,6 +237,7 @@ test("does not create the Neon runtime when transformation execution is enabled 
     },
     processRef: null,
     createProviderAdapters() { return provider; },
+    createTransformationDependencies: null,
     async createRuntime() { runtimeCreated = true; return {}; }
   }), /requires an explicit transformation dependency factory/);
   assert.equal(runtimeCreated, false);

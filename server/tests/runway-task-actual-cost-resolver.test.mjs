@@ -20,6 +20,17 @@ function resolver(fetchImpl, model = "veo3.1") {
   });
 }
 
+test("billing readiness uses the current time as the exclusive end of its usage window", async () => {
+  let requested;
+  const resolve = createRunwayTaskActualCostResolver({
+    apiKey: "server-test-key", enabled: true, now: () => current,
+    fetchImpl: async url => { requested = new URL(url); return response({ data: [], hasMore: false, nextCursor: null }); }
+  });
+  await resolve.assertAvailable();
+  assert.equal(requested.searchParams.get("from"), "2026-11-15T10:02:00.000Z");
+  assert.equal(requested.searchParams.get("to"), "2026-11-16T10:02:00.000Z");
+});
+
 test("billing readiness verifies linked linked workspace access before generation", async () => {
   let requested;
   const resolve = createRunwayTaskActualCostResolver({
@@ -32,6 +43,22 @@ test("billing readiness verifies linked linked workspace access before generatio
   assert.equal(await resolve.assertAvailable(), true);
   assert.equal(requested.pathname, "/v1/organization/webapp/usage");
   assert.equal(requested.searchParams.get("limit"), "1");
+});
+
+test("billing readiness rejects terminal pages with stale cursors and nonterminal invalid cursors", async () => {
+  const invalidPages = [
+    { data: [], hasMore: false, nextCursor: "stale" },
+    { data: [], hasMore: true, nextCursor: " " },
+    { data: [], hasMore: true, nextCursor: "x".repeat(1001) }
+  ];
+  for (const page of invalidPages) {
+    const resolve = createRunwayTaskActualCostResolver({
+      apiKey: "server-test-key", enabled: true, now: () => current,
+      fetchImpl: async () => response(page)
+    });
+    await assert.rejects(() => resolve.assertAvailable(),
+      error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+  }
 });
 
 test("billing readiness blocks Veo generation if linked workspace usage is not authorized", async () => {
@@ -48,6 +75,60 @@ test("billing readiness rejects malformed pagination envelopes", async () => {
     fetchImpl: async () => response({ data: [], hasMore: true, nextCursor: null })
   });
   await assert.rejects(() => resolve.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+});
+
+test("ignores valid workspace usage rows with null taskId for non-generation App Studio usage", async () => {
+  const appStudio = { transactionId: "app-studio-001", taskId: null };
+  const resolve = resolver(async () => response({ data: [appStudio, row()], hasMore: false, nextCursor: null }));
+  const cost = await resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } });
+  assert.equal(cost.creditsCharged, 160);
+  assert.equal(cost.transactionCount, 1);
+});
+
+test("rejects missing transaction identity and missing taskId while allowing explicit null taskId", async () => {
+  for (const malformed of [
+    { taskId: id },
+    { transactionId: "missing-task-id" },
+    { transactionId: " ", taskId: null },
+    { transactionId: "valid-id", taskId: " " }
+  ]) {
+    const resolve = resolver(async () => response({ data: [malformed], hasMore: false, nextCursor: null }));
+    await assert.rejects(() => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+      error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+  }
+});
+
+test("requires nextCursor null exactly when hasMore is false", async () => {
+  const resolve = resolver(async () => response({ data: [], hasMore: false, nextCursor: "stale-cursor" }));
+  await assert.rejects(() => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+});
+
+test("rejects pagination cursor cycles instead of re-reading pages until the hard cap", async () => {
+  let page = 0;
+  const resolve = resolver(async () => {
+    page += 1;
+    if (page === 1) return response({ data: [], hasMore: true, nextCursor: "cursor-A" });
+    if (page === 2) return response({ data: [], hasMore: true, nextCursor: "cursor-B" });
+    return response({ data: [], hasMore: true, nextCursor: "cursor-A" });
+  });
+  await assert.rejects(() => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+  assert.equal(page, 3);
+});
+
+test("rejects malformed usage records even when they do not identify the target task", async () => {
+  for (const malformed of [null, [], {}, { taskId: " " }, { taskId: 42 }]) {
+    const resolve = resolver(async () => response({ data: [malformed], hasMore: false, nextCursor: null }));
+    await assert.rejects(() => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+      error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+  }
+});
+
+test("rejects whitespace-only pagination cursors", async () => {
+  const resolve = resolver(async () => response({ data: [], hasMore: true, nextCursor: "   " }));
+  await assert.rejects(() => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
 });
 
 test("settles Veo task cost from the exact linked-workspace per-generation usage row", async () => {
@@ -141,6 +222,19 @@ test("keeps budget unresolved when the linked-workspace usage row has not settle
   await assert.rejects(
     () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
     error => error.code === "RUNWAY_TASK_BILLING_NOT_SETTLED"
+  );
+});
+
+test("does not substitute job creation time for a missing provider-accepted timestamp", async () => {
+  const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
+  await assert.rejects(
+    () => resolve({ job, input, task, providerTaskId: id }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+  await assert.rejects(
+    () => resolve({ job: { created_at: submittedAt }, input, task, providerTaskId: id,
+      submissionMetadata: { submittedAt: null } }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
   );
 });
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createRunwayAleph2TransformationAdapter,createRunwayAleph2ActualCostResolver,createRunwayAleph2InputResolver} from "../runway-aleph2-transformation-adapter.mjs";
 
 const job={id:"11111111-1111-4111-8111-111111111111",owner_id:"22222222-2222-4222-8222-222222222222",
- project_id:"33333333-3333-4333-8333-333333333333",lease_owner:"worker-1"};
+ project_id:"33333333-3333-4333-8333-333333333333",lease_owner:"worker-1",created_at:"2026-12-01T00:00:00.000Z"};
 const capabilities={operations:["object_replace","background_replace"],preserves:["camera_motion","timing","composition"],
  maxDurationSeconds:30,maxKeyframes:5,maxReferenceImages:0};
 function fixture(){
@@ -11,7 +11,7 @@ function fixture(){
  const runwayAdapter={
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
-  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
+  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued",metadata:{submittedAt:"2026-12-01T10:00:00.000Z"}};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
@@ -98,13 +98,36 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
  const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
- const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
+ const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
  assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
  assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
+ await assert.rejects(()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}}),
+  {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });
+test("rejects negative or malformed authoritative actual-cost micros instead of falling back to a display amount",async()=>{
+ const {adapter,runwayAdapter}=fixture();
+ for(const invalid of [-1,1.5,"125000",Number.MAX_SAFE_INTEGER+1]){
+  runwayAdapter.resolveActualCost=async()=>({actualCostMicros:invalid,amount:0.125,currency:"USD",evidenceReference:"runway:usage:invalid-micros"});
+  await assert.rejects(
+   ()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+   {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"}
+  );
+ }
+});
+
+test("allows zero-cost evidence and converts amount only when integer micros are absent",async()=>{
+ const {adapter,runwayAdapter}=fixture();
+ runwayAdapter.resolveActualCost=async()=>({actualCostMicros:0,currency:"USD",evidenceReference:"runway:usage:zero"});
+ assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+  {actualCostMicros:0,currency:"USD",evidenceId:"runway:usage:zero"});
+ runwayAdapter.resolveActualCost=async()=>({amount:0.125,currency:"USD",evidenceReference:"runway:usage:amount"});
+ assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+  {actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:amount"});
+});
+
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
  const {runwayAdapter}=fixture();
@@ -118,7 +141,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
 test("routes authoritative cost resolution only to the selected adapter",async()=>{
  const {adapter}=fixture();
  const resolve=createRunwayAleph2ActualCostResolver({"runway:aleph2":adapter});
- const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job});
+ const cost=await resolve({adapterId:"runway:aleph2",providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at}});
  assert.equal(cost.actualCostMicros,125000);
  await assert.rejects(()=>resolve({adapterId:"missing"}),{code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
 });

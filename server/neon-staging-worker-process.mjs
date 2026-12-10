@@ -6,6 +6,7 @@ import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mj
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
+import { createNeonAleph2TransformationDependencies } from "./neon-aleph2-transformation-dependencies.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
@@ -28,7 +29,7 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
-  createTransformationDependencies = null,
+  createTransformationDependencies = createNeonAleph2TransformationDependencies,
   createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
   createDubbingWebhookAudioAdapter = null,
   createRuntime = createNeonStagingRuntime
@@ -117,7 +118,7 @@ export async function startNeonStagingWorkerProcess({
         ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
         : null,
       quoteCustomerCredits,
-      workerAdapters: provider.adapters,
+      workerAdapters: provider.adapters.length > 0 ? provider.adapters : null,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
       createDubbingWebhookAudioAdapter,

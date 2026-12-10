@@ -151,6 +151,40 @@ test("Runway Neon registration fails closed without explicit output hosts or rem
   }), /Runway Model Router requires its explicit remote gate/);
 });
 
+test("composes Aleph 2.0 only behind dedicated remote, workspace-billing and output-host gates",()=>{
+ const runwayEnv={...env,RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",
+  RUNWAY_WORKSPACE_USAGE_ENABLED:"true",RUNWAY_API_KEY:"runway-test-key",
+  RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com"};
+ delete runwayEnv.FAL_VIDEO_MODEL;delete runwayEnv.FAL_KEY;delete runwayEnv.FAL_BILLING_KEY;
+ let networkCalls=0;
+ const fetchImpl=async()=>{networkCalls++;throw new Error("network must not run during provider composition");};
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl});
+ const result=createNeonStagingProviderAdapters({env:runwayEnv,fetchImpl,storage});
+ assert.equal(result.adapters.length,0);
+ assert.equal(result.transformation.runwayAdapter.provider,"runway");
+ assert.equal(result.transformation.runwayAdapter.model,"aleph2");
+ assert.equal(result.readiness.billing,"runway-linked-workspace-task-usage");
+ assert.deepEqual(result.readiness.providers,[{provider:"runway",model:"aleph2",billing:"runway-linked-workspace-task-usage"}]);
+ assert.equal(networkCalls,0);
+});
+
+test("Aleph 2.0 provider registration rejects missing billing or explicit output-host gates",()=>{
+ const base={...env,RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_API_KEY:"runway-test-key",
+  RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com",RUNWAY_WORKSPACE_USAGE_ENABLED:"true"};
+ delete base.FAL_VIDEO_MODEL;delete base.FAL_KEY;delete base.FAL_BILLING_KEY;
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl:async()=>{throw new Error("not called");}});
+ assert.throws(()=>createNeonStagingProviderAdapters({env:{...base,RUNWAY_ALEPH2_ALLOW_REMOTE:"false"},storage}),
+  /explicit remote gate/);
+ assert.throws(()=>createNeonStagingProviderAdapters({env:{...base,RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_WORKSPACE_USAGE_ENABLED:"false"},storage}),
+  /linked-workspace usage billing/);
+ assert.throws(()=>createNeonStagingProviderAdapters({env:{...base,RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_ALEPH2_OUTPUT_HOSTS:""},storage}),
+  /RUNWAY_ALEPH2_OUTPUT_HOSTS/);
+});
+
 test("Neon provider registry refuses to start without any explicitly configured provider", () => {
   const noProviderEnv = { ...env };
   delete noProviderEnv.FAL_VIDEO_MODEL;

@@ -55,7 +55,7 @@ export function createNeonVideoTransformationWorker({
   [queue,"recover","expired-job recovery"],[plans,"get","a tenant-scoped plan repository"],
   [plans,"assertLease","a database-backed lease assertion"],[tasks,"reserveSubmission","durable task reservation"],[tasks,"markSubmitting","task submission transition"],
   [tasks,"markSubmitted","provider receipt transition"],[tasks,"markSubmissionUnknown","submission uncertainty transition"],
-  [tasks,"markProcessing","provider processing transition"],[tasks,"markFailed","task failure transition"],
+  [tasks,"markProcessing","provider processing transition"],[tasks,"get","persisted provider submission receipt lookup"],[tasks,"markFailed","task failure transition"],
   [tasks,"markSucceeded","task success settlement"],
   [mediaIO,"prepareInput","private source preparation"],[mediaIO,"publish","private output publication"],
   [visualQa,"inspect","visual QA"]
@@ -154,10 +154,12 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"settle_customer_credits"})!==true)
      throw fail("Customer-credit settlement authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+    await assertQueueLease();
     let settlement;
     try{
      settlement=await settleCustomerCredits({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
+      providerTaskId:result.providerTaskId,costEvidenceId:result.costEvidenceId,
       actualCostMicros:result.actualCostMicros,currency:result.currency,
       idempotencyKey:"video-transformation:"+result.taskId,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
      });

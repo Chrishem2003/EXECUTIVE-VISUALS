@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
@@ -7,10 +8,10 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
-    size: bytes.length, storageBucket: "executive-visuals-media",
+    size: bytes.length, sha256, storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
   const calls = [];
@@ -18,10 +19,11 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
     async get(args) { calls.push(["get", args]); return asset; },
     async createSignedUrl(args) { calls.push(["sign", args]); return { asset, url: signedUrl }; }
   };
+  const storage={async verifyObject(path,expected){calls.push(["verify",path,expected]);return{bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};}};
   return {
     calls,
     resolver: createRunwaySourceAssetResolver({
-      assets, supabaseUrl: "https://storage.example.com",
+      assets, storage, supabaseUrl: "https://storage.example.com", storageProvider,
       fetchImpl: fetchImpl || (async () => new Response(bytes, {
         status: 200, headers: { "content-type": mediaType, "content-length": String(bytes.length) }
       })),
@@ -43,6 +45,29 @@ test("Runway source preparation reads only authorized project-scoped private ass
   assert.equal(calls[0][1].ownerId, OWNER);
   assert.equal(calls[1][1].ownerId, OWNER);
   assert.equal(calls[1][1].expiresIn, 300);
+});
+
+test("Runway Aleph2 source preparation inherits the project scope from its claimed job", async () => {
+  const { resolver } = fixture();
+  const result = await resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } });
+  assert.equal(result.sourceVideo.buffer.length, bytes.length);
+  assert.equal(result.sourceMetadata.durationSeconds, 11.2);
+});
+
+test("Aleph 2.0 refuses source reads when canonical private-object readiness cannot be verified",async()=>{
+ const noStorage=createRunwaySourceAssetResolver({
+  assets:{async get(){return{id:ASSET,ownerId:OWNER,projectId:PROJECT,name:"source.mp4",mediaType:"video/mp4",
+   size:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),storageBucket:"executive-visuals-media",
+   objectPath:PROJECT+"/"+ASSET+"/original.mp4"};},
+   async createSignedUrl(){throw new Error("must fail before signing");}},
+  supabaseUrl:"https://storage.example.com",storageProvider:"supabase",
+  fetchImpl:async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}})
+ });
+ await assert.rejects(()=>noStorage.prepare({model:"aleph2",operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},
+  {job:{owner_id:OWNER,project_id:PROJECT}}),{code:"VIDEO_INPUT_ASSET_RESOLUTION_FAILED"});
 });
 
 test("Runway source preparation rejects cross-project asset references", async () => {

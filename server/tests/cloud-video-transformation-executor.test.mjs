@@ -21,13 +21,14 @@ function fixture(overrides={}){
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
-  submit:async()=>{calls.push("submit");return {taskId:"provider-task-1"};},
+  submit:async()=>{calls.push("submit");return {taskId:"provider-task-1",submittedAt:"2026-12-01T00:00:00.000Z"};},
   poll:async()=>{calls.push("poll");return {status:"SUCCEEDED"};},
   download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
  const tasks={
   reserveSubmission:async()=>{calls.push("reserve");return task;},
   markSubmitting:async()=>{calls.push("submitting");return true;},
   markSubmitted:async()=>{calls.push("submitted");return true;},
+  get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"}),
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
@@ -36,7 +37,7 @@ function fixture(overrides={}){
  const dependencies={
   plans:{get:async()=>plan},tasks,
   mediaIO:{
-   prepareInput:async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",sha256:"b".repeat(64)}}),
+   prepareInput:async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",mediaType:"video/mp4",sha256:"b".repeat(64),byteSize:6,objectPath:project+"/"+sourceId+"/original.mp4",privateObjectVerified:true},sourceVideo:{buffer:Buffer.from("source")},sourceMetadata:{durationSeconds:5,frameRate:24}}),
    publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};}
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
@@ -56,6 +57,15 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+});
+
+test("holds provider acceptance for reconciliation when the submission timestamp is missing",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>{calls.push("submit");return{taskId:"provider-task-2"};};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.includes("unknown"),true);
+ assert.equal(calls.includes("poll"),false);
+ assert.equal(calls.includes("publish"),false);
 });
 
 test("does not publish when visual QA does not pass",async()=>{
@@ -98,13 +108,18 @@ test("converts normalized keyframe positions to probed source timestamps before 
   {assetId:"99999999-9999-4999-8999-999999999999",at:0},
   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:1}
  ];
- dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4"},
-  sourceMetadata:{durationSeconds:8},keyframes:[
-   {assetId:"99999999-9999-4999-8999-999999999999",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame0"),filename:"frame0.png",mimeType:"image/png",at:0},
-   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame1"),filename:"frame1.png",mimeType:"image/png",at:8}
+ dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,ownerId:owner,projectId:project,media_type:"video/mp4",mediaType:"video/mp4",
+  sha256:"b".repeat(64),byteSize:6,objectPath:project+"/"+sourceId+"/original.mp4",privateObjectVerified:true},
+  sourceVideo:{buffer:Buffer.from("source")},sourceMetadata:{durationSeconds:8,frameRate:24},keyframes:[
+   {assetId:"99999999-9999-4999-8999-999999999999",ownerId:owner,projectId:project,mediaType:"image/png",
+    buffer:Buffer.from("frame0"),byteSize:6,sha256:"c".repeat(64),objectPath:project+"/99999999-9999-4999-8999-999999999999/original.png",
+    privateObjectVerified:true,filename:"frame0.png",mimeType:"image/png",at:0},
+   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",
+    buffer:Buffer.from("frame1"),byteSize:6,sha256:"d".repeat(64),objectPath:project+"/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/original.png",
+    privateObjectVerified:true,filename:"frame1.png",mimeType:"image/png",at:8}
   ]});
  let submittedRequest;
- dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes"};};
+ dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes",submittedAt:"2026-12-01T00:00:00.000Z"};};
  const result=await execute({job});
  assert.equal(result.providerTaskId,"provider-task-keyframes");
  assert.deepEqual(submittedRequest.keyframes,[

@@ -470,7 +470,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const pool={async query(sql,values){
   calls.push({sql,values});
   if(sql.includes("video_transformation_plans"))return{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,
-   approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]};
+   approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,provider_submission_timestamp_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]};
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,
    read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,
    api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};

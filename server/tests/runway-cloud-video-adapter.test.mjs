@@ -172,7 +172,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
       assert.equal(context.job.owner_id, "owner-1");
       return {
         sourceVideo: { buffer: Buffer.alloc(512), filename: "source.mp4", mimeType: "video/mp4" },
-        keyframes: [{ buffer: Buffer.alloc(512), filename: "guide.png", mimeType: "image/png", at: 0 }]
+        keyframes: [{ buffer: Buffer.alloc(512), filename: "guide.png", mimeType: "image/png", at: 4 }]
       };
     },
     fetchImpl: async (url, options = {}) => {
@@ -198,15 +198,18 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
-  assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
-  const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 4 }]);
+  const submitted = await adapter.submit(prepared,{job:{id:"99999999-9999-4999-8999-999999999999"},idempotencyKey:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"});
+  assert.equal(submitted.taskId,id);
+  assert.equal(submitted.status,"queued");
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
+  assert.equal(post.options.headers["X-Runway-Tags"],"ev_job:99999999-9999-4999-8999-999999999999,ev_task:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
     model: "aleph2", videoUri: "runway://ephemeral/asset-1",
     promptText: "Preserve the actor and camera motion; replace the background.",
-    keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
+    keyframes: [{ uri: "runway://ephemeral/asset-2", seconds: 4 }],
     outputFormat: "mp4"
   });
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);

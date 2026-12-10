@@ -81,7 +81,7 @@ export function createRunwayCloudVideoAdapter({
     if (!key) throw fail("Configure the Runway API key on the server.", "RUNWAY_CONFIG_INVALID");
   };
 
-  async function request(path, { method = "GET", body = null, submission = false } = {}) {
+  async function request(path, { method = "GET", body = null, submission = false, tags = [] } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -93,7 +93,8 @@ export function createRunwayCloudVideoAdapter({
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
             accept: "application/json",
-            ...(body === null ? {} : { "content-type": "application/json" })
+            ...(body === null ? {} : { "content-type": "application/json" }),
+            ...(Array.isArray(tags)&&tags.length?{"X-Runway-Tags":tags.join(",")}: {})
           },
           ...(body === null ? {} : { body: JSON.stringify(body) }),
           signal: controller.signal,
@@ -447,7 +448,7 @@ export function createRunwayCloudVideoAdapter({
       }
     } : {}),
 
-    async submit(input) {
+    async submit(input, { job, idempotencyKey } = {}) {
       assertEnabled();
       if (!input || input.provider !== "runway" || input.model !== selectedModel) {
         throw fail("Runway job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
@@ -529,7 +530,7 @@ export function createRunwayCloudVideoAdapter({
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
-            ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
+            ...(keyframes.length ? { keyframes: keyframes.map(frame => ({ uri: frame.uri, seconds: frame.at })) } : {}), outputFormat: "mp4" };
         } else if (selectedModel === "seedance2_5") {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
@@ -590,8 +591,14 @@ export function createRunwayCloudVideoAdapter({
         } else {
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
-        const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        const tags=selectedModel==="aleph2"?[
+          ...(typeof job?.id==="string"?["ev_job:"+job.id]:[]),
+          ...(typeof idempotencyKey==="string"?["ev_task:"+idempotencyKey]:[])
+        ]:[];
+        const submitted = await request("/video_to_video", { method: "POST", submission: true, body, tags });
+        return selectedModel === "aleph2"
+          ? { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
+          : { taskId: taskId(submitted.id), status: "queued" };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
