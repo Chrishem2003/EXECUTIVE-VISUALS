@@ -3,6 +3,43 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "../canonical-json.mjs";
 import { verifySeasonOtioConformRevisionIntegrity, verifySeasonOtioConformRevisionHistory } from "../season-otio-conform-revision-store.mjs";
 
+test("getLatestVerified returns the latest complete snapshot only after bounded full-history verification",async()=>{
+ const statements=[];
+ const snapshot={OTIO_SCHEMA:"Timeline.1",metadata:{name:"Latest"}};
+ const row={id:"revision-1",project_id:"project",series_id:"series",season_id:"season",revision:1,
+  parent_revision_id:null,approval_id:"approval-1",source_revision_token:"source-1",plan_fingerprint:"a".repeat(64),
+  otio_snapshot:JSON.stringify(snapshot),checksum:createHash("sha256").update(canonicalJson(snapshot),"utf8").digest("hex"),
+  applied_by:"actor",idempotency_key:"apply-1",created_at:"2026-12-10T00:00:00.000Z"};
+ const client={async query(sql){statements.push(sql);
+  if(sql.includes("AS revision_count"))return{rows:[{revision_count:"1",snapshot_bytes:"128"}]};
+  if(sql.includes("SELECT * FROM executive_visuals_core.season_otio_conform_revisions"))return{rows:[row]};
+  return{rows:[]};},release(){}};
+ const store=createSeasonOtioConformRevisionStore({connect:async()=>client});
+ const result=await store.getLatestVerified({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season"});
+ assert.equal(result.integrity.valid,true);
+ assert.equal(result.integrity.revisionCount,1);
+ assert.equal(result.revision.id,"revision-1");
+ assert.deepEqual(result.revision.otioSnapshot,snapshot);
+ assert.equal(result.revision.checksum,row.checksum);
+ const lockIndex=statements.findIndex(sql=>sql.includes("pg_advisory_xact_lock"));
+ const sizeIndex=statements.findIndex(sql=>sql.includes("AS revision_count"));
+ const readIndex=statements.findIndex(sql=>sql.includes("SELECT * FROM executive_visuals_core.season_otio_conform_revisions"));
+ assert.ok(lockIndex>=0&&sizeIndex>lockIndex&&readIndex>sizeIndex);
+ assert.equal(statements.at(-1),"COMMIT");
+});
+
+test("getLatestVerified fails closed before loading oversized recovery history",async()=>{
+ const statements=[];
+ const client={async query(sql){statements.push(sql);
+  if(sql.includes("AS revision_count"))return{rows:[{revision_count:"5001",snapshot_bytes:"1024"}]};
+  return{rows:[]};},release(){}};
+ const store=createSeasonOtioConformRevisionStore({connect:async()=>client});
+ await assert.rejects(store.getLatestVerified({actorId:"actor",projectId:"project",seriesId:"series",seasonId:"season"}),
+  error=>error.code==="OTIO_REVISION_HISTORY_LIMIT_EXCEEDED");
+ assert.equal(statements.some(sql=>sql.includes("SELECT * FROM executive_visuals_core.season_otio_conform_revisions")),false);
+ assert.ok(statements.includes("ROLLBACK"));
+});
+
 test("history verification locks the append scope and bounds reads before loading snapshots",async()=>{
  const statements=[];
  const client={
