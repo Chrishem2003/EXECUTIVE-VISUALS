@@ -39,7 +39,7 @@ export function createRunwayTaskActualCostResolver({
     if (!end) throw fail("Runway workspace usage readiness check has an invalid clock.", "RUNWAY_TASK_BILLING_CONFIG_INVALID");
     const url = new URL(API_ORIGIN + "/v1/organization/webapp/usage");
     url.searchParams.set("from", new Date(end.getTime() - 86400000).toISOString());
-    url.searchParams.set("to", new Date(end.getTime() + 60000).toISOString());
+    url.searchParams.set("to", end.toISOString());
     url.searchParams.set("limit", "1");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -60,9 +60,10 @@ export function createRunwayTaskActualCostResolver({
     let page;
     try { page = JSON.parse(raw); } catch { throw fail("Runway workspace usage returned invalid JSON.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID"); }
     if (!page || typeof page !== "object" || !Array.isArray(page.data) || page.data.length > 1 ||
-        typeof page.hasMore !== "boolean" || (page.nextCursor !== null && typeof page.nextCursor !== "string") ||
-        page.hasMore && !page.nextCursor) {
-      throw fail("Runway workspace usage readiness response is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+        typeof page.hasMore !== "boolean" ||
+        (page.hasMore && (typeof page.nextCursor !== "string" || !page.nextCursor.trim() || page.nextCursor.length > 1000)) ||
+        (!page.hasMore && page.nextCursor !== null)) {
+      throw fail("Runway workspace usage readiness response is malformed or has an inconsistent pagination envelope.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
     }
     return true;
   }

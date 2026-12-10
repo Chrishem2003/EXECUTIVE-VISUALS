@@ -32,6 +32,8 @@ test("billing readiness verifies linked linked workspace access before generatio
   assert.equal(await resolve.assertAvailable(), true);
   assert.equal(requested.pathname, "/v1/organization/webapp/usage");
   assert.equal(requested.searchParams.get("limit"), "1");
+  assert.equal(requested.searchParams.get("from"), "2026-11-15T10:02:00.000Z");
+  assert.equal(requested.searchParams.get("to"), "2026-11-16T10:02:00.000Z");
 });
 
 test("billing readiness blocks Veo generation if linked workspace usage is not authorized", async () => {
@@ -48,6 +50,24 @@ test("billing readiness rejects malformed pagination envelopes", async () => {
     fetchImpl: async () => response({ data: [], hasMore: true, nextCursor: null })
   });
   await assert.rejects(() => resolve.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+});
+
+test("billing readiness rejects terminal pages with stale cursors and nonterminal invalid cursors", async () => {
+  const invalidPages = [
+    { data: [], hasMore: false, nextCursor: "stale" },
+    { data: [], hasMore: true, nextCursor: " " },
+    { data: [], hasMore: true, nextCursor: "x".repeat(1001) }
+  ];
+  for (const page of invalidPages) {
+    const resolve = createRunwayTaskActualCostResolver({
+      apiKey: "server-test-key", enabled: true, now: () => current,
+      fetchImpl: async () => response(page)
+    });
+    await assert.rejects(
+      () => resolve.assertAvailable(),
+      error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+    );
+  }
 });
 
 test("settles Veo task cost from the exact linked-workspace per-generation usage row", async () => {
