@@ -86,7 +86,8 @@ export function createSeasonOtioConformApprovalStore(pool,{idFactory=randomUUID,
           [project,actor,key]
         );
         if(!existing.rows[0])throw new Error("The approval could not be created under the current project permissions.");
-        if(existing.rows[0].plan_fingerprint!==fingerprint||existing.rows[0].source_revision_token!==source){
+        if(existing.rows[0].series_id!==series||existing.rows[0].season_id!==season
+          ||existing.rows[0].plan_fingerprint!==fingerprint||existing.rows[0].source_revision_token!==source){
           const error=new Error("This idempotency key was already used for a different conform plan.");
           error.code="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT";
           throw error;
