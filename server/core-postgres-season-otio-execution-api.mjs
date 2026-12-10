@@ -24,19 +24,21 @@ const statuses={
  OTIO_APPROVAL_ACTOR_MISMATCH:403,OTIO_APPROVAL_NOT_CONSUMABLE:409,OTIO_APPROVAL_SCOPE_MISMATCH:409,
  OTIO_APPROVAL_STALE:409,OTIO_SOURCE_REVISION_MISMATCH:409,OTIO_CONFORM_PLAN_BLOCKED:409,
  OTIO_APPROVAL_PLAN_MISMATCH:409,OTIO_APPROVED_ACTION_SET_MISMATCH:409,OTIO_REVISION_PARENT_CONFLICT:409,
- OTIO_REVISION_IDEMPOTENCY_CONFLICT:409,OTIO_APPROVAL_IDEMPOTENCY_CONFLICT:409
+ OTIO_REVISION_IDEMPOTENCY_CONFLICT:409,OTIO_APPROVAL_IDEMPOTENCY_CONFLICT:409,
+ OTIO_REVISION_HISTORY_LIMIT_EXCEEDED:409
 };
 export function createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}={}){
  return Object.freeze({
   async handle({method,path,user,readJson}={}){
    const applyMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/apply$/):null;
    const revisionsMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions(?:\/([^/]+))?$/):null;
-   if(!applyMatch&&!revisionsMatch)return null;
+   const latestVerifiedMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions\/latest-verified$/):null;
+   if(!applyMatch&&!revisionsMatch&&!latestVerifiedMatch)return null;
    if(!service||!revisionStore||!repository)return errorResponse(503,"CORE_POSTGRES_OTIO_EXECUTION_DISABLED","Approved OTIO conform execution is not enabled.");
    if(typeof user?.id!=="string"||!user.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to access season conform revisions.");
    let projectId,seriesId,seasonId,revisionId=null;
    try{
-    const match=applyMatch||revisionsMatch;
+    const match=applyMatch||revisionsMatch||latestVerifiedMatch;
     projectId=decodeURIComponent(match[1]);seriesId=decodeURIComponent(match[2]);seasonId=decodeURIComponent(match[3]);revisionId=match[4]?decodeURIComponent(match[4]):null;
     for(const [value,label] of [[projectId,"projectId"],[seriesId,"seriesId"],[seasonId,"seasonId"]]){
      if(!value||value.length>256)throw new TypeError(label+" is invalid.");
@@ -46,6 +48,11 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
     await repository.ensureActorIdentity(user.id,{email:user.email||user.id+"@supabase.invalid",authSource:"supabase"});
     const project=await repository.getProject(user.id,projectId);
     if(!project)return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
+    if(latestVerifiedMatch&&method==="GET"){
+     if(typeof revisionStore.getLatestVerified!=="function")return errorResponse(503,"OTIO_VERIFIED_RECOVERY_UNAVAILABLE","Verified OTIO recovery is not enabled.");
+     const latest=await revisionStore.getLatestVerified({actorId:user.id,projectId,seriesId,seasonId});
+     return response(200,{projectId,seriesId,seasonId,integrity:latest.integrity,revision:latest.revision,backend:"postgres"});
+    }
     if(revisionsMatch&&method==="GET"&&revisionId){
      const revision=await revisionStore.get({actorId:user.id,projectId,revisionId});
      if(!revision||revision.seriesId!==seriesId||revision.seasonId!==seasonId)return errorResponse(404,"OTIO_REVISION_NOT_FOUND","Conform revision not found.");
@@ -75,7 +82,7 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
      });
      return response(result.duplicate?200:201,{...result,backend:"postgres"});
     }
-    return errorResponse(405,"METHOD_NOT_ALLOWED",revisionsMatch?"Use GET to list revisions or retrieve one revision.":"Use POST to apply an approved conform.");
+    return errorResponse(405,"METHOD_NOT_ALLOWED",revisionsMatch||latestVerifiedMatch?"Use GET to list revisions, retrieve one revision or retrieve the latest verified revision.":"Use POST to apply an approved conform.");
    }catch(error){
     if(error?.code==="42501")return errorResponse(403,"PROJECT_PERMISSION_DENIED","Your project role does not permit this operation.");
     if(error instanceof TypeError)return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID",error.message);
