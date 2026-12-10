@@ -64,7 +64,7 @@ test("reserves one durable task against the active job lease and replays its per
   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"reserved"}}]};
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
- assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null});
+ assert.deepEqual(receipt,{id:task,state:"reserved",providerTaskId:null,outputAssetId:null,providerSubmittedAt:null,actualCostMicros:null,currency:null,costEvidenceId:null,qaEvidenceId:null,provider:null,model:null});
  assert.match(calls[0].sql,/reserve_video_transformation_task_v1/);assert.match(calls[1].sql,/get_video_transformation_task_v1/);
  assert.deepEqual(calls[0].values,[job,"worker-a",lease,plan,owner,project,hash]);
 });
@@ -80,6 +80,27 @@ test("task transitions use the exact lease and compare-and-set state",async()=>{
  assert.equal(await repository.tasks.markSubmitting(task,worker),true);
  assert.match(calls[3].sql,/transition_video_transformation_task_v1/);
  assert.deepEqual(calls[3].values.slice(0,6),[task,job,"worker-a",lease,"reserved","submitting"]);
+});
+
+test("persists the exact provider submission timestamp under the active lease",async()=>{
+ const calls=[];let state="reserved";
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state,providerSubmittedAt:null}}]};
+  if(sql.includes("transition_video_transformation_task_v1")){state=values[5];return{rows:[{changed:true}]};}
+  return{rows:[]};
+ }}});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(await repository.tasks.markSubmitting(task,worker),true);
+ const submittedAt=new Date().toISOString();
+ assert.equal(await repository.tasks.markSubmitted(task,{providerTaskId:"runway-task-1",provider:"runway",model:"aleph2",providerSubmittedAt:submittedAt},worker),true);
+ const call=calls.at(-1);
+ assert.match(call.sql,/transition_video_transformation_task_v1/);
+ assert.equal(call.values[5],"submitted");
+ assert.equal(call.values[11],submittedAt);
+ await assert.rejects(repository.tasks.markSubmitted(task,{providerTaskId:"runway-task-2",provider:"runway",model:"aleph2",providerSubmittedAt:"invalid"},worker),
+  {code:"VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_INVALID"});
 });
 
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
@@ -133,17 +154,29 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
+ const keyframes=await readFile(new URL("../../database/neon/migrations/0020_transformation_keyframes_api_lifecycle.sql",import.meta.url),"utf8");
+ assert.ok(keyframes.includes("create or replace function executive_visuals.approve_video_transformation_plan_v1"));
+ assert.ok(keyframes.includes("create or replace function executive_visuals.list_video_transformation_plans_v1"));
+ assert.ok(keyframes.includes("p_currency is null or p_currency !~ '^[A-Z]{3}$'"));
+ assert.ok(!keyframes.includes("p_currency !~ '^[A-Z]{3}(p_plan_id"));
+ assert.ok(keyframes.includes("limit 100"));
+ assert.ok(keyframes.includes("p_operation is null or p_duration_seconds is null"));
+ const submission=await readFile(new URL("../../database/neon/migrations/0021_provider_submission_evidence.sql",import.meta.url),"utf8");
+ assert.match(submission,/provider_submitted_at timestamptz/i);
+ assert.match(submission,/VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_RECEIPT_INVALID/);
+ assert.match(submission,/'providerSubmittedAt',t\.provider_submitted_at/);
 });
 
 test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
  const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
   if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"succeeded",provider_task_id:"provider-task-9",output_asset_id:output}]};
   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"succeeded",
-   providerTaskId:"provider-task-9",outputAssetId:output,actualCostMicros:125,currency:"USD",
+   providerTaskId:"provider-task-9",providerSubmittedAt:"2026-12-01T10:00:00.000Z",outputAssetId:output,actualCostMicros:125,currency:"USD",
    costEvidenceId:"cost-evidence-9",qaEvidenceId:"qa-evidence-9",provider:"runway",model:"aleph2"}}]};
  }}});
  const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
  assert.equal(receipt.state,"succeeded");assert.equal(receipt.actualCostMicros,125);
+ assert.equal(receipt.providerSubmittedAt,"2026-12-01T10:00:00.000Z");
  assert.equal(receipt.currency,"USD");assert.equal(receipt.costEvidenceId,"cost-evidence-9");
  assert.equal(receipt.qaEvidenceId,"qa-evidence-9");assert.equal(receipt.outputAssetId,output);
 });

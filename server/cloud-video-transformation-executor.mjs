@@ -113,6 +113,9 @@ export function createCloudVideoTransformationExecutor({
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
+  let providerSubmittedAt=task.providerSubmittedAt||null;
+  if(providerTaskId&&(!providerSubmittedAt||!Number.isFinite(Date.parse(providerSubmittedAt))))
+   throw fail("Persisted provider task is missing its exact submission timestamp; automatic settlement is blocked.","VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING");
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
@@ -144,7 +147,19 @@ export function createCloudVideoTransformationExecutor({
    }
    providerTaskId=String(submitted?.taskId||"");
    if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
-   await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   const submittedAt=typeof submitted?.submittedAt==="string"?Date.parse(submitted.submittedAt):NaN;
+   if(!Number.isFinite(submittedAt)||Math.abs(Date.now()-submittedAt)>5*60*1000){
+    await ensureLease(lease,signal);
+    if(await tasks.markSubmissionUnknown(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,
+     model:adapter.model||approval.capability,code:"VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING"},lease)!==true)
+     throw fail("Provider submission without a timestamp could not be fenced for reconciliation.","CLOUD_WORKER_LEASE_LOST");
+    throw fail("Provider accepted a task without an exact submission timestamp; reconciliation is required before settlement.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   }
+   providerSubmittedAt=new Date(submittedAt).toISOString();
+   await ensureLease(lease,signal);
+   if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,
+    model:adapter.model||approval.capability,providerSubmittedAt},lease)!==true)
+    throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){
@@ -169,7 +184,10 @@ export function createCloudVideoTransformationExecutor({
   const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
    throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request});
+  if(!providerSubmittedAt||!Number.isFinite(Date.parse(providerSubmittedAt)))
+   throw fail("Provider actual-cost reconciliation requires the persisted submission timestamp.","VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING");
+  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
+   providerTaskId,result,request,submissionMetadata:{submittedAt:providerSubmittedAt}});
   if(!cost||!Number.isSafeInteger(cost.actualCostMicros)||cost.actualCostMicros<0||
      cost.currency!==approval.currency||typeof cost.evidenceId!=="string"||!cost.evidenceId.trim())
    throw fail("Exact provider actual-cost evidence is unavailable; output was not published.","VIDEO_TRANSFORM_COST_UNVERIFIED");

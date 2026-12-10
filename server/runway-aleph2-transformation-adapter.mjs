@@ -141,17 +141,22 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     privateIngestion:Object.freeze(ingestion),privateObjects:Object.freeze([...privateObjects]),
     assetIds:Object.freeze(privateObjects.map(object=>object.assetId))});
   },
-  async resolveActualCost({providerTaskId,result,job,request}={}){
+  async resolveActualCost({providerTaskId,result,job,request,submissionMetadata}={}){
+   const submittedAt=typeof submissionMetadata?.submittedAt==="string"?Date.parse(submissionMetadata.submittedAt):NaN;
+   if(!Number.isFinite(submittedAt)||Math.abs(Date.now()-submittedAt)>90*86400000)
+    throw fail("Aleph 2.0 actual-cost reconciliation requires the exact persisted provider submission timestamp.","VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING");
    const resolved=await runwayAdapter.resolveActualCost({
     provider:"runway",model:"aleph2",
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
     task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
-    submissionMetadata:{submittedAt:job?.created_at||job?.createdAt}
+    submissionMetadata:{submittedAt:new Date(submittedAt).toISOString()}
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    let actualCostMicros=resolved.actualCostMicros;
+   if(Number.isSafeInteger(actualCostMicros)&&actualCostMicros<0)
+    throw fail("Runway returned a negative authoritative usage amount.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    if(!Number.isSafeInteger(actualCostMicros)){
     const amount=Number(resolved.amount);
     const micros=amount*1_000_000;

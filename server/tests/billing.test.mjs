@@ -226,13 +226,14 @@ test("verified provider prices convert to credits using configured value and mar
   const price=saveBillingModelPrice(db,{
     provider:"runway",model:"seedance2_5",capability:"video.generate",
     unit:"second",priceMicros:300000,currency:"USD",
-    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:"2026-11-07T00:00:00.000Z"
+    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:"2026-12-10T15:00:00.000Z"
   });
   assert.equal(price.active,true);
   const estimate=resolveBillingCreditCost(db,{
     provider:"runway",model:"seedance2_5",capability:"video.generate",
     unit:"second",quantity:5,
-    env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"}
+    env:{BILLING_CREDIT_VALUE_MICROS:"10000",BILLING_COST_MARKUP_BPS:"5000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
   });
   assert.equal(estimate.source,"verified_model_price");
   assert.equal(estimate.rawCostMicros,1500000);
@@ -262,17 +263,33 @@ test("unverified, missing or non-USD model prices never override conservative fa
   db.close();
 });
 
+test("verified provider price freshness uses the injected clock and rejects stale or future-dated evidence",()=>{
+  const db=setup();
+  saveBillingModelPrice(db,{provider:"runway",model:"stale",capability:"video.generate",unit:"second",
+    priceMicros:1000,currency:"USD",sourceUrl:"https://example.com/pricing",verifiedAt:"2026-01-01T00:00:00.000Z"});
+  assert.throws(()=>resolveBillingCreditCost(db,{provider:"runway",model:"stale",capability:"video.generate",
+    unit:"second",quantity:1,env:{BILLING_CREDIT_VALUE_MICROS:"10000"},
+    now:()=>Date.parse("2026-12-10T15:00:00.000Z")}),error=>error.code==="BILLING_MODEL_PRICE_STALE");
+  saveBillingModelPrice(db,{provider:"runway",model:"future",capability:"video.generate",unit:"second",
+    priceMicros:1000,currency:"USD",sourceUrl:"https://example.com/pricing",verifiedAt:"2026-12-10T15:10:00.000Z"});
+  assert.throws(()=>resolveBillingCreditCost(db,{provider:"runway",model:"future",capability:"video.generate",
+    unit:"second",quantity:1,env:{BILLING_CREDIT_VALUE_MICROS:"10000"},
+    now:()=>Date.parse("2026-12-10T15:00:00.000Z")}),error=>error.code==="BILLING_MODEL_PRICE_STALE");
+  db.close();
+});
+
 test("dynamic billing estimates reject overflow rather than silently undercharging",()=>{
   const db=setup();
   saveBillingModelPrice(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",priceMicros:Number.MAX_SAFE_INTEGER,currency:"USD",
-    sourceUrl:"https://example.com/pricing",verifiedAt:"2026-11-07T00:00:00.000Z"
+    sourceUrl:"https://example.com/pricing",verifiedAt:"2026-12-10T15:00:00.000Z"
   });
   assert.throws(()=>resolveBillingCreditCost(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",quantity:2,
-    env:{BILLING_CREDIT_VALUE_MICROS:"1",BILLING_COST_MARKUP_BPS:"50000"}
+    env:{BILLING_CREDIT_VALUE_MICROS:"1",BILLING_COST_MARKUP_BPS:"50000"},
+     now:()=>Date.parse("2026-12-10T15:00:00.000Z")
   }),error=>error.code==="BILLING_COST_ESTIMATE_INVALID");
   db.close();
 });
