@@ -218,7 +218,7 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
   claimDubbingCompletion:async()=>{claimCount++;if(task.state!=="submitted")return {claimed:false};task.state="processing";return {claimed:true};},
   markDubbingState:async({state,assetId})=>{task={...task,state,outputAssetId:assetId||task.outputAssetId};return task;},
   fetchImpl:async(url)=>{
-   if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([0x66,0x4c,0x61,0x43]).buffer};}
+   if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;let read=false;return {ok:true,status:200,arrayBuffer:async()=>{throw new Error("dubbing output must use bounded streaming");},body:{getReader:()=>({read:async()=>read?{done:true}:{done:false,value:new Uint8Array([0x66,0x4c,0x61,0x43])},cancel:async()=>{},releaseLock:()=>{read=true;}})}};}
    return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language/lang-1")
     ?{status:"completed",target_language:"fr",revision:0,output_revision:0,outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.flac"}}
     :{status:"completed"}};
