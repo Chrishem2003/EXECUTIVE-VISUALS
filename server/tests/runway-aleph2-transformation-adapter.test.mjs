@@ -108,6 +108,16 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
  await assert.rejects(()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}}),
   {code:"VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING"});
 });
+test("rejects negative authoritative Runway usage micros",async()=>{
+ const {runwayAdapter}=fixture();
+ runwayAdapter.resolveActualCost=async()=>({actualCostMicros:-1,currency:"USD",evidenceReference:"runway:usage:negative"});
+ const {adapter}=fixture();
+ const guarded=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,
+  validateOutputUrl:async()=>true,preflightQuote:async()=>({verified:true})});
+ await assert.rejects(()=>guarded.resolveActualCost({providerTaskId:"provider-task-1",job,
+  result:{status:"SUCCEEDED"},submissionMetadata:{submittedAt:new Date().toISOString()}}),
+  {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"});
+});
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
  const {runwayAdapter}=fixture();
