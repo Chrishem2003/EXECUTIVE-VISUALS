@@ -483,6 +483,17 @@ async function approveSeasonOtioReview(){
  }catch(error){seriesExportMessage="Could not create conform approval: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
+function canonicalSeasonOtioJson(value:unknown):string{
+ if(value===null||typeof value==="string"||typeof value==="boolean")return JSON.stringify(value);
+ if(typeof value==="number"){
+  if(!Number.isFinite(value))throw new TypeError("The conform plan contains a non-finite number.");
+  return JSON.stringify(value);
+ }
+ if(Array.isArray(value))return "["+value.map(canonicalSeasonOtioJson).join(",")+"]";
+ if(!value||typeof value!=="object")throw new TypeError("The conform plan is not JSON-compatible.");
+ const record=value as Record<string,unknown>;
+ return "{"+Object.keys(record).sort().map(key=>JSON.stringify(key)+":"+canonicalSeasonOtioJson(record[key])).join(",")+"}";
+}
 async function applySeasonOtioReview(){
  const review=seasonOtioReview;
  if(!review?.approvalId||seasonOtioActionBusy)return;
@@ -3007,8 +3018,9 @@ document.addEventListener("change",event=>{
    let approvalRestoreWarning="";
    if(state.corePostgresPilotEnabled){
     try{
-     const approvals=await apiRequest<{approvals:Array<{id:string;seriesId:string;seasonId:string;sourceRevisionToken:string;status:"approved"|"consumed"|"revoked";createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/season-otio-approvals");
-     const prior=approvals.approvals.filter(item=>item.seriesId===series.id&&item.seasonId===season.id&&item.sourceRevisionToken===assembly.sourceRevisionToken).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+     const approvals=await apiRequest<{approvals:Array<{id:string;seriesId:string;seasonId:string;sourceRevisionToken:string;planSnapshot:unknown;status:"approved"|"consumed"|"revoked";createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/season-otio-approvals");
+     const currentPlanFingerprint=canonicalSeasonOtioJson(plan);
+     const prior=approvals.approvals.filter(item=>item.seriesId===series.id&&item.seasonId===season.id&&item.sourceRevisionToken===assembly.sourceRevisionToken&&canonicalSeasonOtioJson(item.planSnapshot)===currentPlanFingerprint).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
      if(prior){
       seasonOtioReview.approvalId=prior.id;seasonOtioReview.approvalStatus=prior.status;
       if(prior.status==="consumed"){
