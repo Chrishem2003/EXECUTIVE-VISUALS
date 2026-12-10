@@ -40,6 +40,9 @@ test("Series Producer can export and import OTIO without triggering generation",
   assert.match(app, /review\.revisionHistory=\[\{id:result\.revision\.id/);
   assert.match(app, /downloadSeasonOtioRevision/);
   assert.match(app, /function validateSeasonOtioRevisionDetail/);
+  assert.match(app, /function canonicalSeasonOtioJson/);
+  assert.match(app, /planSnapshot:unknown/);
+  assert.match(app, /canonicalSeasonOtioJson\(item\.planSnapshot\)===currentPlanFingerprint/);
   assert.match(app, /revision\.checksum!==expected\.checksum/);
   assert.match(app, /lastConform\?\.persisted!==true/);
   assert.match(app, /consumed approval has no matching immutable revision receipt/);
