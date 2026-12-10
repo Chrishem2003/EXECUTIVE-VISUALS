@@ -123,8 +123,8 @@ test("quarantines private temp-media cleanup failures without retrying or publis
  assert.equal(result.status,"blocked");
  const quarantined=calls.find(call=>call[0]==="quarantine");
  assert.ok(quarantined);
- assert.equal(quarantined[3].code,"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
- assert.match(quarantined[3].message,/private-media-cleanup=c{64}/);
+ assert.equal(quarantined[4].code,"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
+ assert.match(quarantined[4].message,/private-media-cleanup=c{64}/);
  assert.equal(calls.some(call=>call[0]==="defer"),false);
  assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
  assert.equal(published,false);
