@@ -62,7 +62,8 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
 
 test("does not settle resumed provider tasks without their persisted submission timestamp",async()=>{
  const resumed={id:"77777777-7777-4777-8777-777777777777",state:"submitted",providerTaskId:"provider-task-existing"};
- const {execute,calls}=fixture({tasks:{reserveSubmission:async()=>resumed}});
+ const {execute,calls,dependencies}=fixture();
+ dependencies.tasks.reserveSubmission=async()=>resumed;
  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_SUBMISSION_TIMESTAMP_MISSING"});
  assert.equal(calls.includes("submit"),false);
  assert.equal(calls.includes("publish"),false);
@@ -114,7 +115,7 @@ test("converts normalized keyframe positions to probed source timestamps before 
    {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",ownerId:owner,projectId:project,mediaType:"image/png",buffer:Buffer.from("frame1"),filename:"frame1.png",mimeType:"image/png",at:8}
   ]});
  let submittedRequest;
- dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes"};};
+ dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes",submittedAt:new Date().toISOString()};};
  const result=await execute({job});
  assert.equal(result.providerTaskId,"provider-task-keyframes");
  assert.deepEqual(submittedRequest.keyframes,[
