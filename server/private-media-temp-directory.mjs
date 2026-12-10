@@ -58,3 +58,22 @@ export async function withPrivateMediaTempDirectory({
   if (primaryError) throw primaryError;
   return value;
 }
+
+/**
+ * Appends only non-sensitive cleanup receipt fields to a durable quarantine
+ * message. The actual temporary path and media metadata are never included.
+ */
+export function privateMediaCleanupReceiptSuffix(error) {
+  const receipt = error?.cleanupReceipt;
+  if (error?.code !== "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED" ||
+      receipt?.version !== "private-media-temp-cleanup-v1" ||
+      !/^[a-f0-9]{64}$/.test(String(receipt.directoryFingerprint || ""))) {
+    return "";
+  }
+  const cleanupCode = /^[A-Z0-9_]{1,64}$/.test(String(receipt.cleanupErrorCode || ""))
+    ? receipt.cleanupErrorCode : "UNKNOWN";
+  const primaryCode = /^[A-Z0-9_]{1,64}$/.test(String(receipt.primaryErrorCode || ""))
+    ? receipt.primaryErrorCode : "NONE";
+  return " [private-media-cleanup=" + receipt.directoryFingerprint +
+    "; cleanup-code=" + cleanupCode + "; primary-code=" + primaryCode + "]";
+}
