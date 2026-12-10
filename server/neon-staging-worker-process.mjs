@@ -95,9 +95,12 @@ export async function startNeonStagingWorkerProcess({
   resolveNeonStagingIdentity({ env: workerEnv });
 
   const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
-  if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
+  const hasVideoAdapters = Array.isArray(provider?.adapters) && provider.adapters.length > 0;
+  const hasTransformationBoundary = provider?.transformation && typeof provider.transformation === "object"
+    && !Array.isArray(provider.transformation);
+  if (!provider || !Array.isArray(provider.adapters) || (!hasVideoAdapters && !hasTransformationBoundary) ||
       !provider.storage || typeof provider.authorizeJob !== "function") {
-    throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
+    throw new Error("Neon staging provider registry must supply at least one video adapter or an explicit transformation boundary, plus canonical private storage and authorization.");
   }
   let runtime = null;
   let closed = false;
