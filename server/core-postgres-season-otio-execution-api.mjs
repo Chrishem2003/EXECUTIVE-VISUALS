@@ -32,7 +32,8 @@ export function createCorePostgresSeasonOtioConformExecutionApi({service,revisio
   async handle({method,path,user,readJson}={}){
    const applyMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/apply$/):null;
    const revisionsMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions(?:\/([^/]+))?$/):null;
-   if(!applyMatch&&!revisionsMatch)return null;
+   const latestVerifiedMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions\/latest-verified$/):null;
+   if(!applyMatch&&!revisionsMatch&&!latestVerifiedMatch)return null;
    if(!service||!revisionStore||!repository)return errorResponse(503,"CORE_POSTGRES_OTIO_EXECUTION_DISABLED","Approved OTIO conform execution is not enabled.");
    if(typeof user?.id!=="string"||!user.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to access season conform revisions.");
    let projectId,seriesId,seasonId,revisionId=null;
