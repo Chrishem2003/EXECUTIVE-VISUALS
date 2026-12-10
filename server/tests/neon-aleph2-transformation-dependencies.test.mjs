@@ -36,8 +36,16 @@ function fixture(){
   sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
- const storage={async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);},
-  async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return true;}};
+ let storedObject=false,storedSha=sha;
+ const storage={
+  async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);storedObject=true;},
+  async verifyObject(path,expected){
+   calls.push(["storage.verify",path,expected]);
+   if(!storedObject)throw Object.assign(new Error("not found"),{code:"NEON_STORAGE_HTTP_404"});
+   return{bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:storedSha,contentType:expected.contentType};
+  },
+  seedObject({sha256=sha}={}){storedObject=true;storedSha=sha256;}
+ };
  let workflowRegistered=false,registeredMetadata=null;
  const workflowAssets={
   async register(args){calls.push(["workflow.register",args]);workflowRegistered=true;registeredMetadata=args.metadata;return{assetId:outputAssetId,replayed:false};},
@@ -109,6 +117,9 @@ test("private output publication copies to canonical owner/project storage and r
  assert.equal(registration.metadata.qaEvidence.evidenceId,qa.evidenceId);
  assert.equal(registration.metadata.qaEvidence.evidence.qualityReport.status,"review");
  assert.equal(f.calls.some(x=>x[0]==="storage.upload"),true);
+ const storageChecks=f.calls.filter(x=>x[0]==="storage.verify");
+ assert.equal(storageChecks.length,2);
+ assert.deepEqual(storageChecks[0][2],{expectedSize:bytes.length,expectedSha256:sha,contentType:"video/mp4"});
 });
 
 test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async()=>{
@@ -144,4 +155,29 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
  assert.equal(settlement.actualCredits,2);
  assert.equal(settlement.evidence.evidenceId,providerTaskId);
  assert.equal(settlement.evidence.evidenceReference,"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64));
+});
+
+
+test("publication refuses to overwrite a conflicting pre-existing canonical object",async()=>{
+ const f=fixture();
+ f.storage.seedObject({sha256:"f".repeat(64)});
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const jobId="99999999-9999-4999-8999-999999999999";
+ const planId="88888888-8888-4888-8888-888888888888";
+ const qaEvidence={passed:true,evidenceId:"qa-evidence",evidence:{
+  ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
+  outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"passed"}
+ }};
+ const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  sha256:sha,originalName:"generated.mp4",private:true}]};
+ await assert.rejects(()=>deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+  metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
+   qaEvidenceId:"qa-evidence",qaEvidence,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64)}}),
+  error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID"&&/conflicting canonical workflow object/.test(error.message));
+ assert.equal(f.calls.some(x=>x[0]==="storage.upload"),false);
+ assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false);
 });
