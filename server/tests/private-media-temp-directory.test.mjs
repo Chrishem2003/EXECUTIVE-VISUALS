@@ -51,9 +51,14 @@ test("cleanup failure is explicit and preserves the primary media-processing err
 });
 
 test("cleanup failure is quarantinable even when the media operation itself succeeded", async () => {
+  let directory = null;
   await assert.rejects(
     () => withPrivateMediaTempDirectory({
       prefix: "ev-temp-test-",
+      mkdtempImpl: async template => {
+        directory = await mkdtemp(template);
+        return directory;
+      },
       work: async () => "media result",
       rmImpl: async () => { throw Object.assign(new Error("busy"), { code: "EBUSY" }); }
     }),
@@ -61,4 +66,5 @@ test("cleanup failure is quarantinable even when the media operation itself succ
       error.cleanupReceipt.completed === false &&
       error.primaryError === undefined
   );
+  await rm(directory, { recursive: true, force: true });
 });
