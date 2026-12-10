@@ -155,6 +155,8 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    let actualCostMicros=resolved.actualCostMicros;
+   if(Number.isSafeInteger(actualCostMicros)&&actualCostMicros<0)
+    throw fail("Runway returned a negative authoritative usage amount.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    if(!Number.isSafeInteger(actualCostMicros)){
     const amount=Number(resolved.amount);
     const micros=amount*1_000_000;
