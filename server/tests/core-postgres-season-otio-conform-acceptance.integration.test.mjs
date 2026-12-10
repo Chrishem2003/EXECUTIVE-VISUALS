@@ -94,6 +94,12 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   assert.equal(saved.parentRevisionId,null);
   assert.equal(saved.approvalId,editorApproval.approval.id);
   assert.equal(saved.otioSnapshot.metadata.executive_visuals.lastConform.persisted,true);
+  const latestVerified=await revisionStore.getLatestVerified({actorId:editorId,projectId,seriesId,seasonId});
+  assert.equal(latestVerified.integrity.valid,true,"the latest review snapshot must be backed by a complete verified history");
+  assert.equal(latestVerified.integrity.revisionCount,1);
+  assert.equal(latestVerified.integrity.latestRevisionId,saved.id);
+  assert.equal(latestVerified.revision.id,saved.id);
+  assert.deepEqual(latestVerified.revision.otioSnapshot,saved.otioSnapshot);
   const checksum=createHash("sha256").update(stableJson(saved.otioSnapshot),"utf8").digest("hex");
   assert.equal(saved.checksum,checksum,"the reloaded OTIO snapshot must reproduce its stored checksum");
 

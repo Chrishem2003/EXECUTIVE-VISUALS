@@ -6,15 +6,16 @@ const ACTOR="actor-1",PROJECT="project-1",SERIES="series-1",SEASON="season-1";
 const applyPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/apply`;
 const revisionsPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/revisions`;
 const revisionPath=revisionsPath+"/revision-1";
+const latestVerifiedPath=revisionsPath+"/latest-verified";
 const VALID_TIMELINE={OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1",children:[]}]}};
-function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate:false},error=null}={}){
+function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate:false},error=null,latestVerified=null}={}){
  const calls=[];
  const repository={
   async ensureActorIdentity(actor,options){calls.push(["identity",actor,options.authSource]);},
   async getProject(actor,id){calls.push(["project",actor,id]);return project?{id}:null;}
  };
  const service={async apply(input){calls.push(["apply",input]);if(error)throw error;return applyResult;}};
- const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return input.revisionId==="revision-1"?{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}}:null;}};
+ const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return input.revisionId==="revision-1"?{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}}:null;},async getLatestVerified(input){calls.push(["latestVerified",input]);if(latestVerified instanceof Error)throw latestVerified;return latestVerified??{integrity:{valid:true,revisionCount:1,latestRevisionId:"revision-1",latestRevision:1},revision:{id:"revision-1",revision:1,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}}};}};
  return {api:createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}),calls};
 }
 const req=(method,path,body)=>({method,path,user:{id:ACTOR,email:"actor@example.test"},readJson:async()=>body});
@@ -121,4 +122,31 @@ test("revision detail rejects cross-series or cross-season identifiers and unkno
  assert.equal(other.status,404);
  const wrongSeries=await api.handle(req("GET",revisionsPath.replace("/series/"+SERIES+"/","/series/other-series/")+"/revision-1"));
  assert.equal(wrongSeries.status,404);
+});
+
+
+test("latest verified revision endpoint returns integrity evidence and the authoritative saved snapshot",async()=>{
+ const {api,calls}=fixture();
+ const result=await api.handle(req("GET",latestVerifiedPath));
+ assert.equal(result.status,200);
+ assert.equal(result.body.backend,"postgres");
+ assert.deepEqual(result.body.integrity,{valid:true,revisionCount:1,latestRevisionId:"revision-1",latestRevision:1});
+ assert.equal(result.body.revision.otioSnapshot.OTIO_SCHEMA,"Timeline.1");
+ assert.deepEqual(calls.find(item=>item[0]==="latestVerified")[1],{actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON});
+});
+
+test("latest verified endpoint represents an empty history without inventing a revision",async()=>{
+ const {api}=fixture({latestVerified:{integrity:{valid:true,revisionCount:0,latestRevisionId:null,latestRevision:0},revision:null}});
+ const result=await api.handle(req("GET",latestVerifiedPath));
+ assert.equal(result.status,200);
+ assert.equal(result.body.integrity.valid,true);
+ assert.equal(result.body.integrity.revisionCount,0);
+ assert.equal(result.body.revision,null);
+});
+
+test("latest verified endpoint fails closed when integrity verification exceeds safe bounds",async()=>{
+ const {api}=fixture({latestVerified:Object.assign(new Error("History exceeds safe verification bounds."),{code:"OTIO_REVISION_HISTORY_LIMIT_EXCEEDED"})});
+ const result=await api.handle(req("GET",latestVerifiedPath));
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"OTIO_REVISION_HISTORY_LIMIT_EXCEEDED");
 });
