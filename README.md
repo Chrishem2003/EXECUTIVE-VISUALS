@@ -1,10 +1,38 @@
-# Current release status — 8 December 2026
+# Current release status — 10 December 2026
 
-**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
+**Public release decision: NOT APPROVED.** This checkpoint distinguishes source changes, exact-head CI, live staging acceptance and production acceptance. These states are not interchangeable.
 
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (latest repository read on 8 December 2026). **Latest production deployment:** not re-verified in this checkpoint; do not infer deployment from the current GitHub main SHA.
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` (read-only branch-head check on 10 December 2026). **Latest production deployment:** not re-verified; do not infer deployment from GitHub main.
 
-## Verified implementation status
+## 10 December implementation and verification snapshot
+
+- **ElevenLabs bounded dubbing download — PR #1475:** exact-head checks completed with 26 successful and 1 intentionally skipped. The PR remains draft/unmerged.
+- **ElevenLabs FLAC validation — PR #1476:** its first exact-head run exposed three failed product-verification jobs. Log inspection identified non-terminating one-chunk test doubles and Node heap exhaustion. This head is superseded by PR #1477; do not treat #1476 as passing.
+- **Streaming test-fixture correction — PR #1477:** two one-chunk stream mocks now return `done: true` on the second read. Fresh exact-head CI is in progress; no pass is claimed yet.
+- **Bounded speech and sound-effect output — PR #1478:** routes generated audio through the bounded stream reader and retains reservations after a successful provider response followed by a download failure. Exact-head CI has started; no pass is claimed yet.
+- **Series Producer durable OTIO recovery — PR #1466:** 29 exact-head checks succeeded and 1 was skipped. It remains draft/unmerged and does not establish live staging acceptance.
+- **Governed Aleph 2.0 composition — PR #1458:** 28 exact-head checks succeeded and 1 was skipped. It remains draft/unmerged; the live staging transformation acceptance in issue #994 remains outstanding.
+
+## Release blockers still open
+
+1. End-to-end durable workflow execution and a single PostgreSQL source of truth; see [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+2. Real transformation dependency composition, private media input/output, QA, billing evidence and one explicitly approved staging run; see [#994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994).
+3. Atomic OTIO conform application and persisted timeline revision evidence; see [#1266](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1266).
+4. Unified customer journey, first-run UX, real API/persistence, campaign handoff, profitability and release truth; see [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196).
+5. Private object-storage round-trip and tenant-isolation acceptance, backup/restore rehearsal, operational alerts and Paddle/Pesapal sandbox/webhook reconciliation.
+
+## Safety and deployment boundary
+
+- Preserve the existing production + one canonical staging service architecture.
+- No production deploy, live migration, staging restart, paid provider generation, public uploads, live checkout, new paid infrastructure, secrets change, or destructive cleanup is authorized by this checkpoint.
+- The historical SQLite source is not considered recoverable without a verified pre-existing backup or host-support recovery path. Do not redeploy/restart the Free staging service to attempt recovery.
+- Merge only after exact-head CI, stack/base review and the relevant acceptance evidence. Draft PRs and green CI are not proof of live acceptance.
+
+---
+
+## Historical checkpoint — 8 December 2026
+
+## 8 December 2026 verified implementation status (historical)
 
 - The active application workflow executor on main (`server/workflow-executor.mjs`) still imports the SQLite-backed `db.mjs` helpers and performs synchronous SQLite reads/writes for workflow runs, node runs, project workspace context, asset authorization and model usage. The separate Neon runtime and cloud workers do not yet replace the API workflow dispatcher. See [workflow cutover blocker #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
 - The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The public customer path must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests all work together.
