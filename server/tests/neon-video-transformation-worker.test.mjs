@@ -61,7 +61,7 @@ test("quarantines ambiguous provider submissions and never retries the paid requ
 });
 test("defers recoverable polling interruptions without losing the durable task",async()=>{
  const {worker,calls,deps}=fixture();
- deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task"});
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"submitted",providerTaskId:"provider-task",providerSubmittedAt:new Date().toISOString()});
  deps.adapters.test.poll=async()=>{const e=new Error("temporary");e.code="VIDEO_GATEWAY_UNAVAILABLE";e.retryable=true;throw e;};
  const result=await worker.runCycle();assert.equal(result.status,"queued");
  assert.equal(calls.some(x=>x[0]==="defer"),true);assert.equal(calls.some(x=>x[0]==="finish"),false);
