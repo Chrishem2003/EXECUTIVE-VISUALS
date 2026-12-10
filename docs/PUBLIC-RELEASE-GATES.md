@@ -7,6 +7,16 @@
 
 ## Current verified checkpoint — 10 December 2026
 
+### Evening engineering refresh — 10 December 2026
+
+- **PR #1497 / Batch 234:** private temporary-media cleanup is now fenced across source-video probing, reference-audio probing and Aleph visual QA. Cleanup failure is quarantined with a path-free fingerprint. A CI test assertion-index defect was corrected at exact head `acb4a29dc93a75f41b58e712da7bb39d9a5cc04f`; Financial Intelligence, Billing and Neon PostgreSQL passed, while Quality checks were queued at the latest observed status. Full exact-head CI is therefore still pending.
+- **PRs #1492–#1496 / Batches 540–543:** canonical OTIO plan fingerprinting, immutable revision-history restoration, receipt verification and exact-plan approval matching are integrated in a stacked feature branch. The required checks observed on PRs #1493–#1496 passed. The Cloudflare workflow's production deploy step was skipped in the inspected PR #1496 run. The stack remains draft/unmerged.
+- **Aleph acceptance (#994):** source-level dependency composition and dedicated worker code are present in the feature stack; hosted migration approval, private object-storage read-back/tenant isolation, linked-workspace billing readiness and one explicitly approved spend-capped staging run remain open.
+- **Workflow executor (#953):** no complete mainline cutover is claimed. The target remains Supabase application state plus Neon durable execution; the historical SQLite source is not recoverable without independent backup/host-support evidence.
+- **Productization (#1196):** the customer-facing brief-to-delivery journey, private asset lifecycle, timeline handoff, client review, agency campaign delivery, billing acceptance and customer margin reporting still require integrated acceptance.
+
+Runway's documented Model Router `dryRun: true` can return a route and cost estimate without creating a task or charging provider credits. This may be added as a non-billable quote cross-check, but must never replace the platform's own approval, spend ceiling, reservation, actual-cost reconciliation or immutable customer-credit ledger. Sources: [Runway dry-run guide](https://dev.runwayml.com/learn/choosing-the-right-model) and [Runway API pricing guide](https://dev.runway.com/learn/ai-video-api-pricing).
+
 ### Exact-head implementation snapshot
 
 All items below are feature-branch integrations only. None is a production deployment or a merge to GitHub main.
