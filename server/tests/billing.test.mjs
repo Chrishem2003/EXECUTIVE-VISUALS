@@ -263,6 +263,21 @@ test("unverified, missing or non-USD model prices never override conservative fa
   db.close();
 });
 
+test("verified provider price freshness uses the injected clock and rejects stale or future-dated evidence",()=>{
+  const db=setup();
+  saveBillingModelPrice(db,{provider:"runway",model:"stale",capability:"video.generate",unit:"second",
+    priceMicros:1000,currency:"USD",sourceUrl:"https://example.com/pricing",verifiedAt:"2026-01-01T00:00:00.000Z"});
+  assert.throws(()=>resolveBillingCreditCost(db,{provider:"runway",model:"stale",capability:"video.generate",
+    unit:"second",quantity:1,env:{BILLING_CREDIT_VALUE_MICROS:"10000"},
+    now:()=>Date.parse("2026-12-10T15:00:00.000Z")}),error=>error.code==="BILLING_MODEL_PRICE_STALE");
+  saveBillingModelPrice(db,{provider:"runway",model:"future",capability:"video.generate",unit:"second",
+    priceMicros:1000,currency:"USD",sourceUrl:"https://example.com/pricing",verifiedAt:"2026-12-10T15:10:00.000Z"});
+  assert.throws(()=>resolveBillingCreditCost(db,{provider:"runway",model:"future",capability:"video.generate",
+    unit:"second",quantity:1,env:{BILLING_CREDIT_VALUE_MICROS:"10000"},
+    now:()=>Date.parse("2026-12-10T15:00:00.000Z")}),error=>error.code==="BILLING_MODEL_PRICE_STALE");
+  db.close();
+});
+
 test("dynamic billing estimates reject overflow rather than silently undercharging",()=>{
   const db=setup();
   saveBillingModelPrice(db,{
