@@ -3046,7 +3046,6 @@ document.addEventListener("change",event=>{
         }
        }
       }
-     }
     }catch(error){approvalRestoreWarning="The durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
    }
    const details=[
