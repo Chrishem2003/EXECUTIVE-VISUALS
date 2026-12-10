@@ -159,12 +159,14 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    let actualCostMicros=resolved.actualCostMicros;
-   if(!Number.isSafeInteger(actualCostMicros)){
+   if(actualCostMicros===undefined||actualCostMicros===null){
     const amount=Number(resolved.amount);
     const micros=amount*1_000_000;
     if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(micros))
      throw fail("Runway usage evidence cannot be converted to exact integer micros.","VIDEO_TRANSFORM_COST_UNVERIFIED");
     actualCostMicros=micros;
+   }else if(!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0){
+    throw fail("Runway actual cost must be a non-negative safe integer number of micros.","VIDEO_TRANSFORM_COST_UNVERIFIED");
    }
    const evidenceId=resolved.evidenceReference||resolved.evidenceId;
    if(typeof evidenceId!=="string"||!evidenceId.trim())
