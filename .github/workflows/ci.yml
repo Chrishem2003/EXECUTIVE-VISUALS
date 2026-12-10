@@ -529,5 +529,11 @@ jobs:
           node --experimental-strip-types --test --test-concurrency=1 \
             server/tests/core-postgres-season-otio-conform-acceptance.integration.test.mjs \
             server/tests/core-postgres-season-otio-execution.integration.test.mjs
-      - name: Verify immutable OTIO revision backup and restore
-        run: bash scripts/verify-season-otio-conform-restore.sh
+      - name: Verify immutable OTIO revision backup and restore with matching PostgreSQL client tools
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e OTIO_RESTORE_DATABASE_NAME="ev_otio_restore_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}" \
+            -v "$GITHUB_WORKSPACE/scripts:/workspace/scripts:ro" \
+            postgres:${{ matrix.postgres-version }} \
+            bash /workspace/scripts/verify-season-otio-conform-restore.sh
