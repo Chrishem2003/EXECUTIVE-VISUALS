@@ -158,6 +158,71 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
 });
 
 
+
+test("source preparation rejects resolver metadata that crosses the requested tenant boundary",async()=>{
+ const f=fixture();
+ f.sourceResolver.prepare=async()=>({
+  sourceAsset:{id:sourceAssetId,ownerId:"99999999-9999-4999-8999-999999999999",projectId,
+   mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
+  sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
+ });
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ await assert.rejects(()=>deps.mediaIO.prepareInput({ownerId,projectId,sourceAssetId,keyframes:[]}),
+  error=>error.code==="VIDEO_TRANSFORM_SOURCE_INVALID");
+ assert.equal(f.calls.some(x=>x[0]==="provider.submit"),false);
+});
+
+test("provider submission authorization remains disabled when any explicit remote gate is absent",async()=>{
+ const f=fixture();
+ const deps=await createNeonAleph2TransformationDependencies({...f,env:{...env,RUNWAY_ALEPH2_ALLOW_REMOTE:"false"},
+  pool:{query:async()=>({rows:[]})},storage:f.storage,queue:{},plans:{},tasks:{},
+  workflowAssets:f.workflowAssets,financials:f.financials,quoteCustomerCredits:()=>100,
+  provider:f.provider,workerId:"worker-aleph2"});
+ assert.equal(await deps.authorizeJob({ownerId,projectId}),true);
+ assert.equal(await deps.authorizeSubmit({ownerId,projectId}),false);
+ assert.equal(f.calls.some(x=>x[0]==="authorize-submit"),false);
+});
+
+test("visual QA rejects a complete-decode failure instead of recording a fabricated pass",async()=>{
+ const f=fixture();
+ f.execFileImpl=(binary,args,options,callback)=>{
+  f.calls.push(["exec",binary,args]);
+  if(binary==="ffprobe")callback(null,JSON.stringify({format:{duration:"8"},streams:[{
+   codec_type:"video",width:1920,height:1080,nb_read_frames:"192",avg_frame_rate:"24/1"
+  }]}),"");
+  else callback(new Error("decode failed"),"","decode failed");
+ };
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  sha256:sha,originalName:"generated.mp4",private:true}]};
+ await assert.rejects(()=>deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:[]},output,ownerId,projectId,
+  jobId:"99999999-9999-4999-8999-999999999999",planId:"88888888-8888-4888-8888-888888888888",
+  taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha}),
+  error=>error.code==="VIDEO_TRANSFORM_VISUAL_QA_FAILED");
+});
+
+test("customer-credit settlement preserves the existing ledger idempotency receipt on replay",async()=>{
+ const f=fixture();
+ let received;
+ f.financials.settleJob=async args=>{received=args;return{balance:900,replayed:true};};
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
+  provider:f.provider,workerId:"worker-aleph2"});
+ const idempotencyKey="video-transformation:task:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const result=await deps.settleCustomerCredits({ownerId,jobId:sourceAssetId,taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  providerTaskId,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64),
+  actualCostMicros:20000,currency:"USD",idempotencyKey});
+ assert.equal(result.replayed,true);
+ assert.equal(received.evidence.idempotencyKey,idempotencyKey);
+ assert.equal(received.evidence.taskId,"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+});
+
 test("publication refuses to overwrite a conflicting pre-existing canonical object",async()=>{
  const f=fixture();
  f.storage.seedObject({sha256:"f".repeat(64)});
