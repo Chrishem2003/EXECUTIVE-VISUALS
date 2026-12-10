@@ -6,12 +6,15 @@
 
 ## 10 December implementation and verification snapshot
 
-- **ElevenLabs bounded dubbing download — PR #1475:** exact-head checks completed with 26 successful and 1 intentionally skipped. The PR remains draft/unmerged.
-- **ElevenLabs FLAC validation — PR #1476:** its first exact-head run exposed three failed product-verification jobs. Log inspection identified non-terminating one-chunk test doubles and Node heap exhaustion. This head is superseded by PR #1477; do not treat #1476 as passing.
-- **Streaming test-fixture correction — PR #1477:** two one-chunk stream mocks now return `done: true` on the second read. Fresh exact-head CI completed successfully: 26 checks succeeded and 1 was intentionally skipped. PR remains draft/unmerged.
-- **Bounded speech and sound-effect output — PR #1478:** routes generated audio through the bounded stream reader and retains reservations after a successful provider response followed by a download failure. Exact-head CI has started; no pass is claimed yet.
-- **Series Producer durable OTIO recovery — PR #1466:** 29 exact-head checks succeeded and 1 was skipped. It remains draft/unmerged and does not establish live staging acceptance.
-- **Governed Aleph 2.0 composition — PR #1458:** 28 exact-head checks succeeded and 1 was skipped. It remains draft/unmerged; the live staging transformation acceptance in issue #994 remains outstanding.
+The following source changes are integrated only into their respective feature-branch stacks. They are not merged to GitHub main or deployed to production.
+
+- **ElevenLabs audio safety — PRs #1472–#1478:** merged in sequence into the ElevenLabs feature stack after exact-head financial, billing and quality checks passed. Includes ambiguous-submission reservation safety, transport-failure fencing, revision checks, bounded private downloads, lossless verification and bounded generated-audio output.
+- **Aleph 2.0 worker and submission lifecycle — PRs #1483–#1485 and #1487:** merged into the stacked Aleph feature branches after exact-head checks passed. Includes provider keyframe timestamp mapping, workflow-object verification, dedicated worker composition, exact submission evidence and Neon lifecycle safeguards.
+- **Series Producer OTIO review — PRs #1480 and #1482:** merged into the OTIO feature stack after quality, financial and PostgreSQL checks passed. The Cloudflare workflow's production deployment step was explicitly skipped; no production deployment was performed.
+- **Runway usage and exact-cost reconciliation — PR #1488:** draft feature PR with provider-accepted timestamp enforcement, strict usage pagination/record validation, null-task workspace row handling and exact integer Aleph cost validation. Financial and billing checks passed; full quality checks were still pending at this checkpoint.
+- **PostgreSQL 17/18 OTIO acceptance — PR #1489:** reconciled feature PR with disposable CI databases, role-scoped access, rollback proof and backup/restore verification. Financial tests passed; full quality and billing checks were still running or queued at this checkpoint.
+- **PR #1486** is the earlier OTIO acceptance branch with a stale base; #1489 carries the reconciled version.
+- **PR #1479** is this release-truth documentation checkpoint. It is not permission to merge to main or deploy.
 
 ## Release blockers still open
 
@@ -29,7 +32,6 @@
 - Merge only after exact-head CI, stack/base review and the relevant acceptance evidence. Draft PRs and green CI are not proof of live acceptance.
 
 ---
-
 ## Historical checkpoint — 8 December 2026
 
 ## 8 December 2026 verified implementation status (historical)
