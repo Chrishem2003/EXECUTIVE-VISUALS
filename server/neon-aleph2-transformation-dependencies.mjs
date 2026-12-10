@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
+import { withPrivateMediaTempDirectory } from "./private-media-temp-directory.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -211,10 +212,11 @@ export async function createNeonAleph2TransformationDependencies({
     throw fail("Aleph 2.0 QA rejected an output outside the exact private owner/project scope.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
    const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
-   const directory=await mkdtemp(join(tmpdir(),"ev-aleph2-qa-"));
-   const file=join(directory,"output."+MIME_EXTENSION[asset.mediaType]);
-   try{
-    await writeFile(file,bytes,{flag:"wx"});
+   return withPrivateMediaTempDirectory({
+    prefix:"ev-aleph2-qa-",tempRoot,mkdtempImpl,rmImpl,
+    work:async directory=>{
+     const file=join(directory,"output."+MIME_EXTENSION[asset.mediaType]);
+     await writeFile(file,bytes,{flag:"wx"});
     const probeRun=await runFile(execFileImpl,ffprobePath,["-v","error","-count_frames","-show_entries",
      "format=duration:stream=codec_type,width,height,nb_read_frames,nb_frames,avg_frame_rate,r_frame_rate",
      "-of","json",file],Math.min(timeoutMs,30000));
@@ -252,10 +254,12 @@ export async function createNeonAleph2TransformationDependencies({
     const evidenceId="aleph2-qa:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
     return Object.freeze({passed:true,status:qualityReport.status,evidenceId,evidence,
      warnings:Object.freeze(qualityReport.findings.filter(item=>item.severity==="warning"))});
-   }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
+   
+    }
+   });
   }
  });
- const resolveActualCost=async({adapterId,...context}={})=>{
+  const resolveActualCost=async({adapterId,...context}={})=>{
   if(adapterId!==adapter.id)throw fail("Aleph 2.0 cost reconciliation adapter identity mismatch.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   const cost=await adapter.resolveActualCost(context);
   return{actualCostMicros:cost.actualCostMicros,currency:cost.currency,evidenceId:cost.evidenceId};
