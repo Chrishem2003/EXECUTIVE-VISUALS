@@ -201,7 +201,7 @@ export function applyDailyFreeCredits(db,userId,{now=Date.now(),env=process.env}
  * absent, the established flat capability schedule remains in force.
  */
 export function resolveBillingCreditCost(db, {
-  capability, provider, model, unit, quantity = 1, runwayPricing = null, runwayRouterEstimateCredits = null, env = process.env
+  capability, provider, model, unit, quantity = 1, runwayPricing = null, runwayRouterEstimateCredits = null, env = process.env, now = () => Date.now()
 } = {}) {
   const fallback = Object.prototype.hasOwnProperty.call(BILLING_CREDIT_COSTS, capability)
     ? BILLING_CREDIT_COSTS[capability] : 1;
@@ -300,9 +300,11 @@ export function resolveBillingCreditCost(db, {
   if (!Number.isSafeInteger(maxAgeDays) || maxAgeDays < 1 || maxAgeDays > 365) {
     throw fail("BILLING_MODEL_PRICE_MAX_AGE_DAYS must be an integer from 1 to 365.", "BILLING_COST_CONFIG_INVALID", 500);
   }
+  const clockValue = typeof now === "function" ? now() : now;
+  const nowMs = clockValue instanceof Date ? clockValue.getTime() : Number(clockValue);
   const verifiedAtMs = Date.parse(row.verified_at);
-  if (!Number.isFinite(verifiedAtMs) || verifiedAtMs > Date.now() + 5 * 60 * 1000 ||
-      Date.now() - verifiedAtMs > maxAgeDays * 86400000) {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(verifiedAtMs) || verifiedAtMs > nowMs + 5 * 60 * 1000 ||
+      nowMs - verifiedAtMs > maxAgeDays * 86400000) {
     throw fail("The configured provider price is stale or future-dated. Refresh its verified source before enabling generation.", "BILLING_MODEL_PRICE_STALE", 503);
   }
   const rawCost = Number(row.price_micros) * count;
