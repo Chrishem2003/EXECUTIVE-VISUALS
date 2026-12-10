@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canonicalJson } from "./canonical-json.mjs";
 import { buildSeasonEditAssembly } from "../src/core/season-edit-assembly.ts";
 import { buildSeasonOpenTimelineIO } from "../src/core/season-open-timeline-io.ts";
 import { reconcileSeasonOpenTimelineIO } from "../src/core/season-open-timeline-reconciliation.ts";
@@ -10,16 +11,7 @@ const text=(value,label,max=256)=>{
  if(typeof value!=="string"||!value.trim()||value.length>max)throw new TypeError(label+" must be a non-empty string of at most "+max+" characters.");
  return value.trim();
 };
-const stableJson=value=>{
- if(value===null||typeof value!=="object"){
-  const encoded=JSON.stringify(value);
-  if(typeof encoded!=="string")throw new TypeError("The conform plan must contain only JSON values.");
-  return encoded;
- }
- if(Array.isArray(value))return "["+value.map(stableJson).join(",")+"]";
- return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}";
-};
-const fingerprint=plan=>createHash("sha256").update(stableJson(plan),"utf8").digest("hex");
+const fingerprint=plan=>createHash("sha256").update(canonicalJson(plan),"utf8").digest("hex");
 
 /**
  * Server-only orchestration for an explicitly approved season conform.
