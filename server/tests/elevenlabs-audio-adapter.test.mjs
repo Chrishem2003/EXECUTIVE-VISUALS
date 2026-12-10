@@ -58,6 +58,30 @@ test("ElevenLabs speech requires project consent, reserves before generation, in
  assert.equal(JSON.stringify(result).includes("test-elevenlabs-secret"),false);
 });
 
+test("ElevenLabs preserves a speech reservation when POST transport fails before a response",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async()=>{throw new TypeError("socket reset");}});
+ await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,text:"Reconcile transport failure",voiceId:"voice_123"}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.provider.length,0);
+ assert.equal(calls.release.length,0);
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs treats GET polling transport failures as retryable availability errors",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async()=>{throw new TypeError("temporary network interruption");}});
+ await assert.rejects(()=>adapter.getDubbingStatus("project_123","language_123"),
+  {code:"ELEVENLABS_UNAVAILABLE"});
+ assert.equal(calls.reserve.length,0);
+ assert.equal(calls.release.length,0);
+});
+
+test("ElevenLabs treats GET polling timeouts as retryable rather than unknown submissions",async()=>{
+ const {adapter}=harness({fetchImpl:async()=>{const error=new Error("aborted");error.name="AbortError";throw error;}});
+ await assert.rejects(()=>adapter.getDubbingStatus("project_123","language_123"),
+  {code:"ELEVENLABS_UNAVAILABLE"});
+});
+
 test("ElevenLabs preserves reservations after ambiguous 5xx speech submission",async()=>{
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
   calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
