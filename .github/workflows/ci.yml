@@ -163,6 +163,7 @@ jobs:
       - name: Verify PostgreSQL OTIO approvals, conform execution, tenant isolation and immutable revision acceptance
         env:
           CORE_POSTGRES_TEST_URL: postgresql://ev_core_app:test-only@127.0.0.1:5432/executive_visuals_core_test
+          CORE_POSTGRES_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432/executive_visuals_core_test
         run: npm run verify:core-postgres-season-otio
 
   asset-publication-postgres:
@@ -493,6 +494,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://ev_ci:ev_ci_only@localhost:5432/executive_visuals_otio_ci
       CORE_POSTGRES_TEST_URL: postgresql://ev_ci:ev_ci_only@localhost:5432/executive_visuals_otio_ci
+      CORE_POSTGRES_ADMIN_URL: postgresql://ev_ci:ev_ci_only@localhost:5432/executive_visuals_otio_ci
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
