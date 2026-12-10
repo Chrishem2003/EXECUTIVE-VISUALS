@@ -618,7 +618,7 @@ test("Runway source resolver surfaces private temp-media cleanup failure instead
     rmImpl: async () => { throw Object.assign(new Error("cleanup denied"), { code: "EACCES" }); }
   });
   await assert.rejects(
-    () => resolver.prepare({ operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, {
+    () => resolver.prepare({ provider: "runway", model: "aleph2", operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, {
       job: { owner_id: OWNER }
     }),
     error => error.code === "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED" &&
