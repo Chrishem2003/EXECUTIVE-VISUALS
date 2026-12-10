@@ -44,7 +44,7 @@ export function createElevenLabsAudioAdapter({
   const abort=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener("abort",abort,{once:true});
   try{
    let response;try{response=await fetchImpl(ORIGIN+path,{method,headers:{"xi-api-key":apiKey,...headers},...(body?{body}:{}),signal:controller.signal,redirect:"error"});}
-   catch(e){if(e?.name==="AbortError")throw fail("ElevenLabs request timed out; reconcile before retrying.","ELEVENLABS_SUBMISSION_UNKNOWN");throw fail("ElevenLabs is temporarily unreachable.","ELEVENLABS_UNAVAILABLE");}
+   catch(e){if(method==="POST")throw fail(e?.name==="AbortError"?"ElevenLabs submission timed out; the provider outcome must be reconciled before retrying.":"ElevenLabs submission transport failed; the provider outcome must be reconciled before retrying.","ELEVENLABS_SUBMISSION_UNKNOWN");throw fail(e?.name==="AbortError"?"ElevenLabs status request timed out.":"ElevenLabs is temporarily unreachable.","ELEVENLABS_UNAVAILABLE");}
    if(response.status===429){const seconds=Number(response.headers?.get?.("retry-after"))||30;throw Object.assign(fail("ElevenLabs rate limit reached.","ELEVENLABS_RATE_LIMITED"),{retryAfterSeconds:Math.max(5,Math.min(900,seconds))});}
    if(response.status>=500)throw fail("ElevenLabs returned a server error after submission was attempted; the provider outcome must be reconciled before retrying.",method==="POST"?"ELEVENLABS_SUBMISSION_UNKNOWN":"ELEVENLABS_TEMPORARY_ERROR");
    if(!response.ok)throw fail("ElevenLabs rejected the request ("+response.status+").","ELEVENLABS_REQUEST_REJECTED");
