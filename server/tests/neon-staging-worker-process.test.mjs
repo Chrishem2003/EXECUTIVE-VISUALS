@@ -270,3 +270,33 @@ test("closes the runtime and never starts transformations when transformation-sp
   assert.equal(transformationStarted, 0);
   assert.equal(closed, 1);
 });
+
+
+test("starts the Aleph 2.0 worker when the provider registry has only a transformation adapter",async()=>{
+ let received,started=0,closed=0,factoryProvider=null;
+ const transformationOnlyProvider={
+  adapters:[],transformation:{runwayAdapter:{id:"runway:aleph2"}},
+  storage:provider.storage,authorizeJob:provider.authorizeJob
+ };
+ const runtime={
+  async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging",
+   videoTransformations:{workerReady:true,supportedAdapters:["runway:aleph2"]}};},
+  async startVideoWorker(){return{started:true};},
+  async startVideoTransformationWorker(){started++;return{started:true};},
+  async close(){closed++;}
+ };
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",
+   CLOUD_VIDEO_WORKER_ENABLED:"true",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"},
+  processRef:null,workerId:"aleph-only-worker",
+  createProviderAdapters(){return transformationOnlyProvider;},
+  createTransformationDependencies:async context=>{factoryProvider=context.provider;return transformationDependencies;},
+  async createRuntime(args){received=args;return runtime;}
+ });
+ assert.equal(factoryProvider,transformationOnlyProvider);
+ assert.equal(received.workerAdapters,null,"the legacy cloud-video adapter registry remains empty");
+ assert.equal(received.transformationProvider,transformationOnlyProvider);
+ assert.equal(started,1,"the explicitly enabled Aleph 2.0 worker starts after readiness");
+ await worker.close();
+ assert.equal(closed,1);
+});
