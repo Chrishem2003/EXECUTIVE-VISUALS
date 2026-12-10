@@ -1,0 +1,103 @@
+name: Core PostgreSQL OTIO conform acceptance
+
+on:
+  push:
+    branches: ["feat/**", "fix/**", "integration/**", "ci/**"]
+    paths:
+      - ".github/workflows/core-postgres-otio-conform.yml"
+      - "server/migrations/postgres/**"
+      - "server/core-postgres-project-repository.mjs"
+      - "server/core-postgres-season-otio-*.mjs"
+      - "server/season-otio-conform-*.mjs"
+      - "server/tests/core-postgres-season-otio-*.test.mjs"
+      - "server/tests/season-otio-conform-*.test.mjs"
+      - "server/tests/season-otio-conform-*.integration.test.mjs"
+      - "scripts/verify-season-otio-conform-restore.sh"
+      - "package.json"
+      - "package-lock.json"
+  pull_request:
+    paths:
+      - ".github/workflows/core-postgres-otio-conform.yml"
+      - "server/migrations/postgres/**"
+      - "server/core-postgres-project-repository.mjs"
+      - "server/core-postgres-season-otio-*.mjs"
+      - "server/season-otio-conform-*.mjs"
+      - "server/tests/core-postgres-season-otio-*.test.mjs"
+      - "server/tests/season-otio-conform-*.test.mjs"
+      - "server/tests/season-otio-conform-*.integration.test.mjs"
+      - "scripts/verify-season-otio-conform-restore.sh"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-postgres-otio-conform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  otio-conform:
+    name: PostgreSQL ${{ matrix.postgres-version }} OTIO acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version: ["17", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres-version }}
+        env:
+          POSTGRES_USER: ev_ci
+          POSTGRES_PASSWORD: ev_ci_only
+          POSTGRES_DB: executive_visuals_otio_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ev_ci -d executive_visuals_otio_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://ev_ci:ev_ci_only@localhost:5432/executive_visuals_otio_ci
+      CORE_POSTGRES_TEST_URL: postgresql://ev_ci:ev_ci_only@localhost:5432/executive_visuals_otio_ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked JavaScript dependencies without unrelated native build hooks
+        run: npm ci --ignore-scripts
+      - name: Wait for disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if node --input-type=module -e "import('pg').then(({Client})=>{const c=new Client({connectionString:process.env.DATABASE_URL});return c.connect().then(()=>c.end())}).catch(()=>process.exit(1))"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Disposable PostgreSQL did not become ready." >&2
+          exit 1
+      - name: Apply isolated core PostgreSQL schema and OTIO approval/revision migrations
+        run: |
+          set -euo pipefail
+          for migration in \
+            0001-core-application-schema.sql \
+            0002-core-application-rls.sql \
+            0003-core-runtime-persistence.sql \
+            0004-core-worker-leases.sql \
+            0005-season-otio-conform-approvals.sql \
+            0006-season-otio-conform-revisions.sql; do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "server/migrations/postgres/$migration"
+          done
+      - name: Verify source-to-approval-to-persisted-conform flow and role/tenant boundaries
+        run: |
+          node --experimental-strip-types --test --test-concurrency=1 \
+            server/tests/core-postgres-season-otio-conform-acceptance.integration.test.mjs \
+            server/tests/core-postgres-season-otio-execution.integration.test.mjs
+      - name: Verify immutable OTIO revision backup and restore
+        run: bash scripts/verify-season-otio-conform-restore.sh
