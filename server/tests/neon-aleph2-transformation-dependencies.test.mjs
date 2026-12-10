@@ -221,7 +221,7 @@ test("technical QA fails closed when full-stream FFmpeg decoding detects corrupt
 
 
 test("technical QA records unknown stream metadata and never treats it as a passing audio check",async()=>{
- const {deps}=fixture({sourceAudioCount:null});
+ const {deps}=fixture({sourceAudioCount:null,qaAudioCount:null});
  const result=await deps.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
