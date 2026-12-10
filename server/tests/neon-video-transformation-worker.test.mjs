@@ -113,7 +113,7 @@ test("quarantines private temp-media cleanup failures without retrying or publis
  };
  deps.visualQa.inspect=async()=>{
   const error=Object.assign(new Error("private temp cleanup failed"),{code:"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED",retryable:false});
-  error.cleanupReceipt={attempted:true,completed:false};
+  error.cleanupReceipt={version:"private-media-temp-cleanup-v1",directoryFingerprint:"c".repeat(64),attempted:true,completed:false,cleanupErrorCode:"EACCES",primaryErrorCode:"VIDEO_TRANSFORM_VISUAL_QA_FAILED"};
   throw error;
  };
  const result=await createNeonVideoTransformationWorker(deps).runCycle();
@@ -121,6 +121,7 @@ test("quarantines private temp-media cleanup failures without retrying or publis
  const quarantined=calls.find(call=>call[0]==="quarantine");
  assert.ok(quarantined);
  assert.equal(quarantined[3].code,"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
+ assert.match(quarantined[3].message,/private-media-cleanup=c{64}/);
  assert.equal(calls.some(call=>call[0]==="defer"),false);
  assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
 });
