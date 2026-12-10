@@ -200,6 +200,31 @@ test("ElevenLabs rejects oversized declared dubbing output before buffering or i
  assert.equal(calls.mark.at(-1).state,"reconciliation_required");
 });
 
+test("ElevenLabs cancels a streamed dubbing response as soon as its cumulative byte limit is exceeded",async()=>{
+ const calls={ingest:[],settle:[],mark:[]};let request=0,cancelled=0,released=0;
+ const oversized=new Proxy(new Uint8Array([1]),{get(target,key){if(key==="byteLength")return 512*1024*1024+1;return Reflect.get(target,key,target);}});
+ const {adapter}=harness({
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"reservation-1",ownerId,state:"submitted",sourceAudioSeconds:12,sourceAssetId:"private-source-1",requestHash:"a".repeat(64)}),
+  claimDubbingCompletion:async()=>({claimed:true}),
+  markDubbingState:async input=>{calls.mark.push(input);},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-output-1"};},
+  settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+  fetchImpl:async()=>{
+   request++;
+   if(request<3)return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:2,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}}};
+   return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>{throw new Error("oversized stream must not fall back to buffering");},
+    body:{getReader:()=>({read:async()=>({done:false,value:oversized}),cancel:async()=>{cancelled++;},releaseLock:()=>{released++;}})}};
+  }
+ });
+ await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"language-1",ownerId,projectScopeId:projectId}),
+  {code:"ELEVENLABS_OUTPUT_TOO_LARGE"});
+ assert.equal(cancelled,1);
+ assert.equal(released,1);
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
+ assert.equal(calls.mark.at(-1).state,"reconciliation_required");
+});
+
 test("ElevenLabs streams bounded dubbing output into private ingestion without arrayBuffer allocation",async()=>{
  const calls={ingest:[],settle:[],mark:[]};let request=0;
  const {adapter}=harness({
