@@ -246,7 +246,8 @@ export function createCloudVideoTransformationExecutor({
      cleanupErrorCode:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED"};
     return {supported:true,...receipt};
    } catch(error) {
-    return {supported:true,cleanupFailed:true,cleanupErrorCode:String(error?.code||"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED")};
+    if(error?.code==="CLOUD_WORKER_LEASE_LOST"||error?.code==="JOB_CANCELLED")throw error;
+     return {supported:true,cleanupFailed:true,cleanupErrorCode:String(error?.code||"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED")};
    }
   };
   let qa;
