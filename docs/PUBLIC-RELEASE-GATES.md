@@ -9,12 +9,14 @@
 
 ### Exact-head implementation snapshot
 
-- [PR #1475](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1475) — bounded ElevenLabs dubbing downloads; 26 checks succeeded and 1 was skipped. Draft/unmerged.
-- [PR #1476](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1476) — FLAC output verification; initial exact-head CI had three failed product-verification jobs due to non-terminating one-chunk test fixtures and Node heap exhaustion. Superseded by #1477.
-- [PR #1477](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1477) — stream fixture termination correction. Exact-head CI is running; no pass claimed.
-- [PR #1478](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1478) — bounded TTS and sound-effect output streams plus accepted-provider reservation safety. Exact-head CI has started; no pass claimed.
-- [PR #1466](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1466) — durable OTIO recovery; 29 checks succeeded and 1 was skipped. Draft/unmerged.
-- [PR #1458](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1458) — governed Aleph 2.0 composition; 28 checks succeeded and 1 was skipped. Draft/unmerged.
+All items below are feature-branch integrations only. None is a production deployment or a merge to GitHub main.
+
+- [PRs #1472–#1478](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pulls?q=is%3Apr+1472) — ElevenLabs submission, private download, revision and bounded audio-output safety; merged sequentially after exact-head CI passed.
+- [PRs #1483–#1485](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pulls?q=is%3Apr+1483) and [#1487](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1487) — Aleph 2.0 keyframe, workflow, worker and submission lifecycle safeguards; merged into their feature-branch stack after checks passed.
+- [PRs #1480 and #1482](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pulls?q=is%3Apr+1480) — integrity-verified OTIO review snapshot and full revision-integrity review; merged into the feature stack. The Cloudflare production deployment step was skipped.
+- [PR #1488](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1488) — Runway usage timestamp, pagination, transaction-envelope and Aleph integer-cost hardening. Financial and billing checks passed; full quality checks were pending at this checkpoint.
+- [PR #1489](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1489) — reconciled PostgreSQL 17/18 OTIO acceptance, role/tenant isolation, rollback and backup/restore proof. Financial tests passed; full quality and billing checks were still running or queued.
+- [PR #1486](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1486) — original OTIO acceptance branch; its stale base is superseded by #1489.
 
 ### Remaining acceptance gates
 
@@ -26,7 +28,6 @@
 No production deployment, live migration, staging restart, paid provider call, public upload, checkout activation, new paid resource or destructive cleanup is authorized by this checkpoint.
 
 ---
-
 ## Historical checkpoint — 8 December 2026
 
 ### Workflow cutover is not complete
