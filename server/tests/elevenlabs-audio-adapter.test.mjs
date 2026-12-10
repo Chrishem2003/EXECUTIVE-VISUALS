@@ -127,6 +127,55 @@ test("ElevenLabs preserves dubbing reservation after ambiguous 5xx project creat
  assert.equal(calls.release.length,0);
 });
 
+test("ElevenLabs refuses to publish or settle a completed dub whose output revision is stale",async()=>{
+ const calls={provider:[],claim:[],mark:[],ingest:[],settle:[]};
+ let request=0;
+ const {adapter}=harness({
+  getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"reservation-1",ownerId,state:"submitted",sourceAudioSeconds:12,sourceAssetId:"private-source-1",requestHash:"a".repeat(64)}),
+  claimDubbingCompletion:async input=>{calls.claim.push(input);return {claimed:true};},
+  markDubbingState:async input=>{calls.mark.push(input);},
+  ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-output-1"};},
+  settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+  fetchImpl:async(url,options={})=>{
+   calls.provider.push({url,method:options.method});request++;
+   const payload=request===1?{status:"ready"}:{status:"completed",target_language:"es",revision:3,output_revision:2,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}};
+   return {ok:true,status:200,json:async()=>payload};
+  }
+ });
+ await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"provider-language-1",ownerId,projectScopeId:projectId}),
+  {code:"ELEVENLABS_DUBBING_OUTPUT_STALE"});
+ assert.equal(calls.provider.length,2,"only project and language status are fetched");
+ assert.equal(calls.claim.length,0,"stale output must not claim completion");
+ assert.equal(calls.ingest.length,0,"stale audio must not enter private storage");
+ assert.equal(calls.settle.length,0,"stale audio must not settle billing");
+ assert.equal(calls.mark.length,1);
+ assert.equal(calls.mark[0].state,"reconciliation_required");
+ assert.equal(calls.mark[0].errorCode,"ELEVENLABS_DUBBING_OUTPUT_STALE");
+});
+
+test("ElevenLabs refuses completed dubbing output when revision metadata is missing or malformed",async()=>{
+ for(const language of [
+  {status:"completed",revision:1,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}},
+  {status:"completed",revision:"1",output_revision:1,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}},
+  {status:"completed",revision:1,output_revision:-1,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.wav"}}
+ ]){
+  const calls={claim:[],mark:[],ingest:[],settle:[]};let request=0;
+  const {adapter}=harness({
+   getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"reservation-1",ownerId,state:"submitted",sourceAudioSeconds:12,sourceAssetId:"private-source-1",requestHash:"a".repeat(64)}),
+   claimDubbingCompletion:async input=>{calls.claim.push(input);return {claimed:true};},
+   markDubbingState:async input=>{calls.mark.push(input);},
+   ingestPrivateAudio:async input=>{calls.ingest.push(input);return {assetId:"private-output-1"};},
+   settleActualCost:async input=>{calls.settle.push(input);return {settled:true};},
+   fetchImpl:async()=>{request++;return {ok:true,status:200,json:async()=>request===1?{status:"ready"}:language};}
+  });
+  await assert.rejects(()=>adapter.completeDubbing({projectId:"provider-project-1",languageId:"provider-language-1",ownerId,projectScopeId:projectId}),
+   {code:"ELEVENLABS_DUBBING_OUTPUT_STALE"});
+  assert.equal(calls.claim.length,0);
+  assert.equal(calls.ingest.length,0);
+  assert.equal(calls.settle.length,0);
+ }
+});
+
 test("ElevenLabs invokes the durable speech submission checkpoint before the remote request",async()=>{
  const order=[];
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};}});
