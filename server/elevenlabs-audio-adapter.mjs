@@ -7,6 +7,34 @@ const safeId=value=>{const id=bounded(value,120,"Provider task ID");if(!/^[a-zA-
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const requireScope=(ownerId,projectId)=>{if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Audio operations require canonical owner and project scope.","ELEVENLABS_SCOPE_REQUIRED");return {ownerId,projectId};};
 const sha=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+async function readBoundedResponseBytes(response,maxBytes){
+ const declaredLength=Number(response.headers?.get?.("content-length"));
+ if(Number.isFinite(declaredLength)&&declaredLength>maxBytes)
+  throw fail("Dubbed audio exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+ const reader=response.body?.getReader?.();
+ if(reader){
+  const chunks=[];let total=0;
+  try{
+   while(true){
+    const {done,value}=await reader.read();
+    if(done)break;
+    if(!(value instanceof Uint8Array))throw fail("Dubbed audio response stream is invalid.","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
+    total+=value.byteLength;
+    if(total>maxBytes){
+     try{await reader.cancel();}catch{}
+     throw fail("Dubbed audio exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+    }
+    chunks.push(value);
+   }
+  }finally{try{reader.releaseLock();}catch{}}
+  const output=new Uint8Array(total);let offset=0;
+  for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}
+  return output;
+ }
+ const bytes=new Uint8Array(await response.arrayBuffer());
+ if(bytes.byteLength>maxBytes)throw fail("Dubbed audio exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+ return bytes;
+}
 
 /**
  * Governed ElevenLabs audio operations. No provider request can be made until
@@ -278,8 +306,8 @@ export function createElevenLabsAudioAdapter({
     try{
      const response=await fetchImpl(audioUrl.toString(),{redirect:"error",signal:downloadController.signal});
      if(!response.ok)throw fail("Dubbed audio download failed.","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
-     const data=new Uint8Array(await response.arrayBuffer());
-     if(data.byteLength<1||data.byteLength>512*1024*1024)throw fail("Dubbed audio is empty or exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
+     const data=await readBoundedResponseBytes(response,512*1024*1024);
+     if(data.byteLength<1)throw fail("Dubbed audio is empty or exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
      bytes=data;
     }finally{clearTimeout(downloadTimer);}
     const asset=await ingestPrivateAudio({provider:"elevenlabs",operation:"dubbing.complete",bytes,mimeType:"audio/wav",metadata:{ownerId,projectId:projectScopeId,projectIdProvider:projectId,languageId,targetLanguage:state.targetLanguage,sourceAssetId:task.sourceAssetId,requestHash:task.requestHash}});
