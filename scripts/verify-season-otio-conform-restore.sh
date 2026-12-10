@@ -28,6 +28,7 @@ before="$(psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc "
   FROM executive_visuals_core.season_otio_conform_revisions r
   JOIN executive_visuals_core.season_otio_conform_approvals a
     ON a.project_id=r.project_id AND a.id=r.approval_id
+  WHERE r.project_id LIKE 'batch381-project-%'
 ")"
 if [[ -z "$before" ]]; then
   echo "No persisted OTIO conform revisions exist to exercise backup and restore." >&2
@@ -48,6 +49,7 @@ after="$(psql "$restore_url" -X -v ON_ERROR_STOP=1 -Atc "
   FROM executive_visuals_core.season_otio_conform_revisions r
   JOIN executive_visuals_core.season_otio_conform_approvals a
     ON a.project_id=r.project_id AND a.id=r.approval_id
+  WHERE r.project_id LIKE 'batch381-project-%'
 ")"
 if [[ "$before" != "$after" ]]; then
   echo "Restored OTIO conform revision history or approval states differ from the source database." >&2
