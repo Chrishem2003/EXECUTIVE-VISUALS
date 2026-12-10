@@ -4,6 +4,7 @@ import { createElevenLabsAudioAdapter } from "../elevenlabs-audio-adapter.mjs";
 
 const ownerId="123e4567-e89b-42d3-a456-426614174000";
 const projectId="223e4567-e89b-42d3-a456-426614174000";
+function audioResponse(headers={}){let read=false;return {ok:true,status:200,headers:{get:name=>headers[name]??null},arrayBuffer:async()=>{throw new Error("generated audio must use bounded streaming");},body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:new Uint8Array([1,2,3])};},cancel:async()=>{},releaseLock:()=>{}})}};}
 const card=(operation,model)=>({
  provider:"elevenlabs",operation,model,currency:"USD",sourceUrl:"https://elevenlabs.io/pricing",
  version:"elevenlabs-test-2026-11",observedAt:"2026-11-01T00:00:00.000Z",
@@ -337,7 +338,7 @@ test("ElevenLabs streams bounded dubbing output into private ingestion without a
 
 test("ElevenLabs invokes the durable speech submission checkpoint before the remote request",async()=>{
  const order=[];
- const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};}});
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {...audioResponse(),json:async()=>({})};}});
  const result=await adapter.generateSpeech({ownerId,projectId,text:"Checkpoint speech",voiceId:"voice_123",
   onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.submissionState,"submitting");assert.equal(detail.provider,"elevenlabs");assert.equal(detail.operation,"speech.generate");assert.equal(detail.model,"eleven_multilingual_v2");assert.match(detail.requestHash,/^[a-f0-9]{64}$/);}});
  assert.equal(result.assetId,"private-asset-1");
@@ -358,7 +359,7 @@ test("ElevenLabs invokes the durable sound-effect checkpoint before the remote r
  const order=[];
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
   order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
-  return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};
+  return audioResponse({"character-cost":"12"});
  }});
  const result=await adapter.generateSoundEffect({ownerId,projectId,prompt:"A cinematic whoosh",durationSeconds:2,
   onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"sound_effect.generate");assert.equal(detail.model,"eleven_text_to_sound_v3");assert.equal(detail.submissionState,"submitting");}});
@@ -461,7 +462,7 @@ test("ElevenLabs sound effects use exact model pricing, tenant scope, abort prop
 test("ElevenLabs refuses to guess sound-effect usage when the provider omits its character-cost receipt",async()=>{
  const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
   calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
-  return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};
+  return {...audioResponse(),json:async()=>({})};
  }});
  await assert.rejects(()=>adapter.generateSoundEffect({ownerId,projectId,prompt:"An unmetered sound",modelId:"eleven_text_to_sound_v3"}),{code:"ELEVENLABS_USAGE_UNAVAILABLE"});
  assert.equal(calls.reserve.length,1);
