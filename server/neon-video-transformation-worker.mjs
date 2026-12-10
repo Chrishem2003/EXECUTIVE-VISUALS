@@ -42,7 +42,7 @@ function requiredText(value,label,max=128){if(typeof value!=="string"||!value.tr
 
 export function createNeonVideoTransformationWorker({
  queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,settleCustomerCredits,
- authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
+ authorizeJob,authorizeSubmit,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
  if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||
@@ -64,6 +64,8 @@ export function createNeonVideoTransformationWorker({
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
  requiredFunction(authorizeJob,"owner/project authorization");
+ requiredFunction(authorizeSubmit,"independent provider-submit authorization");
+ if(authorizeJob===authorizeSubmit)throw new Error("Transformation worker requires distinct job and provider-submit authorization callbacks.");
  requiredText(workerId,"worker identity");
  if(!adapters||typeof adapters!=="object"||Array.isArray(adapters)||Object.keys(adapters).length<1||Object.keys(adapters).length>100)
   throw new Error("Transformation worker requires a bounded adapter registry.");
@@ -115,7 +117,13 @@ export function createNeonVideoTransformationWorker({
     if(authorized!==true)throw fail("Owner/project authorization failed; transformation execution is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     const guardedAdapters=Object.fromEntries(Object.entries(adapters).map(([adapterId,adapter])=>[adapterId,Object.freeze({
      provider:adapter.provider,model:adapter.model,capabilities:adapter.capabilities,
-     async submit(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit({...args,job});},
+     async submit(args){
+      await assertQueueLease();
+      const context={ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,jobType:job.job_type,adapterId,operation:"submit"};
+      if(await authorizeJob(context)!==true||await authorizeSubmit(context)!==true)
+       throw fail("Independent owner/project provider-submit authorization failed; provider dispatch is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+      return adapter.submit({...args,job});
+     },
      async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll({...args,job});},
      async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download({...args,job});}
     })]));
