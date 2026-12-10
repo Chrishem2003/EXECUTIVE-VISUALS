@@ -160,6 +160,7 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.ok(keyframes.includes("p_currency is null or p_currency !~ '^[A-Z]{3}$'"));
  assert.ok(!keyframes.includes("p_currency !~ '^[A-Z]{3}(p_plan_id"));
  assert.ok(keyframes.includes("limit 100"));
+ assert.ok(keyframes.includes("p_operation is null or p_duration_seconds is null"));
  const submission=await readFile(new URL("../../database/neon/migrations/0021_provider_submission_evidence.sql",import.meta.url),"utf8");
  assert.match(submission,/provider_submitted_at timestamptz/i);
  assert.match(submission,/VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_RECEIPT_INVALID/);
