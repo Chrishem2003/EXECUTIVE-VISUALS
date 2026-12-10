@@ -484,15 +484,23 @@ async function approveSeasonOtioReview(){
  finally{seasonOtioActionBusy=false;render();}
 }
 function canonicalSeasonOtioJson(value:unknown):string{
- if(value===null||typeof value==="string"||typeof value==="boolean")return JSON.stringify(value);
- if(typeof value==="number"){
-  if(!Number.isFinite(value))throw new TypeError("The conform plan contains a non-finite number.");
-  return JSON.stringify(value);
- }
- if(Array.isArray(value))return "["+value.map(canonicalSeasonOtioJson).join(",")+"]";
+ if(value===null){return "null";}
+ if(typeof value==="string"||typeof value==="boolean"){const encoded=JSON.stringify(value);if(typeof encoded!=="string")throw new TypeError("The conform plan is not JSON-compatible.");return encoded;}
+ if(typeof value==="number"){if(!Number.isFinite(value))throw new TypeError("The conform plan contains a non-finite number.");return JSON.stringify(value);}
  if(!value||typeof value!=="object")throw new TypeError("The conform plan is not JSON-compatible.");
- const record=value as Record<string,unknown>;
- return "{"+Object.keys(record).sort().map(key=>JSON.stringify(key)+":"+canonicalSeasonOtioJson(record[key])).join(",")+"}";
+ if(Array.isArray(value)){
+  const keys=Reflect.ownKeys(value).filter(key=>key!=="length");
+  if(keys.length!==value.length||keys.some(key=>typeof key!=="string"||!/^\\d+$/.test(key)))throw new TypeError("The conform plan contains a sparse or extended array.");
+  const items:string[]=[];
+  for(let index=0;index<value.length;index++){const descriptor=Object.getOwnPropertyDescriptor(value,String(index));if(!descriptor?.enumerable||!Object.hasOwn(descriptor,"value"))throw new TypeError("The conform plan contains an invalid array element.");items.push(canonicalSeasonOtioJson(descriptor.value));}
+  return "["+items.join(",")+"]";
+ }
+ const prototype=Object.getPrototypeOf(value);
+ if(prototype!==Object.prototype&&prototype!==null)throw new TypeError("The conform plan contains a non-plain object.");
+ const keys=Reflect.ownKeys(value);
+ if(keys.some(key=>typeof key!=="string"))throw new TypeError("The conform plan contains a symbol key.");
+ const entries=(keys as string[]).map(key=>{const descriptor=Object.getOwnPropertyDescriptor(value,key);if(!descriptor?.enumerable||!Object.hasOwn(descriptor,"value"))throw new TypeError("The conform plan contains an invalid property.");return [key,descriptor.value] as const;}).sort(([left],[right])=>left<right?-1:left>right?1:0);
+ return "{"+entries.map(([key,item])=>JSON.stringify(key)+":"+canonicalSeasonOtioJson(item)).join(",")+"}";
 }
 async function applySeasonOtioReview(){
  const review=seasonOtioReview;
