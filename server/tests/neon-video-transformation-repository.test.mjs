@@ -155,9 +155,12 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
  const keyframes=await readFile(new URL("../../database/neon/migrations/0020_transformation_keyframes_api_lifecycle.sql",import.meta.url),"utf8");
- assert.match(keyframes,/create or replace function executive_visuals\.approve_video_transformation_plan_v1/);
- assert.match(keyframes,/create or replace function executive_visuals\.list_video_transformation_plans_v1/);
- assert.match(keyframes,/p_currency is null or p_currency !~ '\^\[A-Z\]\{3\}\
+ assert.ok(keyframes.includes("create or replace function executive_visuals.approve_video_transformation_plan_v1"));
+ assert.ok(keyframes.includes("create or replace function executive_visuals.list_video_transformation_plans_v1"));
+ assert.ok(keyframes.includes("p_currency is null or p_currency !~ '^[A-Z]{3}$'"));
+ assert.ok(!keyframes.includes("p_currency !~ '^[A-Z]{3}(p_plan_id"));
+ assert.ok(keyframes.includes("limit 100"));
+ const submission=await readFile(new URL("../../database/neon/migrations/0021_provider_submission_evidence.sql",import.meta.url),"utf8");
  assert.match(submission,/provider_submitted_at timestamptz/i);
  assert.match(submission,/VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_RECEIPT_INVALID/);
  assert.match(submission,/'providerSubmittedAt',t\.provider_submitted_at/);
