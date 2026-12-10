@@ -209,7 +209,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   assert.deepEqual(JSON.parse(post.options.body), {
     model: "aleph2", videoUri: "runway://ephemeral/asset-1",
     promptText: "Preserve the actor and camera motion; replace the background.",
-    keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
+    keyframes: [{ uri: "runway://ephemeral/asset-2", seconds: 0 }],
     outputFormat: "mp4"
   });
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);
