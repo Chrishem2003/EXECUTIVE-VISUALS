@@ -214,3 +214,19 @@ test("quarantines output cleanup when storage deletion has no durable receipt",a
  assert.equal(result.reason,"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
  assert.equal(calls.some(call=>Array.isArray(call)&&call[0]==="finish"&&call[3]==="succeeded"),false);
 });
+
+test("accepts a durable private-storage cleanup-outbox receipt after visual QA failure",async()=>{
+ const {calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ deps.mediaIO.discardUnpublished=async args=>{
+  calls.push(["cleanup-outbox",args.reason]);
+  return{deleted:false,storageRemoved:false,cleanupPending:true};
+ };
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"VIDEO_TRANSFORM_VISUAL_QA_FAILED");
+ assert.equal(calls.some(call=>call[0]==="cleanup-outbox"&&call[1]==="qa_failed"),true);
+ assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
+ assert.equal(calls.some(call=>call[0]==="quarantine"),true);
+});
