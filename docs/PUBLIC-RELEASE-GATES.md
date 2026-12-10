@@ -15,7 +15,7 @@
 - **Workflow executor (#953):** no complete mainline cutover is claimed. The target remains Supabase application state plus Neon durable execution; the historical SQLite source is not recoverable without independent backup/host-support evidence.
 - **Productization (#1196):** the customer-facing brief-to-delivery journey, private asset lifecycle, timeline handoff, client review, agency campaign delivery, billing acceptance and customer margin reporting still require integrated acceptance.
 
-Runway's documented Model Router `dryRun: true` can return a route and cost estimate without creating a task or charging provider credits. This may be added as a non-billable quote cross-check, but must never replace the platform's own approval, spend ceiling, reservation, actual-cost reconciliation or immutable customer-credit ledger. Sources: [Runway dry-run guide](https://dev.runwayml.com/learn/choosing-the-right-model) and [Runway API pricing guide](https://dev.runway.com/learn/ai-video-api-pricing).
+The mainline Runway Model Router adapter already exposes a non-billable `preflight` using the documented `dryRun: true` route/cost estimate without creating a task. This applies to `POST /v1/generate/video` only; it is not a preflight for direct Aleph 2.0 `POST /v1/video_to_video`. Neither path replaces the platform's own approval, spend ceiling, reservation, actual-cost reconciliation or immutable customer-credit ledger. Sources: [Runway dry-run guide](https://dev.runwayml.com/learn/choosing-the-right-model) and [Runway API pricing guide](https://dev.runway.com/learn/ai-video-api-pricing).
 
 ### Exact-head implementation snapshot
 
