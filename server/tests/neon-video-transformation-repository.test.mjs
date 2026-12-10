@@ -102,6 +102,22 @@ test("provider submission receipt persists the exact accepted timestamp under th
  assert.equal((await repository.tasks.get(task)).providerSubmittedAt,acceptedAt);
 });
 
+test("rejects missing or malformed provider acceptance timestamps before the submitted transition",async()=>{
+ let state="reserved";const calls=[];
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"reserved",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state,providerSubmittedAt:null}}]};
+  state=values[5];return{rows:[{changed:true}]};
+ }}});
+ await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(await repository.tasks.markSubmitting(task,worker),true);
+ await assert.rejects(()=>repository.tasks.markSubmitted(task,{providerTaskId:"provider-task-1",provider:"runway",model:"aleph2"},worker),/submission timestamp is required/);
+ await assert.rejects(()=>repository.tasks.markSubmitted(task,{providerTaskId:"provider-task-1",provider:"runway",model:"aleph2",providerSubmittedAt:"not-a-date"},worker),/submission timestamp is required/);
+ assert.equal(calls.filter(call=>call.sql.includes("transition_video_transformation_task_v1")).length,1);
+ assert.equal(state,"submitting");
+});
+
 test("provider submission uncertainty is persisted instead of resubmitted",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
