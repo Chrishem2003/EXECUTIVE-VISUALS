@@ -6,6 +6,15 @@ const textValue=(value,label,max=256)=>{
   return value.trim();
 };
 const parseJson=value=>typeof value==="string"?JSON.parse(value):value;
+const stableJson=value=>{
+  if(value===null||typeof value!=="object"){
+    const encoded=JSON.stringify(value);
+    if(typeof encoded!=="string")throw new TypeError("The conform plan must contain only JSON values.");
+    return encoded;
+  }
+  if(Array.isArray(value))return "["+value.map(stableJson).join(",")+"]";
+  return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}";
+};
 const mapApproval=row=>row?({
   id:row.id,projectId:row.project_id,seriesId:row.series_id,seasonId:row.season_id,
   sourceRevisionToken:row.source_revision_token,planFingerprint:row.plan_fingerprint,
@@ -30,7 +39,7 @@ function validatePlan(plan){
   if(plan.actions.some(action=>!["restore_missing_shot","conform_shot_timing"].includes(action.kind))){
     throw new TypeError("Plans containing manual-reconstruction actions cannot be approved.");
   }
-  const serialized=JSON.stringify(plan);
+  const serialized=stableJson(plan);
   if(typeof serialized!=="string"||Buffer.byteLength(serialized,"utf8")>1024*1024){
     throw new TypeError("The conform plan must be JSON serializable and no larger than 1 MiB.");
   }
