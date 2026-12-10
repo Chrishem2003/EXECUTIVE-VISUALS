@@ -126,12 +126,15 @@ export function createRunwayTaskActualCostResolver({
       let page;
       try { page = JSON.parse(raw); } catch { throw fail("Runway workspace usage returned invalid JSON.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID"); }
       if (!page || typeof page !== "object" || !Array.isArray(page.data) || page.data.length > 100 ||
-          typeof page.hasMore !== "boolean" || (page.nextCursor !== null && typeof page.nextCursor !== "string")) {
-        throw fail("Runway workspace usage page is malformed.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+          typeof page.hasMore !== "boolean" ||
+          (page.hasMore && (typeof page.nextCursor !== "string" || !page.nextCursor.trim())) ||
+          (!page.hasMore && page.nextCursor !== null)) {
+        throw fail("Runway workspace usage page is malformed or has an inconsistent pagination envelope.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
       }
       for (const row of page.data) {
         if (!row || typeof row !== "object" || Array.isArray(row) ||
-            typeof row.taskId !== "string" || !row.taskId.trim()) {
+            typeof row.transactionId !== "string" || !row.transactionId.trim() || row.transactionId.length > 256 ||
+            (row.taskId !== null && (typeof row.taskId !== "string" || !row.taskId.trim()))) {
           throw fail("Runway workspace usage contains a malformed transaction record.", "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
         }
         if (row.taskId !== providerTaskId) continue;

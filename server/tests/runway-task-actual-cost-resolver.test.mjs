@@ -85,6 +85,37 @@ test("paginates all exact task charge transactions without inventing refund sema
 });
 
 
+test("ignores valid workspace usage rows with null taskId for non-generation App Studio usage", async () => {
+  const appStudio = { transactionId: "app-studio-001", taskId: null };
+  const resolve = resolver(async () => response({ data: [appStudio, row()], hasMore: false, nextCursor: null }));
+  const cost = await resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } });
+  assert.equal(cost.creditsCharged, 160);
+  assert.equal(cost.transactionCount, 1);
+});
+
+test("rejects missing transaction identity and missing taskId while allowing explicit null taskId", async () => {
+  for (const malformed of [
+    { taskId: id },
+    { transactionId: "missing-task-id" },
+    { transactionId: " ", taskId: null },
+    { transactionId: "valid-id", taskId: " " }
+  ]) {
+    const resolve = resolver(async () => response({ data: [malformed], hasMore: false, nextCursor: null }));
+    await assert.rejects(
+      () => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+      error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+    );
+  }
+});
+
+test("requires nextCursor null exactly when hasMore is false", async () => {
+  const resolve = resolver(async () => response({ data: [], hasMore: false, nextCursor: "stale-cursor" }));
+  await assert.rejects(
+    () => resolve({ input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+  );
+});
+
 test("rejects pagination cursor cycles instead of re-reading pages until the hard cap", async () => {
   let page = 0;
   const resolve = resolver(async () => {
