@@ -5,6 +5,7 @@ import { sanitizeSvg } from "../svg-artifact-sanitizer.mjs";
 import { recommendCreativeModels } from "../creative-model-router.mjs";
 import { createReplicateCloudVideoAdapter } from "../replicate-cloud-video-adapter.mjs";
 import { createElevenLabsAudioAdapter } from "../elevenlabs-audio-adapter.mjs";
+function audioResponse(headers={}){let read=false;return {ok:true,status:200,headers:{get:name=>headers[name]??null},arrayBuffer:async()=>{throw new Error("generated audio must use bounded streaming");},body:{getReader:()=>({read:async()=>{if(read)return {done:true};read=true;return {done:false,value:new Uint8Array([1,2,3])};},cancel:async()=>{},releaseLock:()=>{}})}};}
 import { createHeyGenAvatarVideoAdapter } from "../heygen-avatar-video-adapter.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "../google-veo-cloud-video-adapter.mjs";
 import { createProviderOperationCostResolver } from "../provider-operation-cost-resolver.mjs";
@@ -97,7 +98,7 @@ test("ElevenLabs SFX v3 uses the documented text field and private settlement pa
  const adapter=createElevenLabsAudioAdapter({apiKey:"test",enabled:true,allowRemote:true,rateCards:{"sound_effect.generate":{version:"sfx-v3",sourceUrl:"https://elevenlabs.io/pricing"}},
   authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"sfx-v3");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true,reference:"receipt-1"}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"audio-1"}),
-  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};}});
+  fetchImpl:async(_url,init)=>{requestBody=JSON.parse(init.body);return audioResponse({"character-cost":"12"});}});
  const result=await adapter.generateSoundEffect({ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333",prompt:"A cinematic whoosh",durationSeconds:2});
  assert.equal(requestBody.text,"A cinematic whoosh");assert.equal(requestBody.text_prompt,undefined);assert.equal(result.assetId,"audio-1");
 });
