@@ -13,6 +13,7 @@ The ElevenLabs dubbing completion path now consumes the provider's private outpu
 ## Verification added
 
 - A declared oversized output is rejected before `arrayBuffer()`, private ingestion or financial settlement.
+- A streamed response that crosses the cumulative byte ceiling is cancelled immediately, releases its reader lock, and cannot be ingested or settled.
 - A small streamed response is assembled and passed to the existing private ingestor; the test fails if the buffering fallback is used.
 - Existing Batch 178 completion fixtures now include matching current/output revision values, preserving their intended successful-completion scenario under the new stale-output guard.
 
