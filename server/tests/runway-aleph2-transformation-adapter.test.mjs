@@ -111,7 +111,6 @@ test("converts exact Runway billing evidence into integer micros",async()=>{
 test("rejects negative authoritative Runway usage micros",async()=>{
  const {runwayAdapter}=fixture();
  runwayAdapter.resolveActualCost=async()=>({actualCostMicros:-1,currency:"USD",evidenceReference:"runway:usage:negative"});
- const {adapter}=fixture();
  const guarded=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,
   validateOutputUrl:async()=>true,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>guarded.resolveActualCost({providerTaskId:"provider-task-1",job,
