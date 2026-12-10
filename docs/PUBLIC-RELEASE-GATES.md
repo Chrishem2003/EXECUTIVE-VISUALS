@@ -1,11 +1,33 @@
 # Public release gates
 
 **Current decision: NOT APPROVED for public users.**
-**Last reviewed:** 8 December 2026.
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
-**Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
+**Last reviewed:** 10 December 2026.
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` (read-only branch-head check).
+**Latest production deployment:** not re-verified. Do not infer deployment from GitHub main.
 
-## Current verified checkpoint — 8 December 2026
+## Current verified checkpoint — 10 December 2026
+
+### Exact-head implementation snapshot
+
+- [PR #1475](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1475) — bounded ElevenLabs dubbing downloads; 26 checks succeeded and 1 was skipped. Draft/unmerged.
+- [PR #1476](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1476) — FLAC output verification; initial exact-head CI had three failed product-verification jobs due to non-terminating one-chunk test fixtures and Node heap exhaustion. Superseded by #1477.
+- [PR #1477](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1477) — stream fixture termination correction. Exact-head CI is running; no pass claimed.
+- [PR #1478](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1478) — bounded TTS and sound-effect output streams plus accepted-provider reservation safety. Exact-head CI has started; no pass claimed.
+- [PR #1466](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1466) — durable OTIO recovery; 29 checks succeeded and 1 was skipped. Draft/unmerged.
+- [PR #1458](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1458) — governed Aleph 2.0 composition; 28 checks succeeded and 1 was skipped. Draft/unmerged.
+
+### Remaining acceptance gates
+
+- Complete the durable workflow executor cutover and verify a single PostgreSQL source of truth: [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- Supply the real Aleph 2.0 transformation dependency bundle and perform one separately approved staging run with a fixed spend ceiling: [#994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994).
+- Persist approved OTIO conform revisions atomically and prove them in the review workspace: [#1266](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1266).
+- Close the unified customer journey, commercial safety, billing, private storage and release-truth gaps: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196).
+
+No production deployment, live migration, staging restart, paid provider call, public upload, checkout activation, new paid resource or destructive cleanup is authorized by this checkpoint.
+
+---
+
+## Historical checkpoint — 8 December 2026
 
 ### Workflow cutover is not complete
 
