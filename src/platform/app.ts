@@ -420,6 +420,8 @@ let seasonOtioReview: {
  applyIdempotencyKey?:string;
  revision?:{id:string;revision:number;checksum:string};
  revisionHistory?:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string}>;
+ revisionIntegrity?:{valid:boolean;revisionCount:number;latestRevisionId:string|null;latestRevision:number};
+ verifiedRevision?:{id:string;revision:number;checksum:string}|null;
  appliedTimeline?:unknown;
 }|null=null;
 
@@ -445,7 +447,8 @@ function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
  const blockers=plan.blockers.length
   ?'<div class="notice error"><b>Approval blockers</b><ul>'+plan.blockers.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
   :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
- const historyPanel=review.revisionHistory===undefined?'<p class="muted">Saved conform history has not been loaded.</p>':review.revisionHistory.length?'<div class="season-otio-revision-history">'+review.revisionHistory.map(item=>'<article class="shot-body"><div class="creative-plan-meta"><span class="status">Revision '+item.revision+'</span><span>'+esc(new Date(item.createdAt).toLocaleString())+'</span></div><small>SHA-256 '+esc(item.checksum.slice(0,16))+'… · '+(item.parentRevisionId?'Parent '+esc(item.parentRevisionId):'Initial revision')+'</small><button type="button" class="secondary" data-series-otio-download-revision="'+esc(item.id)+'">Download revision '+item.revision+' ↓</button></article>').join('')+'</div>':'<p class="muted">No saved conform revisions exist for this season yet.</p>';
+ const integrityPanel=review.revisionIntegrity?.valid===true?'<div class="notice"><b>Full revision history verified</b> · '+review.revisionIntegrity.revisionCount+' revision(s) · '+(review.verifiedRevision?'Latest r'+review.verifiedRevision.revision+' · SHA-256 '+esc(review.verifiedRevision.checksum.slice(0,16))+'…':'No saved revisions')+'</div>':'<div class="notice error"><b>Integrity verification unavailable.</b> Do not treat revision metadata as verified until a successful refresh.</div>';
+ const historyPanel=integrityPanel+(review.revisionHistory===undefined?'<p class="muted">Saved conform history has not been loaded.</p>':review.revisionHistory.length?'<div class="season-otio-revision-history">'+review.revisionHistory.map(item=>'<article class="shot-body"><div class="creative-plan-meta"><span class="status">Revision '+item.revision+'</span><span>'+esc(new Date(item.createdAt).toLocaleString())+'</span></div><small>SHA-256 '+esc(item.checksum.slice(0,16))+'… · '+(item.parentRevisionId?'Parent '+esc(item.parentRevisionId):'Initial revision')+'</small><button type="button" class="secondary" data-series-otio-download-revision="'+esc(item.id)+'">Download revision '+item.revision+' ↓</button></article>').join('')+'</div>':'<p class="muted">No saved conform revisions exist for this season yet.</p>');
  const approvalControls=!state.corePostgresPilotEnabled
   ?'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>'
   :review.revision
@@ -525,9 +528,24 @@ async function loadSeasonOtioRevisionHistory(){
  seasonOtioActionBusy=true;seriesExportMessage="Loading saved PostgreSQL conform revision history…";render();
  try{
   const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform/revisions";
-  const result=await apiRequest<{revisions:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string}>}>(base);
+  const [result,verified]=await Promise.all([
+   apiRequest<{revisions:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string}>}>(base),
+   apiRequest<{integrity:{valid:boolean;revisionCount:number;latestRevisionId:string|null;latestRevision:number};revision:{id:string;revision:number;checksum:string}|null}>(base+"/latest-verified")
+  ]);
+  if(verified.integrity?.valid!==true||!Number.isSafeInteger(verified.integrity.revisionCount)||verified.integrity.revisionCount<0)
+   throw new Error("The complete revision history did not pass integrity verification.");
+  const latest=result.revisions[0];
+  if(verified.integrity.revisionCount===0){
+   if(verified.revision!==null||result.revisions.length!==0)throw new Error("The empty verified history does not match the revision list.");
+  }else if(!verified.revision||!latest||verified.integrity.latestRevisionId!==verified.revision.id||
+   verified.integrity.latestRevision!==verified.revision.revision||latest.id!==verified.revision.id||
+   latest.revision!==verified.revision.revision||latest.checksum!==verified.revision.checksum){
+   throw new Error("The latest verified snapshot does not match the revision history metadata.");
+  }
   review.revisionHistory=result.revisions;
-  seriesExportMessage="Loaded "+result.revisions.length+" saved conform revision(s).";
+  review.revisionIntegrity=verified.integrity;
+  review.verifiedRevision=verified.revision?{id:verified.revision.id,revision:verified.revision.revision,checksum:verified.revision.checksum}:null;
+  seriesExportMessage="Verified all "+verified.integrity.revisionCount+" saved conform revision(s).";
  }catch(error){seriesExportMessage="Could not load saved conform history: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
