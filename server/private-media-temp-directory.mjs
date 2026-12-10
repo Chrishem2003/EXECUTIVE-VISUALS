@@ -50,8 +50,13 @@ export async function withPrivateMediaTempDirectory({
       primaryErrorCode: typeof primaryError?.code === "string" ? primaryError.code : null,
       cleanupErrorCode: typeof cleanupError?.code === "string" ? cleanupError.code : "UNKNOWN"
     });
-    if (primaryError) failure.primaryError = primaryError;
-    failure.cleanupError = cleanupError;
+    if (primaryError) {
+      Object.defineProperty(failure, "primaryError", {
+        value: primaryError, enumerable: false, configurable: false, writable: false
+      });
+    }
+    // Do not attach the raw filesystem error: its message/stack may contain
+    // the private temporary path. The bounded error code is in the receipt.
     throw failure;
   }
 
