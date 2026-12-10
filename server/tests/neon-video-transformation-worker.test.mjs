@@ -101,3 +101,26 @@ test("executes a new approved transformation through authorized private media, p
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
+
+
+test("quarantines private temp-media cleanup failures without retrying or publishing",async()=>{
+ const {worker,calls,deps}=fixture();
+ deps.tasks={
+  reserveSubmission:async()=>({id:taskId,state:"reserved"}),
+  markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
+  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true,
+  get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"})
+ };
+ deps.visualQa.inspect=async()=>{
+  const error=Object.assign(new Error("private temp cleanup failed"),{code:"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED",retryable:false});
+  error.cleanupReceipt={attempted:true,completed:false};
+  throw error;
+ };
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ const quarantined=calls.find(call=>call[0]==="quarantine");
+ assert.ok(quarantined);
+ assert.equal(quarantined[3].code,"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
+ assert.equal(calls.some(call=>call[0]==="defer"),false);
+ assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
+});
