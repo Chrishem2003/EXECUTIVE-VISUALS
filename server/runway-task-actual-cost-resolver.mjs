@@ -77,11 +77,12 @@ export function createRunwayTaskActualCostResolver({
         task?.taskId !== providerTaskId || task?.status !== "succeeded") {
       throw fail("Runway settlement requires the exact succeeded task and supported model identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
     }
-    const submittedAt = validTimestamp(submissionMetadata?.submittedAt || job?.created_at || job?.createdAt);
+    const submittedAt = typeof submissionMetadata?.submittedAt === "string" && submissionMetadata.submittedAt.trim()
+      ? validTimestamp(submissionMetadata.submittedAt) : null;
     const current = validTimestamp(now());
     if (!submittedAt || !current || submittedAt.getTime() > current.getTime() + 300000 ||
         current.getTime() - submittedAt.getTime() > 90 * 86400000) {
-      throw fail("Runway task settlement requires a submission timestamp within the last 90 days.", "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
+      throw fail("Runway task settlement requires the provider-accepted submission timestamp within the last 90 days.", "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
     }
 
     const from = new Date(submittedAt.getTime() - 5 * 60000).toISOString();

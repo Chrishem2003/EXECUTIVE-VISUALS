@@ -144,6 +144,19 @@ test("keeps budget unresolved when the linked-workspace usage row has not settle
   );
 });
 
+test("does not substitute job creation time for a missing provider-accepted timestamp", async () => {
+  const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
+  await assert.rejects(
+    () => resolve({ job, input, task, providerTaskId: id }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+  await assert.rejects(
+    () => resolve({ job: { created_at: submittedAt }, input, task, providerTaskId: id,
+      submissionMetadata: { submittedAt: null } }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+});
+
 test("requires exact task ID, model, provider and successful task state", async () => {
   const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
   await assert.rejects(
