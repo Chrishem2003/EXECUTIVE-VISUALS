@@ -197,6 +197,17 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   }
   assert.equal(mutationRejected,true,
    "the application database role must not be able to update immutable revision rows");
+  let privilegedMutationRejected=false;
+  try{
+   await adminPool.query(
+    "UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$2 WHERE id=$1",
+    [saved.id,"e".repeat(64)]
+   );
+  }catch(error){
+   privilegedMutationRejected=error?.code==="55000";
+  }
+  assert.equal(privilegedMutationRejected,true,
+   "the database immutability trigger must reject mutation even for a privileged role");
   const reloaded=await revisionStore.get({actorId:editorId,projectId,revisionId:saved.id});
   assert.equal(reloaded.checksum,saved.checksum);
   assert.deepEqual(reloaded.otioSnapshot,saved.otioSnapshot);
