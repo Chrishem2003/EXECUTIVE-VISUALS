@@ -35,6 +35,9 @@ test("Series Producer can export and import OTIO without triggering generation",
   assert.match(app, /data-series-otio-history-refresh/);
   assert.match(app, /data-series-otio-download-revision/);
   assert.match(app, /loadSeasonOtioRevisionHistory/);
+  assert.match(app, /seasonOtioReview\.revisionHistory=history\.revisions\.map/);
+  assert.match(app, /\/revisions\/"\+encodeURIComponent\(persisted\.id\)/);
+  assert.match(app, /review\.revisionHistory=\[\{id:result\.revision\.id/);
   assert.match(app, /downloadSeasonOtioRevision/);
   assert.match(app, /data-series-otio-review-export/);
   assert.doesNotMatch(executionService, /submitProviderJob|reserveCredits|createRenderJob|publishAsset/);
