@@ -37,9 +37,7 @@ async function readBoundedResponseBytes(response,maxBytes){
   for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}
   return output;
  }
- const bytes=new Uint8Array(await response.arrayBuffer());
- if(bytes.byteLength>maxBytes)throw fail("Dubbed audio exceeds the maximum output size.","ELEVENLABS_OUTPUT_TOO_LARGE");
- return bytes;
+ throw fail("ElevenLabs dubbing download requires a readable response stream; refusing an unbounded buffer fallback.","ELEVENLABS_OUTPUT_STREAM_REQUIRED");
 }
 
 /**
