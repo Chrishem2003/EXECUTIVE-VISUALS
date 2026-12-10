@@ -1,4 +1,26 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
+import { canonicalJson } from "../canonical-json.mjs";
+import { verifySeasonOtioConformRevisionIntegrity } from "../season-otio-conform-revision-store.mjs";
+
+test("revision read integrity verifies the canonical snapshot checksum",()=>{
+ const snapshot={OTIO_SCHEMA:"Timeline.1",metadata:{name:"Season",nested:{z:1,a:2}}};
+ const serialized=canonicalJson(snapshot);
+ const row={otio_snapshot:JSON.stringify(snapshot),checksum:createHash("sha256").update(serialized,"utf8").digest("hex")};
+ assert.deepEqual(verifySeasonOtioConformRevisionIntegrity(row),snapshot);
+});
+
+test("revision read integrity rejects changed snapshots and malformed checksums",()=>{
+ const snapshot={OTIO_SCHEMA:"Timeline.1",metadata:{name:"Season"}};
+ const checksum=createHash("sha256").update(canonicalJson(snapshot),"utf8").digest("hex");
+ assert.throws(()=>verifySeasonOtioConformRevisionIntegrity({otio_snapshot:JSON.stringify({...snapshot,metadata:{name:"Tampered"}}),checksum}),
+  error=>error.code==="OTIO_REVISION_INTEGRITY_FAILURE");
+ assert.throws(()=>verifySeasonOtioConformRevisionIntegrity({otio_snapshot:JSON.stringify(snapshot),checksum:"invalid"}),
+  error=>error.code==="OTIO_REVISION_INTEGRITY_FAILURE");
+ assert.throws(()=>verifySeasonOtioConformRevisionIntegrity({otio_snapshot:"{invalid",checksum}),
+  error=>error.code==="OTIO_REVISION_INTEGRITY_FAILURE");
+});
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
@@ -63,6 +85,9 @@ test("PostgreSQL conform persistence atomically consumes approval and appends im
   assert.equal(first.revision.parentRevisionId,null);
   assert.equal(first.revision.otioSnapshot.metadata.executive_visuals.lastConform.persisted,true);
   assert.match(first.revision.checksum,/^[a-f0-9]{64}$/);
+  const readBack=await revisions.get({actorId:owner,projectId:project,revisionId:first.revision.id});
+  assert.equal(readBack.checksum,first.revision.checksum);
+  assert.deepEqual(readBack.otioSnapshot,first.revision.otioSnapshot);
   assert.equal((await approvals.get({actorId:owner,projectId:project,approvalId:approved.approval.id})).status,"consumed");
   const replay=await revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
    timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});

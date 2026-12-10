@@ -13,11 +13,31 @@ const mapRevisionSummary=row=>row?({
   sourceRevisionToken:row.source_revision_token,planFingerprint:row.plan_fingerprint,
   checksum:row.checksum,appliedBy:row.applied_by,createdAt:row.created_at
 }):null;
+export function verifySeasonOtioConformRevisionIntegrity(row){
+  if(!row||typeof row!=="object")throw new TypeError("A persisted OTIO revision row is required.");
+  let snapshot,serialized;
+  try{
+    snapshot=parseJson(row.otio_snapshot);
+    serialized=canonicalJson(snapshot);
+  }catch(cause){
+    const error=new Error("The persisted OTIO revision snapshot is not valid canonical JSON.");
+    error.code="OTIO_REVISION_INTEGRITY_FAILURE";
+    error.cause=cause;
+    throw error;
+  }
+  const actual=createHash("sha256").update(serialized,"utf8").digest("hex");
+  if(typeof row.checksum!=="string"||!/^[a-f0-9]{64}$/.test(row.checksum)||actual!==row.checksum){
+    const error=new Error("The persisted OTIO revision checksum does not match its immutable snapshot.");
+    error.code="OTIO_REVISION_INTEGRITY_FAILURE";
+    throw error;
+  }
+  return snapshot;
+}
 const mapRevision=row=>row?({
   id:row.id,projectId:row.project_id,seriesId:row.series_id,seasonId:row.season_id,
   revision:Number(row.revision),parentRevisionId:row.parent_revision_id,
   approvalId:row.approval_id,sourceRevisionToken:row.source_revision_token,
-  planFingerprint:row.plan_fingerprint,otioSnapshot:parseJson(row.otio_snapshot),
+  planFingerprint:row.plan_fingerprint,otioSnapshot:verifySeasonOtioConformRevisionIntegrity(row),
   checksum:row.checksum,appliedBy:row.applied_by,idempotencyKey:row.idempotency_key,
   createdAt:row.created_at
 }):null;
