@@ -226,7 +226,7 @@ test("verified provider prices convert to credits using configured value and mar
   const price=saveBillingModelPrice(db,{
     provider:"runway",model:"seedance2_5",capability:"video.generate",
     unit:"second",priceMicros:300000,currency:"USD",
-    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:new Date().toISOString()
+    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:"2026-12-10T15:00:00.000Z"
   });
   assert.equal(price.active,true);
   const estimate=resolveBillingCreditCost(db,{
