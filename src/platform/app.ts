@@ -532,17 +532,34 @@ async function loadSeasonOtioRevisionHistory(){
  }catch(error){seriesExportMessage="Could not load saved conform history: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
+function validateSeasonOtioRevisionDetail(detail:{revision?:{id?:string;revision?:number;checksum?:string;otioSnapshot?:unknown}},expected:{id:string;revision:number;checksum:string}){
+ const revision=detail?.revision;
+ const snapshot=revision?.otioSnapshot;
+ if(!revision||revision.id!==expected.id||revision.revision!==expected.revision||revision.checksum!==expected.checksum
+  ||typeof revision.checksum!=="string"||!/^[a-f0-9]{64}$/.test(revision.checksum)
+  ||!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot)||(snapshot as {OTIO_SCHEMA?:unknown}).OTIO_SCHEMA!=="Timeline.1"){
+  throw new Error("The immutable revision detail does not match its saved history receipt.");
+ }
+ const metadata=(snapshot as {metadata?:{executive_visuals?:{lastConform?:{persisted?:unknown}}}}).metadata;
+ if(metadata?.executive_visuals?.lastConform?.persisted!==true){
+  throw new Error("The saved OTIO snapshot is missing its durable conform marker.");
+ }
+ return revision as {id:string;revision:number;checksum:string;otioSnapshot:unknown};
+}
 async function downloadSeasonOtioRevision(revisionId:string){
  const review=seasonOtioReview;
  if(!review||!revisionId||seasonOtioActionBusy)return;
  seasonOtioActionBusy=true;seriesExportMessage="Retrieving the selected immutable OTIO revision…";render();
  try{
   const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform/revisions/"+encodeURIComponent(revisionId);
-  const result=await apiRequest<{revision:{revision:number;otioSnapshot:unknown;checksum:string}}>(base);
-  const blob=new Blob([JSON.stringify(result.revision.otioSnapshot,null,2)],{type:"application/json"});
+  const expected=review.revisionHistory?.find(item=>item.id===revisionId);
+  if(!expected)throw new Error("The selected revision is no longer present in the loaded history.");
+  const result=await apiRequest<{revision:{id:string;revision:number;otioSnapshot:unknown;checksum:string}}>(base);
+  const revision=validateSeasonOtioRevisionDetail(result,expected);
+  const blob=new Blob([JSON.stringify(revision.otioSnapshot,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob),link=document.createElement("a");
-  link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+result.revision.revision+".otio";
-  link.click();URL.revokeObjectURL(url);seriesExportMessage="Downloaded immutable conform revision "+result.revision.revision+".";
+  link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+revision.revision+".otio";
+  link.click();URL.revokeObjectURL(url);seriesExportMessage="Downloaded immutable conform revision "+revision.revision+".";
  }catch(error){seriesExportMessage="Could not retrieve the selected revision: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
@@ -3000,9 +3017,13 @@ document.addEventListener("change",event=>{
        seasonOtioReview.revisionHistory=history.revisions.map(item=>({id:item.id,revision:item.revision,parentRevisionId:item.parentRevisionId,checksum:item.checksum,createdAt:item.createdAt}));
        const persisted=history.revisions.find(item=>item.approvalId===prior.id);
        if(persisted){
-        const detail=await apiRequest<{revision:{otioSnapshot:unknown}}>(base+"/revisions/"+encodeURIComponent(persisted.id));
-        seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};
-        seasonOtioReview.appliedTimeline=detail.revision.otioSnapshot;
+         const detail=await apiRequest<{revision:{id:string;revision:number;checksum:string;otioSnapshot:unknown}}>(base+"/revisions/"+encodeURIComponent(persisted.id));
+         const revision=validateSeasonOtioRevisionDetail(detail,persisted);
+         seasonOtioReview.revision={id:revision.id,revision:revision.revision,checksum:revision.checksum};
+         seasonOtioReview.appliedTimeline=revision.otioSnapshot;
+        }else{
+         throw new Error("The consumed approval has no matching immutable revision receipt.");
+        }
        }
       }
      }
