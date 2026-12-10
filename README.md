@@ -8,7 +8,7 @@
 
 - **ElevenLabs bounded dubbing download — PR #1475:** exact-head checks completed with 26 successful and 1 intentionally skipped. The PR remains draft/unmerged.
 - **ElevenLabs FLAC validation — PR #1476:** its first exact-head run exposed three failed product-verification jobs. Log inspection identified non-terminating one-chunk test doubles and Node heap exhaustion. This head is superseded by PR #1477; do not treat #1476 as passing.
-- **Streaming test-fixture correction — PR #1477:** two one-chunk stream mocks now return `done: true` on the second read. Fresh exact-head CI is in progress; no pass is claimed yet.
+- **Streaming test-fixture correction — PR #1477:** two one-chunk stream mocks now return `done: true` on the second read. Fresh exact-head CI completed successfully: 26 checks succeeded and 1 was intentionally skipped. PR remains draft/unmerged.
 - **Bounded speech and sound-effect output — PR #1478:** routes generated audio through the bounded stream reader and retains reservations after a successful provider response followed by a download failure. Exact-head CI has started; no pass is claimed yet.
 - **Series Producer durable OTIO recovery — PR #1466:** 29 exact-head checks succeeded and 1 was skipped. It remains draft/unmerged and does not establish live staging acceptance.
 - **Governed Aleph 2.0 composition — PR #1458:** 28 exact-head checks succeeded and 1 was skipped. It remains draft/unmerged; the live staging transformation acceptance in issue #994 remains outstanding.
