@@ -154,6 +154,31 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/to executive_visuals_worker_login/i);
+ const keyframes=await readFile(new URL("../../database/neon/migrations/0020_transformation_keyframes_api_lifecycle.sql",import.meta.url),"utf8");
+ assert.match(keyframes,/create or replace function executive_visuals\.approve_video_transformation_plan_v1/);
+ assert.match(keyframes,/create or replace function executive_visuals\.list_video_transformation_plans_v1/);
+ assert.match(keyframes,/p_currency is null or p_currency !~ '\^\[A-Z\]\{3\}\
+ assert.match(submission,/provider_submitted_at timestamptz/i);
+ assert.match(submission,/VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_RECEIPT_INVALID/);
+ assert.match(submission,/'providerSubmittedAt',t\.provider_submitted_at/);
+});
+
+test("completed task replay returns durable output, provider cost, currency and QA evidence",async()=>{
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql)=>{
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"succeeded",provider_task_id:"provider-task-9",output_asset_id:output}]};
+  return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"succeeded",
+   providerTaskId:"provider-task-9",providerSubmittedAt:"2026-12-01T10:00:00.000Z",outputAssetId:output,actualCostMicros:125,currency:"USD",
+   costEvidenceId:"cost-evidence-9",qaEvidenceId:"qa-evidence-9",provider:"runway",model:"aleph2"}}]};
+ }}});
+ const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(receipt.state,"succeeded");assert.equal(receipt.actualCostMicros,125);
+ assert.equal(receipt.providerSubmittedAt,"2026-12-01T10:00:00.000Z");
+ assert.equal(receipt.currency,"USD");assert.equal(receipt.costEvidenceId,"cost-evidence-9");
+ assert.equal(receipt.qaEvidenceId,"qa-evidence-9");assert.equal(receipt.outputAssetId,output);
+});
+/);
+ assert.doesNotMatch(keyframes,/p_currency !~ '\^\[A-Z\]\{3\}\(p_plan_id/);
+ assert.match(keyframes,/limit 100/);
  const submission=await readFile(new URL("../../database/neon/migrations/0021_provider_submission_evidence.sql",import.meta.url),"utf8");
  assert.match(submission,/provider_submitted_at timestamptz/i);
  assert.match(submission,/VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_RECEIPT_INVALID/);
