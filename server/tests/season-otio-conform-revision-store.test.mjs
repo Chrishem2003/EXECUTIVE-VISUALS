@@ -68,6 +68,9 @@ test("PostgreSQL conform persistence atomically consumes approval and appends im
    timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});
   assert.equal(replay.duplicate,true);
   assert.equal(replay.revision.id,first.revision.id);
+  await assert.rejects(revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
+   timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-alternate-"+suffix}),error=>error.code==="OTIO_REVISION_IDEMPOTENCY_CONFLICT",
+   "replaying one approval with a different idempotency key must conflict rather than silently alias a different request");
   assert.equal((await revisions.list({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1"})).length,1);
   let mutationError=null,mutationRows=0;
   try{
