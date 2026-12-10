@@ -11,6 +11,7 @@ Aleph 2.0 visual QA and the shared Runway source resolver wrote private customer
 - Retry transient filesystem removal errors using Node's bounded `rm` retry options.
 - On unresolved cleanup, throw `VIDEO_PRIVATE_TEMP_CLEANUP_FAILED` with a non-retryable flag and a path-free receipt containing a SHA-256 directory fingerprint, cleanup outcome, cleanup error code and original processing error code.
 - Preserve the original media/QA error as the cleanup error's cause and `primaryError`; cleanup failure remains the top-level status so the worker cannot silently retry or continue.
+- Persist the path-free cleanup fingerprint and bounded filesystem/primary error codes in the durable worker quarantine message for operator reconciliation.
 - Add the cleanup failure to the transformation worker's quarantine classification. The existing cloud video worker already quarantines failed jobs rather than treating them as safe retries.
 - Inject filesystem functions and temp root at composition boundaries so the failure path can be tested without touching hosted storage or customer resources.
 
