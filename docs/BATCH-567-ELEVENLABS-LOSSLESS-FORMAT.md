@@ -9,6 +9,7 @@ The current ElevenLabs language-target example returns `outputs.lossless_audio` 
 - Verify the downloaded lossless output begins with the FLAC `fLaC` stream marker.
 - Set the private-ingestion MIME type to `audio/flac` only after the bytes pass signature validation.
 - Reject unsupported or mislabeled payloads before private asset ingestion and before actual-cost settlement.
+- Require a readable response stream; there is no unbounded `arrayBuffer()` fallback when a runtime omits streaming.
 - Preserve the bounded streaming download and existing reconciliation behavior.
 - Update existing completion fixtures to use valid FLAC bytes and assert the exact MIME type.
 
