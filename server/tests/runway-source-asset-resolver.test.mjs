@@ -627,3 +627,25 @@ test("Runway source resolver surfaces private temp-media cleanup failure instead
   );
   await Promise.all(created.map(directory => rm(directory, { recursive: true, force: true })));
 });
+
+
+test("Runway source resolver surfaces reference-audio temp cleanup failures", async () => {
+  const created = [];
+  const { resolver } = fixture({ mediaType: "audio/mpeg",
+    mkdtempImpl: async template => {
+      const directory = await mkdtemp(template);
+      created.push(directory);
+      return directory;
+    },
+    rmImpl: async () => { throw Object.assign(new Error("cleanup denied"), { code: "EACCES" }); }
+  });
+  await assert.rejects(
+    () => resolver.prepare({ provider: "runway", model: "seedance2_5", operation: "text-to-video",
+      projectId: PROJECT, prompt: "Create a cinematic sequence", referenceAudioAssetIds: [ASSET] }, {
+      job: { owner_id: OWNER }
+    }),
+    error => error.code === "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED" &&
+      error.cleanupReceipt?.cleanupErrorCode === "EACCES"
+  );
+  await Promise.all(created.map(directory => rm(directory, { recursive: true, force: true })));
+});
