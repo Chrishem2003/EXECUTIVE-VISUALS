@@ -19,12 +19,31 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 
 test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale parent, immutable snapshot and tenant isolation",
  {skip:!connectionString},async()=>{
- const pool=new Pool({connectionString,max:8,ssl:false});
- // The CI database login is intentionally restricted. Reuse it rather than
- // attempting privileged CREATE ROLE operations; actor isolation is exercised
- // with transaction-local app.current_user_id.
- const adminPool=pool;
+ const adminConnectionString=process.env.CORE_POSTGRES_ADMIN_URL||connectionString;
+ const adminPool=new Pool({connectionString:adminConnectionString,max:4,ssl:false});
  const suffix=randomUUID();
+ const testRole="ev_otio_test_"+suffix.replace(/-/g,"");
+ const testPassword=randomUUID()+randomUUID();
+ let pool=null;
+ await adminPool.query(
+  "CREATE ROLE "+testRole+" LOGIN PASSWORD '"+testPassword+"' NOSUPERUSER NOBYPASSRLS"
+ );
+ try{
+  await adminPool.query("GRANT USAGE ON SCHEMA executive_visuals_core TO "+testRole);
+  await adminPool.query("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA executive_visuals_core TO "+testRole);
+  await adminPool.query("GRANT SELECT,INSERT ON executive_visuals_core.season_otio_conform_revisions TO "+testRole);
+  await adminPool.query("GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA executive_visuals_core TO "+testRole);
+  await adminPool.query("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core TO "+testRole);
+  const appUrl=new URL(connectionString);
+  appUrl.username=testRole;
+  appUrl.password=testPassword;
+  pool=new Pool({connectionString:appUrl.toString(),max:8,ssl:false});
+ }catch(error){
+  await adminPool.query("DROP OWNED BY "+testRole).catch(()=>{});
+  await adminPool.query("DROP ROLE IF EXISTS "+testRole).catch(()=>{});
+  await adminPool.end();
+  throw error;
+ }
  const repository=createCorePostgresProjectRepository(pool);
  const approvalStore=createSeasonOtioConformApprovalStore(pool);
  const revisionStore=createSeasonOtioConformRevisionStore(pool);
@@ -180,12 +199,24 @@ test("PostgreSQL conform acceptance: role boundaries, concurrent apply, stale pa
   }
   assert.equal(mutationRejected,true,
    "the application database role must not be able to update immutable revision rows");
-   // The restricted CI login cannot impersonate a table owner. Verify the
-  // installed immutable trigger definition and application-role write denial.
+  let privilegedMutationRejected=false;
+  try{
+   await adminPool.query(
+    "UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$2 WHERE id=$1",
+    [saved.id,"e".repeat(64)]
+   );
+  }catch(error){
+   privilegedMutationRejected=error?.code==="55000";
+  }
+  assert.equal(privilegedMutationRejected,true,
+   "the database immutability trigger must reject mutation even for a privileged role");
   const reloaded=await revisionStore.get({actorId:editorId,projectId,revisionId:saved.id});
   assert.equal(reloaded.checksum,saved.checksum);
   assert.deepEqual(reloaded.otioSnapshot,saved.otioSnapshot);
  }finally{
-  await pool.end();
+  if(pool)await pool.end();
+  await adminPool.query("DROP OWNED BY "+testRole).catch(()=>{});
+  await adminPool.query("DROP ROLE IF EXISTS "+testRole).catch(()=>{});
+  await adminPool.end();
  }
 });
