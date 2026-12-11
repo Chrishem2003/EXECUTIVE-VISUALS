@@ -42,7 +42,7 @@ function fixture(overrides={}){
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence"})},
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
   settleCustomerCredits:async()=>({settled:true,ledgerEntryId:"credit-ledger-1"}),
-  authorizeJob:async()=>true,workerId:"worker-a",env,
+  authorizeJob:async()=>true,authorizeSubmit:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
  return {worker:createNeonVideoTransformationWorker(deps),calls,deps,job};
 }
@@ -86,8 +86,9 @@ test("requires all explicit staging and remote execution gates",()=>{
 
 test("executes a new approved transformation through authorized private media, provider, QA and cost steps",async()=>{
  const {worker,calls,deps}=fixture();
- const authorized=[];
+ const authorized=[],authorizedSubmit=[];
  deps.authorizeJob=async context=>{authorized.push(context.operation);return true;};
+ deps.authorizeSubmit=async context=>{authorizedSubmit.push(context);return true;};
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
@@ -97,8 +98,14 @@ test("executes a new approved transformation through authorized private media, p
  const activeWorker=createNeonVideoTransformationWorker(deps);
  const result=await activeWorker.runCycle();
  assert.equal(result.status,"succeeded");
- for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
-  assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
+ for(const operation of ["execute","prepare_private_input","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
+  assert.equal(authorized.includes(operation),true,"missing job authorization for "+operation);
+ assert.equal(authorizedSubmit.length,1);
+ assert.equal(authorizedSubmit[0].operation,"submit");
+ assert.equal(authorizedSubmit[0].ownerId,owner);
+ assert.equal(authorizedSubmit[0].projectId,project);
+ assert.equal(authorizedSubmit[0].jobId,jobId);
+ assert.equal(authorizedSubmit[0].adapterId,"test");
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
 
@@ -129,4 +136,27 @@ test("quarantines private temp-media cleanup failures without retrying or publis
  assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
  assert.equal(published,false);
  assert.equal(settled,false);
+});
+
+
+test("blocks provider submission when the independent submit authorization denies access",async()=>{
+ const {calls,deps}=fixture();
+ let providerCalls=0;
+ deps.tasks={reserveSubmission:async()=>({id:taskId,state:"reserved"}),markSubmitting:async()=>true,
+  markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,markProcessing:async()=>true,
+  markFailed:async()=>true,markSucceeded:async()=>true,get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"})};
+ deps.authorizeJob=async()=>true;
+ deps.authorizeSubmit=async context=>context.operation==="submit"?false:true;
+ deps.adapters.test.submit=async()=>{providerCalls++;return{taskId:"provider-task",submittedAt:"2026-12-01T00:00:00.000Z"};};
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(providerCalls,0,"provider must not be called after submit authorization denial");
+ assert.equal(calls.some(call=>call[0]==="quarantine"),true);
+ assert.equal(calls.some(call=>call[0]==="defer"),false);
+});
+
+test("rejects a collapsed job and provider-submit authorization callback",()=>{
+ const {deps}=fixture();
+ const authorize=async()=>true;
+ assert.throws(()=>createNeonVideoTransformationWorker({...deps,authorizeJob:authorize,authorizeSubmit:authorize}),/distinct job and provider-submit authorization callbacks/);
 });

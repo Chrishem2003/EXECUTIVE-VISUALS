@@ -149,6 +149,7 @@ export async function createNeonStagingRuntime({
         typeof resolvedTransformationVisualQa?.inspect !== "function" || typeof resolvedTransformationActualCost !== "function" ||
         typeof resolvedTransformationSettlement !== "function" || typeof resolvedTransformationAuthorization !== "function" ||
         typeof resolvedTransformationSubmitAuthorization !== "function" ||
+        resolvedTransformationAuthorization === resolvedTransformationSubmitAuthorization ||
         typeof resolvedTransformationWorkerId !== "string" || !resolvedTransformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
@@ -167,10 +168,9 @@ export async function createNeonStagingRuntime({
           adapters: transformationAdapterRegistry,
           resolveActualCost: transformationActualCostResolver,
           settleCustomerCredits: resolvedTransformationSettlement,
-          authorizeJob: async context => {
-            if (context?.operation === "submit" && await resolvedTransformationSubmitAuthorization(context) !== true) return false;
-            return await resolvedTransformationAuthorization(context) === true;
-          }, workerId: resolvedTransformationWorkerId, env
+          authorizeJob: resolvedTransformationAuthorization,
+          authorizeSubmit: resolvedTransformationSubmitAuthorization,
+          workerId: resolvedTransformationWorkerId, env
         })
       : null;
     const transformationWorkerProcess = transformationWorker
