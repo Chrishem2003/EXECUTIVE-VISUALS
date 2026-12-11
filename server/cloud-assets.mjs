@@ -55,7 +55,7 @@ export function createCloudAssetRepository({
   timeoutMs=15000
 }={}) {
   if(!url||!serviceRoleKey) throw new Error("Cloud asset repository requires server-side Supabase credentials.");
-  if(!storage||typeof storage.upload!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function") throw new Error("Cloud asset repository requires the private cloud storage adapter.");
+  if(!storage||typeof storage.upload!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function"||typeof storage.verifyObject!=="function") throw new Error("Cloud asset repository requires private storage with independent object read-back verification.");
   if(typeof authorize!=="function") throw new Error("Cloud asset repository requires an explicit owner/project authorization function.");
   if(typeof fetchImpl!=="function") throw new Error("Cloud asset repository requires a fetch implementation.");
   if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000) throw new Error("Cloud asset repository timeout is invalid.");
@@ -117,6 +117,18 @@ export function createCloudAssetRepository({
     throw error;
   }
 
+  async function verifyUploadedObject(objectPath,{size,sha256,mediaType,signal=null}={}) {
+    const expectedSha256=String(sha256||"").toLowerCase();
+    let verified;
+    try{verified=await storage.verifyObject(objectPath,{expectedSize:size,expectedSha256,contentType:mediaType,signal});}
+    catch(error){throw error;}
+    if(verified?.bucket!=="executive-visuals-media"||verified?.path!==objectPath||
+       verified?.size!==size||verified?.sha256!==expectedSha256||verified?.contentType!==mediaType){
+      throw Object.assign(new Error("Private storage read-back verification did not match the uploaded asset bytes."),{code:"CLOUD_STORAGE_OBJECT_VERIFICATION_MISMATCH"});
+    }
+    return verified;
+  }
+
   return Object.freeze({
     async create({ownerId,projectId=null,originalName,mediaType,bytes,derivativeOf=null,metadata={}}) {
       ownerId=validUuid(ownerId,"owner ID");
@@ -137,6 +149,7 @@ export function createCloudAssetRepository({
         return compensateUpload(objectPath,error);
       }
       try {
+        await verifyUploadedObject(objectPath,{size:bytes.byteLength,sha256,mediaType});
         const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at",{
           method:"POST",prefer:"return=representation",
           body:{id,owner_id:ownerId,project_id:projectId,original_name:name,media_type:mediaType,byte_size:bytes.byteLength,sha256,storage_bucket:uploaded.bucket,object_path:objectPath,derivative_of:derivativeOf,metadata}
@@ -195,6 +208,7 @@ export function createCloudAssetRepository({
       };
       const finalize=async row=>{
         await verifyLease();
+        await verifyUploadedObject(row.object_path,{size:file.size,sha256:file.sha256,mediaType,signal});
         const rows=await request("rpc/finalize_asset_publication_v1",{method:"POST",body:{
           p_job_id:lease.jobId,p_worker_id:lease.workerId,p_lease_token:lease.leaseToken,
           p_owner_id:ownerId,p_project_id:projectId,p_publication_key:publicationKey,
@@ -330,6 +344,7 @@ export function createCloudAssetRepository({
         return compensateUpload(objectPath,error);
       }
       try{
+        await verifyUploadedObject(objectPath,{size:uploaded.size,sha256:uploaded.sha256,mediaType});
         const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at",{
           method:"POST",prefer:"return=representation",
           body:{id,owner_id:ownerId,project_id:projectId,original_name:name,media_type:mediaType,byte_size:uploaded.size,sha256:uploaded.sha256,storage_bucket:uploaded.bucket,object_path:objectPath,derivative_of:derivativeOf,metadata}
