@@ -28,8 +28,10 @@ export function requireStagingConfiguration(env = process.env) {
   try { endpoint = new URL(env.NEON_STORAGE_ENDPOINT); } catch {
     throw new Error("Private storage acceptance requires the canonical isolated staging endpoint.");
   }
-  if (endpoint.protocol !== "https:" ||
-      !endpoint.hostname.startsWith("br-rapid-cherry-bemy096c.storage.") ||
+  const canonicalStagingHost =
+    /^br-rapid-cherry-bemy096c\\.storage\\.[a-z0-9-]+\\.us-east-2\\.aws\\.neon\\.tech$/i;
+  if (endpoint.protocol !== "https:" || !canonicalStagingHost.test(endpoint.hostname) ||
+      endpoint.username || endpoint.password || endpoint.port ||
       endpoint.pathname !== "/" || endpoint.search || endpoint.hash ||
       env.NEON_STORAGE_REGION !== "us-east-2") {
     throw new Error("Private storage acceptance must target the isolated staging branch in us-east-2.");
