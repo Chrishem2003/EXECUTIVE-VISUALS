@@ -97,6 +97,8 @@ test("prepares an authorized job plan, submits once and durably records owner/pr
   const prepared = await h.adapter.prepareInput(job.input, { job });
   const accepted = await h.adapter.submit(prepared, { job });
   assert.equal(accepted.taskId, interactionId);
+  assert.equal(accepted.provider, "google");
+  assert.equal(accepted.model, "gemini-omni-1.1-flash");
   const createCall = h.calls.find(call => call[0] === "create");
   assert.equal(createCall[2].jobId, jobId);
   assert.equal(createCall[2].requestHash, requestHash);
