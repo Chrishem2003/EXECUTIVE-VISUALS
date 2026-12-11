@@ -141,13 +141,19 @@ test("returns the final derivative only after every stage has a valid private ou
   });
 });
 
-test("blocks a retry whose already-settled failed-stage spend exceeds the approved budget", async () => {
+test("blocks a retry when prior and failed-stage reconciled spend exceeds the approved budget", async () => {
   const compiled = await plan();
-  const failed = checkpoint(compiled, "edit-01", {
-    status: "failed", retryable: true, usageSettled: true, failureEvidenceId: "failure-01",
-    actualCostMicros: 12000
-  });
-  const result = resolveVideoFinishingResume(compiled, [failed]);
+  const constrained = { ...compiled, budgetMicros: 3000 };
+  const receipts = [
+    checkpoint(compiled, "edit-01"),
+    checkpoint(compiled, "upscale-01"),
+    checkpoint(compiled, "fps-01"),
+    checkpoint(compiled, "hdr-01", {
+      status: "failed", retryable: true, usageSettled: true, failureEvidenceId: "failure-01",
+      actualCostMicros: 1000
+    })
+  ];
+  const result = resolveVideoFinishingResume(constrained, receipts);
   assert.equal(result.status, "blocked");
   assert.match(result.reason, /exceeds the approved plan budget/);
 });
@@ -170,10 +176,11 @@ test("blocks an output receipt that does not prove private publication", async (
   assert.match(result.reason, /private output digest/);
 });
 
-test("blocks actual spend above the approved budget", async () => {
+test("blocks aggregate actual spend above the approved plan budget", async () => {
   const compiled = await plan();
-  const receipts = compiled.steps.map(step => checkpoint(compiled, step.id, { actualCostMicros: 3000 }));
-  const result = resolveVideoFinishingResume(compiled, receipts);
+  const constrained = { ...compiled, budgetMicros: 3000 };
+  const receipts = compiled.steps.map(step => checkpoint(compiled, step.id, { actualCostMicros: 1000 }));
+  const result = resolveVideoFinishingResume(constrained, receipts);
   assert.equal(result.status, "blocked");
   assert.match(result.reason, /exceeds the approved plan budget/);
 });
