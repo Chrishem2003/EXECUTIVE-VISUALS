@@ -112,6 +112,7 @@ test("executes a new approved transformation through authorized private media, p
  assert.equal(authorizedSubmit[0].ownerId,owner);
  assert.equal(authorizedSubmit[0].projectId,project);
  assert.equal(authorizedSubmit[0].jobId,jobId);
+ assert.equal(authorizedSubmit[0].jobType,"video.transform");
  assert.equal(authorizedSubmit[0].adapterId,"test");
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
@@ -214,8 +215,11 @@ test("binds every provider and settlement authorization to the selected adapter 
 
 test("rejects a transformation job whose selected adapter is absent from the authorized registry",async()=>{
  const {calls,deps,job}=fixture();
+ let providerCalls=0;
  job.input.adapterId="unregistered";
+ deps.adapters.test.submit=async()=>{providerCalls++;return{taskId:"provider-task",submittedAt:"2026-12-01T00:00:00.000Z"};};
  const result=await createNeonVideoTransformationWorker(deps).runCycle();
  assert.equal(result.status,"blocked");
+ assert.equal(providerCalls,0);
  assert.equal(calls.some(call=>call[0]==="quarantine"),true);
 });
