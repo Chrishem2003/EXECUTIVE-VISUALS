@@ -233,3 +233,44 @@ The quality and Google Drive workflows previously filtered pull requests to `mai
 ## Approval rule
 
 A green GitHub build is necessary but not sufficient. Public release requires a dedicated isolated backend, ordinary user authentication, durable private media storage, verified backups, hosted end-to-end tests and an explicit owner approval of recurring infrastructure/provider costs.
+
+
+---
+
+## Verified infrastructure and implementation snapshot — 11 December 2026
+
+This snapshot supersedes older deployment identifiers in the historical notes above. It records read-only observations from the connected Render and Neon workspaces and GitHub at the time of this update.
+
+### Render services
+
+| Environment | Service | Git branch | Latest live commit | Deployment / configuration |
+|---|---|---|---|---|
+| Production | `EXECUTIVE-VISUALS` | `main` | `5ba4335e6f6554e2da11716d3ecd08deee3e7511` | Free plan, one instance, Frankfurt; automatic deploy on commit. Latest listed live deployment finished 9 Dec 2026. |
+| Staging | `executive-visuals-cloud-staging` | `feat/agency-business-intelligence-release-batch-2026-12-05` | `ee5c408d6e0773e4c49f32621766d3235e8327f8` | Free plan, one instance, Frankfurt; automatic deploy disabled. Latest listed live deployment finished 6 Dec 2026. |
+
+The staging web service is not currently tracking the newer implementation pull-request branches. Do not describe PRs #1501–#1503 as deployed or staging-accepted. No Render service settings, deployments, restarts or environment variables were changed while recording this snapshot.
+
+### Isolated Neon staging project
+
+- Dedicated project: `Executive-Visuals-Staging-Isolated` (`hidden-boat-85273783`), AWS `us-east-2`, PostgreSQL 18.
+- Default `staging` branch: `br-rapid-cherry-bemy096c`, state `ready`, updated 10 Dec 2026.
+- The project is isolated from the unrelated shared-platform data. This observation confirms project/branch existence and readiness only; it does not certify every migration, RLS policy, API integration, backup or restore path.
+- Do not copy production data into staging or use another product's database.
+
+### Current implementation pull requests
+
+| PR | Scope | Exact-head CI observation |
+|---|---|---|
+| #1501 | Bind Runway task identity through polling and private output ingestion | Quality, billing and financial-intelligence workflows passed. |
+| #1502 | Enforce provider task receipts at the transformation executor boundary | Earlier quality run exposed incomplete test receipts. Corrected fixtures are committed at `41b41a87da4119cee5849975971a1d37fa06aa5e`; fresh exact-head CI has not yet reported. |
+| #1503 | Isolate legacy SQLite workflow jobs from Neon execution | Release integration, remediation, Google Drive export recovery, billing and Neon financial integration passed; quality checks were still queued at snapshot time. |
+
+All three PRs are open and unmerged. PR #1503 is based directly on current `main`; it is a clean extraction of the queue-isolation behavior from the older divergent PR #1056, not a wholesale merge of that branch.
+
+### Release interpretation
+
+- The current production Render deployment matches the current `main` commit recorded above. This is deployment evidence only, not proof of full hosted customer acceptance.
+- The staging service is an older, manually controlled branch/deployment. The newer PR work remains source/CI work until an explicitly reviewed staging integration and acceptance run occurs.
+- The Neon staging project is ready, but live end-to-end acceptance still needs migration-version verification, auth/tenant checks, private-storage round-trip and isolation tests, worker execution/recovery, billing/provider sandbox checks, and backup/restore evidence.
+- Keep provider execution and customer charging disabled unless the exact provider, cost estimate, customer approval, remote-execution gate and settlement path have all been verified.
+- Preserve the production service, all existing resources and current infrastructure configuration. No production deployment, migration, paid resource, secret change or provider request is authorized by this documentation update.
