@@ -78,13 +78,13 @@ export function createRunwayTaskActualCostResolver({
         task?.taskId !== providerTaskId || task?.status !== "succeeded") {
       throw fail("Runway settlement requires the exact succeeded task and supported model identity.", "RUNWAY_TASK_BILLING_INPUT_INVALID");
     }
-    const persistedSubmissionValue = task?.providerSubmittedAt;
     const metadataSubmissionValue = submissionMetadata?.submittedAt;
-    const submittedAt = validTimestamp(persistedSubmissionValue);
-    const metadataSubmittedAt = metadataSubmissionValue == null ? null : validTimestamp(metadataSubmissionValue);
+    const taskSubmissionValue = task?.providerSubmittedAt;
+    const submittedAt = validTimestamp(metadataSubmissionValue);
+    const taskSubmittedAt = taskSubmissionValue == null ? null : validTimestamp(taskSubmissionValue);
     const current = validTimestamp(now());
-    if (!submittedAt || metadataSubmissionValue != null && (!metadataSubmittedAt ||
-        metadataSubmittedAt.getTime() !== submittedAt.getTime())) {
+    if (!submittedAt || taskSubmissionValue != null && (!taskSubmittedAt ||
+        taskSubmittedAt.getTime() !== submittedAt.getTime())) {
       throw fail("Runway settlement requires the durable provider-accepted submission timestamp; job creation time is not a substitute.", "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID");
     }
     if (!submittedAt || !current || submittedAt.getTime() > current.getTime() + 300000 ||
