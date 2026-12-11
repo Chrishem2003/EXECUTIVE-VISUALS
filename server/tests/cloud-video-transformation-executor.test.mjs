@@ -22,8 +22,8 @@ function fixture(overrides={}){
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
   submit:async()=>{calls.push("submit");return {taskId:"provider-task-1",submittedAt:"2026-12-01T00:00:00.000Z"};},
-  poll:async()=>{calls.push("poll");return {status:"SUCCEEDED"};},
-  download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
+  poll:async()=>{calls.push("poll");return {taskId:"provider-task-1",provider:"test-provider",model:"test-model",status:"SUCCEEDED"};},
+  download:async()=>{calls.push("download");return {providerTaskId:"provider-task-1",provider:"test-provider",model:"test-model",bytes:Buffer.from("video")};}};
  const tasks={
   reserveSubmission:async()=>{calls.push("reserve");return task;},
   markSubmitting:async()=>{calls.push("submitting");return true;},
@@ -57,6 +57,35 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+});
+
+
+
+test("rejects provider poll receipts with mismatched task, provider or model before download",async()=>{
+ const invalidReceipts=[
+  {taskId:"other-task",provider:"test-provider",model:"test-model",status:"SUCCEEDED"},
+  {taskId:"provider-task-1",provider:"other-provider",model:"test-model",status:"SUCCEEDED"},
+  {taskId:"provider-task-1",provider:"test-provider",model:"other-model",status:"SUCCEEDED"}
+ ];
+ for(const receipt of invalidReceipts){
+  const {execute,calls,dependencies}=fixture();
+  dependencies.adapters["test-adapter"].poll=async()=>receipt;
+  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_IDENTITY_MISMATCH"});
+  assert.equal(calls.includes("download"),false);
+  assert.equal(calls.includes("publish"),false);
+ }
+});
+
+test("rejects mismatched private output receipts before QA or publication",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ let qaCalls=0;
+ dependencies.adapters["test-adapter"].download=async()=>({
+  providerTaskId:"different-task",provider:"test-provider",model:"test-model",bytes:Buffer.from("video")
+ });
+ dependencies.visualQa.inspect=async()=>{qaCalls++;return{passed:true,evidenceId:"qa-evidence-1"};};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_IDENTITY_MISMATCH"});
+ assert.equal(qaCalls,0);
+ assert.equal(calls.includes("publish"),false);
 });
 
 test("holds provider acceptance for reconciliation when the submission timestamp is missing",async()=>{
