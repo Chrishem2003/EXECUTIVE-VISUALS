@@ -102,9 +102,13 @@ test("submits one Gen-4.5 text-to-video task using the pinned API version", asyn
 test("maps queued, running and succeeded task states and exposes only HTTPS output URLs", async () => {
   let current = { id, status: "PENDING" };
   const adapter = createRunwayCloudVideoAdapter({ ...base, fetchImpl: async () => new Response(JSON.stringify(current)) });
-  assert.equal((await adapter.getStatus(id)).status, "queued");
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "queued" });
   current = { id, status: "RUNNING" };
-  assert.equal((await adapter.getStatus(id)).status, "running");
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "running" });
+  current = { id, status: "FAILED" };
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" });
+  current = { id, status: "CANCELED" };
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" });
   current = { id, status: "SUCCEEDED", output: [output] };
   assert.deepEqual(await adapter.getStatus(id), {
     status: "succeeded", taskId: id, outputUrls: [output], provider: "runway", model: "gen4.5"
