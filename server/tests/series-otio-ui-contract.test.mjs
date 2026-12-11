@@ -50,7 +50,7 @@ test("Series Producer can export and import OTIO without triggering generation",
   assert.match(app, /revision\.checksum!==expected\.checksum/);
   assert.match(app, /lastConform\?\.persisted!==true/);
   assert.match(app, /consumed approval has no matching immutable revision receipt/);
-  assert.match(app, /const revision=validateSeasonOtioRevisionDetail\(result,expected\)/);
+  assert.match(app, /const revision=await validateSeasonOtioRevisionDetail\(result,expected\)/);
   assert.match(app, /data-series-otio-review-export/);
   assert.doesNotMatch(executionService, /submitProviderJob|reserveCredits|createRenderJob|publishAsset/);
 });
