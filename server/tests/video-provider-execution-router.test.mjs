@@ -14,8 +14,8 @@ function adapter(overrides = {}) {
   return {
     provider: "google", model: "gemini-omni-1.1-flash",
     async prepareInput(input) { return { prepared: input.requestHash }; },
-    async submit() { return { taskId: "v1_abcdef123456", status: "running" }; },
-    async getStatus() { return { status: "succeeded", outputUrls: ["opaque-output"] }; },
+    async submit() { return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "running" }; },
+    async getStatus() { return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "succeeded", outputUrls: ["opaque-output"] }; },
     ...overrides
   };
 }
@@ -59,7 +59,7 @@ test("shared cloud executor routes a leased job to its exact adapter before subm
   const calls = [];
   const google = adapter({
     async prepareInput(input) { calls.push("prepare"); return { prepared: input.requestHash }; },
-    async submit(input) { calls.push("submit:" + input.prepared); return { taskId: "v1_abcdef123456", status: "running" }; },
+    async submit(input) { calls.push("submit:" + input.prepared); return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "running" }; },
     async getStatus() { calls.push("poll"); return { status: "succeeded", outputUrls: ["opaque-output"] }; }
   });
   const router = createVideoProviderExecutionRouter({ adapters: [google] });
@@ -93,8 +93,8 @@ test("does not submit when no exact adapter is registered for the leased job", a
 test("uses provider-specific ingestion and cost resolvers from the selected adapter", async () => {
   const calls=[];
   const google=adapter({
-    async submit(){return {taskId:"v1_abcdef123456",status:"running"};},
-    async getStatus(){return {status:"succeeded",outputUrls:["opaque-output"]};},
+    async submit(){return {taskId:"v1_abcdef123456",provider:"google",model:"gemini-omni-1.1-flash",status:"running"};},
+    async getStatus(){return {taskId:"v1_abcdef123456",provider:"google",model:"gemini-omni-1.1-flash",status:"succeeded",outputUrls:["opaque-output"]};},
     async ingestOutputs(){calls.push("ingest");return {assetIds:["private-google-asset"]};},
     async resolveActualCost(){calls.push("cost");return {amount:0.5,currency:"USD",evidenceReference:"google-usage:1"};}
   });
