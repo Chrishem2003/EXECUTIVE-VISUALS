@@ -21,12 +21,13 @@ async function plan(steps = [stage("edit-01", "edit"), stage("upscale-01", "upsc
 }
 function checkpoint(compiled, stepId, overrides = {}) {
   const step = compiled.steps.find(item => item.id === stepId);
+  const attemptNumber = overrides.attemptNumber ?? 1;
   return {
     planHash: compiled.planHash, stepId, idempotencyKey: step.idempotencyKey,
-    attemptNumber: 1, attemptIdempotencyKey: step.idempotencyKey + ":attempt:1",
-    status: "succeeded", providerTaskId: "task-" + stepId,
+    attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber,
+    status: "succeeded", providerTaskId: "task-" + stepId + "-" + attemptNumber,
     outputAssetId: "output-" + stepId, outputPrivate: true, outputSha256: "b".repeat(64),
-    actualCostMicros: 900, costEvidenceId: "usage-" + stepId, usageSettled: true,
+    actualCostMicros: 900, costEvidenceId: "usage-" + stepId + "-" + attemptNumber, usageSettled: true,
     ...overrides
   };
 }
@@ -151,7 +152,7 @@ test("retries a settled failed stage with a distinct attempt key and preserves p
   const succeeded = checkpoint(compiled, "edit-01", {
     attemptNumber: 2,
     attemptIdempotencyKey: "video-finish:campaign-01:2:edit-01:attempt:2",
-    providerTaskId: "task-edit-retry", outputAssetId: "output-edit-retry", actualCostMicros: 700
+    providerTaskId: "task-edit-retry", outputAssetId: "output-edit-retry", costEvidenceId: "usage-edit-retry", actualCostMicros: 700
   });
   const complete = resolveVideoFinishingResume(compiled, [failed, succeeded]);
   assert.equal(complete.status, "ready");
@@ -169,13 +170,26 @@ test("blocks cumulative retry spend above a stage reservation", async () => {
   });
   const retry = checkpoint(compiled, "edit-01", {
     attemptNumber: 2, attemptIdempotencyKey: "video-finish:campaign-01:2:edit-01:attempt:2",
-    providerTaskId: "task-edit-retry", actualCostMicros: 600
+    providerTaskId: "task-edit-retry", costEvidenceId: "usage-edit-retry", actualCostMicros: 600
   });
   const result = resolveVideoFinishingResume(compiled, [failed, retry]);
   assert.equal(result.status, "blocked");
   assert.match(result.reason, /Cumulative attempts/);
 });
 
+
+test("blocks reuse of provider task and actual-cost evidence across retry attempts", async () => {
+  const compiled = await plan();
+  const failed = checkpoint(compiled, "edit-01", {
+    status: "failed", retryable: true, failureEvidenceId: "failure-01", actualCostMicros: 200
+  });
+  const replayedEvidence = checkpoint(compiled, "edit-01", {
+    attemptNumber: 2, providerTaskId: failed.providerTaskId, costEvidenceId: failed.costEvidenceId
+  });
+  const result = resolveVideoFinishingResume(compiled, [failed, replayedEvidence]);
+  assert.equal(result.status, "blocked");
+  assert.match(result.reason, /Provider task identity was reused|Actual-cost evidence was reused/);
+});
 test("blocks attempt gaps and replay after a successful attempt", async () => {
   const compiled = await plan();
   const gap = checkpoint(compiled, "edit-01", {
