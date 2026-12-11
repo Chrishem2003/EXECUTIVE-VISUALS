@@ -33,7 +33,7 @@ test("Luma adapter submits Ray 3.2 text-to-video and polls into normalized outpu
     prompt: "A cinematic aerial view", user_id: "x".repeat(257)
   }), error => error.code === "LUMA_VIDEO_INPUT_INVALID");
   const submitted = await adapter.submit(payload);
-  assert.deepEqual(submitted, { taskId: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e", status: "queued" });
+  assert.deepEqual(submitted, { taskId: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e", provider: "luma", model: "ray-3.2", status: "queued" });
   const status = await adapter.getStatus(submitted.taskId);
   assert.equal(status.status, "succeeded");
   assert.equal(status.outputUrls[0], "https://cdn.example.test/out.mp4?sig=temporary");
@@ -80,6 +80,9 @@ test("Luma adapter validates completed output URLs and reports provider failures
   const failed = await adapter.getStatus("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e");
   assert.equal(failed.status, "failed");
   assert.equal(failed.failureCode, "CONTENT_POLICY");
+  assert.equal(failed.taskId, "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e");
+  assert.equal(failed.provider, "luma");
+  assert.equal(failed.model, "ray-3.2");
 });
 
 test("Luma adapter requires server credentials and bounds generation identifiers", async () => {
