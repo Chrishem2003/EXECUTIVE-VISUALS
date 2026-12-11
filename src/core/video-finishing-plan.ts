@@ -50,6 +50,8 @@ export interface VideoFinishingCheckpoint {
   stepId: string;
   idempotencyKey: string;
   status: "running" | "succeeded" | "failed";
+  attemptNumber: number;
+  attemptIdempotencyKey: string;
   providerTaskId?: string;
   outputAssetId?: string;
   outputPrivate?: boolean;
@@ -62,7 +64,7 @@ export interface VideoFinishingCheckpoint {
 }
 
 export type VideoFinishingResume =
-  | { status: "ready"; step: CompiledVideoFinishingStep; inputAssetId: string; inputAssetSha256: string; completedSteps: number }
+  | { status: "ready"; step: CompiledVideoFinishingStep; inputAssetId: string; inputAssetSha256: string; attemptNumber: number; attemptIdempotencyKey: string; actualCostMicros: number; completedSteps: number }
   | { status: "blocked"; reason: string; completedSteps: number }
   | { status: "complete"; outputAssetId: string; outputSha256: string; actualCostMicros: number; completedSteps: number };
 
@@ -224,19 +226,48 @@ export function resolveVideoFinishingResume(
     return { status: "blocked", reason: "The compiled finishing plan is invalid.", completedSteps: 0 };
   }
   if (!Array.isArray(checkpoints)) return { status: "blocked", reason: "Checkpoint history is invalid.", completedSteps: 0 };
-  const byStep = new Map<string, VideoFinishingCheckpoint>();
+
+  const byStep = new Map<string, VideoFinishingCheckpoint[]>();
+  const providerTaskIds = new Set<string>();
+  const costEvidenceIds = new Set<string>();
+  const failureEvidenceIds = new Set<string>();
   for (const checkpoint of checkpoints) {
-    if (!checkpoint || !plan.steps.some(step => step.id === checkpoint.stepId) || byStep.has(checkpoint.stepId)) {
-      return { status: "blocked", reason: "Checkpoint history contains an unknown or duplicate stage.", completedSteps: 0 };
+    if (!checkpoint || !plan.steps.some(step => step.id === checkpoint.stepId)) {
+      return { status: "blocked", reason: "Checkpoint history contains an unknown stage.", completedSteps: 0 };
     }
     if (checkpoint.planHash !== plan.planHash) {
       return { status: "blocked", reason: "Checkpoint belongs to a different immutable plan revision.", completedSteps: 0 };
     }
     const step = plan.steps.find(item => item.id === checkpoint.stepId)!;
-    if (checkpoint.idempotencyKey !== step.idempotencyKey) {
-      return { status: "blocked", reason: "Checkpoint idempotency identity does not match the immutable plan.", completedSteps: 0 };
+    if (checkpoint.idempotencyKey !== step.idempotencyKey ||
+        !Number.isSafeInteger(checkpoint.attemptNumber) || checkpoint.attemptNumber < 1 ||
+        checkpoint.attemptIdempotencyKey !== step.idempotencyKey + ":attempt:" + checkpoint.attemptNumber) {
+      return { status: "blocked", reason: "Checkpoint stage or attempt idempotency identity does not match the immutable plan.", completedSteps: 0 };
     }
-    byStep.set(checkpoint.stepId, checkpoint);
+    const attempts = byStep.get(checkpoint.stepId) || [];
+    if (attempts.some(item => item.attemptNumber === checkpoint.attemptNumber)) {
+      return { status: "blocked", reason: "Checkpoint history contains a duplicate stage attempt.", completedSteps: 0 };
+    }
+    if (checkpoint.providerTaskId) {
+      if (providerTaskIds.has(checkpoint.providerTaskId)) {
+        return { status: "blocked", reason: "Provider task identity was reused across finishing attempts.", completedSteps: 0 };
+      }
+      providerTaskIds.add(checkpoint.providerTaskId);
+    }
+    if (checkpoint.costEvidenceId) {
+      if (costEvidenceIds.has(checkpoint.costEvidenceId)) {
+        return { status: "blocked", reason: "Actual-cost evidence was reused across finishing attempts.", completedSteps: 0 };
+      }
+      costEvidenceIds.add(checkpoint.costEvidenceId);
+    }
+    if (checkpoint.failureEvidenceId) {
+      if (failureEvidenceIds.has(checkpoint.failureEvidenceId)) {
+        return { status: "blocked", reason: "Failure evidence was reused across finishing attempts.", completedSteps: 0 };
+      }
+      failureEvidenceIds.add(checkpoint.failureEvidenceId);
+    }
+    attempts.push(checkpoint);
+    byStep.set(checkpoint.stepId, attempts);
   }
 
   let completedSteps = 0;
@@ -246,49 +277,69 @@ export function resolveVideoFinishingResume(
   };
   for (let index = 0; index < plan.steps.length; index++) {
     const step = plan.steps[index];
-    const checkpoint = byStep.get(step.id);
-    if (!checkpoint) {
-      if (plan.steps.slice(index + 1).some(later => byStep.has(later.id))) {
+    const attempts = (byStep.get(step.id) || []).sort((a, b) => a.attemptNumber - b.attemptNumber);
+    if (attempts.length === 0) {
+      if (plan.steps.slice(index + 1).some(later => (byStep.get(later.id) || []).length > 0)) {
         return { status: "blocked", reason: "A later stage checkpoint exists while an earlier stage is missing.", completedSteps };
       }
-      return { status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256, completedSteps };
+      const attemptNumber = 1;
+      return {
+        status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256,
+        attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber, actualCostMicros, completedSteps
+      };
     }
-    if (checkpoint.status === "running") {
-      return { status: "blocked", reason: "A stage has an unresolved provider task; reconcile its task receipt before retrying.", completedSteps };
-    }
-    if (checkpoint.status === "failed") {
-      if (checkpoint.retryable !== true || checkpoint.usageSettled !== true ||
-          !ID.test(String(checkpoint.failureEvidenceId || "")) ||
-          !ID.test(String(checkpoint.providerTaskId || "")) ||
-          !Number.isSafeInteger(checkpoint.actualCostMicros) || (checkpoint.actualCostMicros as number) < 0 ||
-          !ID.test(String(checkpoint.costEvidenceId || ""))) {
-        return { status: "blocked", reason: "Failed stage requires settled usage and explicit retry evidence before it can resume.", completedSteps };
+
+    let stageActualCostMicros = 0;
+    let finalOutput: { assetId: string; sha256: string } | undefined;
+    for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex++) {
+      const checkpoint = attempts[attemptIndex];
+      if (checkpoint.attemptNumber !== attemptIndex + 1) {
+        return { status: "blocked", reason: "Stage attempt history contains a gap; reconcile the missing attempt before retrying.", completedSteps };
       }
-      if ((checkpoint.actualCostMicros as number) > step.reserveCostMicros) {
-        return { status: "blocked", reason: "A failed stage exceeded its approved per-stage reservation.", completedSteps };
+      const hasSettledCost = checkpoint.usageSettled === true &&
+        Number.isSafeInteger(checkpoint.actualCostMicros) && (checkpoint.actualCostMicros as number) >= 0 &&
+        ID.test(String(checkpoint.costEvidenceId || "")) &&
+        ID.test(String(checkpoint.providerTaskId || ""));
+      if (checkpoint.status === "running") {
+        return { status: "blocked", reason: "A stage has an unresolved provider task; reconcile its task receipt before retrying.", completedSteps };
       }
+      if (checkpoint.status === "failed") {
+        if (checkpoint.retryable !== true || checkpoint.usageSettled !== true ||
+            !ID.test(String(checkpoint.failureEvidenceId || "")) || !hasSettledCost) {
+          return { status: "blocked", reason: "Failed stage requires settled usage and explicit retry evidence before it can resume.", completedSteps };
+        }
+      } else if (checkpoint.status === "succeeded") {
+        if (attemptIndex !== attempts.length - 1) {
+          return { status: "blocked", reason: "A successful stage cannot be replayed by a later attempt.", completedSteps };
+        }
+        if (!hasSettledCost || !ID.test(String(checkpoint.outputAssetId || "")) ||
+            checkpoint.outputPrivate !== true || !SHA256.test(String(checkpoint.outputSha256 || ""))) {
+          return { status: "blocked", reason: "Successful stage requires a private output digest and settled provider usage evidence.", completedSteps };
+        }
+        finalOutput = { assetId: checkpoint.outputAssetId!, sha256: checkpoint.outputSha256! };
+      } else {
+        return { status: "blocked", reason: "Checkpoint contains an unsupported attempt state.", completedSteps };
+      }
+      stageActualCostMicros += checkpoint.actualCostMicros as number;
       actualCostMicros += checkpoint.actualCostMicros as number;
+      if (!Number.isSafeInteger(stageActualCostMicros) || stageActualCostMicros > step.reserveCostMicros) {
+        return { status: "blocked", reason: "Cumulative attempts for a stage exceeded its approved reservation.", completedSteps };
+      }
       if (!Number.isSafeInteger(actualCostMicros) || actualCostMicros > plan.budgetMicros) {
         return { status: "blocked", reason: "Reconciled actual provider cost exceeds the approved plan budget.", completedSteps };
       }
-      return { status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256, completedSteps };
     }
-    if (checkpoint.status !== "succeeded" ||
-        !ID.test(String(checkpoint.providerTaskId || "")) ||
-        !ID.test(String(checkpoint.outputAssetId || "")) || checkpoint.outputPrivate !== true ||
-        !SHA256.test(String(checkpoint.outputSha256 || "")) ||
-        !Number.isSafeInteger(checkpoint.actualCostMicros) || (checkpoint.actualCostMicros as number) < 0 ||
-        !ID.test(String(checkpoint.costEvidenceId || "")) || checkpoint.usageSettled !== true) {
-      return { status: "blocked", reason: "Successful stage requires a private output digest and settled provider usage evidence.", completedSteps };
+
+    const latest = attempts[attempts.length - 1];
+    if (latest.status === "failed") {
+      const attemptNumber = latest.attemptNumber + 1;
+      return {
+        status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256,
+        attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber, actualCostMicros, completedSteps
+      };
     }
-    if ((checkpoint.actualCostMicros as number) > step.reserveCostMicros) {
-      return { status: "blocked", reason: "A completed stage exceeded its approved per-stage reservation.", completedSteps };
-    }
-    actualCostMicros += checkpoint.actualCostMicros as number;
-    if (!Number.isSafeInteger(actualCostMicros) || actualCostMicros > plan.budgetMicros) {
-      return { status: "blocked", reason: "Reconciled actual provider cost exceeds the approved plan budget.", completedSteps };
-    }
-    lastOutput = { assetId: checkpoint.outputAssetId!, sha256: checkpoint.outputSha256! };
+    if (!finalOutput) return { status: "blocked", reason: "Stage output checkpoint is incomplete.", completedSteps };
+    lastOutput = finalOutput;
     completedSteps++;
   }
   return { status: "complete", outputAssetId: lastOutput.assetId, outputSha256: lastOutput.sha256, actualCostMicros, completedSteps };
