@@ -67,6 +67,7 @@ export type VideoFinishingResume =
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SHA256 = /^[a-f0-9]{64}$/i;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,191}$/;
 const ORDER = new Map<string, number>(VIDEO_FINISHING_STAGE_ORDER.map((kind, index) => [kind, index]));
 
 function fail(message: string): never {
@@ -78,30 +79,38 @@ function safeInteger(value: unknown, label: string): number {
   return value as number;
 }
 
-function canonicalJson(value: unknown, path = "$"): string {
+function canonicalJson(value: unknown, path = "$", ancestors = new WeakSet<object>()): string {
   if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
   if (typeof value === "number") {
     if (!Number.isFinite(value)) fail(path + " contains a non-finite number.");
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      if (!Object.prototype.hasOwnProperty.call(value, i)) fail(path + " contains a sparse array.");
-    }
-    return "[" + value.map((item, index) => canonicalJson(item, path + "[" + index + "]")).join(",") + "]";
+    if (ancestors.has(value)) fail(path + " contains a cyclic reference.");
+    ancestors.add(value);
+    try {
+      for (let i = 0; i < value.length; i++) {
+        if (!Object.prototype.hasOwnProperty.call(value, i)) fail(path + " contains a sparse array.");
+      }
+      return "[" + value.map((item, index) => canonicalJson(item, path + "[" + index + "]", ancestors)).join(",") + "]";
+    } finally { ancestors.delete(value); }
   }
   if (typeof value === "object") {
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) fail(path + " must contain only plain JSON objects.");
-    if (Reflect.ownKeys(value).some(key => typeof key !== "string")) fail(path + " contains symbol keys.");
-    const record = value as Record<string, unknown>;
-    const keys = Object.keys(record).sort();
-    const fields = keys.map(key => {
-      const descriptor = Object.getOwnPropertyDescriptor(record, key);
-      if (!descriptor || !("value" in descriptor)) fail(path + "." + key + " must not be an accessor.");
-      return JSON.stringify(key) + ":" + canonicalJson(descriptor.value, path + "." + key);
-    });
-    return "{" + fields.join(",") + "}";
+    if (ancestors.has(value)) fail(path + " contains a cyclic reference.");
+    ancestors.add(value);
+    try {
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) fail(path + " must contain only plain JSON objects.");
+      if (Reflect.ownKeys(value).some(key => typeof key !== "string")) fail(path + " contains symbol keys.");
+      const record = value as Record<string, unknown>;
+      const keys = Object.keys(record).sort();
+      const fields = keys.map(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(record, key);
+        if (!descriptor || !("value" in descriptor)) fail(path + "." + key + " must not be an accessor.");
+        return JSON.stringify(key) + ":" + canonicalJson(descriptor.value, path + "." + key, ancestors);
+      });
+      return "{" + fields.join(",") + "}";
+    } finally { ancestors.delete(value); }
   }
   fail(path + " contains a value that cannot be represented in canonical JSON.");
 }
@@ -152,7 +161,7 @@ export async function compileVideoFinishingPlan(input: {
     if (order < previousOrder) fail("Finishing stages are out of order; edit and finishing stages cannot be replayed after later stages.");
     previousOrder = order;
     if (stage.kind === "hdr") hdrCount++;
-    if (!ID.test(stage.provider) || !ID.test(stage.model)) fail("Each stage requires an explicit provider and model.");
+    if (!ID.test(stage.provider) || !MODEL.test(stage.model)) fail("Each stage requires an explicit provider and model identifier.");
     const estimatedCostMicros = safeInteger(stage.estimatedCostMicros, "Estimated stage cost");
     const reserveCostMicros = safeInteger(stage.reserveCostMicros, "Stage reservation");
     if (reserveCostMicros < estimatedCostMicros) fail("A stage reservation cannot be lower than its estimate.");
@@ -238,6 +247,9 @@ export function resolveVideoFinishingResume(
         return { status: "blocked", reason: "Failed stage requires settled usage and explicit retry evidence before it can resume.", completedSteps };
       }
       actualCostMicros += checkpoint.actualCostMicros as number;
+      if (!Number.isSafeInteger(actualCostMicros) || actualCostMicros > plan.budgetMicros) {
+        return { status: "blocked", reason: "Reconciled actual provider cost exceeds the approved plan budget.", completedSteps };
+      }
       return { status: "ready", step, inputAssetId: lastOutput.assetId, completedSteps };
     }
     if (checkpoint.status !== "succeeded" ||
