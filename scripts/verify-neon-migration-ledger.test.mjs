@@ -95,6 +95,12 @@ test("rejects source and applied-ledger sequence gaps", async t => {
       { migration_name: "0003_third.sql", source_git_blob_sha: gitBlobSha("select 3;") }
     ]
   }), /ledger sequence gap/);
+  await assert.rejects(() => verifyNeonMigrationLedger({
+    migrationsDir: contiguous,
+    appliedRows: [
+      { migration_name: "0002_second.sql", source_git_blob_sha: gitBlobSha("select 2;") }
+    ]
+  }), /starts at version 2/);
 });
 
 test("reads the migration ledger inside a read-only transaction and always releases the client", async () => {
