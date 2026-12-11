@@ -596,9 +596,15 @@ export function createRunwayCloudVideoAdapter({
           ...(typeof idempotencyKey==="string"?["ev_task:"+idempotencyKey]:[])
         ]:[];
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body, tags });
-        return selectedModel === "aleph2"
-          ? { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
-          : { taskId: taskId(submitted.id), status: "queued" };
+        return {
+          taskId: taskId(submitted.id),
+          provider: "runway",
+          model: selectedModel,
+          status: "queued",
+          ...(selectedModel === "aleph2"
+            ? { metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
+            : {})
+        };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
