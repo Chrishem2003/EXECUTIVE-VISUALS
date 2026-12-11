@@ -31,7 +31,7 @@ A stage is complete only when its receipt contains:
 - non-negative actual cost and an evidence reference;
 - a confirmed usage-settlement marker.
 
-The resume resolver starts at the first missing stage and supplies the previous private output asset. It blocks:
+The resume resolver starts at the first missing stage and supplies the previous private output asset and digest. It returns the next attempt number and attempt-scoped idempotency key for an eligible retry. It blocks:
 - duplicate or unknown stage receipts;
 - receipts for another plan revision;
 - gaps where a later stage exists without its predecessor;
@@ -39,7 +39,7 @@ The resume resolver starts at the first missing stage and supplies the previous 
 - failed stages without settled usage and explicit failure evidence;
 - actual spend above the approved budget.
 
-A failed stage may be retried only after its provider task and actual usage are reconciled. Previously successful stages are never replayed just because a later stage failed.
+A failed stage may be retried only after its provider task and actual usage are reconciled. Each attempt has a monotonically increasing attempt number and a distinct attempt idempotency key under the stable logical stage key. Every failed attempt's settled cost is retained and accumulated against both the stage reservation and plan budget. Gaps, duplicate attempts, retries after success, and unresolved attempts are blocked. Previously successful stages are never replayed just because a later stage failed.
 
 ## Billing boundary
 
