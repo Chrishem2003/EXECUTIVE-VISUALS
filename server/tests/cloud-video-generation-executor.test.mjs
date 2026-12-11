@@ -14,7 +14,7 @@ const job = {
   estimated_cost: { amount: 2, currency: "USD" }
 };
 const succeeded = { status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
-function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded, rawStatus = false,
+function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded, rawStatus = false, submission = null,
   metadata = {}, submittedMetadata = {}, cost = { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 },
   costError = null, ingestError = null, creditError = null } = {}) {
   const calls = [];
@@ -33,7 +33,7 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
   };
   const adapter = {
     provider: "runway", model: "gen4.5", minimumPollIntervalMs: 5000,
-    async submit(input, context) { calls.push(["submit", input.requestHash, context?.job?.id, context?.job?.owner_id]); if (submitError) throw submitError; return { taskId, status: "queued", metadata: submittedMetadata }; },
+    async submit(input, context) { calls.push(["submit", input.requestHash, context?.job?.id, context?.job?.owner_id]); if (submitError) throw submitError; return submission || { taskId, provider: adapter.provider, model: adapter.model, status: "queued", metadata: submittedMetadata }; },
     async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return rawStatus ? status : { taskId: id, provider: adapter.provider, model: adapter.model, ...status }; }
   };
   return {
@@ -68,6 +68,24 @@ test("cloud executor rejects provider or model identity mismatches before billin
     );
     assert.equal(f.calls.some(call => call[0] === "cost"), false);
     assert.equal(f.calls.some(call => call[0] === "ingest"), false);
+  }
+});
+
+test("cloud executor quarantines a submission whose provider or model receipt is mismatched or missing", async () => {
+  for (const submission of [
+    { taskId, provider: "fal", model: "gen4.5", status: "queued" },
+    { taskId, provider: "runway", model: "seedance2_5", status: "queued" },
+    { taskId, status: "queued" }
+  ]) {
+    const f = fixture({ submission });
+    await assert.rejects(
+      executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+      error => error.code === "VIDEO_SUBMISSION_REQUIRES_RECONCILIATION"
+    );
+    assert.equal(f.calls.some(call => call[0] === "record"), false);
+    assert.equal(f.calls.some(call => call[0] === "poll"), false);
+    assert.equal(f.calls.filter(call => call[0] === "unknown").length, 1);
+    assert.equal(f.calls.find(call => call[0] === "unknown")[3], "PROVIDER_SUBMISSION_RECEIPT_INVALID");
   }
 });
 
