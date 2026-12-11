@@ -4,7 +4,7 @@
 
 ## Mainline and release evidence
 
-- The repository's previously recorded mainline checkpoint is stale (8 December). The current main SHA and production deployment were not independently re-verified for this documentation batch; do not infer either from feature branches or CI.
+- The PR's base is main commit `5ba4335e6f6554e2da11716d3ecd08deee3e7511`. The latest production deployment was not independently re-verified; do not infer production state from GitHub branch/CI activity.
 - The active mainline workflow executor remains SQLite-backed according to the last source audit. The Neon workflow stack is not yet a single PostgreSQL source of truth. Issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains a P0 cutover blocker.
 - Public release remains blocked by durable hosted persistence, isolated auth/database and private-storage round-trip/tenant-isolation acceptance, worker recovery, backup/restore, monitoring, billing/webhook reconciliation and the complete authenticated brief-to-delivery journey. See [productization tracker #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196).
 
@@ -16,15 +16,15 @@
 - [PR #1492](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1492) — Batch 540 shared canonical plan fingerprint. Exact-head Quality, Billing and Financial Intelligence passed.
 - [PR #1493](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1493) — Batch 541 immutable revision-detail restoration into Series Producer. Five workflows passed; the Cloudflare production deployment step was skipped.
 - [PR #1494](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1494) — Batch 542 verifies revision-detail receipts against immutable history metadata. Quality, Neon, Billing and Financial Intelligence passed; a separate Cloudflare workflow was cancelled and is not a pass.
-- [PR #1496](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1496) — Batch 543 restores approvals only when the full canonical plan snapshot matches. At the last recorded checkpoint, Quality and Neon checks were still in progress; do not claim all-green.
-- [PR #1480](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1480) and [PR #1482](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1482) add verified full-history readback and customer-facing integrity checks. Their recorded state remains draft/stacked with CI or browser acceptance outstanding.
+- [PR #1496](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1496) — Batch 543 restores approvals only when the full canonical plan snapshot matches. Exact-head Quality, Neon PostgreSQL financial integration, Billing self-service and Financial Intelligence all passed; the Cloudflare production deployment workflow also completed successfully (its PR deployment gate does not constitute a production release).
+- [PR #1480](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1480) and [PR #1482](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1482) add verified full-history readback and customer-facing integrity checks. Their recorded state remains draft/stacked; live browser acceptance remains outstanding.
 
 These are feature-branch implementation and CI results, not merged-main delivery or hosted staging acceptance. The Series Producer path still requires reviewed additive migration application on isolated staging, authenticated browser acceptance, and proof that the saved revision is visible and usable in the review workspace. No such live acceptance is claimed.
 
 ### Aleph 2.0 governed transformation
 
 - [Issue #994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994) tracks the real Neon transformation dependency composition and one governed Aleph 2.0 acceptance run.
-- [PR #1497](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1497) / Batch 234 passed Quality, Neon PostgreSQL financial integration, Billing self-service and Financial Intelligence on the recorded head `acb4a29dc93a75f41b58e712da7bb39d9a5cc04f`. A subsequent privacy-hardening commit `bc10d37ddfafc7b74e9718da781ecdf9a54b67e0` removed enumerable filesystem paths from cleanup errors/receipts; fresh exact-head CI was running at the last update. The earlier pass does not verify that newer head.
+- [PR #1497](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1497) / Batch 234 latest inspected head `bc10d37ddfafc7b74e9718da781ecdf9a54b67e0` passed all four required workflows: Quality, Neon PostgreSQL financial integration, Billing self-service and Financial Intelligence. This includes the follow-up that prevents filesystem paths leaking through serialized cleanup errors/receipts.
 - PR #1457 remains blocked by a diverged dependency stack and overlapping runtime/adapter/test changes. Batches 231–232 add Aleph-only worker startup and canonical private-output read-back verification, but no exact-head pass or live acceptance is claimed for the reconciled full stack.
 - Remaining operator-only acceptance: review/apply additive migrations to isolated staging only after approval; prove private storage read-back and tenant isolation; verify linked-workspace billing readiness; then perform one owner-approved non-production run under an explicit spend ceiling and reconcile exact provider task, private output checksum, QA evidence and customer-credit ledger receipts.
 
@@ -43,6 +43,7 @@ Higgsfield's official changelog describes moment-scoped Editing Room changes, st
 - Report each feature as one of: **implemented on branch**, **exact-head CI verified**, **merged to main**, **staging accepted**, or **production accepted**. These states are not interchangeable.
 
 ---
+
 
 # Public release gates
 
