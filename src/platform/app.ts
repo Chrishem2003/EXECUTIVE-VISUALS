@@ -519,9 +519,12 @@ async function applySeasonOtioReview(){
    method:"POST",headers:{"content-type":"application/json"},
    body:JSON.stringify({approvalId:review.approvalId,importedTimeline:review.importedTimeline,expectedParentRevisionId,idempotencyKey:review.applyIdempotencyKey})
   });
-  review.revision={id:result.revision.id,revision:result.revision.revision,checksum:result.revision.checksum};
-  review.revisionHistory=[{id:result.revision.id,revision:result.revision.revision,parentRevisionId:result.revision.parentRevisionId,checksum:result.revision.checksum,createdAt:result.revision.createdAt},...(review.revisionHistory||[]).filter(item=>item.id!==result.revision.id)].sort((left,right)=>right.revision-left.revision).slice(0,50);
-  review.appliedTimeline=result.revision.otioSnapshot;review.approvalStatus="consumed";
+  const verifiedRevision=await validateSeasonOtioRevisionDetail({revision:result.revision},{
+   id:result.revision.id,revision:result.revision.revision,checksum:result.revision.checksum
+  });
+  review.revision={id:verifiedRevision.id,revision:verifiedRevision.revision,checksum:verifiedRevision.checksum};
+  review.revisionHistory=[{id:verifiedRevision.id,revision:verifiedRevision.revision,parentRevisionId:result.revision.parentRevisionId,checksum:verifiedRevision.checksum,createdAt:result.revision.createdAt},...(review.revisionHistory||[]).filter(item=>item.id!==verifiedRevision.id)].sort((left,right)=>right.revision-left.revision).slice(0,50);
+  review.appliedTimeline=verifiedRevision.otioSnapshot;review.approvalStatus="consumed";
   seriesExportMessage="Approved conform persisted as revision "+result.revision.revision+". The original imported OTIO and authoritative series plan were not mutated; no media or provider jobs were submitted.";
  }catch(error){seriesExportMessage="Conform was not applied: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
@@ -551,7 +554,7 @@ async function loadSeasonOtioRevisionHistory(){
  }catch(error){seriesExportMessage="Could not load saved conform history: "+(error instanceof Error?error.message:"The request failed.");}
  finally{seasonOtioActionBusy=false;render();}
 }
-function validateSeasonOtioRevisionDetail(detail:{revision?:{id?:string;revision?:number;checksum?:string;otioSnapshot?:unknown}},expected:{id:string;revision:number;checksum:string}){
+async function validateSeasonOtioRevisionDetail(detail:{revision?:{id?:string;revision?:number;checksum?:string;otioSnapshot?:unknown}},expected:{id:string;revision:number;checksum:string}){
  const revision=detail?.revision;
  const snapshot=revision?.otioSnapshot;
  if(!revision||revision.id!==expected.id||revision.revision!==expected.revision||revision.checksum!==expected.checksum
@@ -562,6 +565,14 @@ function validateSeasonOtioRevisionDetail(detail:{revision?:{id?:string;revision
  const metadata=(snapshot as {metadata?:{executive_visuals?:{lastConform?:{persisted?:unknown}}}}).metadata;
  if(metadata?.executive_visuals?.lastConform?.persisted!==true){
   throw new Error("The saved OTIO snapshot is missing its durable conform marker.");
+ }
+ const subtle=globalThis.crypto?.subtle;
+ if(!subtle)throw new Error("This browser cannot verify the saved OTIO checksum. Use a secure, up-to-date browser.");
+ const canonical=canonicalSeasonOtioJson(snapshot);
+ const digest=await subtle.digest("SHA-256",new TextEncoder().encode(canonical));
+ const actualChecksum=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+ if(actualChecksum!==revision.checksum){
+  throw new Error("The saved OTIO snapshot failed its SHA-256 integrity check.");
  }
  return revision as {id:string;revision:number;checksum:string;otioSnapshot:unknown};
 }
@@ -574,7 +585,7 @@ async function downloadSeasonOtioRevision(revisionId:string){
   const expected=review.revisionHistory?.find(item=>item.id===revisionId);
   if(!expected)throw new Error("The selected revision is no longer present in the loaded history.");
   const result=await apiRequest<{revision:{id:string;revision:number;otioSnapshot:unknown;checksum:string}}>(base);
-  const revision=validateSeasonOtioRevisionDetail(result,expected);
+  const revision=await validateSeasonOtioRevisionDetail(result,expected);
   const blob=new Blob([JSON.stringify(revision.otioSnapshot,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob),link=document.createElement("a");
   link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+revision.revision+".otio";
@@ -3038,7 +3049,7 @@ document.addEventListener("change",event=>{
        const persisted=history.revisions.find(item=>item.approvalId===prior.id);
        if(persisted){
          const detail=await apiRequest<{revision:{id:string;revision:number;checksum:string;otioSnapshot:unknown}}>(base+"/revisions/"+encodeURIComponent(persisted.id));
-         const revision=validateSeasonOtioRevisionDetail(detail,persisted);
+         const revision=await validateSeasonOtioRevisionDetail(detail,persisted);
          seasonOtioReview.revision={id:revision.id,revision:revision.revision,checksum:revision.checksum};
          seasonOtioReview.appliedTimeline=revision.otioSnapshot;
         }else{
