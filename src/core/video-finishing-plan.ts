@@ -122,6 +122,14 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 function validateSource(source: VideoFinishingSource): void {
   if (!source || !ID.test(source.assetId) || !ID.test(source.ownerId) || !ID.test(source.projectId)) {
     fail("Source asset, owner and project identities are required.");
@@ -144,6 +152,11 @@ export async function compileVideoFinishingPlan(input: {
   if (!Number.isSafeInteger(input.revision) || input.revision < 1) fail("Plan revision must be a positive safe integer.");
   if (input.currency !== undefined && input.currency !== "USD") fail("Only explicitly quoted USD budgets are supported.");
   validateSource(input.source);
+  const sourceSnapshot = {
+    assetId: input.source.assetId, ownerId: input.source.ownerId,
+    projectId: input.source.projectId, sha256: input.source.sha256,
+    durationSeconds: input.source.durationSeconds
+  };
   const budgetMicros = safeInteger(input.budgetMicros, "Budget");
   if (!Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > 12) {
     fail("A finishing plan must contain between one and twelve stages.");
@@ -167,6 +180,9 @@ export async function compileVideoFinishingPlan(input: {
     if (reserveCostMicros < estimatedCostMicros) fail("A stage reservation cannot be lower than its estimate.");
     reservedMicros += reserveCostMicros;
     if (!Number.isSafeInteger(reservedMicros)) fail("Total stage reservations exceed safe integer precision.");
+    if (stage.options !== undefined && (!stage.options || typeof stage.options !== "object" || Array.isArray(stage.options))) {
+      fail("Stage options must be a plain JSON object.");
+    }
     const options = stage.options === undefined ? undefined : JSON.parse(canonicalJson(stage.options));
     return {
       id: stage.id, kind: stage.kind, provider: stage.provider, model: stage.model,
@@ -185,7 +201,7 @@ export async function compileVideoFinishingPlan(input: {
 
   const canonical = {
     schemaVersion: 1, planId: input.planId, revision: input.revision, currency: "USD",
-    source: input.source, budgetMicros, reservedMicros,
+    source: sourceSnapshot, budgetMicros, reservedMicros,
     steps: steps.map(({ sequence, idempotencyKey, input: stepInput, ...stage }) => ({
       ...stage, sequence, idempotencyKey, input: stepInput
     }))
@@ -193,8 +209,8 @@ export async function compileVideoFinishingPlan(input: {
   const planHash = await sha256Hex(canonicalJson(canonical));
   return Object.freeze({
     schemaVersion: 1, planId: input.planId, revision: input.revision, currency: "USD",
-    source: Object.freeze({ ...input.source }), budgetMicros, reservedMicros, planHash,
-    steps: Object.freeze(steps.map(step => Object.freeze(step)))
+    source: deepFreeze(sourceSnapshot), budgetMicros, reservedMicros, planHash,
+    steps: deepFreeze(steps)
   });
 }
 
