@@ -456,7 +456,7 @@ export const CAPABILITY_ATLAS: readonly CapabilityDefinition[] = [
   spec("video.finish-pipeline", "video", "Run a checkpointed video transformation and finishing pipeline",
     [p("source","video","Immutable source video"),p("steps","structured-data","Approved edit, upscale, frame-rate, HDR and audio finishing steps")],
     [p("derivative","video","Versioned final video derivative"),p("lineage","structured-data","Step checkpoints, model metadata, costs and source lineage")],
-    {evidence:"publicly-documented",readiness:"adapter-required",execution:["async"],approvals:["source-rights","paid-execution"]}),
+    {evidence:"publicly-documented",readiness:"adapter-required",execution:["async"],approvals:["source-rights","paid-execution"],notes:"Compile immutable, source-digest-bound stages with per-step reservations and idempotency keys. Persist each successful output and actual-cost receipt before proceeding; resume only from the first missing stage. Reconcile ambiguous provider tasks before retry. HDR is terminal. Reserve each stage before execution, settle actual usage after completion, and never rerun paid successful stages after a later failure."}),
   spec("workflow.batch-execution", "workflow", "Execute a workflow against a batch of inputs",
     [p("workflow","structured-data","Validated immutable workflow revision"),p("items","structured-data","Input rows and per-item variables")],
     [p("jobs","structured-data","Independent child job and result records")],
