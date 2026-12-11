@@ -112,25 +112,37 @@ export function createFalCloudVideoAdapter({
         aspectRatio: input.aspectRatio,
         referenceImageDataUrl: input.referenceImageDataUrl || ""
       });
-      return { taskId: submitted.requestId, status: "queued" };
+      return { taskId: submitted.requestId, provider: "fal", model: selectedModel, status: "queued" };
     },
 
     async getStatus(providerTaskId, context) {
       assertRemoteEnabled();
       const task = taskFor(selectedModel, providerTaskId);
+      const identity = { taskId: providerTaskId, provider: "fal", model: selectedModel };
       const status = await queueClient.status(task);
-      if (status.status === "IN_QUEUE") return { status: "queued", queuePosition: status.queuePosition };
-      if (status.status === "IN_PROGRESS") return { status: "running" };
+      if (!status || typeof status !== "object" || Array.isArray(status) ||
+          typeof status.status !== "string") {
+        throw fail("FAL returned an invalid task status receipt.", "VIDEO_PROVIDER_STATUS_INVALID");
+      }
+      if (status.status === "IN_QUEUE") {
+        return { ...identity, status: "queued", ...(Number.isInteger(status.queuePosition) ? { queuePosition: status.queuePosition } : {}) };
+      }
+      if (status.status === "IN_PROGRESS") return { ...identity, status: "running" };
       if (status.error || status.errorType) {
-        return { status: "failed", failure: status.error || "FAL video task failed.", failureCode: status.errorType || "VIDEO_PROVIDER_FAILED" };
+        return {
+          ...identity,
+          status: "failed",
+          failure: typeof status.error === "string" ? status.error.slice(0, 500) : "FAL video task failed.",
+          failureCode: typeof status.errorType === "string" ? status.errorType.slice(0, 100) : "VIDEO_PROVIDER_FAILED"
+        };
       }
       let result;
       try { result = await queueClient.result(task); }
       catch (error) {
-        if (error?.code === "VIDEO_GATEWAY_RESULT_NOT_READY") return { status: "running" };
+        if (error?.code === "VIDEO_GATEWAY_RESULT_NOT_READY") return { ...identity, status: "running" };
         throw error;
       }
-      return { status: "succeeded", taskId: providerTaskId, outputUrls: outputUrls(result), provider: "fal", model: selectedModel };
+      return { ...identity, status: "succeeded", outputUrls: outputUrls(result) };
     },
 
     async ingestOutputs({ job, input, task, providerTaskId }) {

@@ -33,7 +33,7 @@ test("Luma adapter submits Ray 3.2 text-to-video and polls into normalized outpu
     prompt: "A cinematic aerial view", user_id: "x".repeat(257)
   }), error => error.code === "LUMA_VIDEO_INPUT_INVALID");
   const submitted = await adapter.submit(payload);
-  assert.deepEqual(submitted, { taskId: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e", status: "queued" });
+  assert.deepEqual(submitted, { taskId: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e", provider: "luma", model: "ray-3.2", status: "queued" });
   const status = await adapter.getStatus(submitted.taskId);
   assert.equal(status.status, "succeeded");
   assert.equal(status.outputUrls[0], "https://cdn.example.test/out.mp4?sig=temporary");
@@ -80,6 +80,59 @@ test("Luma adapter validates completed output URLs and reports provider failures
   const failed = await adapter.getStatus("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e");
   assert.equal(failed.status, "failed");
   assert.equal(failed.failureCode, "CONTENT_POLICY");
+  assert.equal(failed.taskId, "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e");
+  assert.equal(failed.provider, "luma");
+  assert.equal(failed.model, "ray-3.2");
+});
+
+test("binds queued, billing-pending and succeeded states to Luma task identity", async () => {
+  let body = { id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e", state: "queued" };
+  const adapter = createLumaRay32Adapter({
+    apiKey: "test-secret",
+    now: () => Date.parse("2026-11-15T15:00:00.000Z"),
+    billingSettlementMaxWaitMs: 600000,
+    fetchImpl: async () => response(body)
+  });
+  const queued = await adapter.getStatus(body.id);
+  assert.equal(queued.taskId, body.id);
+  assert.equal(queued.provider, "luma");
+  assert.equal(queued.model, "ray-3.2");
+  assert.equal(queued.status, "queued");
+
+  body = {
+    id: body.id, model: "ray-3.2", state: "completed",
+    created_at: "2026-11-15T14:59:00.000Z",
+    output: [{ type: "video", url: "https://cdn.example.test/out.mp4?sig=temporary" }],
+    usage: { credits_charged: null }
+  };
+  const pending = await adapter.getStatus(body.id, { job: { attempt_count: 2 } });
+  assert.equal(pending.taskId, body.id);
+  assert.equal(pending.provider, "luma");
+  assert.equal(pending.model, "ray-3.2");
+  assert.equal(pending.status, "running");
+  assert.equal(pending.billingPending, true);
+
+  body = { ...body, usage: { credits_charged: 100 } };
+  const succeeded = await adapter.getStatus(body.id);
+  assert.equal(succeeded.taskId, body.id);
+  assert.equal(succeeded.provider, "luma");
+  assert.equal(succeeded.model, "ray-3.2");
+  assert.equal(succeeded.status, "succeeded");
+});
+
+test("rejects a Luma task record whose reported model conflicts with Ray 3.2", async () => {
+  const adapter = createLumaRay32Adapter({
+    apiKey: "test-secret",
+    fetchImpl: async () => response({
+      id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+      model: "ray-2",
+      state: "queued"
+    })
+  });
+  await assert.rejects(
+    () => adapter.getStatus("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+    error => error.code === "LUMA_VIDEO_MODEL_MISMATCH"
+  );
 });
 
 test("Luma adapter requires server credentials and bounds generation identifiers", async () => {

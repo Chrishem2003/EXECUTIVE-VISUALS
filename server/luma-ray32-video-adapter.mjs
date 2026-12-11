@@ -1,4 +1,6 @@
 const BASE_URL = "https://agents.lumalabs.ai/v1";
+const PROVIDER = "luma";
+const MODEL = "ray-3.2";
 const fail = (message, code = "LUMA_VIDEO_ADAPTER_ERROR") => Object.assign(new Error(message), { code });
 const plain = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const allowedRatios = new Set(["9:16", "3:4", "1:1", "4:3", "16:9", "21:9"]);
@@ -351,7 +353,7 @@ export function createLumaRay32Adapter({
       if (typeof body.id !== "string" || !body.id.trim() || body.id.length > 128) {
         throw fail("Luma did not return a valid generation ID.", "LUMA_VIDEO_TASK_ID_MISSING");
       }
-      return { taskId: body.id, status: body.state || "queued" };
+      return { taskId: body.id, provider: PROVIDER, model: MODEL, status: body.state || "queued" };
     },
     async getStatus(taskId, context = {}) {
       if (typeof taskId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId)) {
@@ -359,9 +361,14 @@ export function createLumaRay32Adapter({
       }
       const body = await request("/generations/" + encodeURIComponent(taskId));
       if (body.id !== taskId) throw fail("Luma returned a generation record that does not match the requested task.", "LUMA_VIDEO_RESPONSE_MISMATCH");
+      if (Object.prototype.hasOwnProperty.call(body, "model") &&
+          (typeof body.model !== "string" || body.model !== MODEL)) {
+        throw fail("Luma generation model does not match the selected adapter.", "LUMA_VIDEO_MODEL_MISMATCH");
+      }
+      const identity = { taskId, provider: PROVIDER, model: MODEL };
       const state = body.state;
       if (state === "failed") {
-        return { taskId, status: "failed", failure: String(body.failure_reason || "Luma generation failed.").slice(0, 500), failureCode: String(body.failure_code || "LUMA_GENERATION_FAILED").slice(0, 100), usage: body.usage || null };
+        return { ...identity, status: "failed", failure: String(body.failure_reason || "Luma generation failed.").slice(0, 500), failureCode: String(body.failure_code || "LUMA_GENERATION_FAILED").slice(0, 100), usage: body.usage || null };
       }
       if (state === "completed") {
         const usage = body.usage || null;
@@ -371,7 +378,7 @@ export function createLumaRay32Adapter({
           if (ageMs < billingSettlementMaxWaitMs) {
             const attempts = Number.isSafeInteger(context.job?.attempt_count) ? Math.max(0, context.job.attempt_count - 1) : 0;
             const retryAfterSeconds = Math.min(300, 30 * (2 ** Math.min(4, attempts)));
-            return { taskId, status: "running", providerState: "completed_billing_pending", billingPending: true, retryAfterSeconds };
+            return { ...identity, status: "running", providerState: "completed_billing_pending", billingPending: true, retryAfterSeconds };
           }
         }
         const outputUrls = Array.isArray(body.output)
@@ -385,9 +392,9 @@ export function createLumaRay32Adapter({
         })) {
           throw fail("Luma completed without a valid bounded HTTPS video output.", "LUMA_VIDEO_OUTPUT_INVALID");
         }
-        return { taskId, status: "succeeded", outputUrls, usage, providerGenerationId: body.id };
+        return { ...identity, status: "succeeded", outputUrls, usage, providerGenerationId: body.id };
       }
-      return { taskId, status: state === "queued" ? "queued" : "running", providerState: typeof state === "string" ? state.slice(0, 80) : "unknown" };
+      return { ...identity, status: state === "queued" ? "queued" : "running", providerState: typeof state === "string" ? state.slice(0, 80) : "unknown" };
     }
   });
 }
