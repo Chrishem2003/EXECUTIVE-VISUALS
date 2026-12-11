@@ -21,7 +21,7 @@ const env = {
 };
 const provider = {
   adapters: [{ provider: "fal", model: "staging-test-model" }],
-  storage: { async checkReadiness() { return { ready: true }; } },
+  storage: { async checkReadiness() { return { ready: true }; }, async verifyObject(path, options) { return { bucket: "executive-visuals-media", path, size: options?.expectedSize || 1, sha256: options?.expectedSha256 || "a".repeat(64), contentType: options?.contentType || "audio/mpeg" }; } },
   authorizeJob: async () => true
 };
 const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed" }; } };

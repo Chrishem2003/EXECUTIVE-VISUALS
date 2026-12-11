@@ -20,7 +20,7 @@ const baseEnv = {
 };
 const provider = {
   adapters: [{ provider: "fal", model: "fal-ai/wan/v2.7/text-to-video" }],
-  storage: { async checkReadiness() { return { ready: true }; } },
+  storage: { async checkReadiness() { return { ready: true }; }, async verifyObject() { return { bucket: "executive-visuals-media" }; } },
   authorizeJob: async () => true
 };
 function processStub() {
@@ -52,6 +52,19 @@ test("fails closed when dedicated worker database or storage credentials are mis
     createProviderAdapters() { providerCalls++; return provider; }
   }), /NEON_WORKER_DATABASE_URL/);
   assert.equal(providerCalls, 0);
+});
+
+
+test("rejects a provider registry without independent private-object verification before creating runtime", async () => {
+  let runtimeCreated = false;
+  await assert.rejects(startNeonStagingWorkerProcess({
+    env: baseEnv, processRef: null,
+    createProviderAdapters() {
+      return { ...provider, storage: { async checkReadiness() { return { ready: true }; } } };
+    },
+    async createRuntime() { runtimeCreated = true; return {}; }
+  }), /storage verification/);
+  assert.equal(runtimeCreated, false);
 });
 
 test("starts only after durable Neon worker and private-storage readiness pass", async () => {

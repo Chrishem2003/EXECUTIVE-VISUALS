@@ -32,6 +32,7 @@ test("billing readiness verifies linked linked workspace access before generatio
   assert.equal(await resolve.assertAvailable(), true);
   assert.equal(requested.pathname, "/v1/organization/webapp/usage");
   assert.equal(requested.searchParams.get("limit"), "1");
+  assert.equal(requested.searchParams.get("to"), current.toISOString());
 });
 
 test("billing readiness blocks Veo generation if linked workspace usage is not authorized", async () => {
@@ -179,6 +180,46 @@ test("fails closed when linked workspace usage is unauthorized", async () => {
     () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
     error => error.code === "RUNWAY_TASK_BILLING_LINK_REQUIRED"
   );
+});
+
+
+test("requires persisted submission-ledger metadata and never falls back to task or job creation time", async () => {
+  const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
+  await assert.rejects(
+    () => resolve({ job, input, task, providerTaskId: id }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+  await assert.rejects(
+    () => resolve({ job, input, task: { ...task, providerSubmittedAt: submittedAt }, providerTaskId: id }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+  await assert.rejects(
+    () => resolve({ job, input, task: { ...task, providerSubmittedAt: "2026-11-16T10:00:01.000Z" }, providerTaskId: id,
+      submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+});
+
+
+test("rejects stale cursors on terminal pages and repeated cursors across pages", async () => {
+  const stale = createRunwayTaskActualCostResolver({
+    apiKey: "server-test-key", enabled: true, now: () => current,
+    fetchImpl: async () => response({ data: [], hasMore: false, nextCursor: "stale" })
+  });
+  await assert.rejects(() => stale.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+  let calls = 0;
+  const cyclic = createRunwayTaskActualCostResolver({
+    apiKey: "server-test-key", enabled: true, now: () => current,
+    fetchImpl: async () => {
+      calls++;
+      return response({ data: [row({ transactionId: "txn-" + calls })], hasMore: true, nextCursor: "same" });
+    }
+  });
+  await assert.rejects(
+    () => cyclic({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+  );
+  assert.equal(calls, 2);
 });
 
 test("requires explicit workspace usage opt-in and server-side credentials", () => {

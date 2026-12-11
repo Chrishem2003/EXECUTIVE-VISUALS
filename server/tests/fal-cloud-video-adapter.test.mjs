@@ -31,7 +31,7 @@ test("implements durable cloud worker adapter contract with a short persisted ta
   const adapter = createFalCloudVideoAdapter({ ...gates, client: fake });
   const prepared = await adapter.prepareInput(jobInput, { job: { id: "job-1" } });
   const submitted = await adapter.submit(prepared, { job: { id: "job-1" } });
-  assert.deepEqual(submitted, { taskId: requestId, status: "queued" });
+  assert.deepEqual(submitted, { taskId: requestId, provider: "fal", model, status: "queued" });
   const status = await adapter.getStatus(submitted.taskId, { job: { id: "job-1" } });
   assert.equal(status.status, "succeeded");
   assert.equal(status.taskId, requestId);
@@ -74,13 +74,50 @@ test("rejects wrong provider/model identity before provider submission", async (
   assert.equal(fake.calls.length, 0);
 });
 
-test("maps queued and running provider states without blocking or sleeping", async () => {
+test("binds queued and running lifecycle receipts to the exact provider task and model", async () => {
   for (const [providerState, expected] of [["IN_QUEUE", "queued"], ["IN_PROGRESS", "running"]]) {
     const adapter = createFalCloudVideoAdapter({
       ...gates, client: client({ async status() { return { status: providerState, queuePosition: 3 }; } })
     });
-    assert.equal((await adapter.getStatus(requestId)).status, expected);
+    const receipt = await adapter.getStatus(requestId);
+    assert.equal(receipt.status, expected);
+    assert.equal(receipt.taskId, requestId);
+    assert.equal(receipt.provider, "fal");
+    assert.equal(receipt.model, model);
+    if (expected === "queued") assert.equal(receipt.queuePosition, 3);
   }
+});
+
+test("binds failed and temporarily unavailable result receipts to the exact provider task", async () => {
+  const failed = createFalCloudVideoAdapter({
+    ...gates,
+    client: client({ async status() { return { status: "COMPLETED", error: "moderated", errorType: "CONTENT_POLICY" }; } })
+  });
+  assert.deepEqual(await failed.getStatus(requestId), {
+    taskId: requestId, provider: "fal", model,
+    status: "failed", failure: "moderated", failureCode: "CONTENT_POLICY"
+  });
+
+  const pendingResult = createFalCloudVideoAdapter({
+    ...gates,
+    client: client({
+      async status() { return { status: "COMPLETED" }; },
+      async result() { throw Object.assign(new Error("not ready"), { code: "VIDEO_GATEWAY_RESULT_NOT_READY" }); }
+    })
+  });
+  assert.deepEqual(await pendingResult.getStatus(requestId), {
+    taskId: requestId, provider: "fal", model, status: "running"
+  });
+});
+
+test("rejects malformed FAL task status receipts before interpreting lifecycle state", async () => {
+  const adapter = createFalCloudVideoAdapter({
+    ...gates, client: client({ async status() { return null; } })
+  });
+  await assert.rejects(
+    () => adapter.getStatus(requestId),
+    error => error.code === "VIDEO_PROVIDER_STATUS_INVALID"
+  );
 });
 
 test("server opt-in gates remain enforced even when a client is injected", async () => {
