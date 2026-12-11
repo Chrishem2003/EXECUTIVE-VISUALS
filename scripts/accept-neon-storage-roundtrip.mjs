@@ -29,7 +29,7 @@ export function requireStagingConfiguration(env = process.env) {
     throw new Error("Private storage acceptance requires the canonical isolated staging endpoint.");
   }
   const canonicalStagingHost =
-    /^br-rapid-cherry-bemy096c\\.storage\\.[a-z0-9-]+\\.us-east-2\\.aws\\.neon\\.tech$/i;
+    /^br-rapid-cherry-bemy096c\.storage\.[a-z0-9-]+\.us-east-2\.aws\.neon\.tech$/i;
   if (endpoint.protocol !== "https:" || !canonicalStagingHost.test(endpoint.hostname) ||
       endpoint.username || endpoint.password || endpoint.port ||
       endpoint.pathname !== "/" || endpoint.search || endpoint.hash ||
