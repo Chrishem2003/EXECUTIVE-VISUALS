@@ -64,7 +64,7 @@ export interface VideoFinishingCheckpoint {
 }
 
 export type VideoFinishingResume =
-  | { status: "ready"; step: CompiledVideoFinishingStep; inputAssetId: string; inputAssetSha256: string; attemptNumber: number; attemptIdempotencyKey: string; completedSteps: number }
+  | { status: "ready"; step: CompiledVideoFinishingStep; inputAssetId: string; inputAssetSha256: string; attemptNumber: number; attemptIdempotencyKey: string; actualCostMicros: number; completedSteps: number }
   | { status: "blocked"; reason: string; completedSteps: number }
   | { status: "complete"; outputAssetId: string; outputSha256: string; actualCostMicros: number; completedSteps: number };
 
@@ -264,7 +264,7 @@ export function resolveVideoFinishingResume(
       const attemptNumber = 1;
       return {
         status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256,
-        attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber, completedSteps
+        attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber, actualCostMicros, completedSteps
       };
     }
 
