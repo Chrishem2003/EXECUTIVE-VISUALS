@@ -270,7 +270,7 @@ export function resolveVideoFinishingResume(
       if (!Number.isSafeInteger(actualCostMicros) || actualCostMicros > plan.budgetMicros) {
         return { status: "blocked", reason: "Reconciled actual provider cost exceeds the approved plan budget.", completedSteps };
       }
-      return { status: "ready", step, inputAssetId: lastOutput.assetId, completedSteps };
+      return { status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256, completedSteps };
     }
     if (checkpoint.status !== "succeeded" ||
         !ID.test(String(checkpoint.providerTaskId || "")) ||
