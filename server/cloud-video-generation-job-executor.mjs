@@ -175,6 +175,12 @@ export async function executeCloudVideoGenerationJob({
     throw deferred;
   }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
+  if (!task || typeof task !== "object" || Array.isArray(task) ||
+      task.taskId !== providerTaskId ||
+      task.provider !== selectedAdapter.provider ||
+      task.model !== selectedAdapter.model) {
+    throw fail("Provider status receipt does not match the persisted task, selected provider and selected model.", "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH");
+  }
   if (task.status === "canceled") {
     // Provider cancellation is not proof of a refund. Runway may still charge
     // when cancellation races with a transition to RUNNING, so retain the
