@@ -99,7 +99,7 @@ export async function startNeonStagingWorkerProcess({
   const hasTransformationBoundary = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true" &&
     provider?.transformation && typeof provider.transformation === "object" && !Array.isArray(provider.transformation);
   if (!provider || !Array.isArray(provider.adapters) || (!hasVideoAdapters && !hasTransformationBoundary) ||
-      !provider.storage || typeof provider.authorizeJob !== "function") {
+      !provider.storage || typeof provider.storage.checkReadiness !== "function" || typeof provider.storage.verifyObject !== "function" || typeof provider.authorizeJob !== "function") {
     throw new Error("Neon staging provider registry must supply at least one video adapter or an explicit transformation boundary, plus canonical private storage and authorization.");
   }
   let runtime = null;
