@@ -13,8 +13,8 @@ const job = {
   input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt" },
   estimated_cost: { amount: 2, currency: "USD" }
 };
-const succeeded = { taskId, status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
-function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded,
+const succeeded = { taskId, provider: "runway", model: "gen4.5", status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
+function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded, rawStatus = false,
   metadata = {}, submittedMetadata = {}, cost = { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 },
   costError = null, ingestError = null, creditError = null } = {}) {
   const calls = [];
@@ -34,7 +34,7 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
   const adapter = {
     provider: "runway", model: "gen4.5", minimumPollIntervalMs: 5000,
     async submit(input, context) { calls.push(["submit", input.requestHash, context?.job?.id, context?.job?.owner_id]); if (submitError) throw submitError; return { taskId, status: "queued", metadata: submittedMetadata }; },
-    async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return status; }
+    async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return rawStatus ? status : { taskId: id, provider: "runway", model: "gen4.5", ...status }; }
   };
   return {
     calls, ledger, adapter,
@@ -43,6 +43,33 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
     resolveActualCost: async value => { calls.push(["cost", value.providerTaskId, value.submissionMetadata]); if (costError) throw costError; return cost; }
   };
 }
+
+test("cloud executor rejects a provider status receipt for a different persisted task ID", async () => {
+  const f = fixture({ rawStatus: true, status: { ...succeeded, taskId: "423e4567-e89b-42d3-a456-426614174000" } });
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+    error => error.code === "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH"
+  );
+  assert.equal(f.calls.some(call => call[0] === "cost"), false);
+  assert.equal(f.calls.some(call => call[0] === "ingest"), false);
+});
+
+test("cloud executor rejects provider or model identity mismatches before billing and ingestion", async () => {
+  for (const identity of [
+    { provider: "fal", model: "gen4.5" },
+    { provider: "runway", model: "seedance2_5" },
+    { provider: "runway" },
+    { model: "gen4.5" }
+  ]) {
+    const f = fixture({ rawStatus: true, status: { ...succeeded, ...identity } });
+    await assert.rejects(
+      executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+      error => error.code === "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH"
+    );
+    assert.equal(f.calls.some(call => call[0] === "cost"), false);
+    assert.equal(f.calls.some(call => call[0] === "ingest"), false);
+  }
+});
 
 test("cloud executor submits once, records task, verifies cost and ingests private outputs", async () => {
   const f = fixture();
