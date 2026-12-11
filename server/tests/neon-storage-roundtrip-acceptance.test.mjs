@@ -19,7 +19,7 @@ function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null
 test("requires explicit staging scope and every storage credential without printing secret values",()=>{
  const env={
   NEON_STORAGE_ACCEPTANCE_SCOPE:"staging-only",
-  NEON_STORAGE_ENDPOINT:"https://storage.example.test",
+  NEON_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
   NEON_STORAGE_REGION:"us-east-2",
   NEON_STORAGE_ACCESS_KEY_ID:"test-access-key",
   NEON_STORAGE_SECRET_ACCESS_KEY:"test-secret-key",
@@ -29,6 +29,8 @@ test("requires explicit staging scope and every storage credential without print
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ACCEPTANCE_SCOPE:"production"}),/staging-only/);
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_SECRET_ACCESS_KEY:""}),/NEON_STORAGE_SECRET_ACCESS_KEY/);
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_BUCKET:"unexpected-bucket"}),/canonical isolated staging bucket/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ENDPOINT:"https://production.storage.example.test"}),/isolated staging branch/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_REGION:"us-west-2"}),/isolated staging branch/);
 });
 
 test("performs a private staging round-trip and removes its unique temporary object",async()=>{
