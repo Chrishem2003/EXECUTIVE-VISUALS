@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discoverRunwayImageModelCatalog } from "../runway-image-pricing.mjs";
+import { discoverRunwayImageModelCatalog, listRunwayImageModels } from "../runway-image-pricing.mjs";
 
 const options = { apiKey: "runway-test-key", enabled: true, allowRemote: true, timeoutMs: 5000 };
 const jsonResponse = (payload, status = 200) => new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
 
-test("Runway image catalog requires both explicit server-side opt-ins before network access", async () => {
+test("Runway image model metadata never claims an unimplemented adapter is executable", () => {\n  const models = listRunwayImageModels();\n  assert.ok(models.length > 0);\n  assert.ok(models.every(model => model.executable === false && model.executionAdapter === null));\n});\n\ntest("Runway image catalog requires both explicit server-side opt-ins before network access", async () => {
   let calls = 0;
   const fetchImpl = async () => { calls++; return jsonResponse({}); };
   await assert.rejects(() => discoverRunwayImageModelCatalog({ ...options, enabled: false, fetchImpl }), error => error.code === "RUNWAY_IMAGE_CATALOG_DISABLED");
@@ -37,14 +37,14 @@ test("Runway image catalog binds workspace admission, price and schema without o
   assert.equal(requested.init.headers["X-Runway-Version"], "2024-11-06");
   assert.equal(result.availableCount, 3);
   assert.equal(result.gatedCount, 1);
-  assert.equal(result.executableCount, 1);
+  assert.equal(result.executableCount, 0);
   const nano = result.entries.find(entry => entry.requestName === "nano_banana_3");
   assert.equal(nano.readiness, "catalog_available_adapter_pending");
   assert.equal(nano.executable, false);
   assert.equal(nano.price.credits, 4);
   assert.equal(nano.inputSchema.properties.promptText.type, "string");
   const gpt = result.entries.find(entry => entry.requestName === "gpt_image_2_6_flare");
-  assert.equal(gpt.executable, true);
+  assert.equal(gpt.executable, false);\n  assert.equal(gpt.readiness, "catalog_available_adapter_pending");
   const gated = result.entries.find(entry => entry.requestName === "restricted_image_model");
   assert.equal(gated.readiness, "provider_gated");
   assert.equal(gated.reasonCode, "WORKSPACE_POLICY");
