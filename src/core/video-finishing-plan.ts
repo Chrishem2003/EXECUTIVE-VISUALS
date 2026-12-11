@@ -228,6 +228,9 @@ export function resolveVideoFinishingResume(
   if (!Array.isArray(checkpoints)) return { status: "blocked", reason: "Checkpoint history is invalid.", completedSteps: 0 };
 
   const byStep = new Map<string, VideoFinishingCheckpoint[]>();
+  const providerTaskIds = new Set<string>();
+  const costEvidenceIds = new Set<string>();
+  const failureEvidenceIds = new Set<string>();
   for (const checkpoint of checkpoints) {
     if (!checkpoint || !plan.steps.some(step => step.id === checkpoint.stepId)) {
       return { status: "blocked", reason: "Checkpoint history contains an unknown stage.", completedSteps: 0 };
@@ -244,6 +247,24 @@ export function resolveVideoFinishingResume(
     const attempts = byStep.get(checkpoint.stepId) || [];
     if (attempts.some(item => item.attemptNumber === checkpoint.attemptNumber)) {
       return { status: "blocked", reason: "Checkpoint history contains a duplicate stage attempt.", completedSteps: 0 };
+    }
+    if (checkpoint.providerTaskId) {
+      if (providerTaskIds.has(checkpoint.providerTaskId)) {
+        return { status: "blocked", reason: "Provider task identity was reused across finishing attempts.", completedSteps: 0 };
+      }
+      providerTaskIds.add(checkpoint.providerTaskId);
+    }
+    if (checkpoint.costEvidenceId) {
+      if (costEvidenceIds.has(checkpoint.costEvidenceId)) {
+        return { status: "blocked", reason: "Actual-cost evidence was reused across finishing attempts.", completedSteps: 0 };
+      }
+      costEvidenceIds.add(checkpoint.costEvidenceId);
+    }
+    if (checkpoint.failureEvidenceId) {
+      if (failureEvidenceIds.has(checkpoint.failureEvidenceId)) {
+        return { status: "blocked", reason: "Failure evidence was reused across finishing attempts.", completedSteps: 0 };
+      }
+      failureEvidenceIds.add(checkpoint.failureEvidenceId);
     }
     attempts.push(checkpoint);
     byStep.set(checkpoint.stepId, attempts);
