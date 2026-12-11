@@ -156,7 +156,8 @@
     "verify:batch-178-tenant-safety": "node --test --test-concurrency=1 server/tests/neon-batch178-tenant-rls.test.mjs server/tests/neon-batch178-repositories.test.mjs",
     "migrate:neon-postgres": "node scripts/apply-neon-postgres-migrations.mjs",
     "test:neon-migration-runner": "node --test scripts/apply-neon-postgres-migrations.test.mjs",
-    "verify:neon-dubbing-worker": "node --test server/tests/neon-dubbing-webhook-runtime.test.mjs server/tests/neon-staging-dubbing-worker-process.test.mjs server/tests/elevenlabs-dubbing-webhook-worker.test.mjs server/tests/neon-postgres-dubbing-webhooks.test.mjs server/tests/neon-dubbing-completion-repository.test.mjs server/tests/neon-dubbing-completion-migration.test.mjs server/tests/elevenlabs-audio-adapter.test.mjs server/tests/neon-batch178-repositories.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-worker-process.test.mjs"
+    "verify:neon-dubbing-worker": "node --test server/tests/neon-dubbing-webhook-runtime.test.mjs server/tests/neon-staging-dubbing-worker-process.test.mjs server/tests/elevenlabs-dubbing-webhook-worker.test.mjs server/tests/neon-postgres-dubbing-webhooks.test.mjs server/tests/neon-dubbing-completion-repository.test.mjs server/tests/neon-dubbing-completion-migration.test.mjs server/tests/elevenlabs-audio-adapter.test.mjs server/tests/neon-batch178-repositories.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-worker-process.test.mjs",
+    "verify:neon-migration-ledger": "node --test scripts/verify-neon-migration-ledger.test.mjs && node scripts/verify-neon-migration-ledger.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
