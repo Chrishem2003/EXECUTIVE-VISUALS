@@ -687,6 +687,10 @@ export function createRunwayCloudVideoAdapter({
       if (task.id !== id || typeof task.status !== "string") {
         throw fail("Runway task status response does not match the persisted task.", "RUNWAY_INVALID_RESPONSE");
       }
+      if (Object.prototype.hasOwnProperty.call(task, "model") &&
+          (typeof task.model !== "string" || task.model !== selectedModel)) {
+        throw fail("Runway task status model does not match the selected provider adapter.", "RUNWAY_TASK_MODEL_MISMATCH");
+      }
       const taskIdentity = { taskId: id, provider: "runway", model: selectedModel };
       if (task.status === "PENDING" || task.status === "THROTTLED") return { ...taskIdentity, status: "queued" };
       if (task.status === "RUNNING") return { ...taskIdentity, status: "running" };
