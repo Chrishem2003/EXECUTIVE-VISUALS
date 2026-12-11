@@ -2,9 +2,9 @@
 
 ## Changes
 
-- Requires the persisted provider-accepted submission timestamp on the durable task record before querying Runway per-generation usage.
+- Requires the provider-accepted submission timestamp persisted in the Neon submission ledger metadata before querying Runway per-generation usage.
 - Removes the unsafe fallback to queue/job creation timestamps.
-- If transient submission metadata is also supplied, requires it to represent the same instant as the persisted receipt.
+- If the provider task object also carries a submission timestamp, requires it to match the ledger receipt. Queue/job creation timestamps and task-status timestamps are never substitutes.
 - Bounds the billing-readiness query to the current time rather than a future interval.
 - Validates cursor shape consistently on readiness and settlement pages.
 - Rejects non-null cursors on terminal pages and detects cursor reuse/cycles immediately.

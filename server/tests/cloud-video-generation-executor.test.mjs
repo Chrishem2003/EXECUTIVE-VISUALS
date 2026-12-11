@@ -89,6 +89,26 @@ test("cloud executor quarantines a submission whose provider or model receipt is
   }
 });
 
+
+test("recovered execution uses the persisted submission-ledger timestamp for billing", async () => {
+  const submittedAt = "2026-12-11T12:34:56.000Z";
+  const f = fixture({ state: "submitted", metadata: { acceptedStatus: "queued", submittedAt } });
+  await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
+  const costCall = f.calls.find(call => call[0] === "cost");
+  assert.equal(costCall[2].submittedAt, submittedAt);
+  assert.equal(f.calls.some(call => call[0] === "submit"), false, "recovery must not issue a second provider submission");
+});
+
+test("new provider submission persists its accepted timestamp before cost reconciliation", async () => {
+  const submittedAt = "2026-12-11T12:34:56.000Z";
+  const f = fixture({ submittedMetadata: { submittedAt } });
+  await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
+  const record = f.calls.find(call => call[0] === "record");
+  const costCall = f.calls.find(call => call[0] === "cost");
+  assert.equal(record[4].submittedAt, submittedAt);
+  assert.equal(costCall[2].submittedAt, submittedAt);
+});
+
 test("cloud executor submits once, records task, verifies cost and ingests private outputs", async () => {
   const f = fixture();
   const result = await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f, sleep: async () => {} });

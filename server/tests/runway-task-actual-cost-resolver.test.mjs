@@ -7,7 +7,7 @@ const submittedAt = "2026-11-16T10:00:00.000Z";
 const current = new Date("2026-11-16T10:02:00.000Z");
 const job = { created_at: submittedAt };
 const input = { provider: "runway", model: "veo3.1" };
-const task = { status: "succeeded", taskId: id, provider: "runway", model: "veo3.1", providerSubmittedAt: submittedAt };
+const task = { status: "succeeded", taskId: id, provider: "runway", model: "veo3.1" };
 const row = (overrides = {}) => ({
   transactionId: "txn-001", taskId: id, timestamp: "2026-11-16T10:01:00.000Z",
   tool: "Veo 3.1", credits: 160, unit: "credits", type: "charge", ...overrides
@@ -88,7 +88,7 @@ test("paginates all exact task charge transactions without inventing refund sema
 
 test("settles Aleph 2.0 from exact task usage and nets documented refund rows", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2", providerSubmittedAt: submittedAt };
+  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
   const rows = [
     row({ transactionId: "aleph-charge-1", tool: "Aleph 2.0", credits: 224, type: "charge" }),
     row({ transactionId: "aleph-refund-1", tool: "Aleph 2.0", credits: -28, type: "refund" })
@@ -109,7 +109,7 @@ test("settles Aleph 2.0 from exact task usage and nets documented refund rows", 
 
 test("accepts a fully refunded Aleph 2.0 task as zero net provider cost", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2", providerSubmittedAt: submittedAt };
+  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
   const rows = [
     row({ transactionId: "aleph-charge-full", tool: "Aleph 2.0", credits: 56, type: "charge" }),
     row({ transactionId: "aleph-refund-full", tool: "Aleph 2.0", credits: -56, type: "refund" })
@@ -124,7 +124,7 @@ test("accepts a fully refunded Aleph 2.0 task as zero net provider cost", async 
 
 test("rejects a refund with the wrong sign or a usage row for another Aleph tool", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2", providerSubmittedAt: submittedAt };
+  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
   for (const bad of [
     row({ transactionId: "bad-refund-sign", tool: "Aleph 2.0", credits: 28, type: "refund" }),
     row({ transactionId: "bad-tool", tool: "Aleph 2.0 Preview", credits: 224, type: "charge" })
@@ -183,17 +183,23 @@ test("fails closed when linked workspace usage is unauthorized", async () => {
 });
 
 
-test("requires the durable provider submission timestamp and never falls back to job creation time", async () => {
+test("requires persisted submission-ledger metadata and never falls back to task or job creation time", async () => {
   const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
   await assert.rejects(
-    () => resolve({ job, input, task: { ...task, providerSubmittedAt: undefined }, providerTaskId: id }),
+    () => resolve({ job, input, task, providerTaskId: id }),
     error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
   );
   await assert.rejects(
-    () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt: "2026-11-16T10:00:01.000Z" } }),
+    () => resolve({ job, input, task: { ...task, providerSubmittedAt: submittedAt }, providerTaskId: id }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+  await assert.rejects(
+    () => resolve({ job, input, task: { ...task, providerSubmittedAt: "2026-11-16T10:00:01.000Z" }, providerTaskId: id,
+      submissionMetadata: { submittedAt } }),
     error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
   );
 });
+
 
 test("rejects stale cursors on terminal pages and repeated cursors across pages", async () => {
   const stale = createRunwayTaskActualCostResolver({
