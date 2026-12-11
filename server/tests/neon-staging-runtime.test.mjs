@@ -386,7 +386,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
 test("composes the built-in fail-closed Neon node executor without a custom factory",async()=>{
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
- const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"worker",workerAuthorizeJob:async()=>true});
+ const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"worker",workerAuthorizeJob:async()=>true,includeStorage:true,storage:{async checkReadiness(){return{ready:true};},async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};}}});
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  assert.equal(typeof runtime.workflowAssets.get,"function");
  await runtime.close();
@@ -401,9 +401,10 @@ test("API dispatch readiness requires the explicit external worker release asser
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
+ const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool,includeStorage:true,storage:{async checkReadiness(){return{ready:true};},async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};}}});
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
+ assert.equal(status.workflowExecution.privateStorageReady,true);
  assert.equal(status.workflowExecution.dispatchReady,true);
  assert.equal(status.workflowExecution.blocker,null);
  await runtime.close();
@@ -432,7 +433,7 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
   const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed", settled: true }; } };
   const runtime = await createNeonStagingRuntime({
     env: { ...env, ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true" },
-    pool,
+    pool, includeStorage: true,
     storage: { async checkReadiness() { return { ready: true }; }, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};} },
     workerId: "neon-worker-test",
     createDubbingWebhookAudioAdapter: async context => {
