@@ -7,7 +7,7 @@ const submittedAt = "2026-11-16T10:00:00.000Z";
 const current = new Date("2026-11-16T10:02:00.000Z");
 const job = { created_at: submittedAt };
 const input = { provider: "runway", model: "veo3.1" };
-const task = { status: "succeeded", taskId: id, provider: "runway", model: "veo3.1" };
+const task = { status: "succeeded", taskId: id, provider: "runway", model: "veo3.1", providerSubmittedAt: submittedAt };
 const row = (overrides = {}) => ({
   transactionId: "txn-001", taskId: id, timestamp: "2026-11-16T10:01:00.000Z",
   tool: "Veo 3.1", credits: 160, unit: "credits", type: "charge", ...overrides
@@ -32,6 +32,7 @@ test("billing readiness verifies linked linked workspace access before generatio
   assert.equal(await resolve.assertAvailable(), true);
   assert.equal(requested.pathname, "/v1/organization/webapp/usage");
   assert.equal(requested.searchParams.get("limit"), "1");
+  assert.equal(requested.searchParams.get("to"), current.toISOString());
 });
 
 test("billing readiness blocks Veo generation if linked workspace usage is not authorized", async () => {
@@ -87,7 +88,7 @@ test("paginates all exact task charge transactions without inventing refund sema
 
 test("settles Aleph 2.0 from exact task usage and nets documented refund rows", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
+  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2", providerSubmittedAt: submittedAt };
   const rows = [
     row({ transactionId: "aleph-charge-1", tool: "Aleph 2.0", credits: 224, type: "charge" }),
     row({ transactionId: "aleph-refund-1", tool: "Aleph 2.0", credits: -28, type: "refund" })
@@ -179,6 +180,40 @@ test("fails closed when linked workspace usage is unauthorized", async () => {
     () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
     error => error.code === "RUNWAY_TASK_BILLING_LINK_REQUIRED"
   );
+});
+
+
+test("requires the durable provider submission timestamp and never falls back to job creation time", async () => {
+  const resolve = resolver(async () => response({ data: [row()], hasMore: false, nextCursor: null }));
+  await assert.rejects(
+    () => resolve({ job, input, task: { ...task, providerSubmittedAt: undefined }, providerTaskId: id }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+  await assert.rejects(
+    () => resolve({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt: "2026-11-16T10:00:01.000Z" } }),
+    error => error.code === "RUNWAY_TASK_BILLING_TIMESTAMP_INVALID"
+  );
+});
+
+test("rejects stale cursors on terminal pages and repeated cursors across pages", async () => {
+  const stale = createRunwayTaskActualCostResolver({
+    apiKey: "server-test-key", enabled: true, now: () => current,
+    fetchImpl: async () => response({ data: [], hasMore: false, nextCursor: "stale" })
+  });
+  await assert.rejects(() => stale.assertAvailable(), error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID");
+  let calls = 0;
+  const cyclic = createRunwayTaskActualCostResolver({
+    apiKey: "server-test-key", enabled: true, now: () => current,
+    fetchImpl: async () => {
+      calls++;
+      return response({ data: [row({ transactionId: "txn-" + calls })], hasMore: true, nextCursor: "same" });
+    }
+  });
+  await assert.rejects(
+    () => cyclic({ job, input, task, providerTaskId: id, submissionMetadata: { submittedAt } }),
+    error => error.code === "RUNWAY_TASK_BILLING_RESPONSE_INVALID"
+  );
+  assert.equal(calls, 2);
 });
 
 test("requires explicit workspace usage opt-in and server-side credentials", () => {
