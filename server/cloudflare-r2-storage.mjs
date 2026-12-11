@@ -197,6 +197,24 @@ export function createCloudflareR2Storage({
     return { size, sha256: digest.digest("hex"), mtimeMs: before.mtimeMs };
   }
 
+  function createSignedUrl(objectPath,expiresIn=300) {
+    const path=safeObjectPath(objectPath);
+    if(!Number.isInteger(expiresIn)||expiresIn<30||expiresIn>3600)throw new Error("R2 signed URL expiry must be between 30 and 3600 seconds.");
+    const{amzDate,date}=timestamp(),scope=date+"/auto/s3/aws4_request";
+    const query=new Map([
+      ["X-Amz-Algorithm","AWS4-HMAC-SHA256"],
+      ["X-Amz-Credential",keyId+"/"+scope],
+      ["X-Amz-Date",amzDate],
+      ["X-Amz-Expires",String(expiresIn)],
+      ["X-Amz-SignedHeaders","host"]
+    ]);
+    const canonical=canonicalQuery(query);
+    const canonicalRequest=["GET",bucketPath+"/"+path,canonical,"host:"+host+"\\n","host","UNSIGNED-PAYLOAD"].join("\\n");
+    const stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,createHash("sha256").update(canonicalRequest).digest("hex")].join("\\n");
+    query.set("X-Amz-Signature",hmac(signingKey(secret,date),stringToSign,"hex"));
+    return base+bucketPath+"/"+path+"?"+canonicalQuery(query);
+  }
+
   return Object.freeze({
     bucket: bucketName,
     endpoint: base,
@@ -244,26 +262,45 @@ export function createCloudflareR2Storage({
       return { bucket: bucketName, path: objectPath, size: file.size, sha256: file.sha256, contentType };
     },
 
-    async createSignedUrl(objectPath, expiresIn = 300) {
-      const path = safeObjectPath(objectPath);
-      if (!Number.isInteger(expiresIn) || expiresIn < 30 || expiresIn > 3600) {
-        throw new Error("R2 signed URL expiry must be between 30 and 3600 seconds.");
-      }
-      const { amzDate, date } = timestamp();
-      const scope = date + "/auto/s3/aws4_request";
-      const query = new Map([
-        ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
-        ["X-Amz-Credential", keyId + "/" + scope],
-        ["X-Amz-Date", amzDate],
-        ["X-Amz-Expires", String(expiresIn)],
-        ["X-Amz-SignedHeaders", "host"]
-      ]);
-      const canonical = canonicalQuery(query);
-      const canonicalRequest = ["GET", bucketPath + "/" + path, canonical, "host:" + host + "\n", "host", "UNSIGNED-PAYLOAD"].join("\n");
-      const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, createHash("sha256").update(canonicalRequest).digest("hex")].join("\n");
-      const signature = hmac(signingKey(secret, date), stringToSign, "hex");
-      query.set("X-Amz-Signature", signature);
-      return base + bucketPath + "/" + path + "?" + canonicalQuery(query);
+    async createSignedUrl(objectPath,expiresIn=300) {
+      return createSignedUrl(objectPath,expiresIn);
+    },
+
+    async verifyObject(objectPath,{expectedSize,expectedSha256,contentType,signal:externalSignal=null}={}) {
+      const path=safeObjectPath(objectPath);
+      if(!Number.isSafeInteger(expectedSize)||expectedSize<1||expectedSize>maxBytes)throw new Error("R2 object verification size is invalid.");
+      if(!/^[a-f0-9]{64}$/i.test(String(expectedSha256||"")))throw new Error("R2 object verification SHA-256 is invalid.");
+      if(!MIME_TYPES.has(contentType))throw new Error("R2 object verification media type is invalid.");
+      if(externalSignal?.aborted)throw Object.assign(new Error("R2 object verification was cancelled."),{code:"R2_STORAGE_VERIFY_ABORTED"});
+      const signed=createSignedUrl(objectPath,300),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+      const abortFromCaller=()=>controller.abort(externalSignal?.reason);
+      externalSignal?.addEventListener("abort",abortFromCaller,{once:true});
+      if(externalSignal?.aborted)abortFromCaller();
+      try{
+        const response=await fetchImpl(signed,{method:"GET",redirect:"error",signal:controller.signal});
+        if(!response.ok||!response.body)throw Object.assign(new Error("R2 object read-back failed."),{code:"R2_STORAGE_OBJECT_VERIFICATION_FAILED"});
+        const observedType=String(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+        const declared=Number(response.headers.get("content-length")||0);
+        if(observedType!==contentType)throw Object.assign(new Error("R2 object read-back media type did not match."),{code:"R2_STORAGE_OBJECT_CONTENT_TYPE_MISMATCH"});
+        if(declared&&declared!==expectedSize)throw Object.assign(new Error("R2 object read-back size did not match."),{code:"R2_STORAGE_OBJECT_SIZE_MISMATCH"});
+        const reader=response.body.getReader(),digest=createHash("sha256");let size=0;
+        try{
+          while(true){
+            const part=await reader.read();if(part.done)break;
+            size+=part.value.byteLength;
+            if(size>expectedSize){await reader.cancel().catch(()=>{});throw Object.assign(new Error("R2 object exceeded its expected read-back size."),{code:"R2_STORAGE_OBJECT_SIZE_MISMATCH"});}
+            digest.update(part.value);
+          }
+        }finally{reader.releaseLock();}
+        const sha256=digest.digest("hex");
+        if(size!==expectedSize)throw Object.assign(new Error("R2 object read-back size did not match."),{code:"R2_STORAGE_OBJECT_SIZE_MISMATCH"});
+        if(sha256!==String(expectedSha256).toLowerCase())throw Object.assign(new Error("R2 object read-back SHA-256 did not match."),{code:"R2_STORAGE_OBJECT_SHA256_MISMATCH"});
+        return{bucket:bucketName,path:objectPath,size,sha256,contentType:observedType};
+      }catch(error){
+        if(externalSignal?.aborted)throw Object.assign(new Error("R2 object verification was cancelled."),{code:"R2_STORAGE_VERIFY_ABORTED"});
+        if(error?.name==="AbortError")throw Object.assign(new Error("R2 object verification timed out."),{code:"R2_STORAGE_TIMEOUT"});
+        throw error;
+      }finally{externalSignal?.removeEventListener("abort",abortFromCaller);clearTimeout(timer);}
     },
 
     async remove(objectPath) {
