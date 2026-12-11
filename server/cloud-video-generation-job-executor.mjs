@@ -131,9 +131,10 @@ export async function executeCloudVideoGenerationJob({
       try { await ledger.markUnknown(job.id, workerId, error?.code || "PROVIDER_SUBMISSION_OUTCOME_UNKNOWN", job.lease_token); } catch {}
       throw fail("Provider submission outcome is unknown and has been quarantined.", "VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
     }
-    if (!submitted || typeof submitted.taskId !== "string" || !submitted.taskId.trim()) {
-      try { await ledger.markUnknown(job.id, workerId, "PROVIDER_TASK_ID_MISSING", job.lease_token); } catch {}
-      throw fail("Provider did not return a durable task ID; reconciliation is required.", "VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
+    if (!submitted || typeof submitted.taskId !== "string" || !submitted.taskId.trim() ||
+        submitted.provider !== selectedAdapter.provider || submitted.model !== selectedAdapter.model) {
+      try { await ledger.markUnknown(job.id, workerId, "PROVIDER_SUBMISSION_RECEIPT_INVALID", job.lease_token); } catch {}
+      throw fail("Provider submission receipt does not match the selected provider, model and durable task ID; reconciliation is required.", "VIDEO_SUBMISSION_REQUIRES_RECONCILIATION");
     }
     let recordMetadata;
     try {
