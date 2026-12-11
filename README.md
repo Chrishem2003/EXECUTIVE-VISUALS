@@ -1,3 +1,49 @@
+# Release-truth checkpoint — 11 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint records feature-branch and CI evidence separately from merged-main, hosted staging acceptance and production acceptance. It does not authorize deployment, migrations, paid execution or infrastructure changes.
+
+## Mainline and release evidence
+
+- The repository's previously recorded mainline checkpoint is stale (8 December). The current main SHA and production deployment were not independently re-verified for this documentation batch; do not infer either from feature branches or CI.
+- The active mainline workflow executor remains SQLite-backed according to the last source audit. The Neon workflow stack is not yet a single PostgreSQL source of truth. Issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains a P0 cutover blocker.
+- Public release remains blocked by durable hosted persistence, isolated auth/database and private-storage round-trip/tenant-isolation acceptance, worker recovery, backup/restore, monitoring, billing/webhook reconciliation and the complete authenticated brief-to-delivery journey. See [productization tracker #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196).
+
+## Current feature stacks — not merged to main
+
+### Series Producer durable OTIO conform
+
+- [PR #1461](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1461) — Batch 538/539 durable append-only conform revisions, approval consumption, idempotency, parent locking and PostgreSQL concurrency/replay tests. Exact-head Quality, Billing and Financial Intelligence passed.
+- [PR #1492](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1492) — Batch 540 shared canonical plan fingerprint. Exact-head Quality, Billing and Financial Intelligence passed.
+- [PR #1493](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1493) — Batch 541 immutable revision-detail restoration into Series Producer. Five workflows passed; the Cloudflare production deployment step was skipped.
+- [PR #1494](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1494) — Batch 542 verifies revision-detail receipts against immutable history metadata. Quality, Neon, Billing and Financial Intelligence passed; a separate Cloudflare workflow was cancelled and is not a pass.
+- [PR #1496](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1496) — Batch 543 restores approvals only when the full canonical plan snapshot matches. At the last recorded checkpoint, Quality and Neon checks were still in progress; do not claim all-green.
+- [PR #1480](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1480) and [PR #1482](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1482) add verified full-history readback and customer-facing integrity checks. Their recorded state remains draft/stacked with CI or browser acceptance outstanding.
+
+These are feature-branch implementation and CI results, not merged-main delivery or hosted staging acceptance. The Series Producer path still requires reviewed additive migration application on isolated staging, authenticated browser acceptance, and proof that the saved revision is visible and usable in the review workspace. No such live acceptance is claimed.
+
+### Aleph 2.0 governed transformation
+
+- [Issue #994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994) tracks the real Neon transformation dependency composition and one governed Aleph 2.0 acceptance run.
+- [PR #1497](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1497) / Batch 234 passed Quality, Neon PostgreSQL financial integration, Billing self-service and Financial Intelligence on the recorded head `acb4a29dc93a75f41b58e712da7bb39d9a5cc04f`. A subsequent privacy-hardening commit `bc10d37ddfafc7b74e9718da781ecdf9a54b67e0` removed enumerable filesystem paths from cleanup errors/receipts; fresh exact-head CI was running at the last update. The earlier pass does not verify that newer head.
+- PR #1457 remains blocked by a diverged dependency stack and overlapping runtime/adapter/test changes. Batches 231–232 add Aleph-only worker startup and canonical private-output read-back verification, but no exact-head pass or live acceptance is claimed for the reconciled full stack.
+- Remaining operator-only acceptance: review/apply additive migrations to isolated staging only after approval; prove private storage read-back and tenant isolation; verify linked-workspace billing readiness; then perform one owner-approved non-production run under an explicit spend ceiling and reconcile exact provider task, private output checksum, QA evidence and customer-credit ledger receipts.
+
+No provider generation, hosted migration, private storage write, billing mutation, staging acceptance, deployment or production change is claimed.
+
+## Competitive capability signal — December 2026
+
+Higgsfield's official changelog describes moment-scoped Editing Room changes, stacked edits and comparison, MAGI-2 multimodal references/native sound, and December model additions. This reinforces the need to finish Executive Visuals' existing timeline/version/asset graph with localized edits, reference-aware continuity, preview-first approval and measured provider economics. Do not infer adapter/API support from competitor UI features or copy proprietary branding/code. Sources: [Higgsfield December changelog](https://higgsfield.ai/creator-hub/changelog/2026-12), [Cinema Studio guide](https://higgsfield.ai/creator-hub/help-center/tools/how-do-i-use-cinema-studio).
+
+## Non-negotiable safety boundary
+
+- Preserve production, Chris's workspace, all existing services, buckets, databases and shared resources.
+- Staging-only verification; no staging restart/redeploy as a data-recovery experiment.
+- No production deploy, production/shared schema migration, merge, destructive cleanup, paid infrastructure, paid provider execution, billing activation or customer-facing launch without the relevant verification and explicit approval.
+- Never put secrets in chat or source control.
+- Report each feature as one of: **implemented on branch**, **exact-head CI verified**, **merged to main**, **staging accepted**, or **production accepted**. These states are not interchangeable.
+
+---
+
 # Current release status — 8 December 2026
 
 **Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
