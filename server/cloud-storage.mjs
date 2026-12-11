@@ -166,7 +166,7 @@ export function createCloudStorage({
       if(typeof signedResult?.signedURL!=="string"||!signedResult.signedURL)throw new Error("Cloud storage did not return a verification URL.");
       const signedPath=signedResult.signedURL.startsWith("/object/")?"/storage/v1"+signedResult.signedURL:signedResult.signedURL;
       const signed=new URL(signedPath,base);
-      if(signed.origin!==base||!signed.pathname.startsWith("/storage/v1/object/sign/"))throw new Error("Cloud storage returned an unsafe verification URL.");
+      if(signed.origin!==base||signed.pathname!=="/storage/v1/object/sign/"+BUCKET+"/"+path)throw new Error("Cloud storage returned an unsafe verification URL.");
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
       const abortFromCaller=()=>controller.abort(externalSignal?.reason);
       externalSignal?.addEventListener("abort",abortFromCaller,{once:true});
@@ -238,7 +238,7 @@ export function createCloudStorage({
         ? "/storage/v1" + result.signedURL
         : result.signedURL;
       const signed = new URL(signedPath, base);
-      if (signed.origin !== base || !signed.pathname.startsWith("/storage/v1/object/sign/")) {
+      if (signed.origin !== base || signed.pathname !== "/storage/v1/object/sign/" + BUCKET + "/" + path) {
         throw new Error("Cloud storage returned an unsafe signed URL.");
       }
       return signed.toString();
