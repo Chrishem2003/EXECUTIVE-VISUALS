@@ -14,8 +14,8 @@ function adapter(overrides = {}) {
   return {
     provider: "google", model: "gemini-omni-1.1-flash",
     async prepareInput(input) { return { prepared: input.requestHash }; },
-    async submit() { return { taskId: "v1_abcdef123456", status: "running" }; },
-    async getStatus() { return { status: "succeeded", outputUrls: ["opaque-output"] }; },
+    async submit() { return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "running" }; },
+    async getStatus() { return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "succeeded", outputUrls: ["opaque-output"] }; },
     ...overrides
   };
 }
@@ -78,7 +78,7 @@ test("shared cloud executor routes a leased job to its exact adapter before subm
 test("does not submit when no exact adapter is registered for the leased job", async () => {
   let submissions = 0;
   const runway = adapter({ provider: "runway", model: "gen4.5",
-    async submit() { submissions++; return { taskId: "runway-task", status: "running" }; }
+    async submit() { submissions++; return { taskId: "runway-task", provider: "runway", model: "gen4.5", status: "running" }; }
   });
   const router = createVideoProviderExecutionRouter({ adapters: [runway] });
   await assert.rejects(() => executeCloudVideoGenerationJob({
