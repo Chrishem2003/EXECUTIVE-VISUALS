@@ -102,6 +102,14 @@ test("rejects Supabase object read-back checksum, size and media-type mismatches
   await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length+1,expectedSha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4"}),error=>error.code==="CLOUD_STORAGE_OBJECT_SIZE_MISMATCH");
 });
 
+
+test("rejects a signed URL that points to a different private object in the same bucket",async()=>{
+ const otherPath=uuid+"/423e4567-e89b-42d3-a456-426614174000/other.mp4";
+ const storage=createCloudStorage({...config,fetchImpl:async()=>response({signedURL:"/object/sign/executive-visuals-media/"+otherPath+"?token=wrong-object"})});
+ await assert.rejects(()=>storage.createSignedUrl(path),/unsafe signed URL/);
+ await assert.rejects(()=>storage.verifyObject(path,{expectedSize:4,expectedSha256:"a".repeat(64),contentType:"video/mp4"}),/unsafe verification URL/);
+});
+
 test("lists an exact asset prefix with Storage List V2 cursor pagination",async()=>{
  const calls=[];
  const storage=createCloudStorage({...config,fetchImpl:async(url,options)=>{
