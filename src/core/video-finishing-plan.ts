@@ -52,6 +52,7 @@ export interface VideoFinishingCheckpoint {
   status: "running" | "succeeded" | "failed";
   providerTaskId?: string;
   outputAssetId?: string;
+  outputPrivate?: boolean;
   outputSha256?: string;
   actualCostMicros?: number;
   costEvidenceId?: string;
@@ -61,7 +62,7 @@ export interface VideoFinishingCheckpoint {
 }
 
 export type VideoFinishingResume =
-  | { status: "ready"; step: CompiledVideoFinishingStep; inputAssetId: string; completedSteps: number }
+  | { status: "ready"; step: CompiledVideoFinishingStep; inputAssetId: string; inputAssetSha256: string; completedSteps: number }
   | { status: "blocked"; reason: string; completedSteps: number }
   | { status: "complete"; outputAssetId: string; outputSha256: string; actualCostMicros: number; completedSteps: number };
 
@@ -249,7 +250,7 @@ export function resolveVideoFinishingResume(
       if (plan.steps.slice(index + 1).some(later => byStep.has(later.id))) {
         return { status: "blocked", reason: "A later stage checkpoint exists while an earlier stage is missing.", completedSteps };
       }
-      return { status: "ready", step, inputAssetId: lastOutput.assetId, completedSteps };
+      return { status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256, completedSteps };
     }
     if (checkpoint.status === "running") {
       return { status: "blocked", reason: "A stage has an unresolved provider task; reconcile its task receipt before retrying.", completedSteps };
@@ -262,6 +263,9 @@ export function resolveVideoFinishingResume(
           !ID.test(String(checkpoint.costEvidenceId || ""))) {
         return { status: "blocked", reason: "Failed stage requires settled usage and explicit retry evidence before it can resume.", completedSteps };
       }
+      if ((checkpoint.actualCostMicros as number) > step.reserveCostMicros) {
+        return { status: "blocked", reason: "A failed stage exceeded its approved per-stage reservation.", completedSteps };
+      }
       actualCostMicros += checkpoint.actualCostMicros as number;
       if (!Number.isSafeInteger(actualCostMicros) || actualCostMicros > plan.budgetMicros) {
         return { status: "blocked", reason: "Reconciled actual provider cost exceeds the approved plan budget.", completedSteps };
@@ -270,11 +274,14 @@ export function resolveVideoFinishingResume(
     }
     if (checkpoint.status !== "succeeded" ||
         !ID.test(String(checkpoint.providerTaskId || "")) ||
-        !ID.test(String(checkpoint.outputAssetId || "")) ||
+        !ID.test(String(checkpoint.outputAssetId || "")) || checkpoint.outputPrivate !== true ||
         !SHA256.test(String(checkpoint.outputSha256 || "")) ||
         !Number.isSafeInteger(checkpoint.actualCostMicros) || (checkpoint.actualCostMicros as number) < 0 ||
         !ID.test(String(checkpoint.costEvidenceId || "")) || checkpoint.usageSettled !== true) {
       return { status: "blocked", reason: "Successful stage requires a private output digest and settled provider usage evidence.", completedSteps };
+    }
+    if ((checkpoint.actualCostMicros as number) > step.reserveCostMicros) {
+      return { status: "blocked", reason: "A completed stage exceeded its approved per-stage reservation.", completedSteps };
     }
     actualCostMicros += checkpoint.actualCostMicros as number;
     if (!Number.isSafeInteger(actualCostMicros) || actualCostMicros > plan.budgetMicros) {
