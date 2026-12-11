@@ -19,7 +19,7 @@ export function canonicalSeasonOtioJson(value: unknown): string {
   }
   if (Array.isArray(value)) {
     const keys = Reflect.ownKeys(value).filter((key) => key !== "length");
-    if (keys.length !== value.length || keys.some((key) => typeof key !== "string" || !/^\\d+$/.test(key))) {
+    if (keys.length !== value.length || keys.some((key) => typeof key !== "string" || !/^\d+$/.test(key))) {
       throw new TypeError("The conform plan contains a sparse or extended array.");
     }
     const items: string[] = [];
