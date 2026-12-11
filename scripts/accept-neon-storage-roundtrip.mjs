@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createNeonObjectStorage } from "../server/neon-object-storage.mjs";
 
+const CANONICAL_STAGING_BUCKET = "executive-visuals-media";
+
 const requiredEnvironment = [
   "NEON_STORAGE_ENDPOINT",
   "NEON_STORAGE_REGION",
@@ -18,6 +20,9 @@ export function requireStagingConfiguration(env = process.env) {
   const missing = requiredEnvironment.filter(name => typeof env[name] !== "string" || !env[name].trim());
   if (missing.length) {
     throw new Error("Private storage acceptance is missing required staging configuration: " + missing.join(", "));
+  }
+  if (env.NEON_STORAGE_BUCKET !== CANONICAL_STAGING_BUCKET) {
+    throw new Error("Private storage acceptance must target the canonical isolated staging bucket.");
   }
 }
 
