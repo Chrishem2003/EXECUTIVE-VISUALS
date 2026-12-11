@@ -35,7 +35,7 @@
     "verify:workflow-executor": "node scripts/verify-workflow-executor.mjs",
     "verify:workflow-run": "node scripts/verify-workflow-run.mjs",
     "verify:deployment": "node scripts/verify-deployment.mjs",
-    "verify:queue": "node scripts/verify-queue-leases.mjs",
+    "verify:queue": "node scripts/verify-queue-leases.mjs && node --test server/tests/queue-neon-exclusion.test.mjs",
     "verify:b2-cleanup": "node --test server/tests/b2-multipart-cleanup-worker.test.mjs server/tests/b2-multipart-upload-store.test.mjs",
     "verify:cloud-queue": "node --test server/tests/cloud-video-worker.test.mjs server/tests/luma-ray32-video-adapter.test.mjs server/tests/luma-actual-cost-resolver.test.mjs server/tests/cloud-queue.test.mjs server/tests/cloud-storage.test.mjs server/tests/backblaze-b2-storage.test.mjs server/tests/b2-multipart-upload-store.test.mjs server/tests/b2-multipart-upload-api.test.mjs server/tests/b2-multipart-upload-migration.test.mjs server/tests/backblaze-b2-integration.test.mjs server/tests/cloud-worker.test.mjs server/tests/cloud-assets.test.mjs server/tests/cloud-publication-sql-contract.test.mjs server/tests/cloud-publication-audit.test.mjs server/tests/cloud-publication-audit-api.test.mjs server/tests/cloud-publication-cleanup.test.mjs server/tests/cloud-publication-cleanup-worker.test.mjs server/tests/cloud-asset-auth.test.mjs server/tests/cloud-asset-service.test.mjs server/tests/cloud-media-io.test.mjs server/tests/cloud-media-executor.test.mjs server/tests/cloud-media-output-validation.test.mjs server/tests/cloud-media-worker.test.mjs server/tests/cloud-timelines.test.mjs server/tests/cloud-timeline-executor.test.mjs server/tests/cloud-timeline-worker.test.mjs server/tests/cloud-ffmpeg-timeline-renderer.test.mjs server/tests/cloud-timeline-api.test.mjs server/tests/cloud-media-jobs-api.test.mjs server/tests/timeline-revision-history.test.mjs server/tests/cloud-projects.test.mjs server/tests/cloud-worker-process.test.mjs server/tests/cloud-media-health.test.mjs && npm run verify:b2-upload-client && npm run verify:b2-cleanup && npm run verify:neon-storage",
     "verify:ai-workflow": "node scripts/verify-ai-workflow.mjs",
@@ -144,7 +144,7 @@
     "verify:timeline-transitions": "node --experimental-strip-types --test server/tests/timeline-transitions.test.mjs server/tests/timeline-transition-validation.test.mjs server/tests/cloud-video-transitions.test.mjs",
     "verify:cloud-staging-runtime": "node scripts/verify-cloud-staging-runtime.mjs",
     "verify:creative-artifacts": "node --test server/tests/creative-project-artifacts.test.mjs server/tests/creative-project-artifacts-postgres.test.mjs server/tests/creative-director-api.test.mjs server/tests/storyboard-compiler-api.test.mjs",
-    "verify:neon-storage": "node --test server/tests/neon-object-storage.test.mjs server/tests/cloud-asset-service.test.mjs",
+    "verify:neon-storage": "node --test server/tests/neon-object-storage.test.mjs server/tests/cloud-asset-service.test.mjs server/tests/cloud-asset-auth.test.mjs server/tests/cloud-asset-project-scope.test.mjs server/tests/cloud-assets.test.mjs server/tests/neon-storage-roundtrip-acceptance.test.mjs",
     "verify:neon-postgres": "node --test server/tests/runway-model-router-video-adapter.test.mjs server/tests/neon-customer-credit-policy.test.mjs server/tests/neon-staging-provider-adapters.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/luma-provider-file-service.test.mjs server/tests/runway-source-asset-resolver.test.mjs server/tests/cloud-video-provider-worker-composition.test.mjs server/tests/runway-cloud-video-adapter.test.mjs server/tests/cloud-video-generation-executor.test.mjs server/tests/cloud-video-worker.test.mjs server/tests/neon-postgres-queue.test.mjs server/tests/neon-queued-cancellation.test.mjs server/tests/neon-postgres-video-submissions.test.mjs server/tests/neon-postgres-video-financials.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-postgres-pool-runtime.test.mjs server/tests/neon-cloud-video-worker.test.mjs server/tests/cloud-video-worker-process.test.mjs server/tests/neon-postgres-video-enqueue.test.mjs server/tests/cloud-video-enqueue.test.mjs server/tests/neon-postgres-video-approvals.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-timeline-api.test.mjs server/tests/workflow-cloud-video-bridge.test.mjs",
     "verify:neon-runtime": "node --test server/tests/neon-staging-runtime.test.mjs",
     "verify:campaign-delivery-pack": "node --test server/tests/campaign-delivery-pack.test.mjs",
@@ -153,7 +153,8 @@
     "verify:cinematic-shot-design": "node --experimental-strip-types --test server/tests/cinematic-shot-design.test.mjs",
     "verify:series-production-preflight": "node --experimental-strip-types --test server/tests/series-production-preflight.test.mjs",
     "verify:campaign-sensitivity": "node --experimental-strip-types --test server/tests/campaign-sensitivity.test.mjs",
-    "verify:campaign-performance-import": "node --experimental-strip-types --test server/tests/campaign-performance-import.test.mjs"
+    "verify:campaign-performance-import": "node --experimental-strip-types --test server/tests/campaign-performance-import.test.mjs",
+    "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
