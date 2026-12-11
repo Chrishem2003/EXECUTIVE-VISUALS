@@ -114,3 +114,24 @@ test("reads the migration ledger inside a read-only transaction and always relea
   ]);
   assert.equal(pool.state.released, true);
 });
+
+test("rolls back a failed ledger read and releases the client", async () => {
+  const state = { queries: [], released: false };
+  const pool = {
+    connect: async () => ({
+      async query(sql) {
+        state.queries.push(String(sql));
+        if (String(sql).startsWith("SELECT migration_name")) throw new Error("ledger unavailable");
+        return { rows: [] };
+      },
+      release() { state.released = true; }
+    })
+  };
+  await assert.rejects(() => readAppliedNeonMigrations(pool), /ledger unavailable/);
+  assert.deepEqual(state.queries, [
+    "BEGIN READ ONLY",
+    "SELECT migration_name, source_git_blob_sha FROM executive_visuals.schema_migrations ORDER BY migration_name",
+    "ROLLBACK"
+  ]);
+  assert.equal(state.released, true);
+});
