@@ -10,7 +10,7 @@ The durable cloud-video executor now validates the complete submission receipt b
 
 Any missing or mismatched field is treated as an ambiguous paid submission: the executor marks the ledger unknown and requires reconciliation. It does not persist the untrusted task ID, poll it, retry the paid POST, settle credits or ingest outputs.
 
-Runway, FAL and Google Omni submission adapters now return the provider/model identity tuple. Luma already returned it. Together with Batch 246, both submission and polling boundaries now independently bind the task to the same provider and model.
+Runway, FAL and Google Omni submission adapters now return the provider/model identity tuple. Luma already returned it. Together with Batch 246, both submission and polling boundaries now independently bind the task to the same provider and model. A mismatched polling receipt is quarantined by the worker rather than treated as an ordinary generation failure.
 
 ## Regression coverage
 
