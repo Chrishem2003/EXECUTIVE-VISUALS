@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { compileVideoFinishingPlan, resolveVideoFinishingResume } from "../../src/core/video-finishing-plan.ts";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const source = {
+  assetId: "source-asset-01",
+  ownerId: "owner-01",
+  projectId: "project-01",
+  sha256: "a".repeat(64),
+  durationSeconds: 12.5
+};
+const stage = (id, kind, estimatedCostMicros = 1000, reserveCostMicros = 1200) => ({
+  id, kind, provider: "runway", model: kind === "edit" ? "aleph2" : "ruby",
+  estimatedCostMicros, reserveCostMicros
+});
+async function plan(steps = [stage("edit-01", "edit"), stage("upscale-01", "upscale"), stage("fps-01", "frame-rate"), stage("hdr-01", "hdr")]) {
+  return compileVideoFinishingPlan({ planId: "campaign-01", revision: 2, source, steps, budgetMicros: 10000 });
+}
+function checkpoint(compiled, stepId, overrides = {}) {
+  const step = compiled.steps.find(item => item.id === stepId);
+  return {
+    planHash: compiled.planHash, stepId, idempotencyKey: step.idempotencyKey,
+    status: "succeeded", providerTaskId: "task-" + stepId,
+    outputAssetId: "output-" + stepId, outputSha256: "b".repeat(64),
+    actualCostMicros: 900, costEvidenceId: "usage-" + stepId, usageSettled: true,
+    ...overrides
+  };
+}
+
+test("compiles a deterministic immutable plan with chained source and checkpoint inputs", async () => {
+  const first = await plan();
+  const second = await plan();
+  assert.equal(first.planHash, second.planHash);
+  assert.equal(first.steps[0].input.kind, "source");
+  assert.equal(first.steps[1].input.kind, "checkpoint");
+  assert.equal(first.steps[1].input.stageId, "edit-01");
+  assert.equal(first.steps[0].idempotencyKey, "video-finish:campaign-01:2:edit-01");
+  assert.equal(first.reservedMicros, 4800);
+});
+
+test("rejects reservations below estimate and plans above the approved budget", async () => {
+  await assert.rejects(() => plan([stage("edit-01", "edit", 2000, 1000)]), /reservation cannot be lower/);
+  await assert.rejects(() => compileVideoFinishingPlan({
+    planId: "campaign-01", revision: 1, source,
+    steps: [stage("edit-01", "edit", 6000, 6000), stage("upscale-01", "upscale", 6000, 6000)],
+    budgetMicros: 10000
+  }), /exceeds the approved plan budget/);
+});
+
+test("rejects out-of-order stages and HDR that is not terminal", async () => {
+  await assert.rejects(() => plan([stage("upscale-01", "upscale"), stage("edit-01", "edit")]), /out of order/);
+  await assert.rejects(() => plan([stage("hdr-01", "hdr"), stage("upscale-01", "upscale")]), /HDR conversion is a terminal/);
+});
+
+test("rejects unverified source digests and unsafe option values", async () => {
+  await assert.rejects(() => compileVideoFinishingPlan({
+    planId: "campaign-01", revision: 1, source: { ...source, sha256: "not-a-digest" },
+    steps: [stage("edit-01", "edit")], budgetMicros: 5000
+  }), /verified SHA-256/);
+  const cyclic = {}; cyclic.self = cyclic;
+  await assert.rejects(() => plan([{ ...stage("edit-01", "edit"), options: cyclic }]), /plain JSON objects|canonical JSON/);
+});
+
+test("resumes at the first missing step using the prior private output checkpoint", async () => {
+  const compiled = await plan();
+  const result = resolveVideoFinishingResume(compiled, [checkpoint(compiled, "edit-01")]);
+  assert.equal(result.status, "ready");
+  if (result.status !== "ready") return;
+  assert.equal(result.step.id, "upscale-01");
+  assert.equal(result.inputAssetId, "output-edit-01");
+  assert.equal(result.completedSteps, 1);
+});
+
+test("blocks replay when a provider task is unresolved or checkpoint plan identity differs", async () => {
+  const compiled = await plan();
+  const running = resolveVideoFinishingResume(compiled, [checkpoint(compiled, "edit-01", { status: "running" })]);
+  assert.equal(running.status, "blocked");
+  assert.match(running.reason, /unresolved provider task/);
+  const wrongPlan = resolveVideoFinishingResume(compiled, [checkpoint(compiled, "edit-01", { planHash: "c".repeat(64) })]);
+  assert.equal(wrongPlan.status, "blocked");
+  assert.match(wrongPlan.reason, /different immutable plan revision/);
+});
+
+test("blocks later checkpoints when an earlier stage is missing and rejects duplicate stage receipts", async () => {
+  const compiled = await plan();
+  const gap = resolveVideoFinishingResume(compiled, [checkpoint(compiled, "upscale-01")]);
+  assert.equal(gap.status, "blocked");
+  assert.match(gap.reason, /later stage checkpoint/);
+  const duplicate = resolveVideoFinishingResume(compiled, [
+    checkpoint(compiled, "edit-01"), checkpoint(compiled, "edit-01")
+  ]);
+  assert.equal(duplicate.status, "blocked");
+});
+
+test("requires reconciled cost evidence before retrying a failed stage", async () => {
+  const compiled = await plan();
+  const failed = checkpoint(compiled, "edit-01", {
+    status: "failed", retryable: true, usageSettled: false, failureEvidenceId: "failure-01"
+  });
+  const blocked = resolveVideoFinishingResume(compiled, [failed]);
+  assert.equal(blocked.status, "blocked");
+  const settled = resolveVideoFinishingResume(compiled, [checkpoint(compiled, "edit-01", {
+    status: "failed", retryable: true, usageSettled: true, failureEvidenceId: "failure-01"
+  })]);
+  assert.equal(settled.status, "ready");
+  if (settled.status === "ready") assert.equal(settled.step.id, "edit-01");
+});
+
+test("returns the final derivative only after every stage has a valid private output and settled cost receipt", async () => {
+  const compiled = await plan();
+  const result = resolveVideoFinishingResume(compiled, compiled.steps.map(step => checkpoint(compiled, step.id)));
+  assert.deepEqual(result, {
+    status: "complete", outputAssetId: "output-hdr-01", outputSha256: "b".repeat(64),
+    actualCostMicros: 3600, completedSteps: 4
+  });
+});
+
+test("blocks actual spend above the approved budget", async () => {
+  const compiled = await plan();
+  const receipts = compiled.steps.map(step => checkpoint(compiled, step.id, { actualCostMicros: 3000 }));
+  const result = resolveVideoFinishingResume(compiled, receipts);
+  assert.equal(result.status, "blocked");
+  assert.match(result.reason, /exceeds the approved plan budget/);
+});
