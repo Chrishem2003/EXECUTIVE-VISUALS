@@ -261,8 +261,8 @@ export async function createNeonStagingRuntime({
         batch178Persistence: batch178Status || { configured: false, ready: false },
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
-          storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true &&
-            Boolean(storage?.checkReadiness && storage?.verifyObject) && storageStatus?.ready === true,
+          storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
+          privateStorageReady: Boolean(storage?.checkReadiness && storage?.verifyObject) && storageStatus?.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           runtimeReady: Boolean(storage?.checkReadiness && storage?.verifyObject && storageStatus?.ready === true &&
             ((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true")),
@@ -272,7 +272,6 @@ export async function createNeonStagingRuntime({
           roleKind: workflowExecutionStatus.roleKind,
           blocker: workflowExecutionStatus.ready !== true ? (workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY")
              : workflowAssetStatus.ready !== true ? "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"
-            : !storage?.verifyObject || storageStatus?.ready !== true ? "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"
             : !(workflowWorker && workflowWorkerProcess) && env.NEON_WORKFLOW_WORKER_RELEASE_READY !== "true" ? (env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED")
             : env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED !== "true" ? "NEON_WORKFLOW_DISPATCH_DISABLED" : null,
           blockers: Object.freeze(workflowExecutionStatus.ready !== true
@@ -280,6 +279,7 @@ export async function createNeonStagingRuntime({
             : [...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
               ...(storage?.verifyObject && storageStatus?.ready === true ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
               ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true"?[]:["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
+              ...(storage?.checkReadiness && storage?.verifyObject && storageStatus?.ready === true ? [] : ["NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"]),
               ...((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true" ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
               "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED","WORKFLOW_USAGE_SETTLEMENT_NOT_PORTED",
               ...(env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"?[]:["NEON_WORKFLOW_DISPATCH_DISABLED"])]),
