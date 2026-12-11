@@ -519,7 +519,7 @@ export function createRunwayCloudVideoAdapter({
             ...(typeof input.fpsBoost === "boolean" ? { fpsBoost: input.fpsBoost } : {})
           }
         });
-        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued" };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
       if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
         const promptLimit = selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
@@ -688,7 +688,7 @@ export function createRunwayCloudVideoAdapter({
         submission: true,
         body: payload
       });
-      return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued" };
+      return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
     },
 
     async getStatus(providerTaskId) {
