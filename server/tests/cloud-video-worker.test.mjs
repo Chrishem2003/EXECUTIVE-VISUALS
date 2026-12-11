@@ -30,7 +30,7 @@ function fixture(retryAfterSeconds, code = "VIDEO_PROVIDER_POLL_DEFERRED") {
   return { calls, queue, enqueue, execute };
 }
 
-test("cloud video worker quarantines mismatched provider task receipts", async () => {
+test("cloud video worker quarantines provider task identity mismatches", async () => {
   const f = fixture(undefined, "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH");
   const result = await runCloudVideoWorkerCycle({
     ...f, workerId: "worker-1", heartbeatIntervalMs: 1000, execute: f.execute
