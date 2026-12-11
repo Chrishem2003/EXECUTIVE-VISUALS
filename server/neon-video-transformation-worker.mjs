@@ -113,30 +113,35 @@ export function createNeonVideoTransformationWorker({
    onEvent({type:"video.transformation.started",jobId:job.id,workerId});
    try{
     await assertQueueLease();
-    const authorized=await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,jobType:job.job_type,operation:"execute"});
+    let transformationInput=job.input??job.input_json;
+    if(typeof transformationInput==="string"){try{transformationInput=JSON.parse(transformationInput);}catch{throw fail("Transformation job input is invalid JSON.","TRANSFORMATION_JOB_INPUT_INVALID");}}
+    const selectedAdapterId=typeof transformationInput?.adapterId==="string"?transformationInput.adapterId:"";
+    if(!selectedAdapterId||!adapters[selectedAdapterId])throw fail("Transformation job does not select a registered adapter for authorization.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
+    const authorizationContext=(operation,adapterId=selectedAdapterId)=>({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,jobType:job.job_type,adapterId,operation});
+    const authorized=await authorizeJob(authorizationContext("execute"));
     if(authorized!==true)throw fail("Owner/project authorization failed; transformation execution is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     const guardedAdapters=Object.fromEntries(Object.entries(adapters).map(([adapterId,adapter])=>[adapterId,Object.freeze({
      provider:adapter.provider,model:adapter.model,capabilities:adapter.capabilities,
      async submit(args){
       await assertQueueLease();
-      const context={ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,jobType:job.job_type,adapterId,operation:"submit"};
+      const context=authorizationContext("submit",adapterId);
       if(await authorizeJob(context)!==true||await authorizeSubmit(context)!==true)
        throw fail("Independent owner/project provider-submit authorization failed; provider dispatch is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       return adapter.submit({...args,job});
      },
-     async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll({...args,job});},
-     async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download({...args,job});}
+     async poll(args){await assertQueueLease();if(await authorizeJob(authorizationContext("poll",adapterId))!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll({...args,job});},
+     async download(args){await assertQueueLease();if(await authorizeJob(authorizationContext("download",adapterId))!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download({...args,job});}
     })]));
     const guardedMediaIO=Object.freeze({
      async prepareInput(args){
       await assertQueueLease();
-      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"prepare_private_input"})!==true)
+      if(await authorizeJob(authorizationContext("prepare_private_input"))!==true)
        throw fail("Private input authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       return mediaIO.prepareInput(args);
      },
      async publish(args){
       await assertQueueLease();
-      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"publish_private_output"})!==true)
+      if(await authorizeJob(authorizationContext("publish_private_output"))!==true)
        throw fail("Private output publication authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       return mediaIO.publish(args);
      }
@@ -144,14 +149,14 @@ export function createNeonVideoTransformationWorker({
     const guardedVisualQa=Object.freeze({
      async inspect(args){
       await assertQueueLease();
-      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"visual_qa"})!==true)
+      if(await authorizeJob(authorizationContext("visual_qa"))!==true)
        throw fail("Visual QA authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       return visualQa.inspect(args);
      }
     });
     const guardedCostResolver=async args=>{
      await assertQueueLease();
-     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"reconcile_actual_cost"})!==true)
+     if(await authorizeJob(authorizationContext("reconcile_actual_cost"))!==true)
       throw fail("Actual-cost reconciliation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
      return resolveActualCost({...args,job});
     };
@@ -161,7 +166,7 @@ export function createNeonVideoTransformationWorker({
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
     if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
-    if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"settle_customer_credits"})!==true)
+    if(await authorizeJob(authorizationContext("settle_customer_credits"))!==true)
      throw fail("Customer-credit settlement authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     await assertQueueLease();
     let settlement;
