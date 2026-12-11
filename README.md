@@ -1,36 +1,37 @@
-# Current release status — 8 December 2026
+# Current release status — 11 December 2026
 
-**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
+**Public release decision: NOT APPROVED.** This is a source/CI and read-only infrastructure checkpoint. It is not evidence of a completed production cutover or live staging acceptance.
 
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (latest repository read on 8 December 2026). **Latest production deployment:** not re-verified in this checkpoint; do not infer deployment from the current GitHub main SHA.
+**Repository main observed for the 11 December audit:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511`. The production Render service was last recorded live on that commit in the 11 December infrastructure review; the current deployment was not re-queried during this implementation batch. The canonical staging Render service remains on its older manually controlled branch. Do not infer that any open PR below is deployed.
 
 ## Verified implementation status
 
-- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports the SQLite-backed `db.mjs` helpers and performs synchronous SQLite reads/writes for workflow runs, node runs, project workspace context, asset authorization and model usage. The separate Neon runtime and cloud workers do not yet replace the API workflow dispatcher. See [workflow cutover blocker #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
-- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The public customer path must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests all work together.
-- The latest workflow implementation stack is still open and unmerged: [#1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332), [#1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337), [#1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339), [#1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) and [#1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341). Review stack order and exact base/head relationships before merging.
-- Batch 449 PR #1341 adds a gated FFmpeg-to-Neon workflow adapter. At the 8 December 2026 audit, its exact head had 22 successful checks, 8 queued/in progress, 1 skipped and no reported failures. This is **pending CI**, not a passing exact-head run. Its runtime adapter factory still requires a real staging composition with the tenant-scoped asset repository, cloud-media executor and durable compute-cost settlement callback.
-- PR #1337 latest exact-head CI now has a successful current run: 33 checks passed and 1 was skipped. A separate earlier attempt on the same head had 27 cancelled jobs; those cancellations are historical and are not the latest run result. Live private-storage upload/read-back and tenant-isolation acceptance are still outstanding. A green code build alone is not live storage acceptance.
-- The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. No redeploy/restart or new export endpoint is an acceptable recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or an independently verified host-support recovery path.
+- **Queue ownership boundary — PR #1503 / Batch 240:** all seven inspected exact-head workflows passed. It isolates legacy SQLite `workflow.execute` jobs from the Neon queue while preserving ordinary media jobs. PR #1518 / Batch 249 stacks on it and repeats the exclusion predicate in the conditional lease UPDATEs for both claim and expired-lease recovery; its five exact-head workflows passed.
+- **Private storage acceptance harness — PR #1519 / Batch 250:** all eight exact-head workflows passed, including Quality, Neon financial integration, Billing, Financial Intelligence, Release Integration, Remediation and Google Drive recovery. The manual acceptance workflow is deliberately not dispatched. No staging object was written, read or deleted. The harness requires explicit `confirm_staging_write=true`, staging-only scope, the canonical bucket `executive-visuals-media`, the isolated Neon branch endpoint prefix and region `us-east-2`.
+- **Provider task identity chain:** PRs #1508, #1509, #1512 and #1516 have passing exact-head Quality, Billing and Financial Intelligence checks. Their branches remain stacked and unmerged. Superseded cancelled runs are historical; only the final-head passing runs are counted.
+- **Read-only migration ledger verification — PR #1505 / Batch 242:** its inspected exact-head Quality, Neon financial integration, Billing and Financial Intelligence checks passed. It remains stacked on the provider-authorization branch and does not apply migrations.
+- **Aleph runtime composition remains blocked:** PR #1457 / Batch 213 is still draft and non-mergeable. The worker's default provider registry still fails closed without the real `provider.transformationDependencies` bundle. PRs #991–#993 remain open draft work; no live governed Aleph run is claimed.
+- **The mainline API workflow cutover is incomplete:** issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains open. The active main API executor still has SQLite-backed workflow state, asset authorization and usage paths. Passing isolated Neon worker tests does not establish one PostgreSQL source of truth.
+- **Productization remains open:** [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The complete brief-to-delivery customer journey, project-level margin visibility, billing acceptance and live operational readiness are not yet accepted.
 
 ## Release blockers that remain
 
-1. One PostgreSQL source of truth for workflow runs, nodes, approvals, cancellation, recovery, workspace context, asset authorization, usage and cost accounting; no SQLite fallback or dual-write.
-2. Durable queue/worker lease, heartbeat, fencing, retries, cancellation, crash recovery and duplicate-delivery acceptance.
-3. Private object-storage upload/read-back, tenant isolation, revocation, publication and recovery acceptance on the canonical staging service.
-4. Exact provider quote → explicit approval → reservation → execution → actual-cost settlement/refund/release with idempotent ledger evidence.
-5. Complete customer journey: brief → editable storyboard → approved generation → private assets → timeline → finishing/QC → client review → delivery receipt.
-6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, tested backups/restore and operational alert delivery.
-7. Fresh exact-head CI and manual staging acceptance for every release-critical stack.
+1. One durable application source of truth for workflow runs, nodes, approvals, cancellation, recovery, workspace context, asset authorization, usage and costs; remove active SQLite fallbacks without dual-writing.
+2. Real default-off Aleph transformation dependency composition from the existing validated provider/storage/authorization objects; private source reads, output publication, real visual QA and task-bound actual-cost settlement.
+3. Operator-approved additive transformation migrations 0019–0021 on the isolated staging database, only after reviewed migration/source alignment and explicit approval. They are not applied.
+4. Manual private-storage round-trip and tenant-isolation acceptance on canonical staging.
+5. One explicitly approved non-production provider run with a fixed spend ceiling and exact quote, reservation, task receipt, actual-cost settlement and private output evidence.
+6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, backup/restore rehearsal and operational alert delivery.
+7. Customer-facing editor integration: brief, storyboard, shot references, timeline, version comparison, review, finishing/QC and delivery receipt, all backed by real persisted domain paths.
 
 ## Safety and deployment boundary
 
-- Keep the existing production + canonical staging service architecture. Do not add services or paid infrastructure.
-- No production deploy, production schema change, shared database migration, staging restart, paid provider execution, public uploads or live checkout is authorized by this checkpoint.
-- Do not request or place secrets in chat or source control.
+- Keep the existing production + one canonical staging service architecture. No extra services, paid infrastructure or plan upgrades.
+- No production deploy, production schema change, staging restart, hosted migration, paid provider generation, public uploads or live checkout is authorized by this checkpoint.
+- Do not place secrets in chat or source control.
 - Mark each capability separately as **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
 
-Historical checkpoints below are retained for audit context; the dated status above supersedes their older "current" labels.
+Historical checkpoints below are retained for audit context; this dated status supersedes older "current" labels.
 
 ---
 
