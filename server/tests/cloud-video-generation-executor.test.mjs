@@ -214,9 +214,9 @@ test("cloud executor rejects unsafe provider polling intervals", async () => {
 });
 
 test("cloud executor quarantines failed Veo tasks until potentially billable usage is reconciled", async () => {
-  const f = fixture({ state: "submitted", status: {
-    taskId, status: "failed", failure: "Input moderation rejected the task.",
-    failureCode: "RUNWAY_TASK_FAILED"
+  const f = fixture({ state: "submitted", rawStatus: true, status: {
+    taskId, provider: "runway", model: "veo3.1", status: "failed",
+    failure: "Input moderation rejected the task.", failureCode: "RUNWAY_TASK_FAILED"
   }});
   const veoJob = { ...job, input: { ...job.input, model: "veo3.1" } };
   const veoAdapter = { ...f.adapter, model: "veo3.1" };
