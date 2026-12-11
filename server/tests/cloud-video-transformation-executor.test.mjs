@@ -22,7 +22,7 @@ function fixture(overrides={}){
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
   submit:async()=>{calls.push("submit");return {taskId:"provider-task-1",submittedAt:"2026-12-01T00:00:00.000Z"};},
-  poll:async()=>{calls.push("poll");return {taskId:"provider-task-1",provider:"test-provider",model:"test-model",status:"SUCCEEDED"};},
+  poll:async({taskId}={})=>{calls.push("poll");return {taskId,provider:"test-provider",model:"test-model",status:"SUCCEEDED"};},
   download:async()=>{calls.push("download");return {providerTaskId:"provider-task-1",provider:"test-provider",model:"test-model",bytes:Buffer.from("video")};}};
  const tasks={
   reserveSubmission:async()=>{calls.push("reserve");return task;},
