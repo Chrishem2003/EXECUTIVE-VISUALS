@@ -239,7 +239,7 @@ test("blocks a completed stage whose actual cost exceeds its reservation", async
     checkpoint(compiled, "edit-01", { actualCostMicros: 5000 })
   ]);
   assert.equal(result.status, "blocked");
-  assert.match(result.reason, /exceeded its approved per-stage reservation/);
+  assert.match(result.reason, /exceeded its approved reservation/);
 });
 
 test("blocks an output receipt that does not prove private publication", async () => {
