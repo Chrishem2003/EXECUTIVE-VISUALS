@@ -152,6 +152,9 @@ export function createFalAsyncVideoClient({
       if (!data || typeof data !== "object" || Array.isArray(data) || !["IN_QUEUE", "IN_PROGRESS", "COMPLETED"].includes(data.status)) {
         throw fail("FAL returned an unknown task state.", "VIDEO_GATEWAY_INVALID_RESPONSE");
       }
+      if (typeof data.request_id !== "string" || data.request_id !== descriptor.requestId) {
+        throw fail("FAL status receipt does not match the persisted provider request ID.", "VIDEO_GATEWAY_TASK_ID_MISMATCH");
+      }
       return Object.freeze({
         ...descriptor,
         status: data.status,
