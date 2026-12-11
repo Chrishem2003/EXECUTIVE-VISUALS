@@ -125,6 +125,32 @@ test("accepts an exact provider task model receipt and preserves compatibility w
   });
 });
 
+test("rejects a provider task status whose model differs from the selected adapter", async () => {
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify({ id, model: "seedance2_5", status: "RUNNING" }))
+  });
+  await assert.rejects(
+    () => adapter.getStatus(id),
+    error => error.code === "RUNWAY_TASK_MODEL_MISMATCH"
+  );
+});
+
+test("accepts an exact provider task model receipt and preserves compatibility when model is omitted", async () => {
+  let current = { id, model: "gen4.5", status: "RUNNING" };
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify(current))
+  });
+  assert.deepEqual(await adapter.getStatus(id), {
+    taskId: id, provider: "runway", model: "gen4.5", status: "running"
+  });
+  current = { id, status: "RUNNING" };
+  assert.deepEqual(await adapter.getStatus(id), {
+    taskId: id, provider: "runway", model: "gen4.5", status: "running"
+  });
+});
+
 test("maps queued, running and succeeded task states and exposes only HTTPS output URLs", async () => {
   let current = { id, status: "PENDING" };
   const adapter = createRunwayCloudVideoAdapter({ ...base, fetchImpl: async () => new Response(JSON.stringify(current)) });
