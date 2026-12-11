@@ -104,8 +104,8 @@ export async function createNeonStagingRuntime({
         typeof quoteCustomerCredits !== "function")) {
       throw new Error("Neon video worker composition requires adapters, authorization, worker identity and the server-side customer-credit quote policy together.");
     }
-    if (workerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
-      throw new Error("Neon video worker composition requires explicitly configured private object storage with a readiness probe.");
+    if (workerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function" || typeof storage?.verifyObject !== "function")) {
+      throw new Error("Neon video worker composition requires private object storage with readiness and independent object read-back verification.");
     }
     const workerRuntime = { backend: "neon-postgres", branch: stagingBranchName,
       queue, submissions, financials, customerCredits: financials };
@@ -153,8 +153,8 @@ export async function createNeonStagingRuntime({
         typeof resolvedTransformationWorkerId !== "string" || !resolvedTransformationWorkerId.trim())) {
       throw new Error("Neon transformation worker requires explicit adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
     }
-    if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
-      throw new Error("Neon transformation worker requires explicitly configured private object storage with a readiness probe.");
+    if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function" || typeof storage?.verifyObject !== "function")) {
+      throw new Error("Neon transformation worker requires private object storage with readiness and independent object read-back verification.");
     }
     if (transformationWorkerRequested) {
       transformationAdapterRegistry = Object.fromEntries(resolvedTransformationAdapters.map(adapter => [adapter.id, adapter]));
@@ -187,6 +187,9 @@ export async function createNeonStagingRuntime({
         videoApprovals, batch178Repositories, workflowAssets
       });
     }
+    if (workflowWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function" || typeof storage?.verifyObject !== "function")) {
+      throw new Error("Neon workflow worker requires private object storage with readiness and independent object read-back verification.");
+    }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
       throw new Error("Neon workflow worker requires an explicit node executor, project authorization contract and worker identity.");
     }
@@ -207,6 +210,9 @@ export async function createNeonStagingRuntime({
     const resolvedDubbingWebhookWorkerId = dubbingWebhookWorkerId || (typeof workerId === "string" ? workerId + "-dubbing" : null);
     let dubbingWebhookRuntime = null;
     if (dubbingWebhookWorkerRequested) {
+      if (!includeStorage || typeof storage?.checkReadiness !== "function" || typeof storage?.verifyObject !== "function") {
+        throw new Error("ElevenLabs dubbing webhook worker requires private object storage with readiness and independent object read-back verification.");
+      }
       if (typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim() || resolvedDubbingWebhookWorkerId.length > 128) {
         throw new Error("ElevenLabs dubbing webhook worker requires a bounded dedicated worker identity.");
       }
@@ -242,11 +248,12 @@ export async function createNeonStagingRuntime({
         endpointId: stagingIdentity.endpointId || null,
         databaseName: stagingIdentity.databaseName || null,
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true),
+          (!storage || storageStatus?.ready === true && typeof storage.verifyObject === "function") &&
+          (!transformationWorkerRequested || transformationStatus.ready === true),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
+          approvalStatus?.ready === true && Boolean(storage?.checkReadiness && storage?.verifyObject) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          Boolean(videoWorker && workerProcess && storage?.checkReadiness) && storageStatus?.ready === true,
+          Boolean(videoWorker && workerProcess && storage?.checkReadiness && storage?.verifyObject) && storageStatus?.ready === true,
         queue: queueStatus,
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
@@ -254,7 +261,8 @@ export async function createNeonStagingRuntime({
         batch178Persistence: batch178Status || { configured: false, ready: false },
         workflowExecution: Object.freeze({
           backend: "neon-postgres",
-          storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
+          storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true &&
+            Boolean(storage?.checkReadiness && storage?.verifyObject) && storageStatus?.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           runtimeReady: Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true"),
           dispatchReady: env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
