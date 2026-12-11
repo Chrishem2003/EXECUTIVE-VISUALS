@@ -85,6 +85,56 @@ test("Luma adapter validates completed output URLs and reports provider failures
   assert.equal(failed.model, "ray-3.2");
 });
 
+test("binds queued, billing-pending and succeeded states to Luma task identity", async () => {
+  let body = { id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e", state: "queued" };
+  const adapter = createLumaRay32Adapter({
+    apiKey: "test-secret",
+    now: () => Date.parse("2026-11-15T15:00:00.000Z"),
+    billingSettlementMaxWaitMs: 600000,
+    fetchImpl: async () => response(body)
+  });
+  const queued = await adapter.getStatus(body.id);
+  assert.equal(queued.taskId, body.id);
+  assert.equal(queued.provider, "luma");
+  assert.equal(queued.model, "ray-3.2");
+  assert.equal(queued.status, "queued");
+
+  body = {
+    id: body.id, model: "ray-3.2", state: "completed",
+    created_at: "2026-11-15T14:59:00.000Z",
+    output: [{ type: "video", url: "https://cdn.example.test/out.mp4?sig=temporary" }],
+    usage: { credits_charged: null }
+  };
+  const pending = await adapter.getStatus(body.id, { job: { attempt_count: 2 } });
+  assert.equal(pending.taskId, body.id);
+  assert.equal(pending.provider, "luma");
+  assert.equal(pending.model, "ray-3.2");
+  assert.equal(pending.status, "running");
+  assert.equal(pending.billingPending, true);
+
+  body = { ...body, usage: { credits_charged: 100 } };
+  const succeeded = await adapter.getStatus(body.id);
+  assert.equal(succeeded.taskId, body.id);
+  assert.equal(succeeded.provider, "luma");
+  assert.equal(succeeded.model, "ray-3.2");
+  assert.equal(succeeded.status, "succeeded");
+});
+
+test("rejects a Luma task record whose reported model conflicts with Ray 3.2", async () => {
+  const adapter = createLumaRay32Adapter({
+    apiKey: "test-secret",
+    fetchImpl: async () => response({
+      id: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+      model: "ray-2",
+      state: "queued"
+    })
+  });
+  await assert.rejects(
+    () => adapter.getStatus("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+    error => error.code === "LUMA_VIDEO_MODEL_MISMATCH"
+  );
+});
+
 test("Luma adapter requires server credentials and bounds generation identifiers", async () => {
   assert.throws(() => createLumaRay32Adapter({ apiKey: "" }), error => error.code === "LUMA_VIDEO_CONFIGURATION_MISSING");
   const adapter = createLumaRay32Adapter({ apiKey: "test-secret", fetchImpl: async () => response({}) });
