@@ -55,6 +55,9 @@ export async function verifyNeonMigrationLedger({ migrationsDir = DEFAULT_MIGRAT
   }
 
   const appliedVersions = [...applied.keys()].sort((a, b) => a - b);
+  if (appliedVersions.length && appliedVersions[0] !== orderedVersions[0]) {
+    throw new Error(`Applied migration ledger starts at version ${appliedVersions[0]}, but source history starts at ${orderedVersions[0]}.`);
+  }
   for (let i = 1; i < appliedVersions.length; i++) {
     if (appliedVersions[i] !== appliedVersions[i - 1] + 1) {
       throw new Error(`Applied migration ledger sequence gap between versions ${appliedVersions[i - 1]} and ${appliedVersions[i]}.`);
