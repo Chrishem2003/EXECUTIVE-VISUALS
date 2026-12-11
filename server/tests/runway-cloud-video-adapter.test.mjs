@@ -387,7 +387,7 @@ test("prepares an authorized SDR source and submits a durable Ruby HDR task", as
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/hdr-source");
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  assert.deepEqual(await adapter.submit(prepared), { taskId: id, provider: "runway", model: "ruby", status: "queued" });
   const post = calls.find(call => call.url.endsWith("/video_to_hdr"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
