@@ -31,7 +31,7 @@ test("implements durable cloud worker adapter contract with a short persisted ta
   const adapter = createFalCloudVideoAdapter({ ...gates, client: fake });
   const prepared = await adapter.prepareInput(jobInput, { job: { id: "job-1" } });
   const submitted = await adapter.submit(prepared, { job: { id: "job-1" } });
-  assert.deepEqual(submitted, { taskId: requestId, status: "queued" });
+  assert.deepEqual(submitted, { taskId: requestId, provider: "fal", model, status: "queued" });
   const status = await adapter.getStatus(submitted.taskId, { job: { id: "job-1" } });
   assert.equal(status.status, "succeeded");
   assert.equal(status.taskId, requestId);

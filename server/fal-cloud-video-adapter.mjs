@@ -112,7 +112,7 @@ export function createFalCloudVideoAdapter({
         aspectRatio: input.aspectRatio,
         referenceImageDataUrl: input.referenceImageDataUrl || ""
       });
-      return { taskId: submitted.requestId, status: "queued" };
+      return { taskId: submitted.requestId, provider: "fal", model: selectedModel, status: "queued" };
     },
 
     async getStatus(providerTaskId, context) {

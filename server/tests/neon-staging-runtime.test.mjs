@@ -188,7 +188,7 @@ test("Neon worker and application dispatch have independent readiness gates", as
     async connect() { return { async query() { return { rows: [] }; }, release() {} }; },
     async end() { ended++; }
   };
-  const storage = { async checkReadiness() { return { ready: storageReady, provider: "private-test-storage" }; } };
+  const storage = { async checkReadiness() { return { ready: storageReady, provider: "private-test-storage" }; }, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};} };
   const workerEnv = { ...env, NEON_STAGING_APPLICATION_DISPATCH_ENABLED: "true",
     CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
   const adapter = { provider: "runway", model: "gen4.5",
@@ -220,6 +220,17 @@ test("Neon worker composition requires private storage and a complete authorizat
     env: { ...env, CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" },
     pool, quoteCustomerCredits: () => 100, workerAdapters: [adapter], workerAuthorizeJob: async () => true, workerId: "worker"
   }), /private object storage/);
+});
+
+
+test("worker composition rejects private storage without independent object read-back verification", async () => {
+  const pool = { async query() { return { rows: [] }; }, async end() {} };
+  const adapter = { provider: "runway", model: "gen4.5", async submit() {}, async getStatus() {}, async ingestOutputs() {}, async resolveActualCost() {} };
+  await assert.rejects(createNeonStagingRuntime({
+    env: { ...env, CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" },
+    pool, storage: { async checkReadiness() { return { ready: true }; } }, includeStorage: true,
+    quoteCustomerCredits: () => 100, workerAdapters: [adapter], workerAuthorizeJob: async () => true, workerId: "worker"
+  }), /independent object read-back verification/);
 });
 
 test("Neon approval dispatch readiness fails closed when the worker or private storage is absent", async () => {
@@ -263,7 +274,7 @@ test("application dispatch can be ready without an embedded worker process", asy
     async connect() { return { async query() { return { rows: [] }; }, release() {} }; },
     async end() {}
   };
-  const storage = { async checkReadiness() { return { ready: true, provider: "private-test-storage" }; } };
+  const storage = { async checkReadiness() { return { ready: true, provider: "private-test-storage" }; }, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};} };
   const runtime = await createNeonStagingRuntime({
     env, pool, storage, includeStorage: true,
     enableVideoApprovals: true,
@@ -288,7 +299,7 @@ test("dedicated worker can start without the web process approval bridge", async
     },
     async end() {}
   };
-  const storage = { async checkReadiness() { return { ready: true }; } };
+  const storage = { async checkReadiness() { return { ready: true }; }, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};} };
   const adapter = {
     provider: "fal", model: "fal-ai/wan/v2.7/text-to-video",
     async submit() {}, async getStatus() {},
@@ -352,7 +363,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,includeStorage:true,
-  storage:{async checkReadiness(){return{ready:true};}},
+  storage:{async checkReadiness(){return{ready:true};}, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};}},
   workerId:"workflow-worker-runtime-test",workerAuthorizeJob:async()=>true,
   createWorkflowNodeExecutor:async context=>{
    assert.equal(typeof context.queue.claim,"function");
@@ -375,7 +386,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
 test("composes the built-in fail-closed Neon node executor without a custom factory",async()=>{
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
- const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"worker",workerAuthorizeJob:async()=>true});
+ const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"worker",workerAuthorizeJob:async()=>true,includeStorage:true,storage:{async checkReadiness(){return{ready:true};},async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};}}});
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
  assert.equal(typeof runtime.workflowAssets.get,"function");
  await runtime.close();
@@ -390,9 +401,10 @@ test("API dispatch readiness requires the explicit external worker release asser
   if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool});
+ const runtime=await createNeonStagingRuntime({env:{...env,NEON_WORKFLOW_WORKER_RELEASE_READY:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},pool,includeStorage:true,storage:{async checkReadiness(){return{ready:true};},async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};}}});
  const status=await runtime.checkReadiness();
  assert.equal(status.workflowExecution.runtimeReady,true);
+ assert.equal(status.workflowExecution.privateStorageReady,true);
  assert.equal(status.workflowExecution.dispatchReady,true);
  assert.equal(status.workflowExecution.blocker,null);
  await runtime.close();
@@ -421,8 +433,8 @@ test("Neon staging runtime composes the signed dubbing inbox worker only behind 
   const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed", settled: true }; } };
   const runtime = await createNeonStagingRuntime({
     env: { ...env, ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED: "true" },
-    pool,
-    storage: { async checkReadiness() { return { ready: true }; } },
+    pool, includeStorage: true,
+    storage: { async checkReadiness() { return { ready: true }; }, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};} },
     workerId: "neon-worker-test",
     createDubbingWebhookAudioAdapter: async context => {
       adapterContext = context;
@@ -488,7 +500,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
   async poll(){throw new Error("Provider execution must not occur during dispatch.");},
   async download(){throw new Error("Provider execution must not occur during dispatch.");},
   async preflight(){return{verified:true};}};
- const storage={async checkReadiness(){return{ready:true};}};
+ const storage={async checkReadiness(){return{ready:true};}, async verifyObject(path,options){return{bucket:"executive-visuals-media",path,size:options?.expectedSize||1,sha256:options?.expectedSha256||"a".repeat(64),contentType:options?.contentType||"video/mp4"};}};
  const enabledEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
   VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"};
  const bundle={adapters:[adapter],mediaIO:{async prepareInput(){},async publish(){}},

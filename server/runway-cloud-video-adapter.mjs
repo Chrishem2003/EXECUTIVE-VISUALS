@@ -12,6 +12,13 @@ const RATIOS = Object.freeze({
   "21:9": "1584:672"
 });
 const fail = (message, code) => Object.assign(new Error(message), { code });
+const submissionReceipt = (submitted, extra = {}) => {
+  const providerCreatedAt = typeof submitted?.createdAt === "string" ? Date.parse(submitted.createdAt) : NaN;
+  const submittedAt = Number.isFinite(providerCreatedAt)
+    ? new Date(providerCreatedAt).toISOString()
+    : new Date().toISOString();
+  return { ...extra, submittedAt };
+};
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const UPLOAD_TYPES = Object.freeze({
   "video/mp4": ".mp4",
@@ -472,7 +479,7 @@ export function createRunwayCloudVideoAdapter({
           method: "POST", submission: true,
           body: { model: "seedance2_5", draftTaskId: taskId(input.draftTaskId) }
         });
-        return { taskId: taskId(submitted.id), status: "queued", metadata: { operation: "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId } };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted, { operation: "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId }) };
       }
       if (input.operation === "video-to-hdr") {
         if (selectedModel !== "ruby" || !isRunwayUri(input.videoUri)) {
@@ -484,7 +491,7 @@ export function createRunwayCloudVideoAdapter({
           method: "POST", submission: true,
           body: { model: "ruby", videoUri: input.videoUri, outputFormat }
         });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
       if (input.operation === "video-upscale") {
         if (selectedModel !== "magnific_video_upscaler_creative" || !isRunwayUri(input.videoUri)) {
@@ -512,7 +519,7 @@ export function createRunwayCloudVideoAdapter({
             ...(typeof input.fpsBoost === "boolean" ? { fpsBoost: input.fpsBoost } : {})
           }
         });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
       if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
         const promptLimit = selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
@@ -596,15 +603,19 @@ export function createRunwayCloudVideoAdapter({
           ...(typeof idempotencyKey==="string"?["ev_task:"+idempotencyKey]:[])
         ]:[];
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body, tags });
-        return selectedModel === "aleph2"
-          ? { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
-          : { taskId: taskId(submitted.id), status: "queued" };
+        return {
+          taskId: taskId(submitted.id),
+          provider: "runway",
+          model: selectedModel,
+          status: "queued",
+          metadata: submissionReceipt(submitted)
+        };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
         await assertActualCostReady();
         const submitted = await request(requestPlan.endpoint, { method: "POST", submission: true, body: requestPlan.body });
-        return { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: new Date().toISOString() } };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
 
       if (input.operation && !["text-to-video", "image-to-video"].includes(input.operation)) {
@@ -677,7 +688,7 @@ export function createRunwayCloudVideoAdapter({
         submission: true,
         body: payload
       });
-      return { taskId: taskId(submitted.id), status: "queued" };
+      return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
     },
 
     async getStatus(providerTaskId) {
