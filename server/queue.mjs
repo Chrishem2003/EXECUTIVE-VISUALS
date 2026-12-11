@@ -42,8 +42,8 @@ export function recoverExpiredJobs(db, timestamp = new Date().toISOString(), opt
       retryDelayMs
     };
     const changed = db.prepare(
-      "UPDATE jobs SET status=?,error_json=?,updated_at=?,completed_at=?,available_at=?,lease_owner=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL WHERE id=? AND status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=?)"
-    ).run(status, json(details), timestamp, retryable ? null : timestamp, availableAt, job.id, timestamp);
+      "UPDATE jobs SET status=?,error_json=?,updated_at=?,completed_at=?,available_at=?,lease_owner=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL WHERE id=? AND status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=?)" + exclusionClause(excluded)
+    ).run(status, json(details), timestamp, retryable ? null : timestamp, availableAt, job.id, timestamp, ...excluded);
     if (changed.changes !== 1) continue;
     addJobEvent(db, job.id, job.owner_id, workflowBlocked ? "job.blocked" : retryable ? "job.lease_expired_retry" : "job.lease_expired_failed", details);
     recovered++;
@@ -59,8 +59,8 @@ export function claimNextJob(db, workerId, leaseMs = 90000, timestamp = new Date
   if (!candidate) return null;
   const expires = iso(Date.parse(timestamp) + leaseMs);
   const claimed = db.prepare(
-    "UPDATE jobs SET status='running',progress=5,attempt_count=attempt_count+1,started_at=COALESCE(started_at,?),updated_at=?,lease_owner=?,lease_expires_at=?,lease_heartbeat_at=? WHERE id=? AND status='queued' AND (available_at IS NULL OR available_at<=?)"
-  ).run(timestamp, timestamp, workerId, expires, timestamp, candidate.id, timestamp);
+    "UPDATE jobs SET status='running',progress=5,attempt_count=attempt_count+1,started_at=COALESCE(started_at,?),updated_at=?,lease_owner=?,lease_expires_at=?,lease_heartbeat_at=? WHERE id=? AND status='queued' AND (available_at IS NULL OR available_at<=?)" + exclusionClause(excluded)
+  ).run(timestamp, timestamp, workerId, expires, timestamp, candidate.id, timestamp, ...excluded);
   if (claimed.changes !== 1) return null;
   return db.prepare("SELECT * FROM jobs WHERE id=? AND lease_owner=? AND status='running'").get(candidate.id, workerId) || null;
 }
