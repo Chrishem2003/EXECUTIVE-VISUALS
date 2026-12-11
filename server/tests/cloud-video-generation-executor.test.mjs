@@ -13,7 +13,7 @@ const job = {
   input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt" },
   estimated_cost: { amount: 2, currency: "USD" }
 };
-const succeeded = { taskId, provider: "runway", model: "gen4.5", status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
+const succeeded = { status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
 function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded, rawStatus = false,
   metadata = {}, submittedMetadata = {}, cost = { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 },
   costError = null, ingestError = null, creditError = null } = {}) {
@@ -34,7 +34,7 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
   const adapter = {
     provider: "runway", model: "gen4.5", minimumPollIntervalMs: 5000,
     async submit(input, context) { calls.push(["submit", input.requestHash, context?.job?.id, context?.job?.owner_id]); if (submitError) throw submitError; return { taskId, status: "queued", metadata: submittedMetadata }; },
-    async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return rawStatus ? status : { taskId: id, provider: "runway", model: "gen4.5", ...status }; }
+    async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return rawStatus ? status : { taskId: id, provider: adapter.provider, model: adapter.model, ...status }; }
   };
   return {
     calls, ledger, adapter,
