@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createNeonAleph2TransformationDependencies } from "../neon-aleph2-transformation-dependencies.mjs";
 
@@ -245,4 +246,24 @@ test("publication refuses to overwrite a conflicting pre-existing canonical obje
   error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID"&&/conflicting canonical workflow object/.test(error.message));
  assert.equal(f.calls.some(x=>x[0]==="storage.upload"),false);
  assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false);
+});
+
+
+test("Aleph visual QA quarantines private temp cleanup failures after a successful decode",async()=>{
+ const created=[];
+ const f=fixture();
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2",
+  mkdtempImpl:async template=>{const directory=await mkdtemp(template);created.push(directory);return directory;},
+  rmImpl:async()=>{throw Object.assign(new Error("cleanup denied"),{code:"EACCES"});}
+ });
+ const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  sha256:sha,originalName:"generated.mp4",private:true}]};
+ await assert.rejects(()=>deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:[]},output,ownerId,projectId,
+  jobId:"99999999-9999-4999-8999-999999999999",planId:"88888888-8888-4888-8888-888888888888",
+  taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha}),
+  error=>error.code==="VIDEO_PRIVATE_TEMP_CLEANUP_FAILED"&&error.cleanupReceipt?.cleanupErrorCode==="EACCES");
+ await Promise.all(created.map(directory=>rm(directory,{recursive:true,force:true})));
 });

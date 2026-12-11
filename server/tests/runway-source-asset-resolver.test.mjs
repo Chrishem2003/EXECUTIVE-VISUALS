@@ -1,6 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
@@ -8,7 +9,7 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, mkdtempImpl, rmImpl, tempRoot, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
     size: bytes.length, sha256, storageBucket: "executive-visuals-media",
@@ -30,7 +31,10 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
       execFileImpl: execFileImpl || ((_path, _args, _options, callback) => callback(null, JSON.stringify({
         format: { duration: "11.2" },
         streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1", color_transfer: "bt709", color_primaries: "bt709", color_space: "bt709" }]
-      })))
+      }))),
+      ...(mkdtempImpl ? { mkdtempImpl } : {}),
+      ...(rmImpl ? { rmImpl } : {}),
+      ...(tempRoot ? { tempRoot } : {})
     })
   };
 }
@@ -85,7 +89,7 @@ test("Runway source preparation rejects untrusted signed URL origins before fetc
     fetchImpl: async () => { fetched = true; return new Response(bytes); }
   });
   await assert.rejects(
-    () => resolver.prepare({ operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, { job: { owner_id: OWNER } }),
+    () => resolver.prepare({ provider: "runway", model: "aleph2", operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, { job: { owner_id: OWNER } }),
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   assert.equal(fetched, false);
@@ -600,4 +604,48 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   assert.equal(fetched, false);
+});
+
+
+test("Runway source resolver surfaces private temp-media cleanup failure instead of swallowing it", async () => {
+  const created = [];
+  const { resolver } = fixture({
+    mkdtempImpl: async template => {
+      const directory = await mkdtemp(template);
+      created.push(directory);
+      return directory;
+    },
+    rmImpl: async () => { throw Object.assign(new Error("cleanup denied"), { code: "EACCES" }); }
+  });
+  await assert.rejects(
+    () => resolver.prepare({ provider: "runway", model: "aleph2", operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, {
+      job: { owner_id: OWNER }
+    }),
+    error => error.code === "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED" &&
+      error.cleanupReceipt?.attempted === true &&
+      error.cleanupReceipt?.completed === false
+  );
+  await Promise.all(created.map(directory => rm(directory, { recursive: true, force: true })));
+});
+
+
+test("Runway source resolver surfaces reference-audio temp cleanup failures", async () => {
+  const created = [];
+  const { resolver } = fixture({ mediaType: "audio/mpeg",
+    mkdtempImpl: async template => {
+      const directory = await mkdtemp(template);
+      created.push(directory);
+      return directory;
+    },
+    rmImpl: async () => { throw Object.assign(new Error("cleanup denied"), { code: "EACCES" }); }
+  });
+  await assert.rejects(
+    () => resolver.prepare({ provider: "runway", model: "seedance2_5", operation: "text-to-video",
+      projectId: PROJECT, prompt: "Create a cinematic sequence", referenceAudioAssetIds: [ASSET] }, {
+      job: { owner_id: OWNER }
+    }),
+    error => error.code === "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED" &&
+      error.cleanupReceipt?.cleanupErrorCode === "EACCES"
+  );
+  await Promise.all(created.map(directory => rm(directory, { recursive: true, force: true })));
 });

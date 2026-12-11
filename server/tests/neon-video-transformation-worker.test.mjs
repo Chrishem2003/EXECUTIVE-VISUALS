@@ -101,3 +101,32 @@ test("executes a new approved transformation through authorized private media, p
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
+
+
+test("quarantines private temp-media cleanup failures without retrying or publishing",async()=>{
+ const {worker,calls,deps}=fixture();
+ let published=false,settled=false;
+ deps.mediaIO.publish=async()=>{published=true;return{id:outputId,ownerId:owner,projectId:project,private:true};};
+ deps.settleCustomerCredits=async()=>{settled=true;return{settled:true,ledgerEntryId:"credit-ledger"};};
+ deps.tasks={
+  reserveSubmission:async()=>({id:taskId,state:"reserved"}),
+  markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
+  markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true,
+  get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"})
+ };
+ deps.visualQa.inspect=async()=>{
+  const error=Object.assign(new Error("private temp cleanup failed"),{code:"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED",retryable:false});
+  error.cleanupReceipt={version:"private-media-temp-cleanup-v1",directoryFingerprint:"c".repeat(64),attempted:true,completed:false,cleanupErrorCode:"EACCES",primaryErrorCode:"VIDEO_TRANSFORM_VISUAL_QA_FAILED"};
+  throw error;
+ };
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ const quarantined=calls.find(call=>call[0]==="quarantine");
+ assert.ok(quarantined);
+ assert.equal(quarantined[4].code,"VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
+ assert.match(quarantined[4].message,/private-media-cleanup=c{64}/);
+ assert.equal(calls.some(call=>call[0]==="defer"),false);
+ assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
+ assert.equal(published,false);
+ assert.equal(settled,false);
+});

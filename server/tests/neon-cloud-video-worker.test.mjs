@@ -84,6 +84,28 @@ test("Neon worker quarantines unverified failures rather than releasing customer
   assert.equal(f.calls[0][4].code, "PROVIDER_SUBMISSION_OUTCOME_UNKNOWN");
 });
 
+test("Neon worker persists a path-free private temp cleanup receipt in quarantine", async () => {
+  const f = fixture();
+  const contracts = createNeonVideoWorkerContracts({ runtime: f.runtime, workerId, quoteCustomerCredits: f.quoteCustomerCredits });
+  await contracts.queue.claim(workerId, 90, ["video.generate"]);
+  await contracts.enqueue.finish({
+    jobId, workerId, leaseToken: lease, status: "failed",
+    error: {
+      code: "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED",
+      message: "Private media temporary data could not be removed.",
+      cleanupReceipt: {
+        version: "private-media-temp-cleanup-v1",
+        directoryFingerprint: "b".repeat(64),
+        cleanupErrorCode: "EACCES",
+        primaryErrorCode: "VIDEO_INPUT_ASSET_PROBE_FAILED"
+      }
+    }
+  });
+  assert.equal(f.calls[0][4].code, "VIDEO_PRIVATE_TEMP_CLEANUP_FAILED");
+  assert.match(f.calls[0][4].message, /private-media-cleanup=b{64}/);
+  assert.match(f.calls[0][4].message, /cleanup-code=EACCES/);
+});
+
 test("Neon worker maps provider polling, recovery and fenced lease operations", async () => {
   const f = fixture();
   const contracts = createNeonVideoWorkerContracts({ runtime: f.runtime, workerId, quoteCustomerCredits: f.quoteCustomerCredits });

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withPrivateMediaTempDirectory } from "./private-media-temp-directory.mjs";
 
 const VIDEO_TYPES = new Set([
   "video/mp4", "video/quicktime", "video/webm", "video/x-matroska",
@@ -34,6 +35,9 @@ export function createRunwaySourceAssetResolver({
   neonBucket = process.env.NEON_STORAGE_BUCKET || "executive-visuals-media",
   ffprobePath = process.env.FFPROBE_PATH || "ffprobe",
   execFileImpl = execFile,
+  mkdtempImpl = mkdtemp,
+  rmImpl = rm,
+  tempRoot = tmpdir(),
   maxBytes = 200 * 1024 * 1024,
   timeoutMs = 30000
 } = {}) {
@@ -164,76 +168,80 @@ export function createRunwaySourceAssetResolver({
   }
 
   async function probeVideo(bytes) {
-    const dir = await mkdtemp(join(tmpdir(), "ev-runway-probe-"));
-    const file = join(dir, "source-video");
-    try {
-      await writeFile(file, bytes, { flag: "wx" });
-      const output = await new Promise((resolve, reject) => {
-        execFileImpl(ffprobePath, [
-          "-v", "error", "-count_frames", "-show_entries",
-          "format=duration:stream=codec_type,width,height,nb_read_frames,nb_frames,r_frame_rate,avg_frame_rate,color_transfer,color_primaries,color_space",
-          "-of", "json", file
-        ], { timeout: Math.min(timeoutMs, 20000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
-          if (error) reject(error); else resolve(stdout);
-        });
-      });
-      const parsed = JSON.parse(String(output));
-      const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
-      const video = streams.find(stream => stream.codec_type === "video");
-      const durationSeconds = Number(parsed?.format?.duration);
-      const width = Number(video?.width), height = Number(video?.height);
-      const frameRate = parseRate(video?.avg_frame_rate) || parseRate(video?.r_frame_rate);
-      let frameCount = Number(video?.nb_read_frames || video?.nb_frames);
-      if (!Number.isSafeInteger(frameCount) || frameCount < 1) {
-        frameCount = frameRate ? Math.ceil(frameRate * durationSeconds) : NaN;
+    return withPrivateMediaTempDirectory({
+      prefix: "ev-runway-probe-", tempRoot, mkdtempImpl, rmImpl,
+      work: async dir => {
+        const file = join(dir, "source-video");
+        try {
+          await writeFile(file, bytes, { flag: "wx" });
+          const output = await new Promise((resolve, reject) => {
+            execFileImpl(ffprobePath, [
+              "-v", "error", "-count_frames", "-show_entries",
+              "format=duration:stream=codec_type,width,height,nb_read_frames,nb_frames,r_frame_rate,avg_frame_rate,color_transfer,color_primaries,color_space",
+              "-of", "json", file
+            ], { timeout: Math.min(timeoutMs, 20000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
+              if (error) reject(error); else resolve(stdout);
+            });
+          });
+          const parsed = JSON.parse(String(output));
+          const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+          const video = streams.find(stream => stream.codec_type === "video");
+          const durationSeconds = Number(parsed?.format?.duration);
+          const width = Number(video?.width), height = Number(video?.height);
+          const frameRate = parseRate(video?.avg_frame_rate) || parseRate(video?.r_frame_rate);
+          let frameCount = Number(video?.nb_read_frames || video?.nb_frames);
+          if (!Number.isSafeInteger(frameCount) || frameCount < 1) {
+            frameCount = frameRate ? Math.ceil(frameRate * durationSeconds) : NaN;
+          }
+          if (!video || !Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 30 ||
+              !Number.isInteger(width) || width < 16 || width > 8192 ||
+              !Number.isInteger(height) || height < 16 || height > 8192 ||
+              !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > 100000) {
+            throw fail("Source video metadata failed server-side media validation.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+          }
+          const transfer = String(video.color_transfer || "").toLowerCase();
+          return Object.freeze({
+            durationSeconds, frameCount, frameRate, width, height,
+            sourceWidth: width, sourceHeight: height,
+            sourceDynamicRange: ["smpte2084", "arib-std-b67"].includes(transfer) ? "hdr" : "sdr",
+            colorTransfer: transfer || "unknown",
+            colorPrimaries: String(video.color_primaries || "").slice(0, 40),
+            colorSpace: String(video.color_space || "").slice(0, 40)
+          });
+        } catch (error) {
+          if (error?.code === "VIDEO_INPUT_ASSET_PROBE_INVALID") throw error;
+          throw fail("Source video could not be probed by the server.", "VIDEO_INPUT_ASSET_PROBE_FAILED");
+        }
       }
-      if (!video || !Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 30 ||
-          !Number.isInteger(width) || width < 16 || width > 8192 ||
-          !Number.isInteger(height) || height < 16 || height > 8192 ||
-          !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > 100000) {
-        throw fail("Source video metadata failed server-side media validation.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
-      }
-      const transfer = String(video.color_transfer || "").toLowerCase();
-      return Object.freeze({
-        durationSeconds, frameCount, frameRate, width, height,
-        sourceWidth: width, sourceHeight: height,
-        sourceDynamicRange: ["smpte2084", "arib-std-b67"].includes(transfer) ? "hdr" : "sdr",
-        colorTransfer: transfer || "unknown",
-        colorPrimaries: String(video.color_primaries || "").slice(0, 40),
-        colorSpace: String(video.color_space || "").slice(0, 40)
-      });
-    } catch (error) {
-      if (error?.code === "VIDEO_INPUT_ASSET_PROBE_INVALID") throw error;
-      throw fail("Source video could not be probed by the server.", "VIDEO_INPUT_ASSET_PROBE_FAILED");
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
+    });
   }
 
   async function probeAudioDuration(bytes) {
-    const dir = await mkdtemp(join(tmpdir(), "ev-runway-audio-probe-"));
-    const file = join(dir, "reference-audio");
-    try {
-      await writeFile(file, bytes, { flag: "wx" });
-      const output = await new Promise((resolve, reject) => {
-        execFileImpl(ffprobePath, [
-          "-v", "error", "-show_entries", "format=duration",
-          "-of", "json", file
-        ], { timeout: Math.min(timeoutMs, 20000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
-          if (error) reject(error); else resolve(stdout);
-        });
-      });
-      const duration = Number(JSON.parse(String(output))?.format?.duration);
-      if (!Number.isFinite(duration) || duration <= 0 || duration > 30) {
-        throw fail("Each Seedance reference audio clip must be no longer than 30 seconds.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+    return withPrivateMediaTempDirectory({
+      prefix: "ev-runway-audio-probe-", tempRoot, mkdtempImpl, rmImpl,
+      work: async dir => {
+        const file = join(dir, "reference-audio");
+        try {
+          await writeFile(file, bytes, { flag: "wx" });
+          const output = await new Promise((resolve, reject) => {
+            execFileImpl(ffprobePath, [
+              "-v", "error", "-show_entries", "format=duration",
+              "-of", "json", file
+            ], { timeout: Math.min(timeoutMs, 20000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout) => {
+              if (error) reject(error); else resolve(stdout);
+            });
+          });
+          const duration = Number(JSON.parse(String(output))?.format?.duration);
+          if (!Number.isFinite(duration) || duration <= 0 || duration > 30) {
+            throw fail("Seedance reference audio clip must be no longer than 30 seconds.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+          }
+          return duration;
+        } catch (error) {
+          if (error?.code === "VIDEO_INPUT_ASSET_PROBE_INVALID") throw error;
+          throw fail("Seedance reference audio could not be probed by the server.", "VIDEO_INPUT_ASSET_PROBE_FAILED");
+        }
       }
-      return duration;
-    } catch (error) {
-      if (error?.code === "VIDEO_INPUT_ASSET_PROBE_INVALID") throw error;
-      throw fail("Seedance reference audio could not be probed by the server.", "VIDEO_INPUT_ASSET_PROBE_FAILED");
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
+    });
   }
 
   return Object.freeze({
