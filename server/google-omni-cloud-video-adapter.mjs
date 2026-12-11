@@ -119,7 +119,7 @@ export function createGoogleOmniCloudVideoIntegration({
         ...((accepted.outputUri || accepted.outputUrls?.[0])
           ? { outputUri: accepted.outputUri || accepted.outputUrls[0] } : {})
       });
-      return { taskId: accepted.interactionId, status: accepted.status || "running" };
+      return { taskId: accepted.interactionId, provider: PROVIDER, model: MODEL, status: accepted.status || "running" };
     },
 
     async getStatus(providerTaskId, { job } = {}) {
