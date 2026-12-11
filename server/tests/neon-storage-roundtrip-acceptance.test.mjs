@@ -28,6 +28,7 @@ test("requires explicit staging scope and every storage credential without print
  assert.doesNotThrow(()=>requireStagingConfiguration(env));
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ACCEPTANCE_SCOPE:"production"}),/staging-only/);
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_SECRET_ACCESS_KEY:""}),/NEON_STORAGE_SECRET_ACCESS_KEY/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_BUCKET:"unexpected-bucket"}),/canonical isolated staging bucket/);
 });
 
 test("performs a private staging round-trip and removes its unique temporary object",async()=>{
