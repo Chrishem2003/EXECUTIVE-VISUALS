@@ -60,7 +60,7 @@ test("shared cloud executor routes a leased job to its exact adapter before subm
   const google = adapter({
     async prepareInput(input) { calls.push("prepare"); return { prepared: input.requestHash }; },
     async submit(input) { calls.push("submit:" + input.prepared); return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "running" }; },
-    async getStatus() { calls.push("poll"); return { status: "succeeded", outputUrls: ["opaque-output"] }; }
+    async getStatus() { calls.push("poll"); return { taskId: "v1_abcdef123456", provider: "google", model: "gemini-omni-1.1-flash", status: "succeeded", outputUrls: ["opaque-output"] }; }
   });
   const router = createVideoProviderExecutionRouter({ adapters: [google] });
   const result = await executeCloudVideoGenerationJob({
@@ -78,7 +78,7 @@ test("shared cloud executor routes a leased job to its exact adapter before subm
 test("does not submit when no exact adapter is registered for the leased job", async () => {
   let submissions = 0;
   const runway = adapter({ provider: "runway", model: "gen4.5",
-    async submit() { submissions++; return { taskId: "runway-task", status: "running" }; }
+    async submit() { submissions++; return { taskId: "runway-task", provider: "runway", model: "gen4.5", status: "running" }; }
   });
   const router = createVideoProviderExecutionRouter({ adapters: [runway] });
   await assert.rejects(() => executeCloudVideoGenerationJob({
