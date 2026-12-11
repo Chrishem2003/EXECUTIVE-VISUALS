@@ -185,3 +185,145 @@ export function listRunwayNanoBanana3PricingModels() {
     executable: false
   })];
 }
+
+const RUNWAY_IMAGE_CATALOG_ENDPOINTS = new Set([
+  "/v1/text_to_image",
+  "/v1/image_upscale",
+  "/v1/image_to_vector"
+]);
+
+/**
+ * Read-only discovery of models admitted for the connected Runway API project.
+ * Provider admission is not the same as product execution readiness: only
+ * models with an independently implemented adapter are returned executable.
+ */
+export async function discoverRunwayImageModelCatalog({
+  endpoint = "/v1/text_to_image",
+  apiKey = process.env.RUNWAY_API_KEY || process.env.RUNWAYML_API_SECRET,
+  enabled = process.env.RUNWAY_IMAGE_CATALOG_ENABLED === "true",
+  allowRemote = process.env.RUNWAY_IMAGE_ALLOW_REMOTE === "true",
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 15000
+} = {}) {
+  if (!RUNWAY_IMAGE_CATALOG_ENDPOINTS.has(endpoint)) {
+    throw fail("Runway image catalog endpoint is not in the supported read-only allowlist.", "RUNWAY_IMAGE_CATALOG_INVALID_INPUT");
+  }
+  if (enabled !== true || allowRemote !== true) {
+    throw fail("Runway model discovery is disabled until both server-side catalog and remote-access opt-ins are enabled.", "RUNWAY_IMAGE_CATALOG_DISABLED");
+  }
+  const key = String(apiKey || "").trim();
+  if (!key) throw fail("Configure a server-side Runway API key before discovering workspace model access.", "RUNWAY_IMAGE_CATALOG_NOT_CONFIGURED");
+  if (typeof fetchImpl !== "function" || !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) {
+    throw fail("Runway image catalog transport configuration is invalid.", "RUNWAY_IMAGE_CATALOG_INVALID_INPUT");
+  }
+
+  const url = new URL("https://api.dev.runwayml.com/v1/model_catalog");
+  url.searchParams.set("endpoint", endpoint);
+  url.searchParams.set("includeSchema", "true");
+  url.searchParams.set("includePrice", "true");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let response;
+    try {
+      response = await fetchImpl(url, {
+        method: "GET",
+        headers: {
+          authorization: "Bearer " + key,
+          "X-Runway-Version": "2024-11-06",
+          accept: "application/json"
+        },
+        signal: controller.signal,
+        redirect: "error"
+      });
+    } catch (error) {
+      throw fail(error?.name === "AbortError" ? "Runway model catalog request timed out." : "Runway model catalog is temporarily unavailable.",
+        error?.name === "AbortError" ? "RUNWAY_IMAGE_CATALOG_TIMEOUT" : "RUNWAY_IMAGE_CATALOG_UNAVAILABLE");
+    }
+    if (response.status === 401 || response.status === 403) {
+      await response.body?.cancel().catch(() => {});
+      throw fail("Runway API key is not authorized to read this model catalog.", "RUNWAY_IMAGE_CATALOG_ACCESS_DENIED");
+    }
+    if (response.status === 429) {
+      await response.body?.cancel().catch(() => {});
+      throw fail("Runway model catalog rate limit reached.", "RUNWAY_IMAGE_CATALOG_RATE_LIMITED");
+    }
+    if (response.status >= 500) {
+      await response.body?.cancel().catch(() => {});
+      throw fail("Runway model catalog returned a temporary server error.", "RUNWAY_IMAGE_CATALOG_SERVER_ERROR");
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw fail("Runway rejected the model catalog request (HTTP " + response.status + ").", "RUNWAY_IMAGE_CATALOG_REQUEST_REJECTED");
+    }
+    const declaredLength = Number(response.headers.get("content-length") || 0);
+    if (declaredLength > 3 * 1024 * 1024) {
+      await response.body?.cancel().catch(() => {});
+      throw fail("Runway model catalog exceeded the 3 MiB response limit.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
+    }
+    const raw = await response.text();
+    if (Buffer.byteLength(raw, "utf8") > 3 * 1024 * 1024) {
+      throw fail("Runway model catalog exceeded the 3 MiB response limit.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
+    }
+    let payload;
+    try { payload = JSON.parse(raw); } catch {
+      throw fail("Runway returned invalid model catalog JSON.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
+    }
+    if (!payload || payload.schemaVersion !== 1 || !Array.isArray(payload.models) ||
+        (payload.ungroupedEntries !== undefined && !Array.isArray(payload.ungroupedEntries))) {
+      throw fail("Runway returned an unsupported model catalog schema.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
+    }
+
+    // No Runway image execution adapter is implemented in this repository yet.
+    const supported = new Map();
+    const normalize = (entry, group = null) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+          entry.path !== endpoint || typeof entry.requestName !== "string" ||
+          !["available", "gated"].includes(entry.state)) {
+        throw fail("Runway model catalog contains an invalid endpoint entry.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
+      }
+      const adapter = supported.get(entry.requestName) || null;
+      return Object.freeze({
+        modelId: group?.id || null,
+        modelName: group?.name || null,
+        medium: group?.medium || "image",
+        endpoint: entry.path,
+        requestName: entry.requestName,
+        state: entry.state,
+        reason: typeof entry.reason === "string" ? entry.reason : null,
+        reasonCode: typeof entry.reasonCode === "string" ? entry.reasonCode : null,
+        price: entry.price && typeof entry.price === "object" ? entry.price : null,
+        inputSchema: entry.inputSchema && typeof entry.inputSchema === "object" ? entry.inputSchema : null,
+        executionAdapter: adapter,
+        executable: entry.state === "available" && adapter !== null,
+        readiness: entry.state !== "available" ? "provider_gated" : adapter ? "adapter_supported" : "catalog_available_adapter_pending"
+      });
+    };
+
+    const entries = [];
+    for (const group of payload.models) {
+      if (!group || typeof group !== "object" || !Array.isArray(group.entries)) {
+        throw fail("Runway model catalog contains an invalid model group.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
+      }
+      for (const entry of group.entries) if (entry?.path === endpoint) entries.push(normalize(entry, group));
+    }
+    for (const entry of payload.ungroupedEntries || []) {
+      if (entry?.path === endpoint) entries.push(normalize(entry));
+    }
+    return Object.freeze({
+      provider: "runway",
+      endpoint,
+      schemaVersion: payload.schemaVersion,
+      fetchedAt: new Date().toISOString(),
+      source: "https://docs.dev.runwayml.com/api/",
+      entries: Object.freeze(entries),
+      availableCount: entries.filter(entry => entry.state === "available").length,
+      gatedCount: entries.filter(entry => entry.state === "gated").length,
+      executableCount: entries.filter(entry => entry.executable).length,
+      evidenceType: "live_workspace_model_admission",
+      billable: false
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
