@@ -175,6 +175,7 @@ export async function compileVideoFinishingPlan(input: {
     if (order < previousOrder) fail("Finishing stages are out of order; edit and finishing stages cannot be replayed after later stages.");
     previousOrder = order;
     if (stage.kind === "hdr") hdrCount++;
+    if (stage.kind === "hdr" && sequence !== input.steps.length - 1) fail("HDR conversion is a terminal stage and may appear only once.");
     if (!ID.test(stage.provider) || !MODEL.test(stage.model)) fail("Each stage requires an explicit provider and model identifier.");
     const estimatedCostMicros = safeInteger(stage.estimatedCostMicros, "Estimated stage cost");
     const reserveCostMicros = safeInteger(stage.reserveCostMicros, "Stage reservation");
