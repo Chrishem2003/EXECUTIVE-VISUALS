@@ -24,7 +24,7 @@ function checkpoint(compiled, stepId, overrides = {}) {
   return {
     planHash: compiled.planHash, stepId, idempotencyKey: step.idempotencyKey,
     status: "succeeded", providerTaskId: "task-" + stepId,
-    outputAssetId: "output-" + stepId, outputSha256: "b".repeat(64),
+    outputAssetId: "output-" + stepId, outputPrivate: true, outputSha256: "b".repeat(64),
     actualCostMicros: 900, costEvidenceId: "usage-" + stepId, usageSettled: true,
     ...overrides
   };
@@ -93,6 +93,7 @@ test("resumes at the first missing step using the prior private output checkpoin
   if (result.status !== "ready") return;
   assert.equal(result.step.id, "upscale-01");
   assert.equal(result.inputAssetId, "output-edit-01");
+  assert.equal(result.inputAssetSha256, "b".repeat(64));
   assert.equal(result.completedSteps, 1);
 });
 
@@ -149,6 +150,24 @@ test("blocks a retry whose already-settled failed-stage spend exceeds the approv
   const result = resolveVideoFinishingResume(compiled, [failed]);
   assert.equal(result.status, "blocked");
   assert.match(result.reason, /exceeds the approved plan budget/);
+});
+
+test("blocks a completed stage whose actual cost exceeds its reservation", async () => {
+  const compiled = await plan();
+  const result = resolveVideoFinishingResume(compiled, [
+    checkpoint(compiled, "edit-01", { actualCostMicros: 5000 })
+  ]);
+  assert.equal(result.status, "blocked");
+  assert.match(result.reason, /exceeded its approved per-stage reservation/);
+});
+
+test("blocks an output receipt that does not prove private publication", async () => {
+  const compiled = await plan();
+  const result = resolveVideoFinishingResume(compiled, [
+    checkpoint(compiled, "edit-01", { outputPrivate: false })
+  ]);
+  assert.equal(result.status, "blocked");
+  assert.match(result.reason, /private output digest/);
 });
 
 test("blocks actual spend above the approved budget", async () => {
