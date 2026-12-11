@@ -209,8 +209,8 @@ export function createCloudflareR2Storage({
       ["X-Amz-SignedHeaders","host"]
     ]);
     const canonical=canonicalQuery(query);
-    const canonicalRequest=["GET",bucketPath+"/"+path,canonical,"host:"+host+"\\n","host","UNSIGNED-PAYLOAD"].join("\\n");
-    const stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,createHash("sha256").update(canonicalRequest).digest("hex")].join("\\n");
+    const canonicalRequest=["GET",bucketPath+"/"+path,canonical,"host:"+host+"\n","host","UNSIGNED-PAYLOAD"].join("\n");
+    const stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,createHash("sha256").update(canonicalRequest).digest("hex")].join("\n");
     query.set("X-Amz-Signature",hmac(signingKey(secret,date),stringToSign,"hex"));
     return base+bucketPath+"/"+path+"?"+canonicalQuery(query);
   }
