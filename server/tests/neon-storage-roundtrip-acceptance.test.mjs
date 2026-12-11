@@ -31,6 +31,10 @@ test("requires explicit staging scope and every storage credential without print
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_BUCKET:"unexpected-bucket"}),/canonical isolated staging bucket/);
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ENDPOINT:"https://production.storage.example.test"}),/isolated staging branch/);
  assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_REGION:"us-west-2"}),/isolated staging branch/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech.attacker.example"}),/isolated staging branch/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.attacker.example"}),/isolated staging branch/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ENDPOINT:"https://user:pass@br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech"}),/isolated staging branch/);
+ assert.throws(()=>requireStagingConfiguration({...env,NEON_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech:8443"}),/isolated staging branch/);
 });
 
 test("performs a private staging round-trip and removes its unique temporary object",async()=>{
