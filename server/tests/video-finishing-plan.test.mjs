@@ -147,6 +147,7 @@ test("retries a settled failed stage with a distinct attempt key and preserves p
   if (retry.status !== "ready") return;
   assert.equal(retry.attemptNumber, 2);
   assert.equal(retry.attemptIdempotencyKey, "video-finish:campaign-01:2:edit-01:attempt:2");
+  assert.equal(retry.actualCostMicros, 200);
   const succeeded = checkpoint(compiled, "edit-01", {
     attemptNumber: 2,
     attemptIdempotencyKey: "video-finish:campaign-01:2:edit-01:attempt:2",
@@ -157,6 +158,7 @@ test("retries a settled failed stage with a distinct attempt key and preserves p
   if (complete.status === "ready") {
     assert.equal(complete.step.id, "upscale-01");
     assert.equal(complete.inputAssetId, "output-edit-retry");
+    assert.equal(complete.actualCostMicros, 900);
   }
 });
 
