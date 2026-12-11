@@ -24,6 +24,16 @@ export function requireStagingConfiguration(env = process.env) {
   if (env.NEON_STORAGE_BUCKET !== CANONICAL_STAGING_BUCKET) {
     throw new Error("Private storage acceptance must target the canonical isolated staging bucket.");
   }
+  let endpoint;
+  try { endpoint = new URL(env.NEON_STORAGE_ENDPOINT); } catch {
+    throw new Error("Private storage acceptance requires the canonical isolated staging endpoint.");
+  }
+  if (endpoint.protocol !== "https:" ||
+      !endpoint.hostname.startsWith("br-rapid-cherry-bemy096c.storage.") ||
+      endpoint.pathname !== "/" || endpoint.search || endpoint.hash ||
+      env.NEON_STORAGE_REGION !== "us-east-2") {
+    throw new Error("Private storage acceptance must target the isolated staging branch in us-east-2.");
+  }
 }
 
 export async function runNeonStorageRoundTrip(storage, { bucket = storage?.bucket } = {}) {
