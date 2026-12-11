@@ -213,8 +213,8 @@ test("binds every provider and settlement authorization to the selected adapter 
 });
 
 test("rejects a transformation job whose selected adapter is absent from the authorized registry",async()=>{
- const {calls,deps}=fixture();
- deps.queue.claim=async()=>({...deps.queue.claimedJob,input:{...deps.queue.claimedJob?.input,adapterId:"unregistered"}});
+ const {calls,deps,job}=fixture();
+ job.input.adapterId="unregistered";
  const result=await createNeonVideoTransformationWorker(deps).runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(calls.some(call=>call[0]==="quarantine"),true);
