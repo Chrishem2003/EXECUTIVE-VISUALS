@@ -30,6 +30,17 @@ function fixture(retryAfterSeconds, code = "VIDEO_PROVIDER_POLL_DEFERRED") {
   return { calls, queue, enqueue, execute };
 }
 
+test("cloud video worker quarantines provider task identity mismatches", async () => {
+  const f = fixture(undefined, "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH");
+  const result = await runCloudVideoWorkerCycle({
+    ...f, workerId: "worker-1", heartbeatIntervalMs: 1000, execute: f.execute
+  });
+  assert.equal(result.status, "needs_input");
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].type, "quarantine");
+  assert.equal(f.calls[0].reasonCode, "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH");
+});
+
 test("cloud video worker quarantines potentially billable failed Veo tasks", async () => {
   const f = fixture(undefined, "VIDEO_PROVIDER_FAILURE_COST_UNRESOLVED");
   const result = await runCloudVideoWorkerCycle({
