@@ -387,7 +387,7 @@ test("prepares an authorized SDR source and submits a durable Ruby HDR task", as
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/hdr-source");
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, provider: "runway", model: adapter.model, status: "queued" });
+  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
   const post = calls.find(call => call.url.endsWith("/video_to_hdr"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
@@ -847,7 +847,7 @@ test("Kling 3.0 durable worker submits a multi-shot task without a top-level pro
  });
  const multiPrompt=[{prompt:"A wide establishing shot of a forest",duration:5},{prompt:"A close-up of a bird taking flight",duration:5}];
  const result=await adapter.submit({provider:"runway",model:"kling3.0_pro",operation:"text-to-video",prompt:"",multiPrompt,aspectRatio:"16:9"});
- assert.deepEqual(result,{taskId:id,status:"queued"});
+ assert.deepEqual(result,{taskId:id,provider:"runway",model:"kling3.0_pro",status:"queued"});
  assert.deepEqual(submitted,{model:"kling3.0_pro",ratio:"1920:1080",providerSettings:{multiPrompt,shotType:"customize"}});
 });
 
@@ -866,7 +866,7 @@ for (const mode of ["extend","edit"]) {
    videoUri:"runway://ephemeral/seedance-source",prompt:"Make the scene more cinematic",
    mode,duration:"auto"
   });
-  assert.deepEqual(result,{taskId:id,status:"queued"});
+  assert.deepEqual(result,{taskId:id,provider:"runway",model:"seedance2_5",status:"queued"});
   assert.deepEqual(submitted,{
    model:"seedance2_5",videoUri:"runway://ephemeral/seedance-source",
    promptText:"Make the scene more cinematic",mode,duration:"auto"
