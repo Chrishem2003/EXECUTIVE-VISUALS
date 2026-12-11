@@ -274,3 +274,16 @@ All three PRs are open and unmerged. PR #1503 is based directly on current `main
 - The Neon staging project is ready, but live end-to-end acceptance still needs migration-version verification, auth/tenant checks, private-storage round-trip and isolation tests, worker execution/recovery, billing/provider sandbox checks, and backup/restore evidence.
 - Keep provider execution and customer charging disabled unless the exact provider, cost estimate, customer approval, remote-execution gate and settlement path have all been verified.
 - Preserve the production service, all existing resources and current infrastructure configuration. No production deployment, migration, paid resource, secret change or provider request is authorized by this documentation update.
+
+
+### Neon migration ledger reconciliation — read-only verification, 11 December 2026
+
+The isolated staging branch `br-rapid-cherry-bemy096c`, database `executive_visuals`, reports exactly 13 rows in `executive_visuals.schema_migrations`:
+
+- Applied range: `0001` through `0013`; the latest recorded migration is `0013_batch_178_audio_localization_vector_artifacts.sql`.
+- The recorded source Git blob SHAs for migrations `0010`–`0013` match the corresponding source file blob SHAs on the open Batch 237 branch (`fix/batch-237-scope-provider-authorization-to-aleph2-operations-2026-12-11`).
+- Current `main` contains only `0001`–`0009` under `database/neon/migrations`. Therefore migrations `0010`–`0013` are present in the open implementation stack but are not yet represented in current `main`.
+- That Batch 237 branch contains additional migrations `0014`–`0021`; none of those eight migrations appear in the staging database's 13-row applied ledger at the time of this check. They must not be described as applied.
+- A separate `executive_visuals_clean` database exists on the same Neon branch but has no `executive_visuals.schema_migrations` table. Do not assume it is the canonical application database or silently substitute it.
+
+This is a source-control/ledger alignment issue, not evidence that staging needs migrations `0010`–`0013` rerun. Never replay already-applied migrations to make the ledger look current. Integrate the existing migration source in dependency order, preserve the recorded source hashes, and verify the exact migration runner/table contract before considering any future unapplied migration. No migration was applied during this inspection.
