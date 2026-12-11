@@ -687,12 +687,13 @@ export function createRunwayCloudVideoAdapter({
       if (task.id !== id || typeof task.status !== "string") {
         throw fail("Runway task status response does not match the persisted task.", "RUNWAY_INVALID_RESPONSE");
       }
-      if (task.status === "PENDING" || task.status === "THROTTLED") return { status: "queued" };
-      if (task.status === "RUNNING") return { status: "running" };
+      const taskIdentity = { taskId: id, provider: "runway", model: selectedModel };
+      if (task.status === "PENDING" || task.status === "THROTTLED") return { ...taskIdentity, status: "queued" };
+      if (task.status === "RUNNING") return { ...taskIdentity, status: "running" };
       if (task.status === "FAILED") {
-        return { status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" };
+        return { ...taskIdentity, status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" };
       }
-      if (task.status === "CANCELED" || task.status === "CANCELLED") return { status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" };
+      if (task.status === "CANCELED" || task.status === "CANCELLED") return { ...taskIdentity, status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" };
       if (task.status !== "SUCCEEDED") throw fail("Runway returned an unsupported task state.", "RUNWAY_INVALID_RESPONSE");
       if (!Array.isArray(task.output) || task.output.length < 1 || task.output.length > 10) {
         throw fail("Runway completed without a bounded output URL collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
@@ -706,7 +707,7 @@ export function createRunwayCloudVideoAdapter({
       })) {
         throw fail("Runway returned an unsafe or duplicate output URL.", "VIDEO_OUTPUT_URL_REJECTED");
       }
-      return { status: "succeeded", taskId: id, outputUrls, provider: "runway", model: selectedModel };
+      return { ...taskIdentity, status: "succeeded", outputUrls };
     },
 
     async cancel(providerTaskId) {
