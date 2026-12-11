@@ -154,6 +154,50 @@ export function createCloudStorage({
         throw error;
       }finally{externalSignal?.removeEventListener("abort",abortFromCaller);clearTimeout(timer);}
     },
+    async verifyObject(objectPath,{expectedSize,expectedSha256,contentType,signal:externalSignal=null}={}) {
+      const path=safeObjectPath(objectPath);
+      if(!Number.isSafeInteger(expectedSize)||expectedSize<1||expectedSize>maxBytes)throw new Error("Cloud object verification size is invalid.");
+      if(!/^[a-f0-9]{64}$/i.test(String(expectedSha256||"")))throw new Error("Cloud object verification SHA-256 is invalid.");
+      if(!MIME_TYPES.has(contentType))throw new Error("Cloud object verification content type is invalid.");
+      if(externalSignal?.aborted)throw Object.assign(new Error("Cloud object verification was cancelled."),{code:"CLOUD_STORAGE_VERIFY_ABORTED"});
+      const signedResult=await request("/storage/v1/object/sign/"+BUCKET+"/"+path,{
+        method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expiresIn:300})
+      });
+      if(typeof signedResult?.signedURL!=="string"||!signedResult.signedURL)throw new Error("Cloud storage did not return a verification URL.");
+      const signedPath=signedResult.signedURL.startsWith("/object/")?"/storage/v1"+signedResult.signedURL:signedResult.signedURL;
+      const signed=new URL(signedPath,base);
+      if(signed.origin!==base||!signed.pathname.startsWith("/storage/v1/object/sign/"))throw new Error("Cloud storage returned an unsafe verification URL.");
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+      const abortFromCaller=()=>controller.abort(externalSignal?.reason);
+      externalSignal?.addEventListener("abort",abortFromCaller,{once:true});
+      if(externalSignal?.aborted)abortFromCaller();
+      let response;
+      try{
+        response=await fetchImpl(signed,{method:"GET",redirect:"error",signal:controller.signal});
+        if(!response.ok||!response.body)throw Object.assign(new Error("Cloud object read-back failed."),{code:"CLOUD_STORAGE_OBJECT_VERIFICATION_FAILED"});
+        const observedType=String(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+        const declared=Number(response.headers.get("content-length")||0);
+        if(observedType!==contentType)throw Object.assign(new Error("Cloud object read-back content type did not match."),{code:"CLOUD_STORAGE_OBJECT_CONTENT_TYPE_MISMATCH"});
+        if(declared&&declared!==expectedSize)throw Object.assign(new Error("Cloud object read-back size did not match."),{code:"CLOUD_STORAGE_OBJECT_SIZE_MISMATCH"});
+        const reader=response.body.getReader(),digest=createHash("sha256");let size=0;
+        try{
+          while(true){
+            const part=await reader.read();if(part.done)break;
+            size+=part.value.byteLength;
+            if(size>expectedSize){await reader.cancel().catch(()=>{});throw Object.assign(new Error("Cloud object exceeded its expected read-back size."),{code:"CLOUD_STORAGE_OBJECT_SIZE_MISMATCH"});}
+            digest.update(part.value);
+          }
+        }finally{reader.releaseLock();}
+        const sha256=digest.digest("hex");
+        if(size!==expectedSize)throw Object.assign(new Error("Cloud object read-back size did not match."),{code:"CLOUD_STORAGE_OBJECT_SIZE_MISMATCH"});
+        if(sha256!==String(expectedSha256).toLowerCase())throw Object.assign(new Error("Cloud object read-back SHA-256 did not match."),{code:"CLOUD_STORAGE_OBJECT_SHA256_MISMATCH"});
+        return{bucket:BUCKET,path:objectPath,size,sha256,contentType:observedType};
+      }catch(error){
+        if(externalSignal?.aborted)throw Object.assign(new Error("Cloud object verification was cancelled."),{code:"CLOUD_STORAGE_VERIFY_ABORTED"});
+        if(error?.name==="AbortError")throw Object.assign(new Error("Cloud object verification timed out."),{code:"CLOUD_STORAGE_TIMEOUT"});
+        throw error;
+      }finally{externalSignal?.removeEventListener("abort",abortFromCaller);clearTimeout(timer);}
+    },
     async listObjects({prefix,limit=100,cursor=null}={}) {
       const prefixParts=typeof prefix==="string"?prefix.split("/") : [];
       if(prefixParts.length!==3||prefixParts[2]!==""||!UUID.test(prefixParts[0])||!UUID.test(prefixParts[1])) {
