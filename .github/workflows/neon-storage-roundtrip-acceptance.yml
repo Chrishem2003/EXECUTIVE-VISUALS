@@ -2,6 +2,12 @@ name: Neon private storage round-trip acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_staging_write:
+        description: Confirm one temporary object will be written to and removed from the isolated staging bucket.
+        required: true
+        type: boolean
+        default: false
 
 concurrency:
   group: neon-storage-roundtrip-staging
@@ -13,7 +19,7 @@ permissions:
 jobs:
   neon-storage-roundtrip:
     name: Verify isolated Neon private storage
-    if: github.ref != 'refs/heads/main'
+    if: github.ref != 'refs/heads/main' && inputs.confirm_staging_write == true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: staging
