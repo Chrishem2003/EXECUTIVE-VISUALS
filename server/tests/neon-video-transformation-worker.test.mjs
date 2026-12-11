@@ -87,7 +87,7 @@ test("requires all explicit staging and remote execution gates",()=>{
 test("executes a new approved transformation through authorized private media, provider, QA and cost steps",async()=>{
  const {worker,calls,deps}=fixture();
  const authorized=[],authorizedSubmit=[];
- deps.authorizeJob=async context=>{authorized.push(context.operation);return true;};
+ deps.authorizeJob=async context=>{authorized.push(context);return true;};
  deps.authorizeSubmit=async context=>{authorizedSubmit.push(context);return true;};
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
@@ -98,13 +98,21 @@ test("executes a new approved transformation through authorized private media, p
  const activeWorker=createNeonVideoTransformationWorker(deps);
  const result=await activeWorker.runCycle();
  assert.equal(result.status,"succeeded");
- for(const operation of ["execute","prepare_private_input","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"])
-  assert.equal(authorized.includes(operation),true,"missing job authorization for "+operation);
+ for(const operation of ["execute","prepare_private_input","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","settle_customer_credits"]){
+  const context=authorized.find(entry=>entry.operation===operation);
+  assert.ok(context,"missing job authorization for "+operation);
+  assert.equal(context.ownerId,owner);
+  assert.equal(context.projectId,project);
+  assert.equal(context.jobId,jobId);
+  assert.equal(context.jobType,"video.transform");
+  assert.equal(context.adapterId,"test","authorization must be bound to the selected adapter for "+operation);
+ }
  assert.equal(authorizedSubmit.length,1);
  assert.equal(authorizedSubmit[0].operation,"submit");
  assert.equal(authorizedSubmit[0].ownerId,owner);
  assert.equal(authorizedSubmit[0].projectId,project);
  assert.equal(authorizedSubmit[0].jobId,jobId);
+ assert.equal(authorizedSubmit[0].jobType,"video.transform");
  assert.equal(authorizedSubmit[0].adapterId,"test");
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
@@ -159,4 +167,59 @@ test("rejects a collapsed job and provider-submit authorization callback",()=>{
  const {deps}=fixture();
  const authorize=async()=>true;
  assert.throws(()=>createNeonVideoTransformationWorker({...deps,authorizeJob:authorize,authorizeSubmit:authorize}),/distinct job and provider-submit authorization callbacks/);
+});
+
+
+test("binds every provider and settlement authorization to the selected adapter and fails closed on revocation",async()=>{
+ const cases=[
+  {operation:"poll",blocked:"poll"},
+  {operation:"download",blocked:"download"},
+  {operation:"visual_qa",blocked:"visualQa"},
+  {operation:"reconcile_actual_cost",blocked:"cost"},
+  {operation:"publish_private_output",blocked:"publish"},
+  {operation:"settle_customer_credits",blocked:"settle"}
+ ];
+ for(const scenario of cases){
+  const {calls,deps}=fixture();
+  const counters={submit:0,poll:0,download:0,visualQa:0,cost:0,publish:0,settle:0};
+  deps.authorizeJob=async context=>{
+   assert.equal(context.ownerId,owner);
+   assert.equal(context.projectId,project);
+   assert.equal(context.jobId,jobId);
+   assert.equal(context.adapterId,"test");
+   return context.operation!==scenario.operation;
+  };
+  deps.tasks={
+   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
+   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
+   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true,
+   get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"})
+  };
+  deps.adapters.test.submit=async()=>{counters.submit++;return{taskId:"provider-task",submittedAt:"2026-12-01T00:00:00.000Z"};};
+  deps.adapters.test.poll=async()=>{counters.poll++;return{status:"SUCCEEDED"};};
+  deps.adapters.test.download=async()=>{counters.download++;return{bytes:"video"};};
+  deps.visualQa.inspect=async()=>{counters.visualQa++;return{passed:true,evidenceId:"qa-evidence"};};
+  deps.resolveActualCost=async()=>{counters.cost++;return{actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"};};
+  deps.mediaIO.publish=async()=>{counters.publish++;return{id:outputId,ownerId:owner,projectId:project,private:true};};
+  deps.settleCustomerCredits=async()=>{counters.settle++;return{settled:true,ledgerEntryId:"credit-ledger"};};
+  const result=await createNeonVideoTransformationWorker(deps).runCycle();
+  assert.equal(result.status,"blocked","authorization revocation must block "+scenario.operation);
+  assert.equal(calls.some(call=>call[0]==="quarantine"),true,"authorization revocation must quarantine "+scenario.operation);
+  assert.equal(counters[scenario.blocked],0,"denied operation must not execute: "+scenario.operation);
+  const order=["poll","download","visualQa","cost","publish","settle"];
+  const deniedIndex=order.indexOf(scenario.blocked);
+  for(let i=deniedIndex+1;i<order.length;i++)
+   assert.equal(counters[order[i]],0,"downstream operation "+order[i]+" must not execute after "+scenario.operation+" denial");
+ }
+});
+
+test("rejects a transformation job whose selected adapter is absent from the authorized registry",async()=>{
+ const {calls,deps,job}=fixture();
+ let providerCalls=0;
+ job.input.adapterId="unregistered";
+ deps.adapters.test.submit=async()=>{providerCalls++;return{taskId:"provider-task",submittedAt:"2026-12-01T00:00:00.000Z"};};
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(providerCalls,0);
+ assert.equal(calls.some(call=>call[0]==="quarantine"),true);
 });
