@@ -78,3 +78,158 @@ export function listRunwayImageModels(){
     pricingSource:SOURCE
   }));
 }
+
+const NANO_BANANA_3_SOURCE = "https://docs.dev.runwayml.com/changelog/";
+const NANO_BANANA_3_PRICING_DATE = "2026-12-11";
+const NANO_BANANA_3_RESOLUTION_CREDITS = Object.freeze({ "1K": 4, "2K": 6, "4K": 12, "8K": 35 });
+const NANO_BANANA_3_UPSCALE_CREDITS = Object.freeze({ "2K": 6, "4K": 12, "8K": 35 });
+const NANO_BANANA_3_RESOLUTION_ORDER = Object.freeze(["1K", "2K", "4K", "8K"]);
+
+function validatePricingDate(value) {
+  if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ||
+      Number.isNaN(Date.parse(value + "T00:00:00Z")) ||
+      new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value) {
+    throw fail("pricingDate must be a valid explicit YYYY-MM-DD value.", "RUNWAY_IMAGE_PRICE_INPUT_REQUIRED");
+  }
+  return value;
+}
+
+/**
+ * Published Runway Dev credit estimates for Nano Banana 3 operations.
+ * This is deliberately separate from listRunwayImageModels(): no Nano Banana 3
+ * generation adapter is advertised as executable until its task lifecycle,
+ * private output ingestion and billing settlement are independently tested.
+ */
+export function estimateRunwayNanoBanana3Credits(options = {}) {
+  if (!options || typeof options !== "object" || Array.isArray(options)) {
+    throw fail("Pricing options must be an object.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+  }
+  const allowed = new Set([
+    "model", "operation", "resolution", "inputResolution", "outputCount",
+    "referenceImageCount", "hasMask", "outputFormat", "background",
+    "thinkingLevel", "ratio", "pricingDate"
+  ]);
+  const unknown = Object.keys(options).filter(key => !allowed.has(key));
+  if (unknown.length) throw fail("Unsupported pricing options: " + unknown.join(", "), "RUNWAY_IMAGE_PRICE_UNSUPPORTED_OPTION");
+
+  const {
+    model = "nano_banana_3",
+    operation = "generate",
+    resolution = "1K",
+    inputResolution,
+    outputCount = 1,
+    referenceImageCount = 0,
+    hasMask = false,
+    outputFormat = "png",
+    background = "opaque",
+    thinkingLevel = "medium",
+    ratio,
+    pricingDate = NANO_BANANA_3_PRICING_DATE
+  } = options;
+  const date = validatePricingDate(pricingDate);
+  if (!["nano_banana_3", "nano_banana_3_layers", "nano_banana_3_upscale"].includes(model)) {
+    throw fail("No verified Nano Banana 3 pricing contract exists for this model.", "RUNWAY_IMAGE_PRICE_UNSUPPORTED_MODEL");
+  }
+  if (!["1K", "2K", "4K", "8K"].includes(resolution)) {
+    throw fail("resolution must be 1K, 2K, 4K or 8K.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+  }
+  if (!Number.isSafeInteger(referenceImageCount) || referenceImageCount < 0 || referenceImageCount > 14) {
+    throw fail("referenceImageCount must be an integer from 0 to 14.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+  }
+  if (typeof hasMask !== "boolean") throw fail("hasMask must be a boolean.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+  if (ratio !== undefined && (typeof ratio !== "string" || !/^([0-9]{2,5}):([0-9]{2,5})$/.test(ratio) ||
+      Number(ratio.split(":")[0]) < 64 || Number(ratio.split(":")[1]) < 64 ||
+      Number(ratio.split(":")[0]) > 8192 || Number(ratio.split(":")[1]) > 8192)) {
+    throw fail("ratio must be a documented pixel width:height value between 64 and 8192 pixels per dimension.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+  }
+
+  let credits;
+  let formula;
+  let effectiveOperation = operation;
+  if (model === "nano_banana_3_layers") {
+    if (operation !== "layers" || referenceImageCount !== 1 || hasMask || outputFormat !== "png" || outputCount !== 1) {
+      throw fail("Nano Banana 3 Layers requires operation=layers, exactly one source image, PNG output and one decomposition.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+    }
+    credits = 24;
+    formula = "24 credits per image decomposition";
+  } else if (model === "nano_banana_3_upscale") {
+    if (operation !== "upscale" || !["1K", "2K", "4K"].includes(inputResolution) ||
+        NANO_BANANA_3_RESOLUTION_ORDER.indexOf(resolution) <= NANO_BANANA_3_RESOLUTION_ORDER.indexOf(inputResolution) ||
+        referenceImageCount !== 1 || hasMask || outputCount !== 1 || outputFormat !== "png") {
+      throw fail("Nano Banana 3 Upscale requires one source image and a strictly larger 2K, 4K or 8K target.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+    }
+    credits = NANO_BANANA_3_UPSCALE_CREDITS[resolution];
+    formula = credits + " credits per " + resolution + " upscale";
+  } else {
+    if (!["generate", "mask-edit", "svg-design"].includes(operation)) {
+      throw fail("Nano Banana 3 operation must be generate, mask-edit or svg-design.", "RUNWAY_IMAGE_PRICE_UNSUPPORTED_OPTION");
+    }
+    if (!["minimal", "medium", "high"].includes(thinkingLevel)) {
+      throw fail("thinkingLevel must be minimal, medium or high.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+    }
+    if (!["opaque", "transparent"].includes(background)) {
+      throw fail("background must be opaque or transparent.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+    }
+    if (!Number.isSafeInteger(outputCount) || outputCount < 1 || outputCount > 4) {
+      throw fail("outputCount must be an integer from 1 to 4.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+    }
+    if (operation === "mask-edit") {
+      if (resolution !== "1K" || referenceImageCount !== 1 || !hasMask || outputCount !== 1 || outputFormat !== "png") {
+        throw fail("Mask edits require one reference image, a mask, PNG output and one 1K result.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+      }
+      credits = NANO_BANANA_3_RESOLUTION_CREDITS["1K"];
+      formula = "4 credits per 1K masked edit";
+    } else if (operation === "svg-design") {
+      if (!["1K", "2K"].includes(resolution) || outputFormat !== "svg" || outputCount !== 1 || hasMask) {
+        throw fail("SVG designs require SVG output at 1K or 2K and one result.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+      }
+      credits = 24;
+      formula = "24 credits per editable SVG design";
+    } else {
+      if (hasMask || outputFormat !== "png") {
+        throw fail("Standard Nano Banana 3 generation requires PNG output; use mask-edit or svg-design for specialized output.", "RUNWAY_IMAGE_PRICE_INVALID_INPUT");
+      }
+      credits = NANO_BANANA_3_RESOLUTION_CREDITS[resolution] * outputCount;
+      formula = NANO_BANANA_3_RESOLUTION_CREDITS[resolution] + " credits per " + resolution + " image × " + outputCount + " outputs";
+    }
+  }
+
+  return Object.freeze({
+    provider: "runway",
+    model,
+    operation: effectiveOperation,
+    pricingDate: date,
+    source: NANO_BANANA_3_SOURCE,
+    estimatedCredits: credits,
+    estimatedUsd: Math.round(credits * 0.01 * 10000) / 10000,
+    currency: "USD",
+    resolution,
+    inputResolution: inputResolution || null,
+    outputCount,
+    referenceImageCount,
+    hasMask,
+    outputFormat,
+    background,
+    thinkingLevel,
+    ratio: ratio || null,
+    formula,
+    evidenceType: "published_price_estimate",
+    availability: "pricing_verified_adapter_pending",
+    billable: false,
+    settlementEligible: false
+  });
+}
+
+export function listRunwayNanoBanana3PricingModels() {
+  return [
+    { id: "nano_banana_3", operations: ["generate", "mask-edit", "svg-design"], resolutions: ["1K", "2K", "4K", "8K"], maxReferenceImages: 14, maxOutputCount: 4, availability: "pricing_verified_adapter_pending" },
+    { id: "nano_banana_3_layers", operations: ["layers"], resolutions: ["source-resolution"], maxReferenceImages: 1, maxOutputCount: 1, availability: "pricing_verified_adapter_pending" },
+    { id: "nano_banana_3_upscale", operations: ["upscale"], resolutions: ["2K", "4K", "8K"], maxReferenceImages: 1, maxOutputCount: 1, availability: "pricing_verified_adapter_pending" }
+  ].map(model => Object.freeze({
+    ...model,
+    provider: "runway",
+    pricingSource: NANO_BANANA_3_SOURCE,
+    pricingDate: NANO_BANANA_3_PRICING_DATE,
+    executable: false
+  }));
+}
