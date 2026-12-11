@@ -89,7 +89,8 @@ test("submits one Gen-4.5 text-to-video task using the pinned API version", asyn
     provider: "runway", model: "gen4.5", prompt: "A cinematic sunrise",
     durationSeconds: 5, aspectRatio: "16:9"
   });
-  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued" });
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.equal(call.url, "https://api.dev.runwayml.com/v1/text_to_video");
   assert.equal(call.options.method, "POST");
   assert.equal(call.options.headers.authorization, "Bearer runway-test-key");
@@ -97,6 +98,43 @@ test("submits one Gen-4.5 text-to-video task using the pinned API version", asyn
   assert.deepEqual(JSON.parse(call.options.body), {
     model: "gen4.5", promptText: "A cinematic sunrise", ratio: "1280:720", duration: 5
   });
+});
+
+
+test("persists the provider-created timestamp for every supported Runway submission family", async () => {
+  const providerCreatedAt = "2026-12-11T09:14:15.000Z";
+  const cases = [
+    { model: "gen4.5", input: { operation: "text-to-video", prompt: "A sunrise", durationSeconds: 5 } },
+    { model: "ruby", input: { operation: "video-to-hdr", videoUri: "runway://ephemeral/source", outputFormat: "hdr10" } },
+    { model: "magnific_video_upscaler_creative", input: { operation: "video-upscale", videoUri: "runway://ephemeral/source", resolution: "2k" } },
+    { model: "aleph2", input: { operation: "video-to-video", videoUri: "runway://ephemeral/source", prompt: "Transform the scene" } },
+    { model: "veo3.1", input: { operation: "text-to-video", prompt: "A sunrise", durationSeconds: 4 } },
+    { model: "seedance2_5", input: { operation: "text-to-video", prompt: "Enhance preview", durationSeconds: 8, resolution: "1080p", draftTaskId: "223e4567-e89b-42d3-a456-426614174000" } }
+  ];
+  for (const scenario of cases) {
+    const adapter = createRunwayCloudVideoAdapter({
+      ...base,
+      model: scenario.model,
+      fetchImpl: async () => new Response(JSON.stringify({ id, createdAt: providerCreatedAt }), { status: 200 })
+    });
+    const result = await adapter.submit({ provider: "runway", model: scenario.model, ...scenario.input });
+    assert.equal(result.metadata?.submittedAt, providerCreatedAt, scenario.model);
+  }
+});
+
+test("captures a local receipt timestamp when Runway omits createdAt", async () => {
+  const before = Date.now();
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify({ id }), { status: 200 })
+  });
+  const result = await adapter.submit({
+    provider: "runway", model: "gen4.5", operation: "text-to-video",
+    prompt: "A cinematic sunrise", durationSeconds: 5
+  });
+  const timestamp = Date.parse(result.metadata?.submittedAt);
+  assert.ok(Number.isFinite(timestamp));
+  assert.ok(timestamp >= before && timestamp <= Date.now());
 });
 
 test("rejects a provider task status whose model differs from the selected adapter", async () => {
