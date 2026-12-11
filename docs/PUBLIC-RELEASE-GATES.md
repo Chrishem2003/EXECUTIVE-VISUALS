@@ -1,43 +1,48 @@
 # Public release gates
 
 **Current decision: NOT APPROVED for public users.**
-**Last reviewed:** 8 December 2026.
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
-**Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
+**Last reviewed:** 11 December 2026.
+**Repository main observed:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` during the 11 December review. Current Render deployment was not re-queried in this implementation batch; the prior infrastructure review recorded production live on that commit and staging on a separate older manually controlled branch.
 
-## Current verified checkpoint — 8 December 2026
+## Current verified checkpoint — 11 December 2026
 
-### Workflow cutover is not complete
+### New exact-head CI evidence (source branches only)
 
-The mainline API workflow executor (`server/workflow-executor.mjs`) still imports synchronous SQLite-backed helpers from `server/db.mjs`. It reads and writes workflow runs, node runs, project workspace documents, asset authorization and model usage through that local database. The isolated Neon runtime/cloud worker code is not yet the API's single workflow source of truth. This is the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- [PR #1503 / Batch 240](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1503): all seven inspected workflows passed. Queue exclusion isolates legacy SQLite workflow jobs from the Neon execution queue.
+- [PR #1518 / Batch 249](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1518): all five inspected workflows passed. It repeats the job-type exclusion predicate inside lease claim and expired-lease recovery UPDATE statements, closing the selection-to-write race. It is stacked on #1503.
+- [PR #1519 / Batch 250](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1519): all eight inspected workflows passed. It adds a staging-only private storage round-trip acceptance harness with explicit manual write confirmation and canonical bucket/endpoint/region guards. The manual acceptance workflow has **not** been dispatched; no staging object write/read/delete is claimed.
+- [PRs #1508, #1509, #1512 and #1516](https://github.com/Chrishem2003/EXECUTIVE-VISUALS): final inspected heads passed their required Quality, Billing and Financial Intelligence workflows. They remain stacked and unmerged; cancelled/superseded runs are not counted as failures or passes for the final head.
+- [PR #1505 / Batch 242](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1505): read-only migration-ledger/source verification checks passed. It does not apply migrations and remains stacked on provider-authorization work.
 
-### Open implementation stack — not merged
+A successful exact-head CI run means the checked source/test workflow passed. It does not mean the PR was merged, deployed, live-staging accepted, or production accepted. Cloudflare build/verification workflow jobs may complete successfully while the actual production deployment step is skipped; this is not production deployment evidence.
 
-- [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
-- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its latest exact-head CI run passed 33 checks with 1 skipped. An earlier attempt had 27 cancelled jobs, but those are not the latest run result. Live staging upload/read-back and tenant-isolation acceptance remain outstanding.
-- [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
-- [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
-- [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
+### Mainline workflow cutover is still incomplete
 
-These branches are stacked. Review the exact base/head relationship and merge dependencies before any merge. PR #1341 exact-head CI at this review: 22 successful, 8 queued/in progress, 1 skipped, no reported failures. Because checks remain pending, this is not an exact-head pass.
+The active main API workflow executor continues to use SQLite-backed workflow state and related asset/usage paths. The isolated Neon worker and queue branches do not yet replace that API source of truth. See [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
 
-PR #1341 does not auto-enable media execution. A real staging factory must supply the tenant-scoped PostgreSQL asset repository, lease-aware cloud-media executor and durable compute-cost settlement implementation. Timeline rendering and quality-check nodes remain blocked.
+### Aleph 2.0 runtime composition is still fail-closed
 
-### Data recovery and deployment
+[PR #1457](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1457) remains draft and non-mergeable. The worker requires a real `provider.transformationDependencies` bundle; do not bypass that gate with fixtures or partial callbacks. The required composition must reuse the validated provider registry, Neon private object storage, workflow asset repository, transformation repository, quote/approval/reservation flow and immutable financial ledgers. Issues [#994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994) and [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remain open.
 
-The Free staging filesystem is ephemeral, and no independently verified historical SQLite backup is available in the current evidence. Do not restart/redeploy the service to attempt a new export. Treat historical SQLite records as unavailable unless a pre-existing external backup or host-support recovery path is independently verified. Never fabricate a backup or silently declare a data migration complete.
+### Neon migrations and live acceptance
 
-The latest production deployment was not re-verified during this review. The older deployment details below are historical evidence only and must not be described as current.
+The read-only 11 December ledger review recorded migrations 0001–0013 as applied on the isolated staging branch. Transformation migrations 0019–0021 remain unapplied. Do not replay applied migrations or treat source-controlled migration files as applied. Any future staging migration requires reviewed source/blob alignment and separate explicit approval.
+
+The private storage acceptance harness is implemented and CI-verified, but its manual workflow has not run. Live upload/read-back/checksum/cleanup and tenant-isolation acceptance remain outstanding. No provider transformation run, private storage write, customer-credit mutation or live billing acceptance is claimed.
 
 ### Productization and public launch
 
-[Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Customer-facing readiness requires the complete brief-to-delivery journey, live private storage and tenant isolation, durable workflow lifecycle, real billing/webhook acceptance, recovery drills, monitoring and truthful UI capability states. Keep paid generation, public customer uploads and live checkout fail-closed until their respective gates pass.
+[Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Public readiness requires a complete customer brief-to-delivery journey, durable workflow execution, private storage and tenant isolation, exact provider-cost/credit reconciliation, Paddle/Pesapal sandbox and webhook acceptance, backup/restore evidence and operational alerts. Keep paid generation, public uploads and live checkout fail-closed.
 
-No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure or production data change is authorized by this documentation update.
+### Safety boundary
+
+- Preserve the existing production + one canonical staging service architecture.
+- No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure, live checkout, destructive cleanup or production data change was performed as part of this checkpoint.
+- No secret was requested, copied or changed.
+- Historical SQLite records are not considered recoverable without an independently verified WAL-consistent backup or host-support recovery path.
 
 ---
 
-# Public release gates
 
 **Current decision: NOT APPROVED for public users.**  
 **Last reviewed:** 17 November 2026.  
