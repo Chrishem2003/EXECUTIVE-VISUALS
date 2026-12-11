@@ -61,7 +61,29 @@ test("rejects unverified source digests and unsafe option values", async () => {
     steps: [stage("edit-01", "edit")], budgetMicros: 5000
   }), /verified SHA-256/);
   const cyclic = {}; cyclic.self = cyclic;
-  await assert.rejects(() => plan([{ ...stage("edit-01", "edit"), options: cyclic }]), /plain JSON objects|canonical JSON/);
+  await assert.rejects(() => plan([{ ...stage("edit-01", "edit"), options: cyclic }]), /cyclic reference/);
+});
+
+test("accepts provider model identifiers with namespace separators", async () => {
+  const compiled = await compileVideoFinishingPlan({
+    planId: "campaign-01", revision: 1, source,
+    steps: [{ ...stage("edit-01", "edit"), provider: "fal", model: "fal-ai/wan/v2.7" }],
+    budgetMicros: 5000
+  });
+  assert.equal(compiled.steps[0].model, "fal-ai/wan/v2.7");
+});
+
+test("freezes nested plan inputs and options against post-compile mutation", async () => {
+  const options = { output: { format: "mp4" } };
+  const compiled = await compileVideoFinishingPlan({
+    planId: "campaign-01", revision: 1, source,
+    steps: [{ ...stage("edit-01", "edit"), options }],
+    budgetMicros: 5000
+  });
+  assert.equal(Object.isFrozen(compiled.steps), true);
+  assert.equal(Object.isFrozen(compiled.steps[0].input), true);
+  assert.equal(Object.isFrozen(compiled.steps[0].options), true);
+  assert.equal(Object.isFrozen(compiled.steps[0].options.output), true);
 });
 
 test("resumes at the first missing step using the prior private output checkpoint", async () => {
@@ -116,6 +138,17 @@ test("returns the final derivative only after every stage has a valid private ou
     status: "complete", outputAssetId: "output-hdr-01", outputSha256: "b".repeat(64),
     actualCostMicros: 3600, completedSteps: 4
   });
+});
+
+test("blocks a retry whose already-settled failed-stage spend exceeds the approved budget", async () => {
+  const compiled = await plan();
+  const failed = checkpoint(compiled, "edit-01", {
+    status: "failed", retryable: true, usageSettled: true, failureEvidenceId: "failure-01",
+    actualCostMicros: 12000
+  });
+  const result = resolveVideoFinishingResume(compiled, [failed]);
+  assert.equal(result.status, "blocked");
+  assert.match(result.reason, /exceeds the approved plan budget/);
 });
 
 test("blocks actual spend above the approved budget", async () => {
