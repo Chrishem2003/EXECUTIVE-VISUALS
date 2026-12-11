@@ -335,7 +335,7 @@ export function resolveVideoFinishingResume(
       const attemptNumber = latest.attemptNumber + 1;
       return {
         status: "ready", step, inputAssetId: lastOutput.assetId, inputAssetSha256: lastOutput.sha256,
-        attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber, completedSteps
+        attemptNumber, attemptIdempotencyKey: step.idempotencyKey + ":attempt:" + attemptNumber, actualCostMicros, completedSteps
       };
     }
     if (!finalOutput) return { status: "blocked", reason: "Stage output checkpoint is incomplete.", completedSteps };
