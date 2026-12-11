@@ -2,10 +2,27 @@ import { addJobEvent, json } from "./db.mjs";
 
 const iso = value => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
-export function recoverExpiredJobs(db, timestamp = new Date().toISOString()) {
+function excludedJobTypes(options = {}) {
+  const values = options?.excludeJobTypes ?? [];
+  if (!Array.isArray(values) || values.some(value =>
+    typeof value !== "string" || !value.trim() || value.length > 120
+  )) {
+    throw new TypeError("excludeJobTypes must contain non-empty job type strings no longer than 120 characters.");
+  }
+  return [...new Set(values)];
+}
+
+function exclusionClause(excluded) {
+  return excluded.length
+    ? " AND job_type NOT IN (" + excluded.map(() => "?").join(",") + ")"
+    : "";
+}
+
+export function recoverExpiredJobs(db, timestamp = new Date().toISOString(), options = {}) {
+  const excluded = excludedJobTypes(options);
   const expired = db.prepare(
-    "SELECT id,owner_id,job_type,attempt_count,max_attempts FROM jobs WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=?)"
-  ).all(timestamp);
+    "SELECT id,owner_id,job_type,attempt_count,max_attempts FROM jobs WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=?)" + exclusionClause(excluded)
+  ).all(timestamp, ...excluded);
   let recovered = 0;
   for (const job of expired) {
     const workflowRun = job.job_type === "workflow.execute"
@@ -25,8 +42,8 @@ export function recoverExpiredJobs(db, timestamp = new Date().toISOString()) {
       retryDelayMs
     };
     const changed = db.prepare(
-      "UPDATE jobs SET status=?,error_json=?,updated_at=?,completed_at=?,available_at=?,lease_owner=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL WHERE id=? AND status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=?)"
-    ).run(status, json(details), timestamp, retryable ? null : timestamp, availableAt, job.id, timestamp);
+      "UPDATE jobs SET status=?,error_json=?,updated_at=?,completed_at=?,available_at=?,lease_owner=NULL,lease_expires_at=NULL,lease_heartbeat_at=NULL WHERE id=? AND status='running' AND (lease_expires_at IS NULL OR lease_expires_at<=?)" + exclusionClause(excluded)
+    ).run(status, json(details), timestamp, retryable ? null : timestamp, availableAt, job.id, timestamp, ...excluded);
     if (changed.changes !== 1) continue;
     addJobEvent(db, job.id, job.owner_id, workflowBlocked ? "job.blocked" : retryable ? "job.lease_expired_retry" : "job.lease_expired_failed", details);
     recovered++;
@@ -34,15 +51,16 @@ export function recoverExpiredJobs(db, timestamp = new Date().toISOString()) {
   return recovered;
 }
 
-export function claimNextJob(db, workerId, leaseMs = 90000, timestamp = new Date().toISOString()) {
+export function claimNextJob(db, workerId, leaseMs = 90000, timestamp = new Date().toISOString(), options = {}) {
+  const excluded = excludedJobTypes(options);
   const candidate = db.prepare(
-    "SELECT id FROM jobs WHERE status='queued' AND (available_at IS NULL OR available_at<=?) ORDER BY created_at ASC LIMIT 1"
-  ).get(timestamp);
+    "SELECT id FROM jobs WHERE status='queued' AND (available_at IS NULL OR available_at<=?)" + exclusionClause(excluded) + " ORDER BY created_at ASC LIMIT 1"
+  ).get(timestamp, ...excluded);
   if (!candidate) return null;
   const expires = iso(Date.parse(timestamp) + leaseMs);
   const claimed = db.prepare(
-    "UPDATE jobs SET status='running',progress=5,attempt_count=attempt_count+1,started_at=COALESCE(started_at,?),updated_at=?,lease_owner=?,lease_expires_at=?,lease_heartbeat_at=? WHERE id=? AND status='queued' AND (available_at IS NULL OR available_at<=?)"
-  ).run(timestamp, timestamp, workerId, expires, timestamp, candidate.id, timestamp);
+    "UPDATE jobs SET status='running',progress=5,attempt_count=attempt_count+1,started_at=COALESCE(started_at,?),updated_at=?,lease_owner=?,lease_expires_at=?,lease_heartbeat_at=? WHERE id=? AND status='queued' AND (available_at IS NULL OR available_at<=?)" + exclusionClause(excluded)
+  ).run(timestamp, timestamp, workerId, expires, timestamp, candidate.id, timestamp, ...excluded);
   if (claimed.changes !== 1) return null;
   return db.prepare("SELECT * FROM jobs WHERE id=? AND lease_owner=? AND status='running'").get(candidate.id, workerId) || null;
 }
