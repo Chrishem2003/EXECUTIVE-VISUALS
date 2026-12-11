@@ -109,7 +109,7 @@ test("settles Aleph 2.0 from exact task usage and nets documented refund rows", 
 
 test("accepts a fully refunded Aleph 2.0 task as zero net provider cost", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
+  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2", providerSubmittedAt: submittedAt };
   const rows = [
     row({ transactionId: "aleph-charge-full", tool: "Aleph 2.0", credits: 56, type: "charge" }),
     row({ transactionId: "aleph-refund-full", tool: "Aleph 2.0", credits: -56, type: "refund" })
@@ -124,7 +124,7 @@ test("accepts a fully refunded Aleph 2.0 task as zero net provider cost", async 
 
 test("rejects a refund with the wrong sign or a usage row for another Aleph tool", async () => {
   const alephInput = { provider: "runway", model: "aleph2" };
-  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2" };
+  const alephTask = { status: "succeeded", taskId: id, provider: "runway", model: "aleph2", providerSubmittedAt: submittedAt };
   for (const bad of [
     row({ transactionId: "bad-refund-sign", tool: "Aleph 2.0", credits: 28, type: "refund" }),
     row({ transactionId: "bad-tool", tool: "Aleph 2.0 Preview", credits: 224, type: "charge" })
