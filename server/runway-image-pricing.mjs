@@ -70,7 +70,7 @@ export function estimateRunwayImageCredits(options={}){
 }
 export function listRunwayImageModels(){
   return ["gpt_image_2_6_flare","gpt_image_2_6_sunburst"].map(id=>Object.freeze({
-    id,provider:"runway",availability:"adapter_supported",executionAdapter:"runway-image-v1",
+    id,provider:"runway",availability:"pricing_verified_adapter_pending",executionAdapter:null,executable:false,
     promptMaxCharacters:32000,maxReferenceImages:16,resolutions:Object.freeze(["1K","2K","4K"]),outputCounts:Object.freeze({min:1,max:1}),
     sizeTiers:Object.freeze(Object.keys(TIERS)),supportedPixelSizes:Object.freeze(Object.fromEntries(Object.entries(TIERS).map(([tier,sizes])=>[tier,Object.freeze(Object.keys(sizes))]))),
     qualities:Object.freeze(["low","medium","high"]),reasoningEfforts:Object.freeze(["low","medium","high"]),
@@ -322,7 +322,7 @@ export async function discoverRunwayImageModelCatalog({
       throw fail("Runway returned an unsupported model catalog schema.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
     }
 
-    const supported = new Map(listRunwayImageModels().map(model => [model.id, model.executionAdapter]));
+    // No Runway image execution adapter is implemented in this repository yet.\n    const supported = new Map();
     const normalize = (entry, group = null) => {
       if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
           entry.path !== endpoint || typeof entry.requestName !== "string" ||
