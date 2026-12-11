@@ -41,10 +41,10 @@ test("Series Producer can export and import OTIO without triggering generation",
   assert.match(app, /downloadSeasonOtioRevision/);
   assert.match(app, /function validateSeasonOtioRevisionDetail/);
   assert.match(app, /async function validateSeasonOtioRevisionDetail/);
-  assert.match(app, /subtle\.digest\("SHA-256",new TextEncoder\(\)\.encode\(canonical\)\)/);
+  assert.match(app, /computeSeasonOtioSnapshotChecksum\(snapshot\)/);
   assert.match(app, /actualChecksum!==revision\.checksum/);
   assert.match(app, /const verifiedRevision=await validateSeasonOtioRevisionDetail/);
-  assert.match(app, /function canonicalSeasonOtioJson/);
+  assert.match(app, /season-otio-snapshot-integrity\.ts/);
   assert.match(app, /planSnapshot:unknown/);
   assert.match(app, /canonicalSeasonOtioJson\(item\.planSnapshot\)===currentPlanFingerprint/);
   assert.match(app, /revision\.checksum!==expected\.checksum/);
