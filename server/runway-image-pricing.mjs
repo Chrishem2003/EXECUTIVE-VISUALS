@@ -322,7 +322,8 @@ export async function discoverRunwayImageModelCatalog({
       throw fail("Runway returned an unsupported model catalog schema.", "RUNWAY_IMAGE_CATALOG_INVALID_RESPONSE");
     }
 
-    // No Runway image execution adapter is implemented in this repository yet.\n    const supported = new Map();
+    // No Runway image execution adapter is implemented in this repository yet.
+    const supported = new Map();
     const normalize = (entry, group = null) => {
       if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
           entry.path !== endpoint || typeof entry.requestName !== "string" ||
