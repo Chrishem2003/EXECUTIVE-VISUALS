@@ -287,3 +287,27 @@ The isolated staging branch `br-rapid-cherry-bemy096c`, database `executive_visu
 - A separate `executive_visuals_clean` database exists on the same Neon branch but has no `executive_visuals.schema_migrations` table. Do not assume it is the canonical application database or silently substitute it.
 
 This is a source-control/ledger alignment issue, not evidence that staging needs migrations `0010`–`0013` rerun. Never replay already-applied migrations to make the ledger look current. Integrate the existing migration source in dependency order, preserve the recorded source hashes, and verify the exact migration runner/table contract before considering any future unapplied migration. No migration was applied during this inspection.
+
+
+---
+
+## Provider execution integrity refresh — 11 December 2026
+
+This update records feature-branch verification only. It does not change the public-release decision above.
+
+- **Batch 245 / PR #1508 — Luma Ray 3.2 task identity:** exact-head Quality, Billing and Financial Intelligence checks passed.
+- **Batch 246 / PR #1509 — durable executor submission/polling receipts:** exact-head Quality, Billing and Financial Intelligence checks passed.
+- **Batch 247 / PR #1512 — provider-bound submission receipts:** the Runway video-to-video submission path was corrected to return the selected provider/model identity with its task ID. Regression tests cover mismatched Runway polling model receipts and compatibility with older status responses that omit the optional model field. Exact-head Quality, Billing and Financial Intelligence checks passed.
+- **Batch 248 / PR #1516 — FAL queue status request identity:** the FAL async client now verifies the exact request ID echoed by every status response. Missing or mismatched IDs fail closed; the durable worker quarantines the mismatch instead of retrying ambiguous provider work. Regression tests cover missing, mismatched and exact IDs, plus queue-state preservation. Exact-head Quality, Billing and Financial Intelligence checks passed.
+- **Duplicate provider drafts #1506, #1507, #1510, #1511, #1513, #1514 and #1515 were closed after their relevant changes were carried into the current stacked implementation.** The active provider sequence remains stacked and unmerged: #1508 → #1509 → #1512 → #1516.
+- These branches have not been merged to `main`, deployed to production, or accepted through a live staging provider run. Passing CI is not a substitute for staging acceptance, credentials, spend-limit approval or private-output verification.
+
+### Remaining release gates
+
+1. Complete the mainline PostgreSQL workflow cutover tracked by [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953); the feature-branch worker implementations do not prove that the main API has one durable source of truth.
+2. Complete private object-storage upload/read-back, tenant-isolation, cleanup and restore acceptance without provisioning paid infrastructure.
+3. Complete one explicitly approved, non-production Aleph 2.0 run with a fixed spend ceiling and verified cost settlement.
+4. Complete backup/restore rehearsal, operational monitoring/alerts, and Paddle/Pesapal sandbox/webhook reconciliation.
+5. Complete the customer-facing brief-to-delivery journey and verify that all displayed capabilities are backed by real execution paths.
+
+**Safety boundary:** no production deployment, hosted migration, staging restart, paid provider generation, live checkout, new paid infrastructure, destructive cleanup or production data change was performed as part of this refresh.
