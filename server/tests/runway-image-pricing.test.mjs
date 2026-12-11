@@ -14,7 +14,7 @@ test("Nano Banana 3 estimates published per-image tiers and output-count multipl
   for (const [resolution, credits] of [["1K", 4], ["2K", 6], ["4K", 12], ["8K", 35]]) {
     const estimate = estimateRunwayNanoBanana3Credits({ resolution, outputCount: 2 });
     assert.equal(estimate.estimatedCredits, credits * 2);
-    assert.equal(estimate.estimatedUsd, credits * 2 * 0.01);
+    assert.equal(estimate.estimatedUsd, Math.round(credits * 2 * 0.01 * 10000) / 10000);
     assert.equal(estimate.billable, false);
     assert.equal(estimate.settlementEligible, false);
   }
