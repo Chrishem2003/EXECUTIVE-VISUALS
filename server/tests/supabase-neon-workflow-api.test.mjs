@@ -27,7 +27,7 @@ function fixture({assetRepository=null,getExecutionCapabilities=null,planTarget=
  const apiBase=createSupabaseNeonWorkflowApi({workflowRepository,projectAccess,assetRepository,executionApplication,idFactory:()=>runId,
   validateGraph:()=>({valid:true}),planTarget,getExecutionCapabilities});
  const api={handle:input=>apiBase.handle({accessToken:"user-access-token",...input})};
- return{api,apiBase,calls,workflow};
+ return{api,apiBase,calls,workflow,executionApplication};
 }
 test("serves workflow definitions from Supabase and creates them through the canonical repository",async()=>{
  const f=fixture();
@@ -152,4 +152,21 @@ test("does not publish an unverified durable capability manifest",async()=>{
  const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
  assert.equal(result.status,503);
  assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+});
+
+
+test("does not resume a video-generation approval before the Neon quote transaction is connected",async()=>{
+ const f=fixture();
+ f.executionApplication.get=async()=>({status:200,body:{
+  run:{id:runId,ownerId:actor,projectId:project,snapshot:{nodes:[{id:"approval",kind:"video.generate"}]}},
+  nodes:[{nodeId:"approval",status:"awaiting_approval"}]
+ }});
+ const result=await f.api.handle({
+  method:"POST",path:"/api/workflow-runs/"+runId+"/approve",user:{id:actor},
+  headers:{"idempotency-key":"video-approval-001"},readJson:async()=>({})
+ });
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY");
+ assert.equal(f.calls.some(call=>call[0]==="approve"),false,
+  "video approval must not enqueue a worker job without the quote/reservation transaction");
 });
