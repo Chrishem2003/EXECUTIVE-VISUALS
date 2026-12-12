@@ -511,6 +511,13 @@ const neonTransformationApi=neonStagingApprovalRuntime.enabled&&neonStagingAppro
   return Boolean(getProjectAccess(db,ownerId,projectId)?.access_role);
  },
  resolveAsset:async({ownerId,projectId,assetId})=>{
+  if(cloudProjectsPostgresEnabled){
+   const assets=neonStagingApprovalRuntime.runtime?.workflowAssets;
+   if(!assets||typeof assets.get!=="function")return null;
+   const asset=await assets.get({ownerId,projectId,assetId});
+   if(!asset||asset.ownerId!==ownerId||asset.projectId!==projectId||asset.state!=="ready")return null;
+   return {id:asset.id,projectId:asset.projectId,mediaType:asset.mediaType};
+  }
   const asset=getAccessibleAsset(db,ownerId,assetId,true);
   if(!asset||asset.project_id!==projectId)return null;
   return {id:asset.id,projectId:asset.project_id,mediaType:asset.media_type};
