@@ -21,7 +21,7 @@ test("documented permission is accepted only while current",()=>{
 });
 test("invalid scope and missing evidence are rejected",()=>{
  assert.throws(()=>assertIdentityUseAllowed({id:"invalid-scope-fixture",consent:{kind:"fictional"}},"arbitrary",now),{code:"IDENTITY_SCOPE_INVALID"});
- assert.throws(()=>assertIdentityUseAllowed({id:"missing-evidence-fixture",consent:{kind:"authorized",scopes:["likeness"],expiresAt:"2027-01-01"}},"likeness",now),{code:"IDENTITY_PERMISSION_REQUIRED"});
+ assert.throws(()=>assertIdentityUseAllowed({id:"missing-evidence-fixture",consent:{kind:"authorized",scopes:["likeness"],expiresAt:"2027-01-01"}},"likeness",now),{code:"IDENTITY_CONSENT_INVALID"});
 });
 
 
@@ -31,4 +31,21 @@ test("identity profile records require a bounded non-empty string identifier",()
    {code:"IDENTITY_PROFILE_INVALID"});
  }
  assert.equal(assertIdentityUseAllowed({id:" character-1 ",consent:{kind:"fictional"}},"likeness",now).profileId,"character-1");
+});
+
+
+test("authorized consent records reject coercible or malformed metadata",()=>{
+ const valid={id:"strict-consent",consent:{kind:"authorized",scopes:["likeness"],
+  evidenceReference:"signed-release",expiresAt:"2027-01-01"}};
+ const invalid=[
+  {...valid,consent:{...valid.consent,scopes:"likeness"}},
+  {...valid,consent:{...valid.consent,scopes:["likeness","unknown"]}},
+  {...valid,consent:{...valid.consent,scopes:["likeness","likeness"]}},
+  {...valid,consent:{...valid.consent,evidenceReference:{toString:()=>"fake-reference"}}},
+  {...valid,consent:{...valid.consent,expiresAt:new Date("2027-01-01T00:00:00Z")}}
+ ];
+ for(const profile of invalid){
+  assert.throws(()=>assertIdentityUseAllowed(profile,"likeness",now),
+   {code:"IDENTITY_CONSENT_INVALID"});
+ }
 });
