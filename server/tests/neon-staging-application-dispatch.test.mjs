@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued",auditService=null}={}){
+function fixture({status=local.status,allowed=true,registerError=null,jobs=null,cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued",auditService=null,authorizeProjectWriteOnly=false}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -42,7 +42,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
   }}};
-  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,audit:auditService||(async(...args)=>calls.push(["audit",...args]))});
+  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:authorizeProjectWriteOnly?undefined:()=>allowed,authorizeProjectWrite:authorizeProjectWriteOnly?async()=>allowed:undefined,audit:auditService||(async(...args)=>calls.push(["audit",...args]))});
   return{dispatch,calls,row};
 }
 
@@ -190,6 +190,18 @@ test("committed workflow-node enqueue remains successful when the secondary audi
  assert.equal(result.body.queuedForWorker,true);
  assert.equal(f.calls.filter(x=>x[0]==="enqueueWorkflowNode").length,1);
  assert.equal(auditCalls,1);
+});
+
+test("workflow-node dispatch uses the canonical authorization callback when the legacy checker is absent",async()=>{
+ const f=fixture({authorizeProjectWriteOnly:true});
+ const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-canonical-auth",
+  requestHash:"e".repeat(64),provider:"runway",model:"model-router",operation:"text-to-video",
+  input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,
+  expiresAt:new Date(Date.now()+60000).toISOString()};
+ const result=await f.dispatch.submitWorkflowNode(quote);
+ assert.equal(result.status,202);
+ assert.equal(result.body.job.id,job);
+ assert.equal(f.calls.filter(x=>x[0]==="enqueueWorkflowNode").length,1);
 });
 
 test("workflow-node dispatch rejects unauthorized projects before contacting the Neon queue",async()=>{
