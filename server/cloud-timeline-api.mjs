@@ -21,7 +21,7 @@ import { createProjectCreditPoolApi } from "./project-credit-pool-api.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
-const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
+const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2"]);
 const DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["kling_4_flash","gemini_omni_flash_1.2"]);
 const isDisabledDirectRunwayWorkflowModel=model=>DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS.has(String(model||""));
 const directRunwayConfigId=model=>"runway-direct-"+String(model).replace(/[^a-z0-9]+/gi,"-").toLowerCase();
@@ -104,7 +104,7 @@ function timelineDurationSeconds(timeline){
  * by the app's verified authentication middleware; request bodies never set
  * owner_id. Service-role credentials remain inside this server-only module.
  */
-export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
+export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null,quoteCustomerCredits=null}={}){
  if(!url||!serviceRoleKey)throw new Error("Cloud timeline API requires server-side Supabase credentials.");
  if(typeof fetchImpl!=="function")throw new Error("Cloud timeline API requires fetch.");
  if(!Number.isInteger(maxJobBytes)||maxJobBytes<1024||maxJobBytes>10*1024*1024)throw new Error("Cloud timeline API payload limit is invalid.");
@@ -213,7 +213,7 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
     const projects=await service.projects.list({ownerId,limit:Number(query.limit)||50,offset:Number(query.offset)||0});
     return response(200,{projects});
    }
-   const projectMembersMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
+       const projectMembersMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
     if(projectMembersMatch){
      const projectId=projectMembersMatch[1],memberId=projectMembersMatch[2]||null;
      if(!projectCreditPoolApi)return response(503,{error:{code:"PROJECT_CREDIT_POOL_API_DISABLED",message:"Cloud project team management is not enabled in this runtime."}});
@@ -255,8 +255,7 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
      }
      return response(200,{result});
     }
-
-   const projectMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)$/i);
+const projectMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)$/i);
    if(projectMatch&&safeId(projectMatch[1])){
     const projectId=projectMatch[1];
     if(method==="GET"){const project=await service.projects.get({ownerId,projectId});return project?response(200,{project}):response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});}
@@ -487,7 +486,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       const priced=estimateVideoGenerationCost({
        provider:"runway",model:workflowRequest.model,operation:workflowRequest.operation,
        durationSeconds:workflowRequest.operation==="video-to-video"&&(
-        workflowRequest.model==="kling_4"||workflowRequest.model==="aleph2"||
+        workflowRequest.model==="kling_4"||
         ["seedance2_5","gemini_omni_flash_1.2"].includes(workflowRequest.model)&&input.mode==="edit"
        )?Math.ceil(sourceMetadata.durationSeconds):input.durationSeconds,outputFormat:"mp4",resolution:input.resolution,
        audio:input.audio,inputVideoSeconds:sourceMetadata?.durationSeconds||0,
@@ -508,14 +507,33 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
         typeof estimate.provider!=="string"||!estimate.provider.trim()){
       return response(503,{error:{code:"VIDEO_WORKFLOW_QUOTE_INVALID",message:"The provider dry-run did not return a verifiable non-billable quote."}});
      }
+     // Provider credits are not customer credits. Convert the verified provider
+     // cost through the same server-owned margin/fee policy used by staging.
+     if(typeof quoteCustomerCredits!=="function"){
+      return response(503,{error:{code:"CUSTOMER_CREDIT_PRICING_UNCONFIGURED",message:"Customer credit pricing is not configured; no paid workflow quote can be issued."}});
+     }
+     const providerCostMicros=Math.round(estimate.estimatedUsd*1000000);
+     if(!Number.isSafeInteger(providerCostMicros)||providerCostMicros<1||
+        Math.abs(estimate.estimatedUsd*1000000-providerCostMicros)>0.0001){
+      return response(503,{error:{code:"CUSTOMER_CREDIT_COST_INVALID",message:"Provider cost could not be normalized to safe USD micro-units."}});
+     }
+     let estimatedCustomerCredits;
+     try{
+      estimatedCustomerCredits=quoteCustomerCredits({currency:"USD",amountMicros:providerCostMicros});
+     }catch{
+      return response(503,{error:{code:"CUSTOMER_CREDIT_QUOTE_UNAVAILABLE",message:"The server could not calculate a safe customer credit quote."}});
+     }
+     if(!Number.isSafeInteger(estimatedCustomerCredits)||estimatedCustomerCredits<1||estimatedCustomerCredits>100000000){
+      return response(503,{error:{code:"CUSTOMER_CREDIT_QUOTE_INVALID",message:"The server returned an invalid customer credit quote."}});
+     }
      const quoteId=randomUUID();
      const expiresAt=new Date(Date.now()+5*60*1000).toISOString();
-     const quoteRecord=await request("rpc/record_video_workflow_quote",{method:"POST",body:{
+     const quoteRecord=await request("rpc/record_video_workflow_quote_with_customer_credits",{method:"POST",body:{
       p_quote_id:quoteId,p_owner_id:ownerId,p_project_id:projectId,
       p_request_id:workflowRequest.requestId,p_request_hash:workflowRequest.requestHash,
       p_provider:workflowRequest.provider,p_model:workflowRequest.model,p_operation:workflowRequest.operation,
       p_routed_provider:estimate.provider,p_routed_model:estimate.model,
-      p_estimated_credits:estimate.estimatedCredits,p_estimated_amount:estimate.estimatedUsd,
+      p_estimated_credits:estimate.estimatedCredits,p_estimated_customer_credits:estimatedCustomerCredits,p_estimated_amount:estimate.estimatedUsd,
       p_currency:estimate.currency,p_config_id:String(estimate.configId||(directRunway?directRunwayConfigId(workflowRequest.model):"")),
       p_pricing_source:String(estimate.pricingSource||"runway_model_router_dry_run"),p_expires_at:expiresAt
      }});
@@ -525,7 +543,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       requestHash:workflowRequest.requestHash,provider:workflowRequest.provider,
       model:workflowRequest.model,operation:workflowRequest.operation,
       routedProvider:estimate.provider,routedModel:estimate.model,
-      estimatedCredits:estimate.estimatedCredits,estimatedAmount:estimate.estimatedUsd,
+      estimatedCredits:estimate.estimatedCredits,estimatedProviderCredits:estimate.estimatedCredits,estimatedCustomerCredits,estimatedAmount:estimate.estimatedUsd,
       currency:estimate.currency,configId:estimate.configId||(directRunway?directRunwayConfigId(workflowRequest.model):null),
       pricingSource:String(estimate.pricingSource||"runway_model_router_dry_run"),pricingUrl:estimate.pricingUrl||null,billable:false,
       requiresExplicitApproval:true,paidExecutionEnabled:workflowProviderLaunchConfigured(env,workflowRequest),
@@ -595,7 +613,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      if(!prepared||typeof prepared!=="object"||Array.isArray(prepared))return response(503,{error:{code:"VIDEO_INPUT_ASSET_RESOLUTION_FAILED",message:"Private workflow inputs could not be revalidated for approval."}});
      const input={...workflowRequest.input,workflowQuoteId:quoteId,workflowRequestId:requestId,approvedMaxAmount};
      if(typeof workflowNodeDispatch==="function"&&workflowNodeDispatchEnabled()===true){
-      const storedQuotes=await request("video_workflow_quotes?select=id,owner_id,project_id,request_id,request_hash,provider,model,operation,routed_provider,routed_model,estimated_credits,estimated_amount,currency,config_id,pricing_source,state,expires_at&id=eq."+encodeURIComponent(quoteId)+"&owner_id=eq."+encodeURIComponent(ownerId)+"&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
+      const storedQuotes=await request("video_workflow_quotes?select=id,owner_id,project_id,request_id,request_hash,provider,model,operation,routed_provider,routed_model,estimated_credits,estimated_customer_credits,estimated_amount,currency,config_id,pricing_source,state,expires_at&id=eq."+encodeURIComponent(quoteId)+"&owner_id=eq."+encodeURIComponent(ownerId)+"&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
       const storedQuote=Array.isArray(storedQuotes)?storedQuotes[0]:null;
       if(!storedQuote||storedQuote.id!==quoteId||storedQuote.owner_id!==ownerId||storedQuote.project_id!==projectId||
          storedQuote.request_id!==requestId||storedQuote.request_hash!==workflowRequest.requestHash||
@@ -605,6 +623,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
          storedQuote.routed_provider!=="runway"||
          typeof storedQuote.routed_model!=="string"||!storedQuote.routed_model.trim()||
          !Number.isSafeInteger(Number(storedQuote.estimated_credits))||Number(storedQuote.estimated_credits)<1||
+         !Number.isSafeInteger(Number(storedQuote.estimated_customer_credits))||Number(storedQuote.estimated_customer_credits)<1||
          !Number.isFinite(Number(storedQuote.estimated_amount))||Number(storedQuote.estimated_amount)<=0||
          !["quoted","consumed"].includes(String(storedQuote.state||""))){
        return response(409,{error:{code:"VIDEO_WORKFLOW_QUOTE_MISMATCH",message:"The stored quote no longer matches this exact owner, project, model, operation and request. Request a fresh quote."}});
@@ -618,7 +637,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
        provider:workflowRequest.provider,model:workflowRequest.model,operation:workflowRequest.operation,
        input:workflowRequest.input,estimatedAmount:Number(storedQuote.estimated_amount),
        approvedMaxAmount,expiresAt:storedQuote.expires_at,
-       estimatedCredits:Number(storedQuote.estimated_credits),
+       estimatedCredits:Number(storedQuote.estimated_credits),estimatedCustomerCredits:Number(storedQuote.estimated_customer_credits),
        routedProvider:storedQuote.routed_provider,routedModel:storedQuote.routed_model,
        quoteState:storedQuote.state,approvalNote
       });
@@ -889,7 +908,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    if(String(error.code||"").startsWith("PROJECT_CREDIT_POOL_")||String(error.code||"").startsWith("PROJECT_MEMBER_")||String(error.code||"").startsWith("PROJECT_OWNER_")||String(error.code||"").startsWith("BILLING_")){
     return response(error.status||400,{error:{code:error.code||"PROJECT_CREDIT_POOL_OPERATION_FAILED",message:String(error.message||"Project credit pool operation failed.").slice(0,300)}});
    }
-      if(error.code==="CLOUD_PROJECT_REVISION_CONFLICT")return response(409,{error:{code:"REVISION_CONFLICT",message:"Project changed since it was loaded. Refresh and retry."}});
+   if(error.code==="CLOUD_PROJECT_REVISION_CONFLICT")return response(409,{error:{code:"REVISION_CONFLICT",message:"Project changed since it was loaded. Refresh and retry."}});
    if(error.code==="CLOUD_ASSET_STORAGE_QUOTA_CONFIG_MISSING"||error.code==="CLOUD_ASSET_STORAGE_USAGE_INVALID")return response(503,{error:{code:"CLOUD_ASSET_QUOTA_UNAVAILABLE",message:"Private media storage quota is not ready."}});
    if(error.code==="CLOUD_ASSET_NOT_FOUND")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Asset not found."}});
    if(error.code==="CLOUD_TIMELINE_NOT_FOUND")return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});

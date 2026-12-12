@@ -29,12 +29,10 @@ import { getProviderCatalog } from "./provider-registry.mjs";
 import { buildAdminProviderReadiness, buildAdminProviderReadinessSummary } from "./admin-operations.mjs";
 import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
-import { compareCommercialProductionCandidates, parseVideoModelQualityEvidence, quoteCustomerCredits, resolveCustomerCreditPolicy } from "./customer-credit-economics.mjs";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
-import { buildTransformationReadinessEvidence } from "./transformation-readiness.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { resolveCloudMediaMaxUploadBytes } from "./cloud-upload-limits.mjs";
 import { buildCloudMediaHealth } from "./cloud-media-health.mjs";
@@ -44,6 +42,8 @@ import { createCloudVideoGenerationRepositories } from "./cloud-video-generation
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
+import { resolveCustomerCreditPolicy, quoteCustomerCredits as quoteCustomerCreditsFromEstimate, parseVideoModelQualityEvidence, compareCommercialProductionCandidates } from "./customer-credit-economics.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -74,7 +74,6 @@ import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEv
 import { getLatestCreativeGraphSnapshot, saveCreativeGraphSnapshot } from "./creative-graph-snapshots.mjs";
 import { saveCreativeProjectArtifact, listCreativeProjectArtifacts, getCreativeProjectArtifact, appendCreativeProjectArtifactRevision, listCreativeProjectArtifactsForMigration } from "./creative-project-artifacts.mjs";
 import { createCloudCreativeProjectArtifactRepository } from "./creative-project-artifacts-postgres.mjs";
-import { saveCampaignDeliveryPack, listCampaignDeliveryPacks, getCampaignDeliveryPack } from "./campaign-delivery-persistence.mjs";
 import { startEmbeddedCloudWorker } from "./embedded-cloud-worker-runtime.mjs";
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 4179);
@@ -274,6 +273,17 @@ let neonWorkflowJobLookup=null;
 let neonWorkflowJobCancel=null;
 const cloudTimelineApiEnabled = process.env.CLOUD_TIMELINE_API_ENABLED === "true";
 const cloudMediaJobsApiEnabled = process.env.CLOUD_MEDIA_JOBS_API_ENABLED === "true";
+const customerCreditPolicyEnv={
+ NEON_CUSTOMER_CREDITS_PER_USD:process.env.CUSTOMER_CREDITS_PER_USD||process.env.NEON_CUSTOMER_CREDITS_PER_USD,
+ NEON_CUSTOMER_TARGET_MARGIN_BPS:process.env.CUSTOMER_TARGET_MARGIN_BPS||process.env.NEON_CUSTOMER_TARGET_MARGIN_BPS,
+ NEON_CUSTOMER_PAYMENT_FEE_BPS:process.env.CUSTOMER_PAYMENT_FEE_BPS||process.env.NEON_CUSTOMER_PAYMENT_FEE_BPS,
+ NEON_CUSTOMER_SUPPORT_RESERVE_BPS:process.env.CUSTOMER_SUPPORT_RESERVE_BPS||process.env.NEON_CUSTOMER_SUPPORT_RESERVE_BPS,
+ NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS:process.env.CUSTOMER_FIXED_PAYMENT_FEE_MICROS||process.env.NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS
+};
+const customerCreditPricingConfigured=Boolean(customerCreditPolicyEnv.NEON_CUSTOMER_CREDITS_PER_USD&&customerCreditPolicyEnv.NEON_CUSTOMER_TARGET_MARGIN_BPS);
+const quoteCustomerCredits=customerCreditPricingConfigured
+ ?createCustomerCreditQuotePolicy({env:customerCreditPolicyEnv})
+ :null;
 const projectCreditPoolApiEnabled=process.env.PROJECT_CREDIT_POOL_API_ENABLED==="true";
 if(projectCreditPoolApiEnabled&&(!cloudTimelineApiEnabled||AUTH_MODE!=="supabase")){
  throw new Error("Project credit pool API requires the verified cloud timeline API and Supabase authentication.");
@@ -287,7 +297,7 @@ const cloudTimelineApi = cloudTimelineApiEnabled ? createCloudTimelineApi({
  workflowNodeDispatchEnabled:()=>typeof neonWorkflowNodeDispatch==="function",
  workflowJobLookup:input=>neonWorkflowJobLookup?neonWorkflowJobLookup(input):null,
  workflowJobCancel:input=>neonWorkflowJobCancel?neonWorkflowJobCancel(input):null,
- transformationReadiness:async()=>buildTransformationReadinessEvidence({cloudTimelineReadiness})
+ quoteCustomerCredits
 }) : null;
 const cloudTimelineReadiness = cloudTimelineApi ? await cloudTimelineApi.checkReadiness() : { ready:false, storage:"disabled" };
 const cloudMediaReadinessBlockers=[];
@@ -605,12 +615,8 @@ function evidencePersistenceGuard(res,cors) {
   return false;
 }
 async function processNextJob() {
-  // Neon owns durable workflow.execute jobs; keep the legacy SQLite worker
-  // available for ordinary media jobs without claiming or recovering workflows.
-  const queueOptions=process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"
-    ?{excludeJobTypes:["workflow.execute"]}:undefined;
-  recoverExpiredJobs(db,undefined,queueOptions);
-  const current=claimNextJob(db,WORKER_ID,90000,undefined,queueOptions);
+  recoverExpiredJobs(db);
+  const current=claimNextJob(db,WORKER_ID);
   if(!current)return;
   const job=current;
   addJobEvent(db,job.id,job.owner_id,"job.started",{attempt:current.attempt_count,workerLease:true});
@@ -1169,7 +1175,7 @@ export function createAppServer() {
         send(res,uploadResult.status,uploadResult.body,cors);return;
       }
       if(cloudTimelineApi && (path.startsWith("/api/cloud/timelines")||path.startsWith("/api/cloud/jobs")||path.startsWith("/api/cloud/assets")||path.startsWith("/api/cloud/projects")||path.startsWith("/api/cloud/transformations")||path.startsWith("/api/cloud/workflows")||path.startsWith("/api/cloud/reviews"))){
-        const isCloudMutation=(path.startsWith("/api/cloud/reviews")&&(req.method==="POST"||req.method==="PATCH"))||(path.startsWith("/api/cloud/workflows")&&req.method==="POST")||(path.startsWith("/api/cloud/transformations")&&(req.method==="POST"||path.endsWith("/approve")&&req.method==="POST"||path.endsWith("/submit")&&req.method==="POST"))||(path.startsWith("/api/cloud/timelines")&&(req.method==="POST"||req.method==="PUT"))||(path.startsWith("/api/cloud/assets/")&&path.endsWith("/media-jobs")&&req.method==="POST")||(path==="/api/cloud/projects"&&req.method==="POST")||(path.startsWith("/api/cloud/projects/")&&(req.method==="PATCH"||req.method==="DELETE"))||((path.includes("/credit-pool")||path.endsWith("/members"))&&(req.method==="POST"||req.method==="PUT"));
+        const isCloudMutation=(path.startsWith("/api/cloud/reviews")&&(req.method==="POST"||req.method==="PATCH"))||(path.startsWith("/api/cloud/workflows")&&req.method==="POST")||(path.startsWith("/api/cloud/transformations")&&(req.method==="POST"||path.endsWith("/approve")&&req.method==="POST"||path.endsWith("/submit")&&req.method==="POST"))||(path.startsWith("/api/cloud/timelines")&&(req.method==="POST"||req.method==="PUT"))||(path.startsWith("/api/cloud/assets/")&&path.endsWith("/media-jobs")&&req.method==="POST")||(path==="/api/cloud/projects"&&req.method==="POST")||(path.startsWith("/api/cloud/projects/")&&((req.method==="PATCH"||req.method==="DELETE")||((path.includes("/credit-pool")||path.endsWith("/members"))&&(req.method==="POST"||req.method==="PUT"))));
         const body=isCloudMutation?await readJson(req,5*1024*1024):{};
         const cloudResult=await cloudTimelineApi.handle({
           method:req.method,path,ownerId:user.id,body,query:Object.fromEntries(url.searchParams.entries()),
@@ -1246,44 +1252,38 @@ export function createAppServer() {
         if(!rateAllowed("video-cost-estimate:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many cost estimate requests. Try again shortly.");return;}
         const body=await readJson(req,16*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
-        const quote=estimateVideoGenerationCost(body,pricing);
-        const configured=resolveCustomerCreditPolicy(process.env);
-        const customerCreditQuote=quoteCustomerCredits(quote,configured.configured?configured.policy:null);
-        send(res,200,{...quote,customerCreditQuote},cors);return;
+        const providerQuote=estimateVideoGenerationCost(body,pricing);
+        const customerCreditQuote=quoteCustomerCreditsFromEstimate(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
+        send(res,200,{...providerQuote,customerCreditQuote},cors);return;
       }
       if(path==="/api/video-production-quote"&&req.method==="POST"){
         if(!rateAllowed("video-production-quote:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many production quote requests. Try again shortly.");return;}
         const body=await readJson(req,32*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
-        const quote=estimateVideoProductionCost(body,pricing);
-        const configured=resolveCustomerCreditPolicy(process.env);
-        const customerCreditQuote=quoteCustomerCredits(quote,configured.configured?configured.policy:null);
-        send(res,200,{...quote,customerCreditQuote},cors);return;
+        const providerQuote=estimateVideoProductionCost(body,pricing);
+        const customerCreditQuote=quoteCustomerCreditsFromEstimate(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
+        send(res,200,{...providerQuote,customerCreditQuote},cors);return;
       }
       if(path==="/api/video-model-recommendations"&&req.method==="POST"){
-        if(!rateAllowed("video-model-recommendations:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many model recommendation requests. Try again shortly.");return;}
+        if(!rateAllowed("video-model-recommendations:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many model recommendation requests. Try again shortly.");return;}
         const body=await readJson(req,16*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
-        const configured=resolveCustomerCreditPolicy(process.env);
         const evidence=parseVideoModelQualityEvidence(process.env.VIDEO_MODEL_QUALITY_EVIDENCE_JSON||"");
-        const candidates=pricing.records.map(record=>{
-          const quote=estimateVideoGenerationCost({...body,provider:record.provider,model:record.model},pricing);
-          const creditQuote=quoteCustomerCredits(quote,configured.configured?configured.policy:null);
-          const qualityEvidence=evidence.records.find(item=>item.provider===record.provider&&item.model===record.model)||null;
-          return {id:record.provider+":"+record.model,provider:record.provider,model:record.model,creditQuote,qualityEvidence};
-        });
-        if(candidates.length<2||candidates.length>20){
-          send(res,200,{recommendation:{mode:"recommendation_only",automaticRouting:false,recommended:null,candidates:[],reason:"Configure between two and twenty current provider rate cards for a model comparison."},evidenceConfigured:evidence.configured},cors);return;
-        }
-        const parseNumberThreshold=(raw,fallback,min,max)=>{const value=raw==null||String(raw).trim()===""?fallback:Number(raw);return Number.isFinite(value)&&value>=min&&value<=max?value:fallback;};
-        const parseIntegerThreshold=(raw,fallback,min,max)=>{const value=raw==null||String(raw).trim()===""?fallback:Number(raw);return Number.isSafeInteger(value)&&value>=min&&value<=max?value:fallback;};
-        const recommendation=compareCommercialProductionCandidates({
-          candidates,
-          minQualityScore:parseNumberThreshold(process.env.VIDEO_MODEL_MIN_QUALITY_SCORE,0.9,0,1),
-          minSamples:parseIntegerThreshold(process.env.VIDEO_MODEL_MIN_EVALUATION_SAMPLES,25,25,100000),
-          maxLatencyMs:parseIntegerThreshold(process.env.VIDEO_MODEL_MAX_P95_LATENCY_MS,30000,1,86400000)
-        });
-        send(res,200,{recommendation,evidenceConfigured:evidence.configured,rejectedEvidenceRecords:evidence.rejectedCount,automaticRouting:false},cors);return;
+        const policy=resolveCustomerCreditPolicy(process.env).policy;
+        const candidates=evidence.records
+          .filter(record=>!body.provider||record.provider===String(body.provider).toLowerCase())
+          .map(record=>{
+            const providerQuote=estimateVideoGenerationCost({...body,provider:record.provider,model:record.model},pricing);
+            return {
+              id:record.provider+":"+record.model,provider:record.provider,model:record.model,
+              creditQuote:quoteCustomerCreditsFromEstimate(providerQuote,policy),
+              qualityEvidence:record
+            };
+          });
+        const recommendation=candidates.length>=2
+          ?compareCommercialProductionCandidates({candidates})
+          :{mode:"recommendation_only",automaticRouting:false,recommended:null,candidates:[],reason:"At least two independently evaluated model candidates are required."};
+        send(res,200,{evidenceConfigured:evidence.configured,automaticRouting:false,recommendation},cors);return;
       }
       if(path==="/api/video-production-approvals"&&req.method==="POST"){
         if(!rateAllowed("video-production-approval:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many production approval requests. Try again shortly.");return;}
@@ -1377,6 +1377,37 @@ export function createAppServer() {
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
         const catalog=getProviderCatalog(process.env);
         const result=preflightVideoProduction({shots:body.shots,providerCatalog:catalog,pricingCatalog:pricing,lumaUsdPerCredit:process.env.LUMA_USD_PER_CREDIT});
+        if(result.readyForApproval===true&&result.pricing?.quote){
+          if(typeof quoteCustomerCredits!=="function"){
+            result.status="pricing_unverified";result.readyForApproval=false;
+            result.pricing={...result.pricing,customerCreditQuote:{status:"unavailable"}};
+            result.reason="Provider pricing is available, but customer-credit pricing is not configured. No approval or paid submission is allowed.";
+          }else{
+            try{
+              const pricedShots=result.pricing.quote.shots;
+              if(!Array.isArray(pricedShots)||pricedShots.length!==body.shots.length)throw new Error("Per-shot provider cost evidence is incomplete.");
+              const perShotCredits=pricedShots.map((shot,index)=>{
+                const amountMicros=Math.round(Number(shot.amount)*1000000);
+                if(shot.currency!=="USD"||!Number.isSafeInteger(amountMicros)||amountMicros<1||
+                   Math.abs(Number(shot.amount)*1000000-amountMicros)>0.0001)throw new Error("Per-shot USD cost could not be normalized.");
+                const credits=quoteCustomerCredits({currency:"USD",amountMicros});
+                if(!Number.isSafeInteger(credits)||credits<1||credits>100000000)throw new Error("Per-shot customer credit quote is outside safe bounds.");
+                return{shotId:String(shot.shotId||body.shots[index]?.id||"shot-"+(index+1)),credits};
+              });
+              const totalCredits=perShotCredits.reduce((sum,item)=>sum+item.credits,0);
+              if(!Number.isSafeInteger(totalCredits)||totalCredits<1||totalCredits>100000000)throw new Error("Total customer credit quote is outside safe bounds.");
+              result.pricing={...result.pricing,quote:{...result.pricing.quote,customerCreditQuote:{
+                unit:"customer_credits",totalCredits,perShot:perShotCredits,pricingBasis:"server-side cost, margin and fee policy"
+              }}};
+              result.status="customer_credit_settlement_pending";result.readyForApproval=false;
+              result.reason="Provider cost and customer credit estimates are available, but the direct storyboard shot queue is held until atomic customer-credit reservation and authoritative provider-usage settlement are implemented. Use the customer-credit-gated workflow route for paid cloud generation.";
+            }catch{
+              result.status="pricing_unverified";result.readyForApproval=false;
+              result.pricing={...result.pricing,customerCreditQuote:{status:"unavailable"}};
+              result.reason="Customer credits could not be calculated safely for every shot. No approval or paid submission is allowed.";
+            }
+          }
+        }
         send(res,200,result,cors);return;
       }
       if(path==="/api/capabilities"&&req.method==="GET"){
@@ -1583,47 +1614,6 @@ export function createAppServer() {
         const projectId=url.searchParams.get("projectId")||"";
         if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
         send(res,200,{projectId,records:listEvidenceRecords(db,{projectId})},cors);return;
-      }
-      const campaignPackMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/campaign-packs(?:\/([0-9a-f-]+))?$/i);
-      if(campaignPackMatch){
-        const projectId=campaignPackMatch[1],packId=campaignPackMatch[2]||null;
-        if(!getProjectAccess(db,user.id,projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found.");return;}
-        if(req.method==="GET"){
-          try{
-            if(packId){
-              const pack=creativeArtifactsPostgres?await creativeArtifactsPostgres.getCampaignPack({projectId,packId}):getCampaignDeliveryPack(db,{projectId,packId});
-              if(!pack){fail(res,404,"CAMPAIGN_PACK_NOT_FOUND","Campaign delivery revision not found.");return;}
-              send(res,200,{pack,persistence:creativeArtifactPersistence()},cors);return;
-            }
-            const limit=Number(url.searchParams.get("limit")||20);
-            const packs=creativeArtifactsPostgres?await creativeArtifactsPostgres.listCampaignPacks({projectId,limit}):listCampaignDeliveryPacks(db,{projectId,limit});
-            send(res,200,{projectId,packs,persistence:creativeArtifactPersistence()},cors);return;
-          }catch(error){
-            const code=error.code||"CAMPAIGN_PACK_QUERY_FAILED";
-            fail(res,code==="CAMPAIGN_PACK_QUERY_INVALID"?400:503,code,error.message||"Campaign delivery history is unavailable.");return;
-          }
-        }
-        if(req.method==="POST"){
-          if(!canWriteProject(db,user.id,projectId)){fail(res,403,"EDITOR_REQUIRED","Owner or editor access is required to save campaign delivery revisions.");return;}
-          try{
-            const body=await readJson(req,1024*1024);
-            const localProject=db.prepare("SELECT id,owner_id,name,description FROM projects WHERE id=?").get(projectId);
-            const saved=creativeArtifactsPostgres
-              ?await (async()=>{await ensureCreativeArtifactWriter(projectId,user.id);return creativeArtifactsPostgres.saveCampaignPack({projectId,ownerId:localProject?.owner_id,createdBy:user.id,pack:body.pack});})()
-              :saveCampaignDeliveryPack(db,{projectId,createdBy:user.id,pack:body.pack});
-            audit(db,user.id,"campaign.delivery_pack.saved","campaign_delivery_pack",saved.id,{revision:saved.revision,inputHash:saved.inputHash,contentHash:saved.contentHash},projectId);
-            send(res,201,{pack:saved,persistence:creativeArtifactPersistence()},cors);return;
-          }catch(error){
-            const code=error.code||"CAMPAIGN_PACK_SAVE_FAILED";
-            const status=code==="CAMPAIGN_PACK_INVALID"?400:(code==="CAMPAIGN_PACK_TOO_LARGE"||code==="CREATIVE_ARTIFACT_TOO_LARGE")?413:
-              code==="CAMPAIGN_PACK_PROJECT_REQUIRED"||code==="PROJECT_NOT_FOUND"||(code==="CAMPAIGN_PACK_PROJECT_NOT_FOUND"||code==="CREATIVE_ARTIFACT_PROJECT_NOT_FOUND")?404:
-              (code==="CREATIVE_ARTIFACT_EDITOR_REQUIRED"||code==="CAMPAIGN_PACK_EDITOR_REQUIRED")?403:
-              code==="CREATIVE_ARTIFACT_PROJECT_SCOPE_MISMATCH"?409:
-              code.startsWith("CAMPAIGN_PACK_DATABASE")||code.startsWith("CREATIVE_ARTIFACT_DATABASE")||code==="CAMPAIGN_PACK_PERSISTENCE_FAILED"?503:500;
-            fail(res,status,code,error.message||"Campaign delivery revision could not be saved.");return;
-          }
-        }
-        fail(res,405,"METHOD_NOT_ALLOWED","Method not allowed for this campaign delivery resource.");return;
       }
       const creativeArtifactRevisionMatch=path.match(/^\/api\/projects\/([0-9a-f-]+)\/creative-artifacts\/([0-9a-f-]+)\/revisions$/i);
       if(creativeArtifactRevisionMatch&&req.method==="POST"){
@@ -1869,7 +1859,9 @@ export function createAppServer() {
             if(access?.access_role!=="owner"||!run.project_id||!cloudTimelineApi){fail(res,403,"VIDEO_WORKFLOW_PROJECT_OWNER_REQUIRED","Only the project owner with an authenticated cloud workspace can approve this paid generation quote.");return;}
             const quote=waitingOutput.videoQuote;
             if(!quote||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(quote.quoteId||""))||!/^[A-Za-z0-9._:-]{1,160}$/.test(String(quote.requestId||""))||!/^[a-f0-9]{64}$/.test(String(quote.requestHash||""))||
-               !Number.isFinite(Number(quote.estimatedAmount))||Number(quote.estimatedAmount)<=0||!quote.cloudNode||!quote.cloudValues){
+               !Number.isFinite(Number(quote.estimatedAmount))||Number(quote.estimatedAmount)<=0||
+               !Number.isSafeInteger(Number(quote.estimatedCustomerCredits))||Number(quote.estimatedCustomerCredits)<=0||
+               !quote.cloudNode||!quote.cloudValues){
               fail(res,409,"VIDEO_WORKFLOW_QUOTE_NOT_PENDING","This workflow has no valid pending cloud video quote. Refresh the workflow and request a new quote.");return;
             }
             const approvalBody=await readJson(req,32*1024);
@@ -1888,7 +1880,9 @@ export function createAppServer() {
             const cloudJobId=String(approval.body?.job?.id||"");
             if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cloudJobId)){fail(res,502,"VIDEO_WORKFLOW_JOB_RECEIPT_INVALID","Cloud approval did not return a valid durable job receipt.");return;}
             const receipt={cloudJobId,quoteId:quote.quoteId,requestId:quote.requestId,requestHash:quote.requestHash,
-              routedModel:quote.routedModel,approvedMaxAmount,status:approval.body?.job?.status||"queued",approvedBy:user.id,approvedAt:now()};
+              routedModel:quote.routedModel,estimatedProviderCredits:Number(quote.estimatedProviderCredits||quote.estimatedCredits),
+              estimatedCustomerCredits:Number(quote.estimatedCustomerCredits),approvedMaxAmount,
+              status:approval.body?.job?.status||"queued",approvedBy:user.id,approvedAt:now()};
             const enqueueApprovedRun=db.transaction(()=>{
               const claimed=db.prepare("UPDATE workflow_node_runs SET status='blocked',output_json=?,error_json=NULL,completed_at=NULL WHERE id=? AND status='awaiting_approval'").run(json(receipt),waiting.id);
               if(claimed.changes!==1)return null;
