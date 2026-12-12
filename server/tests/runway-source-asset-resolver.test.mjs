@@ -551,7 +551,7 @@ test("Runway source resolver accepts only path-style signed Neon private object 
   const objectUrl = neonEndpoint + "/executive-visuals-media/" + PROJECT + "/" + ASSET + "/original.mp4?X-Amz-Signature=private";
   const asset = {
     id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
-    mediaType: "video/mp4", size: bytes.length,
+    mediaType: "video/mp4", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"),
     storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
