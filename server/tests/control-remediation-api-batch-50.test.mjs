@@ -253,7 +253,8 @@ test("executive assurance summary is access-scoped and reports portfolio exposur
  assert.equal(ownerView.body.totals.open,3);
  assert.equal(ownerView.body.totals.criticalOpen,1);
  assert.equal(ownerView.body.totals.highOpen,2);
- assert.equal(ownerView.body.totals.overdue,1);
+ // Both the project action and included personal action are past due.
+ assert.equal(ownerView.body.totals.overdue,2);
  assert.equal(ownerView.body.totals.withoutEvidence,2);
  assert.equal(ownerView.body.coverage.evidenceCoveragePct,33);
  assert.equal(ownerView.body.byProject.length,2);
