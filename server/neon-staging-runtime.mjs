@@ -79,7 +79,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon staging runtime requires the canonical executive-visuals-media bucket until asset metadata and cleanup contracts support configurable buckets.");
     }
     const queue = createNeonPostgresQueue({ pool });
-    const videoTransformations = createNeonVideoTransformationRepository({ pool });
+    const videoTransformations = createNeonVideoTransformationRepository({ pool, quoteCustomerCredits });
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
