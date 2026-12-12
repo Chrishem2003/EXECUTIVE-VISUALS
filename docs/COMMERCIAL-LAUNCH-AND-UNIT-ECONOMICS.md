@@ -18,26 +18,47 @@ The differentiation to prove in customer trials:
 
 Do not market a capability as available until its end-to-end customer path has passed acceptance. A model adapter or green unit test is not evidence that customers can generate, receive, and pay for an output.
 
-## 2. Competitive pricing reference
+## 2. Competitive pricing and feature reference
 
-Prices below are public vendor-page observations captured on 12 December 2026. They are benchmarks, not a recommendation to match feature-for-feature. Confirm checkout currency, tax, annual/monthly billing, promotions, and regional availability before publishing comparisons.
+Prices and product features below were checked against official vendor pages on 12 December 2026. They are snapshots, not a recommendation to match every feature. Confirm checkout currency, tax, annual/monthly billing, promotions, and regional availability before publishing comparisons.
 
 | Competitor | Public plan reference | Published price context |
 |---|---|---|
-| Runway | Standard | $12/month when billed annually; page also displays $15 monthly |
-| Runway | Pro | $28/month when billed annually; page also displays $35 monthly |
-| Runway | Max | $76/month when billed annually; page also displays $95 monthly |
+| Runway | Standard | $12/month billed annually; $15 monthly |
+| Runway | Pro | $28/month billed annually; $35 monthly |
+| Runway | Max | $76/month billed annually; $95 monthly |
+| Runway | Team | $55/seat/month annual equivalent; $69 monthly; 2-seat minimum |
 | Higgsfield | Basic | $9/month billed yearly |
 | Higgsfield | Plus | $29/month billed yearly |
 | Higgsfield | Ultra | $59/month billed yearly |
-| Higgsfield | Team | $45/seat/month billed yearly; page describes a two-seat starting configuration |
+| Higgsfield | Team | $45/seat/month billed yearly; two-seat starting configuration |
+
+### What the competitor packaging actually sells
+
+Runway's official page lists 625 monthly credits on Standard, 2,250 on Pro, and 9,500 on Max. It also lists 13,800 monthly credits for Team, with a two-seat minimum and $110/month starting total on annual billing. Team includes shared projects/Brand Kits, frame-accurate comments, connectors, and priority support. Paid plans include Runway Ads to create, test, and publish ad variations using existing credits.
+
+Runway also publishes model-specific credit costs, illustrating why one flat "generation" allowance is misleading. Its current examples include:
+- Gen-4.5: 60 credits per 5 seconds.
+- Aleph 2.0: 140 credits per 5 seconds.
+- Kling 4.0 1080p: 118 credits per 5 seconds.
+- Nano Banana Pro 2K: 20 credits per image in one listed configuration.
+
+Runway's page currently equates the annual Standard, Pro, and Max credit allowances to approximately 53, 192, and 814 five-second Aleph 2.0 videos respectively. These are vendor credit calculations, not provider-cost equivalents and not a basis for Executive Visuals' credit conversion.
+
+### Implications for Executive Visuals
+
+1. Do not compete on model count alone. Established competitors already bundle model access, creative workflows, asset storage, and ad-specific features.
+2. Differentiate around the full campaign lifecycle: brief → storyboard → on-brand assets → generation → timeline finishing → review/approval → client-ready delivery.
+3. Make campaign templates, brand continuity, collaboration, and completed deliverables the value proposition. Model selection should support that promise.
+4. Publish per-model credit estimates and settings before submission. Never claim that a credit on Executive Visuals equals a competitor credit.
+5. Consider a managed campaign package for agencies alongside subscriptions; it monetizes the outcome and can be priced against actual scope and delivery cost.
 
 Official references:
-- Runway pricing: https://runway.com/pricing
+- Runway pricing and model credit examples: https://runway.com/pricing
+- Runway plan guidance: https://help.runwayml.com/hc/en-us/articles/21664961171475-Which-plan-is-right-for-me
 - Higgsfield plans: https://higgsfield.ai/ai-video
 
-Avoid claiming that credits or generations are directly comparable between vendors: model mix, resolution, duration, concurrency, rollover, and promotional allowances differ.
-
+Avoid claiming that credits or generations are directly comparable between vendors: model mix, resolution, duration, concurrency, rollover, storage, team seats, and promotional allowances differ.
 ## 3. Proposed Executive Visuals offer architecture
 
 These are launch hypotheses to test with customers and actual provider cost data. They are not yet live prices or credit entitlements.
