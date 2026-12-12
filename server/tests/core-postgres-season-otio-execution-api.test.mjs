@@ -78,7 +78,9 @@ test("missing, non-object and malformed OTIO envelopes are rejected before confo
   undefined,null,[],"Timeline.1",
   {OTIO_SCHEMA:"Timeline.2",tracks:{OTIO_SCHEMA:"Stack.1",children:[]}},
   {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Track.1",children:[]}},
-  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"not-an-array"}}
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"not-an-array"}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Clip.1",children:[]}]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1"}]}}
  ];
  for(const importedTimeline of invalid){
   const {api,calls}=fixture();
