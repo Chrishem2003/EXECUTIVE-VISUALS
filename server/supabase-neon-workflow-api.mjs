@@ -173,6 +173,11 @@ export function createSupabaseNeonWorkflowApi({
      const requestedNodeId=body?.nodeId;
      const waiting=requestedNodeId?waitingNodes.find(node=>node.nodeId===requestedNodeId):waitingNodes[0];
      if(!waiting)return error(409,"APPROVAL_NODE_NOT_FOUND","The requested workflow node is not waiting for approval.");
+     const pendingNode=run.snapshot?.nodes?.find(node=>node.id===waiting.nodeId);
+     if(pendingNode?.kind==="video.generate"){
+      return error(503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY",
+       "Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");
+     }
      return executionApplication.approve({runId,actorId,ownerId:run.ownerId,projectId:run.projectId,nodeId:waiting.nodeId,approvalKey:key});
     }
     if(method==="POST"&&runDetail[2]==="cancel"){
