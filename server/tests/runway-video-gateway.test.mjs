@@ -482,14 +482,14 @@ test("HappyWan text-to-video maps exact resolution ratios, native audio and type
  const payload=buildRunwayVideoPayload({
   model:"happywan",prompt:"A lighthouse at dusk",durationSeconds:45,aspectRatio:"16:9",resolution:"1080p",audio:false,
   references:[{uri:"https://assets.example.test/character.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4",durationSeconds:8}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3",durationSeconds:6}]
  });
  assert.deepEqual(payload,{
   model:"happywan",ratio:"1920:1080",promptText:"A lighthouse at dusk",duration:45,audio:false,
   references:[{uri:"https://assets.example.test/character.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4",durationSeconds:8}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3",durationSeconds:6}]
  });
  const prime=buildRunwayVideoPayload({model:"happywan_prime",prompt:"A lighthouse at dusk",durationSeconds:5,aspectRatio:"9:16",resolution:"480p"});
  assert.equal(prime.ratio,"480:854");
@@ -510,8 +510,8 @@ test("HappyWan image-to-video supports first frames, image references and mixed 
  const refs=buildRunwayImageToVideoPayload({
   model:"happywan_prime",prompt:"Use the references for the character and sound",promptImage:[
    {uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}
-  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/voice.mp3"}],audio:true,
+  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:8}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/voice.mp3",durationSeconds:6}],audio:true,
   durationSeconds:10,aspectRatio:"21:9",resolution:"1080p"
  });
  assert.deepEqual(refs.promptImage,[{uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}]);
@@ -567,7 +567,7 @@ test("Runway text-to-video submission forwards HappyWan typed multimodal referen
  assert.equal(calls[0].url,"https://api.dev.runwayml.com/v1/text_to_video");
  assert.deepEqual(calls[0].body,{model:"happywan_prime",ratio:"1280:720",promptText:"A cinematic product launch",duration:5,audio:true,
   references:[{uri:"https://assets.example.test/product.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:8}],
   referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3"}]});
  for(const [k,v] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key}))if(v===undefined)delete process.env[k];else process.env[k]=v;
 });
