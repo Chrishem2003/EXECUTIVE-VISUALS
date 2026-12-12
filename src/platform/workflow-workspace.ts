@@ -114,7 +114,6 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const audioAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("audio/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
- const selectedSourceAsset=videoAssets.find(asset=>asset.id===selectedSource);
  const selectedReferenceImages=Array.isArray(config.referenceAssetIds)?config.referenceAssetIds.map(String):[];
  const selectedReferenceVideos=Array.isArray(config.referenceVideoAssetIds)?config.referenceVideoAssetIds.map(String):[];
  const selectedReferenceAudio=Array.isArray(config.referenceAudioAssetIds)?config.referenceAudioAssetIds.map(String):[];
