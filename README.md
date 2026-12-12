@@ -273,3 +273,10 @@ The current-main implementation defines the immutable `video.generate` request a
 - The queue migration ledger does not contain transformation migration identifiers 0019–0021. Do not apply them until the explicit additive staging migration approval and the exact PR migration chain are reconciled.
 - Render logs show the service process started successfully, with subsequent SIGTERM messages on the Free service. HTTP request/latency metrics returned no data in the inspected window, so a successful live health probe is not claimed.
 - No database writes, object-storage writes, migrations, service restarts, deploys, secret changes, paid resources, production actions or merges were performed during this audit.
+
+
+### Free-tier runtime clarification — 12 December 2026
+
+The observed Render SIGTERM messages at 07:44 UTC (about 16 minutes after the 07:28 deploy) and 10:21 UTC (about 16 minutes after the 10:05 process start) align with Render Free web-service idle spin-down after 15 minutes without inbound traffic. They are not, by themselves, evidence of an application crash. The queried HTTP request/latency metrics contained no samples, so a live health check is still not claimed. Render documents Free services as preview/testing resources, with ephemeral local filesystems and no persistent disk or free background workers. Do not treat this Free staging service as a production runtime.
+
+Official platform constraints: https://render.com/docs/free
