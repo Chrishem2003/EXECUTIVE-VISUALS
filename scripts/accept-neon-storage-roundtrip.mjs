@@ -44,10 +44,17 @@ export async function runNeonStorageRoundTrip(storage, { bucket = storage?.bucke
       typeof storage.remove !== "function") {
     throw new TypeError("Private storage acceptance requires readiness, upload, verify and cleanup operations.");
   }
+  // Bind every stage of this destructive round-trip to the same canonical
+  // staging bucket. A caller-supplied label must never override the client's
+  // actual bucket identity.
+  if (bucket !== CANONICAL_STAGING_BUCKET || storage.bucket !== CANONICAL_STAGING_BUCKET) {
+    throw new Error("Private storage acceptance requires the canonical isolated staging bucket identity.");
+  }
 
   const readiness = await storage.checkReadiness();
-  if (readiness?.ready !== true || readiness.storage !== "private") {
-    throw new Error("Configured object storage did not confirm private-bucket readiness.");
+  if (readiness?.ready !== true || readiness.storage !== "private" ||
+      readiness.provider !== "neon-object-storage" || readiness.bucket !== CANONICAL_STAGING_BUCKET) {
+    throw new Error("Configured object storage did not confirm the canonical private staging bucket identity.");
   }
 
   const path = randomUUID() + "/acceptance/" + randomUUID() + ".txt";
