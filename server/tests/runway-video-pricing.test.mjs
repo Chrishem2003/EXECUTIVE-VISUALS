@@ -205,3 +205,21 @@ test("Seedance 2.5 reference audio and image counts are accepted without per-ref
   referenceAudioCount: 11, pricingDate: date
  }), e => e.code === "RUNWAY_PRICE_INVALID_INPUT");
 });
+
+test("uses the current official Runway Dev pricing source and December 11 Seedance 2.5 rates",()=>{
+  const fiveSecond1080=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-11"
+  });
+  assert.equal(fiveSecond1080.source,"https://dev.runway.com/pricing");
+  assert.equal(fiveSecond1080.estimatedCredits,340);
+  assert.equal(fiveSecond1080.estimatedUsd,3.4);
+  assert.equal(fiveSecond1080.evidenceType,"published_price_estimate");
+  assert.equal(fiveSecond1080.billable,false);
+  assert.equal(fiveSecond1080.settlementEligible,false);
+
+  const fiveSecond4k=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"4k",pricingDate:"2026-12-11"
+  });
+  assert.equal(fiveSecond4k.estimatedCredits,550);
+  assert.equal(fiveSecond4k.estimatedUsd,5.5);
+});
