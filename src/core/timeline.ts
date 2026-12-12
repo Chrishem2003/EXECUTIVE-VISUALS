@@ -163,6 +163,42 @@ export function createGeneratedVideoClip(input:{id:string;assetId:string;name:st
     metadata:{generated:true,source:"workflow",...(input.metadata||{})}
   };
 }
+
+/**
+ * Build a source + extension pair for HappyWan video-to-video extend output.
+ * The provider returns only the new segment; the original source remains a
+ * separate, immutable timeline clip and the generated segment starts exactly
+ * where that source ends.
+ */
+export function createWorkflowVideoExtensionClips(input:{
+ sourceClipId:string;sourceAssetId:string;sourceName:string;sourceDurationSeconds:number;
+ extensionClipId:string;extensionAssetId:string;extensionName:string;extensionDurationSeconds:number;
+ frameRate:{numerator:number;denominator:number};startFrame?:number;metadata?:Record<string,unknown>;
+}):{sourceClip:TimelineClip;extensionClip:TimelineClip}{
+ const {sourceClipId,sourceAssetId,sourceName,sourceDurationSeconds,extensionClipId,extensionAssetId,extensionName,extensionDurationSeconds,frameRate}=input;
+ if(!String(sourceClipId||"").trim()||!String(sourceAssetId||"").trim()||!String(sourceName||"").trim()||
+    !String(extensionClipId||"").trim()||!String(extensionAssetId||"").trim()||!String(extensionName||"").trim()||
+    sourceClipId===extensionClipId||sourceAssetId===extensionAssetId)throw new Error("Video extension handoff requires distinct source and extension clip/assets.");
+ if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>45||
+    !Number.isFinite(extensionDurationSeconds)||extensionDurationSeconds<2||extensionDurationSeconds>45||
+    sourceDurationSeconds+extensionDurationSeconds>90)throw new Error("Video extension source and generated segment must each be 2–45 seconds and total no more than 90 seconds.");
+ if(!Number.isFinite(frameRate?.numerator)||!Number.isFinite(frameRate?.denominator)||frameRate.numerator<=0||frameRate.denominator<=0)
+  throw new Error("Video extension handoff requires a valid timeline frame rate.");
+ const fps=frameRate.numerator/frameRate.denominator;
+ const startFrame=Math.max(0,Math.floor(Number(input.startFrame)||0));
+ const sourceFrames=Math.max(1,Math.round(sourceDurationSeconds*fps));
+ const extensionFrames=Math.max(1,Math.round(extensionDurationSeconds*fps));
+ const metadata=input.metadata||{};
+ const sourceClip=createGeneratedVideoClip({
+  id:sourceClipId,assetId:sourceAssetId,name:sourceName,durationSeconds:sourceFrames/fps,frameRate,startFrame,
+  metadata:{...metadata,generated:false,source:"workflow-extension-source",segmentRole:"source",sourceVideoAssetId:sourceAssetId,sourceIsImmutable:true}
+ });
+ const extensionClip=createGeneratedVideoClip({
+  id:extensionClipId,assetId:extensionAssetId,name:extensionName,durationSeconds:extensionFrames/fps,frameRate,startFrame:startFrame+sourceFrames,
+  metadata:{...metadata,source:"workflow-extension-segment",segmentRole:"extension",sourceVideoAssetId:sourceAssetId,sourceIsImmutable:true,outputSegmentOnly:true,joinSourceRequired:true}
+ });
+ return {sourceClip,extensionClip};
+}
 /**
  * Insert a generated WebVTT sidecar as an editable caption clip.
  * Reuses an unlocked, non-overlapping caption lane or creates a new one.
