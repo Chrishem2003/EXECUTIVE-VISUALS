@@ -87,9 +87,12 @@ jobs:
             0026_workflow_provider_operation_journal.sql \
             0027_workflow_dubbing_financial_evidence.sql \
             0028_workflow_provider_operation_rate_card_snapshot.sql \
-            0029_workflow_provider_operation_reconciliation.sql; do
+            0029_workflow_provider_operation_reconciliation.sql \
+            0030_workflow_runtime_default_deny.sql; do
             psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "database/neon/migrations/$migration"
           done
+      - name: Verify workflow runtime tables enforce default-deny RLS and owner-scoped RPC access
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-rls-postgres-integration.sql
       - name: Verify real PostgreSQL workflow admission, idempotency, checkpoints, lease fencing and approval pause
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
       - name: Verify durable ElevenLabs dubbing tasks, signed webhook inbox, upload reservations and settlement evidence
