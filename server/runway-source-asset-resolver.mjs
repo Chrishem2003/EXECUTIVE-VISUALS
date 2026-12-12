@@ -256,7 +256,7 @@ export function createRunwaySourceAssetResolver({
           const source=await resolveAsset({ownerId,projectId,assetId:sourceVideoId,kinds:"video"});
           sourceMetadata=await probeVideo(source.bytes,45);
           if(sourceMetadata.durationSeconds<2)throw fail("HappyWan source video must be at least 2 seconds long.","VIDEO_INPUT_ASSET_PROBE_INVALID");
-          if(input.sourceDurationSeconds!==undefined)assertQuotedDurationEvidence(input.sourceDurationSeconds,sourceMetadata.durationSeconds,"source video");
+          if(sourceVideoId||input.sourceDurationSeconds!==undefined)assertQuotedDurationEvidence(input.sourceDurationSeconds,sourceMetadata.durationSeconds,"source video");
           sourceVideo={buffer:source.bytes,filename:source.asset.name,mimeType:source.asset.mediaType};
         }
         let referenceVideoSeconds=0;
@@ -276,8 +276,8 @@ export function createRunwaySourceAssetResolver({
           referenceAudio.push({buffer:audio.bytes,filename:audio.asset.name,mimeType:audio.asset.mediaType,durationSeconds});
         }
         if(referenceVideoSeconds>45||referenceAudioSeconds>45)throw fail("HappyWan video and audio references are each limited to 45 seconds combined.","VIDEO_INPUT_ASSET_PROBE_INVALID");
-        if(input.referenceVideoSeconds!==undefined)assertQuotedDurationEvidence(input.referenceVideoSeconds,referenceVideoSeconds,"reference video");
-        if(input.referenceAudioSeconds!==undefined)assertQuotedDurationEvidence(input.referenceAudioSeconds,referenceAudioSeconds,"reference audio");
+        if(videoIds.length||input.referenceVideoSeconds!==undefined)assertQuotedDurationEvidence(input.referenceVideoSeconds,referenceVideoSeconds,"reference video");
+        if(audioIds.length||input.referenceAudioSeconds!==undefined)assertQuotedDurationEvidence(input.referenceAudioSeconds,referenceAudioSeconds,"reference audio");
         if(sourceVideoId&&sourceMetadata&&mode==="edit"&&sourceMetadata.durationSeconds*2>90)throw fail("HappyWan edit source and output exceed the 90-second combined limit.","VIDEO_INPUT_ASSET_PROBE_INVALID");
         if(sourceVideoId&&sourceMetadata&&mode!=="edit"){
           const duration=Number(input.durationSeconds);
