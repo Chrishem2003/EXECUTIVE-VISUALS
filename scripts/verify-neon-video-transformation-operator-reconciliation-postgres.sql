@@ -104,6 +104,7 @@ insert into executive_visuals.video_transformation_plans(
  preservation,rights_confirmed,subject_consent_confirmed,request_hash,idempotency_key,status,
  estimated_cost_micros,approved_budget_micros,currency,adapter_id,capability,approval_id,approved_at,
  estimated_customer_credits,approved_customer_credits,customer_credit_policy_version,customer_credits_per_usd
+ estimated_customer_credits,approved_customer_credits,customer_credit_policy_version,customer_credits_per_usd
 ) values(
  'f2000004-2000-4000-8000-000000000004',
  'f1000001-1000-4000-8000-000000000001',
