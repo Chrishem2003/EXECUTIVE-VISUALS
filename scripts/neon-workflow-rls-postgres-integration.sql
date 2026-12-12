@@ -9,10 +9,10 @@ DECLARE
   missing text[];
   unsecured text[];
 BEGIN
-  SELECT array_agg(expected_name)
+  SELECT array_agg(expected_table.table_name)
     INTO missing
-    FROM unnest(expected) AS expected_name
-   WHERE to_regclass('executive_visuals.' || expected_name) IS NULL;
+    FROM unnest(expected) AS expected_table(table_name)
+   WHERE to_regclass('executive_visuals.' || expected_table.table_name) IS NULL;
   IF missing IS NOT NULL THEN
     RAISE EXCEPTION 'WORKFLOW_RLS_TABLES_MISSING: %', array_to_string(missing, ',');
   END IF;
