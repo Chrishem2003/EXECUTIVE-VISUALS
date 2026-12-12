@@ -8,6 +8,8 @@ const sha=value=>createHash("sha256").update(value).digest("hex");
 
 export function verifyNeonWorkflowElevenLabsWebhook({rawBody,signature,secret,now=Date.now(),toleranceSeconds=1800}={}){
  if(typeof rawBody!=="string"||Buffer.byteLength(rawBody,"utf8")>256*1024)throw fail("Webhook body is missing or exceeds 256 KiB.","ELEVENLABS_WEBHOOK_BODY_INVALID");
+ if(typeof now!=="number"||!Number.isSafeInteger(now)||now<=0)throw fail("Webhook verifier clock is unavailable or invalid.","ELEVENLABS_WEBHOOK_CLOCK_INVALID",503);
+ if(!Number.isInteger(toleranceSeconds)||toleranceSeconds<1||toleranceSeconds>3600)throw fail("Webhook signature tolerance must be an integer from 1 to 3600 seconds.","ELEVENLABS_WEBHOOK_TOLERANCE_INVALID",503);
  if(typeof secret!=="string"||secret.length<16)throw fail("ElevenLabs webhook signing secret is not configured.","ELEVENLABS_WEBHOOK_SECRET_MISSING",503);
  if(typeof signature!=="string"||signature.length>512)throw fail("ElevenLabs webhook signature is missing or invalid.","ELEVENLABS_WEBHOOK_SIGNATURE_INVALID",401);
  const fields=new Map();
