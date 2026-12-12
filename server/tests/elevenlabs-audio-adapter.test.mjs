@@ -291,3 +291,31 @@ test("dubbing regeneration is blocked without a verified Enterprise entitlement 
  await assert.rejects(()=>adapter.regenerateDubbingLanguage({projectId:"proj_123456",languageId:"lang_123456",sourceAssetId:"private-source",ownerId,projectScopeId:projectId,estimate:{maximumUsd:0.05}}),{code:"ELEVENLABS_ENTERPRISE_REQUIRED"});
  assert.equal(calls.provider.length,0);assert.equal(calls.reserve.length,0);
 });
+
+
+test("Dubbing v2 creation subscribes to no more than three explicitly configured workspace webhook IDs",async()=>{
+ const {adapter,calls}=harness({
+  dubbingWebhookIds:["webhook_primary","webhook_backup"],
+  fetchImpl:async(url,options={})=>{
+   calls.provider.push({url,method:options.method,body:options.body});
+   return {ok:true,status:201,headers:{get:()=>null},json:async()=>({project_id:"proj_123456",language_ids:["lang_123456"],status:"queued"})};
+  }
+ });
+ const result=await adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source",targetLanguage:"fr",estimate:{maximumUsd:0.1}});
+ assert.equal(result.status,"queued");
+ assert.deepEqual(JSON.parse(calls.provider[0].body.get("webhook_ids")),["webhook_primary","webhook_backup"]);
+});
+test("Dubbing webhook configuration rejects more than three workspace IDs before adapter creation",()=>{
+ assert.throws(()=>harness({dubbingWebhookIds:["a","b","c","d"]}),{code:"ELEVENLABS_WEBHOOK_CONFIGURATION_INVALID"});
+});
+test("confirmed provider language failure releases the held customer reservation exactly once",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  const payload=String(url).includes("/language/")?{status:"failed",target_language:"fr",error:{code:"provider_failure"}}:{status:"ready"};
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>payload};
+ }});
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId});
+ assert.equal(result.status,"failed");assert.equal(result.reservationReleased,true);
+ assert.equal(calls.release.length,1);assert.equal(calls.release[0].reservationId,"reservation-1");
+ assert.equal(calls.states.at(-1).state,"failed");assert.equal(calls.ingest.length,0);assert.equal(calls.settle.length,0);
+});
