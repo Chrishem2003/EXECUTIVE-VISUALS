@@ -160,14 +160,24 @@ export async function createNeonAleph2TransformationDependencies({
       !sameProvenance(existing)))
     throw fail("Existing workflow asset identity or execution provenance conflicts with the verified provider output; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    if(!existing)await storage.upload(workflowObjectPath,bytes,asset.mediaType);
-   let objectVerified=false;
+   let verificationReceipt=null;
    try{
-    objectVerified=await storage.verifyObject(workflowObjectPath,{
+    verificationReceipt=await storage.verifyObject(workflowObjectPath,{
      expectedSize:asset.size,expectedSha256:asset.sha256,contentType:asset.mediaType
-    })===true;
+    });
    }catch{}
+   // The canonical Neon storage adapter returns a structured receipt, not a
+   // boolean. Bind every returned field to the exact output and configured
+   // bucket before the workflow asset can be registered as ready.
+   const objectVerified=Boolean(verificationReceipt&&
+    typeof storage.bucket==="string"&&storage.bucket.length>0&&
+    verificationReceipt.bucket===storage.bucket&&
+    verificationReceipt.path===workflowObjectPath&&
+    verificationReceipt.size===asset.size&&
+    verificationReceipt.sha256===asset.sha256&&
+    verificationReceipt.contentType===asset.mediaType);
    if(!objectVerified)
-    throw fail("Canonical private storage could not verify the published output bytes, size and media type.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+    throw fail("Canonical private storage returned no matching bucket, path, size, SHA-256 and media-type verification receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const registration=await workflowAssets.register({
     assetId:object.assetId,ownerId,projectId,objectPath:workflowObjectPath,mediaType:asset.mediaType,
     byteSize:asset.size,sha256:asset.sha256,originalName:asset.name,
