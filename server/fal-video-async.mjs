@@ -52,6 +52,7 @@ export function createFalAsyncVideoClient({
   enabled = process.env.VIDEO_GATEWAY_ENABLED === "true",
   allowRemote = process.env.VIDEO_GATEWAY_ALLOW_REMOTE === "true",
   fetchImpl = globalThis.fetch,
+  imageInputField: configuredImageInputField = process.env.FAL_VIDEO_IMAGE_INPUT_FIELD || "",
   timeoutMs = 30000
 } = {}) {
   const key = String(apiKey || "").trim();
@@ -108,9 +109,9 @@ export function createFalAsyncVideoClient({
      * An ambiguous transport/server failure is never retried: the provider may
      * have accepted the request before the response was lost.
      */
-    async submit({ prompt, duration = 5, aspectRatio = "16:9", referenceImageDataUrl = "" } = {}) {
+    async submit({ prompt, duration = 5, aspectRatio = "16:9", referenceImageDataUrl = "", imageInputField = configuredImageInputField } = {}) {
       assertEnabled();
-      const payload = buildFalVideoPayload({ prompt, duration, aspectRatio, referenceImageDataUrl });
+      const payload = buildFalVideoPayload({ prompt, duration, aspectRatio, referenceImageDataUrl, imageInputField });
       let submitted;
       try {
         submitted = await request(modelEndpoint(selectedModel), {

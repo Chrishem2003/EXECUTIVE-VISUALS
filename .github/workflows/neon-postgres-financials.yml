@@ -20,6 +20,10 @@ on:
       - "server/neon-staging-runtime.mjs"
       - "server/neon-staging-worker-process.mjs"
       - "server/neon-staging-provider-adapters.mjs"
+      - "server/neon-luma-provider-file-repository.mjs"
+      - "server/tests/neon-luma-provider-file-repository.test.mjs"
+      - "server/tests/neon-luma-provider-files-migration.test.mjs"
+      - "scripts/verify-neon-luma-provider-files-postgres.sql"
       - "server/neon-staging-application-runtime.mjs"
       - "server/runway-model-router-video-adapter.mjs"
       - "server/runway-source-asset-resolver.mjs"
@@ -55,8 +59,12 @@ on:
       - "scripts/verify-neon-financials-postgres.sql"
       - "scripts/verify-neon-video-enqueue-postgres.sql"
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
+      - "scripts/verify-neon-video-approval-rpcs-postgres.sql"
+      - "server/tests/neon-video-approval-shot-lifecycle-migration.test.mjs"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   pull_request:
     paths:
@@ -111,8 +119,12 @@ on:
       - "scripts/verify-neon-financials-postgres.sql"
       - "scripts/verify-neon-video-enqueue-postgres.sql"
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
+      - "scripts/verify-neon-video-approval-rpcs-postgres.sql"
+      - "server/tests/neon-video-approval-shot-lifecycle-migration.test.mjs"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
@@ -123,9 +135,13 @@ concurrency:
 jobs:
   neon-financials:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version: ["17", "18"]
     services:
       postgres:
-        image: postgres:17
+        image: postgres:${{ matrix.postgres-version }}
         env:
           POSTGRES_USER: neon_ci
           POSTGRES_PASSWORD: neon_ci_only
@@ -160,6 +176,7 @@ jobs:
           exit 1
       - name: Apply Neon queue, submission and financial migrations to disposable PostgreSQL
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0001_worker_queue.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0002_video_submission_ledger.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0003_video_financial_controls.sql
@@ -169,6 +186,10 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0007_video_approval_bridge.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0008_retryable_submission_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0009_safe_queued_video_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_tenant_scoped_queue_read_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0011_tenant_scoped_video_approval_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0027_luma_provider_files.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0028_video_approval_shot_lifecycle.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
       - name: Verify queued video cancellation and atomic verified-no-submission credit release
@@ -181,3 +202,7 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-enqueue-postgres.sql
       - name: Verify multi-shot approval bridge schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-bridge-postgres.sql
+      - name: Verify scoped video approval RPCs and tenant isolation
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-rpcs-postgres.sql
+      - name: Verify isolated Neon Luma provider-file ledger and worker-only RLS
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-luma-provider-files-postgres.sql

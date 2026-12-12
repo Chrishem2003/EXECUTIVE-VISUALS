@@ -35,6 +35,7 @@ export function createFalVideoProviderAdapter({
     allowRemote: env.VIDEO_GATEWAY_ALLOW_REMOTE === "true",
     fetchImpl,
     prepareInput,
+    imageInputField: env.FAL_VIDEO_IMAGE_INPUT_FIELD || "",
     ingestOutputs,
     resolveActualCost
   });

@@ -27,7 +27,7 @@ function setup({tamper=false}={}) {
     }
     if(method==="GET"){
       const row={...rows[0]};
-      if(tamper&&row.session_uri_ciphertext)row.session_uri_ciphertext=row.session_uri_ciphertext.slice(0,-2)+"xx";
+      if(tamper&&row.session_uri_ciphertext){const parts=row.session_uri_ciphertext.split(".");parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);row.session_uri_ciphertext=parts.join(".");}
       return new Response(JSON.stringify([row]),{status:200});
     }
     throw new Error("unexpected method");

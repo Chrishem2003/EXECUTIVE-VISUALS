@@ -87,6 +87,43 @@ function workflowProviderLaunchConfigured(env={},request) {
  return false;
 }
 
+
+const MAX_REVISION_IMPACT_CLIPS=450;
+async function buildTimelineRevisionArtifacts({timeline,assets,ownerId}){
+ const tracks=timeline?.timeline?.tracks||[],clips=tracks.flatMap(track=>(track?.clips||[]).map(clip=>({track,clip})));
+ if(clips.length<1)throw Object.assign(new Error("Add at least one timeline clip before requesting a revision impact preview."),{code:"REVISION_TIMELINE_INVALID"});
+ if(clips.length>MAX_REVISION_IMPACT_CLIPS)throw Object.assign(new Error("Revision impact preview supports at most 450 timeline clips per request."),{code:"REVISION_GRAPH_TOO_LARGE"});
+ const nodes=[],assetIds=new Set(),clipIds=new Set(),timelineClipIds=[];
+ for(const {track,clip} of clips){
+  const clipId=typeof clip?.id==="string"?clip.id.trim():"";
+  if(!clipId||clipId.length>120||clipIds.has(clipId))throw Object.assign(new Error("Timeline clip IDs must be unique and bounded before revision planning."),{code:"REVISION_TIMELINE_INVALID"});
+  clipIds.add(clipId);
+  const assetId=typeof clip.assetId==="string"?clip.assetId.trim():"";
+  if(!assetId||assetId.length>150||/[\u0000-\u001f\u007f]/.test(assetId))throw Object.assign(new Error("Every revision target clip must reference a bounded source asset ID."),{code:"REVISION_TIMELINE_INVALID"});
+  const assetNodeId="asset:"+assetId;
+  if(!assetIds.has(assetId)){
+   const asset=await assets.get({ownerId,assetId});
+   if(!asset||asset.id!==assetId||asset.ownerId!==ownerId||asset.projectId!==timeline.projectId)throw Object.assign(new Error("A source asset is missing or outside this project."),{code:"REVISION_ASSET_UNAVAILABLE"});
+   assetIds.add(assetId);
+   nodes.push({id:assetNodeId,kind:"asset"});
+  }
+  const kind=track.kind==="video"?"shot":track.kind==="audio"?"audio":track.kind==="caption"?"caption":"other";
+  const artifactId=(kind==="shot"?"shot:":kind==="audio"?"audio:":kind==="caption"?"caption:":"other:")+clipId;
+  nodes.push({id:artifactId,kind,dependsOn:[assetNodeId],...(kind==="shot"?{localEditCapability:"unknown"}:{})});
+  const timelineClipId="timeline-clip:"+clipId;
+  nodes.push({id:timelineClipId,kind:"timeline_clip",dependsOn:[artifactId]});
+  timelineClipIds.push(timelineClipId);
+ }
+ const renderIds=[];
+ for(let offset=0;offset<timelineClipIds.length;offset+=100){
+  const renderId="render:"+timeline.id+":segment:"+String(renderIds.length+1);
+  nodes.push({id:renderId,kind:"render",dependsOn:timelineClipIds.slice(offset,offset+100)});
+  renderIds.push(renderId);
+ }
+ if(renderIds.length)nodes.push({id:"delivery:"+timeline.id,kind:"delivery",dependsOn:renderIds});
+ return nodes;
+}
+
 function timelineDurationSeconds(timeline){
  let end=0;
  for(const track of timeline?.tracks||[])for(const clip of track?.clips||[]){
@@ -104,14 +141,14 @@ function timelineDurationSeconds(timeline){
  * by the app's verified authentication middleware; request bodies never set
  * owner_id. Service-role credentials remain inside this server-only module.
  */
-export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null,quoteCustomerCredits=null}={}){
+export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,projectRepository,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null,quoteCustomerCredits=null}={}){
  if(!url||!serviceRoleKey)throw new Error("Cloud timeline API requires server-side Supabase credentials.");
  if(typeof fetchImpl!=="function")throw new Error("Cloud timeline API requires fetch.");
  if(!Number.isInteger(maxJobBytes)||maxJobBytes<1024||maxJobBytes>10*1024*1024)throw new Error("Cloud timeline API payload limit is invalid.");
  if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>60000)throw new Error("Cloud timeline API timeout is invalid.");
  if(!Number.isInteger(maxUploadBytes)||maxUploadBytes<1||maxUploadBytes>1024*1024*1024)throw new Error("Cloud asset upload limit is invalid.");
  if(!Number.isSafeInteger(timelineCreditsPerSecond)||timelineCreditsPerSecond<0||timelineCreditsPerSecond>1000000)throw new Error("Cloud timeline credit rate must be an integer from 0 to 1000000; zero disables credit reservations.");
- const service=timelineService||createCloudTimelineService({url,serviceRoleKey,fetchImpl,maxBytes:maxUploadBytes,storageProvider:env.CLOUD_MEDIA_STORAGE_PROVIDER,r2:{accountId:env.R2_ACCOUNT_ID,accessKeyId:env.R2_ACCESS_KEY_ID,secretAccessKey:env.R2_SECRET_ACCESS_KEY,bucket:env.R2_BUCKET},b2:{region:env.B2_REGION,accessKeyId:env.B2_APPLICATION_KEY_ID,secretAccessKey:env.B2_APPLICATION_KEY,bucket:env.B2_BUCKET},neon:{endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION||env.AWS_REGION,accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID||env.AWS_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY||env.AWS_SECRET_ACCESS_KEY,bucket:env.NEON_STORAGE_BUCKET||"executive-visuals-media"}});
+ const service=timelineService||createCloudTimelineService({url,serviceRoleKey,fetchImpl,authorize,projects:projectRepository,maxBytes:maxUploadBytes,storageProvider:env.CLOUD_MEDIA_STORAGE_PROVIDER,r2:{accountId:env.R2_ACCOUNT_ID,accessKeyId:env.R2_ACCESS_KEY_ID,secretAccessKey:env.R2_SECRET_ACCESS_KEY,bucket:env.R2_BUCKET},b2:{region:env.B2_REGION,accessKeyId:env.B2_APPLICATION_KEY_ID,secretAccessKey:env.B2_APPLICATION_KEY,bucket:env.B2_BUCKET},neon:{endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION||env.AWS_REGION,accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID||env.AWS_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY||env.AWS_SECRET_ACCESS_KEY,bucket:env.NEON_STORAGE_BUCKET||"executive-visuals-media"}});
  const allow=authorize||createCloudAssetAuthorizer({url,serviceRoleKey,fetchImpl});
  const projectCreditPoolApiEnabled=env.PROJECT_CREDIT_POOL_API_ENABLED==="true";
  const projectCreditPoolApi=projectCreditPoolApiEnabled?createProjectCreditPoolApi({url,serviceRoleKey,fetchImpl}):null;
@@ -293,6 +330,18 @@ const projectMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)$/i);
      usedBytes:snapshot.ownerBytes,assetCount:snapshot.ownerAssetCount,
      limitBytes:snapshot.maxOwnerBytes,remainingBytes:snapshot.remainingOwnerBytes
     }});
+   }
+   const finishingPlanMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)\/finishing-plan$/i);
+   if(finishingPlanMatch&&method==="POST"){
+    const assetId=finishingPlanMatch[1],projectId=String(body.projectId||"");
+    if(!safeId(assetId)||!safeId(projectId))return response(400,{error:{code:"VIDEO_FINISHING_SOURCE_SCOPE_INVALID",message:"A valid project and source asset are required."}});
+    const asset=await service.assets.get({ownerId,assetId});
+    if(!asset||asset.projectId!==projectId)return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Source video not found in this project."}});
+    const plan=planVideoFinishingForCloudAsset({
+     asset,ownerId,projectId,steps:body.steps,resolution:body.resolution,
+     targetFrameRate:body.targetFrameRate,maxEstimatedUsd:body.maxEstimatedUsd??100
+    });
+    return response(200,{plan});
    }
    if(path==="/api/cloud/assets"&&method==="GET"){
     const assets=await service.assets.list({ownerId,projectId:query.projectId||null,limit:Number(query.limit)||50,offset:Number(query.offset)||0});
@@ -817,6 +866,25 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     }
     return response(200,{job});
    }
+   const impactMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/revision-impact$/i);
+   if(impactMatch&&safeId(impactMatch[1])&&method==="POST"){
+    const timelineId=impactMatch[1];
+    const timeline=await service.timelines.get({ownerId,timelineId});
+    if(!timeline)return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    if(await allow({ownerId,projectId:timeline.projectId,action:"read"})!==true)
+     return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    const expectedRevision=Number(body.expectedRevision);
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1)
+     return response(400,{error:{code:"REVISION_EXPECTED_REQUIRED",message:"A positive expected timeline revision is required."}});
+    if(expectedRevision!==timeline.revision)
+     return response(409,{error:{code:"TIMELINE_REVISION_STALE",message:"The timeline changed. Refresh it and preview the revision again.",currentRevision:timeline.revision}});
+    const artifacts=await buildTimelineRevisionArtifacts({timeline,assets:service.assets,ownerId});
+    const graph=buildRevisionImpactGraph({artifacts,request:{
+     requestId:body.requestId,sourceRevision:timeline.revision,changeRequest:body.changeRequest,
+     changedArtifactIds:body.changedArtifactIds,operation:body.operation
+    }});
+    return response(200,{graph,timelineId,timelineRevision:timeline.revision,availableArtifactIds:artifacts.map(item=>item.id).sort()});
+   }
    const revisionMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/revisions(?:\/([0-9]+))?$/i);
    if(revisionMatch&&safeId(revisionMatch[1])&&method==="GET"){
     const timelineId=revisionMatch[1];
@@ -899,6 +967,9 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    }
    return null;
   }catch(error){
+   if(error.code==="REVISION_ASSET_UNAVAILABLE")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"A source asset is unavailable in this project."}});
+   if(error.code==="REVISION_GRAPH_TOO_LARGE")return response(413,{error:{code:error.code,message:String(error.message||"Revision graph is too large.").slice(0,300)}});
+   if(String(error.code||"").startsWith("REVISION_"))return response(422,{error:{code:error.code,message:String(error.message||"Revision request is invalid.").slice(0,300)}});
    if(error.code==="CLOUD_REVIEW_NOT_FOUND")return response(404,{error:{code:"REVIEW_NOT_FOUND",message:"Review not found."}});
    if(error.code==="CLOUD_REVIEW_ACCESS_DENIED")return response(403,{error:{code:"REVIEW_ACCESS_DENIED",message:"Your project role does not permit this review action."}});
    if(error.code==="REVIEW_ASSET_VERSION_INVALID"||error.code==="CLOUD_REVIEW_INVALID"||error.code==="REVIEW_INVALID"||error.code==="REVIEW_ANNOTATION_INVALID")return response(422,{error:{code:error.code,message:String(error.message||"Review input is invalid.").slice(0,300)}});
@@ -911,6 +982,8 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    if(error.code==="CLOUD_PROJECT_REVISION_CONFLICT")return response(409,{error:{code:"REVISION_CONFLICT",message:"Project changed since it was loaded. Refresh and retry."}});
    if(error.code==="CLOUD_ASSET_STORAGE_QUOTA_CONFIG_MISSING"||error.code==="CLOUD_ASSET_STORAGE_USAGE_INVALID")return response(503,{error:{code:"CLOUD_ASSET_QUOTA_UNAVAILABLE",message:"Private media storage quota is not ready."}});
    if(error.code==="CLOUD_ASSET_NOT_FOUND")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Asset not found."}});
+   if(error.code==="VIDEO_FINISHING_SOURCE_SCOPE_INVALID"||error.code==="VIDEO_FINISHING_SOURCE_INVALID"||error.code==="VIDEO_FINISHING_SOURCE_NOT_PROBED")return response(422,{error:{code:error.code,message:String(error.message||"Source asset is not ready for finishing.").slice(0,300)}});
+   if(error.code==="VIDEO_FINISHING_SOURCE_UNSUPPORTED"||error.code==="VIDEO_FINISHING_SOURCE_DYNAMIC_RANGE_UNKNOWN"||error.code==="VIDEO_FINISHING_PLAN_INVALID")return response(422,{error:{code:error.code,message:String(error.message||"Finishing plan is not supported for this source.").slice(0,300)}});
    if(error.code==="CLOUD_TIMELINE_NOT_FOUND")return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
    if(error.code==="CLOUD_ASSET_ACCESS_DENIED")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Asset not found."}});
    if(error.code==="CLOUD_TIMELINE_ACCESS_DENIED")return response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});

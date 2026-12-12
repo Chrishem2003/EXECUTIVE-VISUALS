@@ -1,6 +1,7 @@
 import { createFalAsyncVideoClient } from "./fal-video-async.mjs";
 
 const QUEUE_ORIGIN = "https://queue.fal.run";
+const FAL_IMAGE_INPUT_FIELDS = new Set(["image_url", "start_image_url", "first_frame_image_url"]);
 const fail = (message, code) => Object.assign(new Error(message), { code });
 
 function modelName(value) {
@@ -60,12 +61,13 @@ export function createFalCloudVideoAdapter({
   allowRemote = process.env.VIDEO_GATEWAY_ALLOW_REMOTE === "true",
   fetchImpl = globalThis.fetch,
   prepareInput,
+  imageInputField = process.env.FAL_VIDEO_IMAGE_INPUT_FIELD || "",
   ingestOutputs,
   resolveActualCost
 } = {}) {
   const selectedModel = modelName(model);
   const queueClient = client || createFalAsyncVideoClient({
-    apiKey, model: selectedModel, enabled, allowRemote, fetchImpl
+    apiKey, model: selectedModel, enabled, allowRemote, fetchImpl, imageInputField
   });
   const assertRemoteEnabled = () => {
     if (enabled !== true) throw fail("Video generation is disabled by server configuration.", "VIDEO_GATEWAY_DISABLED");
@@ -89,14 +91,45 @@ export function createFalCloudVideoAdapter({
           input.provider !== "fal" || input.model !== selectedModel) {
         throw fail("FAL job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
       }
-      const references = input.referenceAssetIds;
-      if ((Array.isArray(references) && references.length > 0 || input.referenceImageDataUrl) && typeof prepareInput !== "function") {
+      for (const field of ["referenceImageAssetIds", "referenceAssetIds", "referenceVideoAssetIds", "referenceAudioAssetIds"]) {
+        if (input[field] !== undefined && !Array.isArray(input[field])) {
+          throw fail("FAL asset reference fields must be arrays.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        }
+      }
+      const references = Array.isArray(input.referenceImageAssetIds) && input.referenceImageAssetIds.length
+        ? input.referenceImageAssetIds : input.referenceAssetIds;
+      if (Array.isArray(input.referenceImageAssetIds) && input.referenceImageAssetIds.length &&
+          Array.isArray(input.referenceAssetIds) && input.referenceAssetIds.length &&
+          (input.referenceImageAssetIds.length !== input.referenceAssetIds.length ||
+           input.referenceImageAssetIds.some((id, index) => id !== input.referenceAssetIds[index]))) {
+        throw fail("FAL image reference aliases cannot contain different asset identities.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      const hasPrivateImageInput = (Array.isArray(references) && references.length > 0) ||
+        Boolean(input.startFrameAssetId) || Boolean(input.referenceImageDataUrl);
+      const hasUnsupportedInput = Boolean(input.sourceVideoAssetId) ||
+        Boolean(input.referenceVideoAssetIds?.length) ||
+        Boolean(input.referenceAudioAssetIds?.length) ||
+        Boolean(input.referenceAudioAssetId);
+      if (hasUnsupportedInput) {
+        throw fail("This FAL adapter supports one private image reference only; video and audio references require a model-specific adapter.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
+      }
+      if (Array.isArray(references) && references.length > 1) {
+        throw fail("This FAL adapter supports exactly one private image reference.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      if (hasPrivateImageInput && typeof prepareInput !== "function") {
         throw fail("Private FAL reference assets require an authenticated project-scoped resolver.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+      }
+      if (hasPrivateImageInput && !FAL_IMAGE_INPUT_FIELDS.has(String(imageInputField || "").trim())) {
+        throw fail("Configure FAL_VIDEO_IMAGE_INPUT_FIELD for the selected image-to-video model before using private image assets.", "VIDEO_GATEWAY_IMAGE_INPUT_UNCONFIGURED");
       }
       if (typeof prepareInput !== "function") return input;
       const prepared = await prepareInput(input, context);
       if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {
         throw fail("FAL private input preparation returned an invalid payload.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      if (hasPrivateImageInput && (typeof prepared.referenceImageDataUrl !== "string" ||
+          !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(prepared.referenceImageDataUrl))) {
+        throw fail("FAL private image resolver did not return a validated image data URL.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
       }
       return prepared;
     },
@@ -110,7 +143,8 @@ export function createFalCloudVideoAdapter({
         prompt: input.prompt,
         duration: input.durationSeconds,
         aspectRatio: input.aspectRatio,
-        referenceImageDataUrl: input.referenceImageDataUrl || ""
+        referenceImageDataUrl: input.referenceImageDataUrl || "",
+        imageInputField
       });
       return { taskId: submitted.requestId, status: "queued" };
     },
