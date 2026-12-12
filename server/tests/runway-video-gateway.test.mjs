@@ -482,7 +482,7 @@ test("HappyWan text-to-video maps exact resolution ratios, native audio and type
  const payload=buildRunwayVideoPayload({
   model:"happywan",prompt:"A lighthouse at dusk",durationSeconds:45,aspectRatio:"16:9",resolution:"1080p",audio:false,
   references:[{uri:"https://assets.example.test/character.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4",durationSeconds:4}],
   referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
  });
  assert.deepEqual(payload,{
@@ -510,7 +510,7 @@ test("HappyWan image-to-video supports first frames, image references and mixed 
  const refs=buildRunwayImageToVideoPayload({
   model:"happywan_prime",prompt:"Use the references for the character and sound",promptImage:[
    {uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}
-  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
+  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:4}],
   referenceAudio:[{type:"audio",uri:"runway://uploads/voice.mp3"}],audio:true,
   durationSeconds:10,aspectRatio:"21:9",resolution:"1080p"
  });
@@ -577,7 +577,7 @@ test("HappyWan accepts bounded media data URIs and rejects wrong media types",()
  const video="data:video/mp4;base64,"+"A".repeat(32);
  const audio="data:audio/mpeg;base64,"+"A".repeat(32);
  const payload=buildRunwayVideoPayload({model:"happywan",prompt:"Use the supplied media",references:[{uri:image}],
-  referenceVideos:[{type:"video",uri:video}],referenceAudio:[{type:"audio",uri:audio}]});
+  referenceVideos:[{type:"video",uri:video,durationSeconds:4}],referenceAudio:[{type:"audio",uri:audio}]});
  assert.equal(payload.references[0].uri,image);
  assert.equal(payload.referenceVideos[0].uri,video);
  assert.equal(payload.referenceAudio[0].uri,audio);
