@@ -150,6 +150,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   try{response=await fetchImpl(parsed.toString(),{method:"GET",signal:controller.signal,redirect:"error"});}
   catch(error){throw fail(error?.name==="AbortError"?"Dubbing output download timed out.":"Dubbing output download failed.",error?.name==="AbortError"?"ELEVENLABS_TIMEOUT":"ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");}
   finally{clearTimeout(timer);}
+  if(response.status===401||response.status===403||response.status===404)throw fail("Dubbing output URL has expired or is no longer available; refresh the provider language receipt before retrying.","ELEVENLABS_OUTPUT_URL_EXPIRED");
   if(!response.ok)throw fail("Dubbing output download returned HTTP "+response.status+".","ELEVENLABS_OUTPUT_DOWNLOAD_FAILED");
   if(kind==="subtitle"){
    const bytes=await readBoundedBody(response,4*1024*1024,"Dubbing subtitles"),text=bytes.toString("utf8");
