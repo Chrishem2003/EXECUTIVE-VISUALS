@@ -43,6 +43,7 @@ import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dis
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
+import { resolveCustomerCreditPolicy, quoteCustomerCredits, parseVideoModelQualityEvidence, compareCommercialProductionCandidates } from "./customer-credit-economics.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -1251,15 +1252,38 @@ export function createAppServer() {
         if(!rateAllowed("video-cost-estimate:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many cost estimate requests. Try again shortly.");return;}
         const body=await readJson(req,16*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
-        const quote=estimateVideoGenerationCost(body,pricing);
-        send(res,200,quote,cors);return;
+        const providerQuote=estimateVideoGenerationCost(body,pricing);
+        const customerCreditQuote=quoteCustomerCredits(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
+        send(res,200,{...providerQuote,customerCreditQuote},cors);return;
       }
       if(path==="/api/video-production-quote"&&req.method==="POST"){
         if(!rateAllowed("video-production-quote:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many production quote requests. Try again shortly.");return;}
         const body=await readJson(req,32*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
-        const quote=estimateVideoProductionCost(body,pricing);
-        send(res,200,quote,cors);return;
+        const providerQuote=estimateVideoProductionCost(body,pricing);
+        const customerCreditQuote=quoteCustomerCredits(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
+        send(res,200,{...providerQuote,customerCreditQuote},cors);return;
+      }
+      if(path==="/api/video-model-recommendations"&&req.method==="POST"){
+        if(!rateAllowed("video-model-recommendations:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many model recommendation requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
+        const evidence=parseVideoModelQualityEvidence(process.env.VIDEO_MODEL_QUALITY_EVIDENCE_JSON||"");
+        const policy=resolveCustomerCreditPolicy(process.env).policy;
+        const candidates=evidence.records
+          .filter(record=>!body.provider||record.provider===String(body.provider).toLowerCase())
+          .map(record=>{
+            const providerQuote=estimateVideoGenerationCost({...body,provider:record.provider,model:record.model},pricing);
+            return {
+              id:record.provider+":"+record.model,provider:record.provider,model:record.model,
+              creditQuote:quoteCustomerCredits(providerQuote,policy),
+              qualityEvidence:record
+            };
+          });
+        const recommendation=candidates.length>=2
+          ?compareCommercialProductionCandidates({candidates})
+          :{mode:"recommendation_only",automaticRouting:false,recommended:null,candidates:[],reason:"At least two independently evaluated model candidates are required."};
+        send(res,200,{evidenceConfigured:evidence.configured,automaticRouting:false,recommendation},cors);return;
       }
       if(path==="/api/video-production-approvals"&&req.method==="POST"){
         if(!rateAllowed("video-production-approval:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many production approval requests. Try again shortly.");return;}
