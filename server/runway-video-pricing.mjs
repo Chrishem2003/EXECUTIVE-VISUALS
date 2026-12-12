@@ -45,18 +45,19 @@ export function estimateRunwayVideoCredits(options={}) {
     hasStartFrame=false,outputFrames,sourceWidth,sourceHeight,sourceDynamicRange,outputWidth,outputHeight,outputFormat:requestedOutputFormat,targetFramerate,inputType="text",durationAuto=false,pricingDate
   }=options;
   const outputFormat=requestedOutputFormat??(model==="ruby"?"hdr10":"mp4");
-  const durationLimit=model==="enhance_frame_rate"?300:model==="gemini_omni_flash_1.2"?15:model==="kling_4_flash"?20:30;
+  const durationLimit=model==="enhance_frame_rate"?300:["happywan","happywan_prime"].includes(model)?45:model==="gemini_omni_flash_1.2"?15:model==="kling_4_flash"?20:30;
   if(typeof durationAuto!=="boolean")throw fail("durationAuto must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   if(durationAuto&&model!=="gemini_omni_flash_1.2")throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(durationAuto&&durationSeconds!==undefined)throw fail("Provide either durationSeconds or durationAuto, not both.","RUNWAY_PRICE_INVALID_INPUT");
   const duration=durationAuto?15:finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
-  const inputVideoLimit=model==="enhance_frame_rate"?300:30;
+  const inputVideoLimit=model==="enhance_frame_rate"?300:["happywan","happywan_prime"].includes(model)?45:30;
   const inputVideo=finiteDuration(requestedInputVideoSeconds??(model==="enhance_frame_rate"?durationSeconds:0),"inputVideoSeconds",{allowZero:true,max:inputVideoLimit});
   if(model==="gen4.5"&&(duration<2||duration>10))throw fail("durationSeconds must be between 2 and 10 for Gen-4.5.","RUNWAY_PRICE_INVALID_INPUT");
   if(["kling_4_flash","gemini_omni_flash_1.2"].includes(model)&&duration<3) {
     throw fail("durationSeconds must be at least 3 for "+model+".","RUNWAY_PRICE_INVALID_INPUT");
   }
-  const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:30});
+  const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:["happywan","happywan_prime"].includes(model)?45:30});
+  if(["happywan","happywan_prime"].includes(model)&&inputVideo+duration>90)throw fail("HappyWan input video plus requested output duration cannot exceed 90 seconds.","RUNWAY_PRICE_INVALID_INPUT");
   if(!["text","image","video"].includes(inputType))throw fail("inputType must be text, image or video.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="ruby"&&sourceDynamicRange!=="sdr")throw fail("Ruby requires an explicitly verified SDR source video.","RUNWAY_PRICE_INPUT_REQUIRED");
   if(model!=="ruby"&&sourceDynamicRange!==undefined)throw fail("sourceDynamicRange is supported only by Ruby HDR pricing.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
@@ -71,9 +72,10 @@ export function estimateRunwayVideoCredits(options={}) {
   if(typeof hasStartFrame!=="boolean")throw fail("hasStartFrame must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   const hasImageStartFrame=hasStartFrame||inputType==="image";
   const billableImageReferences=imageCount+(hasImageStartFrame?1:0);
-  if(audioCount>0&&!["grok_imagine_1_5","seedance2_5"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5 and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  if(audioCount>0&&!["grok_imagine_1_5","seedance2_5","happywan","happywan_prime"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5 and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="seedance2_5"&&audioCount>10)throw fail("Seedance 2.5 accepts at most 10 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5"&&imageCount>30)throw fail("Seedance 2.5 accepts at most 30 reference images.","RUNWAY_PRICE_INVALID_INPUT");
+  if(["happywan","happywan_prime"].includes(model)&&(imageCount>50||audioCount>10))throw fail("HappyWan accepts at most 50 image and 10 audio references.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="grok_imagine_1_5") {
     if(imageCount>7||audioCount>3||billableImageReferences>7)throw fail("Grok Imagine Video 1.5 accepts at most 7 image and 3 audio references.","RUNWAY_PRICE_INVALID_INPUT");
     if(audioCount>0&&billableImageReferences===0)throw fail("Grok Imagine Video 1.5 audio references require at least one image reference or start frame.","RUNWAY_PRICE_INPUT_REQUIRED");
@@ -148,6 +150,20 @@ export function estimateRunwayVideoCredits(options={}) {
       credits=(inputType==="video"?inputVideo:duration)*43;
       formula=(inputType==="video"?inputVideo+"s input video":duration+"s output")+" × 43 credits/s";
       break;
+    case "happywan": {
+      const rate=resolutionRate({"480p":5,"720p":10,"1080p":20});
+      credits=duration*rate+(inputVideo+referenceVideo)*rate;
+      formula=duration+"s output × "+rate+" + "+(inputVideo+referenceVideo)+"s input/reference video × "+rate+" credits/s";
+      break;
+    }
+    case "happywan_prime": {
+      const outputRate=resolutionRate({"480p":6.8,"720p":14,"1080p":28});
+      const inputRate=outputResolution==="480p"?4.08:outputResolution==="720p"?8.4:outputResolution==="1080p"?16.8:null;
+      if(inputRate===null)throw fail("HappyWan Prime input video pricing requires 480p, 720p or 1080p.","RUNWAY_PRICE_INVALID_INPUT");
+      credits=duration*outputRate+(inputVideo+referenceVideo)*inputRate;
+      formula=duration+"s output × "+outputRate+" + "+(inputVideo+referenceVideo)+"s input/reference video × "+inputRate+" credits/s";
+      break;
+    }
     case "wan3": perSecond(resolutionRate({"480p":5,"720p":10,"1080p":20})); break;
     case "wan3_prime": perSecond(resolutionRate({"480p":6.8,"720p":14,"1080p":28})); break;
     case "seedance2":
