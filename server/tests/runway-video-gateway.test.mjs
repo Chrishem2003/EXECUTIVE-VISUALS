@@ -627,3 +627,15 @@ test("HappyWan video-to-video rejects unsupported references, missing duration m
  assert.throws(()=>buildRunwayVideoToVideoPayload({model:"happywan",videoUri:"runway://ephemeral/source.mp4",prompt:"Edit"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"reference",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4",durationSeconds:30},{type:"video",uri:"runway://ephemeral/v2.mp4",durationSeconds:20}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
 });
+
+test("HappyWan and HappyWan Prime advertise both first- and last-frame keyframes",()=>{
+ for(const model of ["happywan","happywan_prime"]){
+  const caps=getRunwayVideoCapabilities(model);
+  assert.equal(caps.startFrame,true);
+  assert.equal(caps.endFrame,true);
+  assert.equal(caps.videoToVideo,true);
+  assert.equal(caps.referenceImages,true);
+  assert.equal(caps.referenceVideos,true);
+  assert.equal(caps.referenceAudio,true);
+ }
+});
