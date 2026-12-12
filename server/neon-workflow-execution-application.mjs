@@ -159,7 +159,10 @@ export function createNeonWorkflowExecutionApplication({
         return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       }
       const projectId=scope.projectId;
-      if(!await allowed(authorizeProjectWrite,{actorId,projectId})){
+      // Cancellation is a reviewer decision, not a workflow-definition write.
+      // Use the same owner/editor/reviewer capability as approval so reviewers
+      // can stop a run without receiving permission to edit the workflow itself.
+      if(!await allowed(authorizeProjectApproval,{actorId,projectId})){
         return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       }
       const receipt=await repository.cancel({runId,ownerId:scope.ownerId,projectId,actorId,cancellationKey});
