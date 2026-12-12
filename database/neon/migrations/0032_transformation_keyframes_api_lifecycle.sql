@@ -78,7 +78,7 @@ begin
   if exists(select 1 from jsonb_object_keys(frame) as key_name(key) where key not in ('assetId','at'))
    or jsonb_typeof(frame->'assetId') is distinct from 'string'
    or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
-  if frame_at<0 or frame_at>1 or frame_at<=previous_at then
+  if frame_at<0 or frame_at>=p_duration_seconds or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
   previous_at:=frame_at;
@@ -196,7 +196,7 @@ commit;
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_INVALID' using errcode='22023';
   end if;
   frame_id:=(frame->>'assetId')::uuid;frame_at:=(frame->>'at')::numeric;
-  if frame_at<0 or frame_at>1 or frame_at<=previous_at then
+  if frame_at<0 or frame_at>=p_duration_seconds or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
   previous_at:=frame_at;
@@ -342,7 +342,7 @@ commit;
   if exists(select 1 from jsonb_object_keys(frame) as key_name(key) where key not in ('assetId','at'))
    or jsonb_typeof(frame->'assetId') is distinct from 'string'
    or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
-  if frame_at<0 or frame_at>1 or frame_at<=previous_at then
+  if frame_at<0 or frame_at>=p_duration_seconds or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
   previous_at:=frame_at;
@@ -460,7 +460,7 @@ commit;
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_INVALID' using errcode='22023';
   end if;
   frame_id:=(frame->>'assetId')::uuid;frame_at:=(frame->>'at')::numeric;
-  if frame_at<0 or frame_at>1 or frame_at<=previous_at then
+  if frame_at<0 or frame_at>=p_duration_seconds or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
   previous_at:=frame_at;
