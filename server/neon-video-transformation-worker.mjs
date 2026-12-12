@@ -18,6 +18,24 @@ const QUARANTINE=new Set([
  "TRANSFORMATION_TASK_TERMINAL","TRANSFORMATION_TASK_STATE_CONFLICT","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID"
 ]);
 
+export function createTransformationActualCostResolver(adapters){
+ if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ for(const [id,adapter] of Object.entries(adapters))if(typeof adapter?.resolveActualCost!=="function")throw new Error("Transformation adapter "+id+" requires an authoritative actual-cost resolver.");
+ return async function resolveActualCost({adapterId,...context}={}){
+  const adapter=adapters[adapterId];
+  if(typeof adapter?.resolveActualCost!=="function")throw fail("The selected transformation adapter has no authoritative actual-cost resolver.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  return adapter.resolveActualCost(context);
+ };
+}
+export function createTransformationPreflightResolver(adapters){
+ if(!adapters||typeof adapters!=="object"||Array.isArray(adapters))throw new Error("A transformation adapter registry is required.");
+ for(const [id,adapter] of Object.entries(adapters))if(typeof adapter?.preflight!=="function")throw new Error("Transformation adapter "+id+" requires a non-billable quote preflight.");
+ return async function preflightTransformation({adapterId,...context}={}){
+  const adapter=adapters[adapterId];
+  if(typeof adapter?.preflight!=="function")throw fail("The selected transformation adapter has no non-billable pricing preflight.","VIDEO_TRANSFORM_PREFLIGHT_REJECTED");
+  return adapter.preflight({...context,adapterId});
+ };
+}
 function requiredFunction(value,label){if(typeof value!=="function")throw new Error("Transformation worker requires "+label+".");}
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
@@ -96,9 +114,9 @@ export function createNeonVideoTransformationWorker({
     if(authorized!==true)throw fail("Owner/project authorization failed; transformation execution is blocked.","VIDEO_TENANT_AUTHORIZATION_DENIED");
     const guardedAdapters=Object.fromEntries(Object.entries(adapters).map(([adapterId,adapter])=>[adapterId,Object.freeze({
      provider:adapter.provider,model:adapter.model,capabilities:adapter.capabilities,
-     async submit(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit(args);},
-     async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll(args);},
-     async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download(args);}
+     async submit(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"submit"})!==true)throw fail("Adapter submission authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.submit({...args,job});},
+     async poll(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"poll"})!==true)throw fail("Adapter polling authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.poll({...args,job});},
+     async download(args){await assertQueueLease();if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,adapterId,operation:"download"})!==true)throw fail("Adapter download authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");return adapter.download({...args,job});}
     })]));
     const guardedMediaIO=Object.freeze({
      async prepareInput(args){
@@ -126,7 +144,7 @@ export function createNeonVideoTransformationWorker({
      await assertQueueLease();
      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"reconcile_actual_cost"})!==true)
       throw fail("Actual-cost reconciliation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
-     return resolveActualCost(args);
+     return resolveActualCost({...args,job});
     };
     const execute=createCloudVideoTransformationExecutor({
      plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,adapters:guardedAdapters,

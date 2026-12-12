@@ -72,7 +72,7 @@ export function createCloudVideoTransformationExecutor({
    throw fail("The approved transformation adapter is not registered.","VIDEO_TRANSFORM_ADAPTER_UNAVAILABLE");
   const prepared=await mediaIO.prepareInput({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[]});
   if(!prepared?.sourceAsset||prepared.sourceAsset.id!==plan.sourceAssetId||
-     prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
+     prepared.sourceAsset.ownerId!==job.owner_id||prepared.sourceAsset.projectId!==job.project_id||!String(prepared.sourceAsset.media_type||prepared.sourceAsset.mediaType||"").startsWith("video/"))
    throw fail("Private source-media authorization or validation failed.","VIDEO_TRANSFORM_SOURCE_INVALID");
   const normalizedRequest=normalizeVideoTransformationRequest({
    requestId:plan.id,projectId:plan.projectId,
@@ -81,6 +81,15 @@ export function createCloudVideoTransformationExecutor({
    referenceAssetIds:plan.referenceAssetIds||[],keyframes:plan.keyframes||[],durationSeconds:plan.durationSeconds,
    preserve:plan.preservation||[],consent:{rightsConfirmed:plan.rightsConfirmed===true,subjectConsentConfirmed:plan.subjectConsentConfirmed===true}
   });
+  if(normalizedRequest.keyframes.length){
+   const preparedFrames=prepared.keyframes;
+   if(!Array.isArray(preparedFrames)||preparedFrames.length!==normalizedRequest.keyframes.length||
+      preparedFrames.some((frame,index)=>frame?.assetId!==normalizedRequest.keyframes[index].assetId||
+       frame.ownerId!==job.owner_id||frame.projectId!==job.project_id||
+       !String(frame.mediaType||frame.media_type||"").startsWith("image/")||
+       !(frame.buffer instanceof Uint8Array)))
+    throw fail("Private keyframe assets failed owner/project/media-type verification.","VIDEO_TRANSFORM_KEYFRAME_SCOPE_INVALID");
+  }
   const sourceDurationSeconds=Number(prepared.sourceMetadata?.durationSeconds??prepared.sourceAsset.durationSeconds);
   if(normalizedRequest.keyframes.length&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<=0||sourceDurationSeconds>3600))
    throw fail("Private source probing did not provide a valid duration for timestamped keyframes.","VIDEO_TRANSFORM_SOURCE_DURATION_UNAVAILABLE");
