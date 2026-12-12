@@ -159,7 +159,14 @@ export async function createNeonAleph2TransformationDependencies({
       existing.sha256!==asset.sha256||Number(existing.byteSize)!==asset.size||existing.mediaType!==asset.mediaType||
       !sameProvenance(existing)))
     throw fail("Existing workflow asset identity or execution provenance conflicts with the verified provider output; overwrite is blocked.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
-   if(!existing)await storage.upload(workflowObjectPath,bytes,asset.mediaType);
+   if(!existing){
+    const uploadReceipt=await storage.upload(workflowObjectPath,bytes,asset.mediaType);
+    const uploadVerified=Boolean(uploadReceipt&&typeof storage.bucket==="string"&&storage.bucket.length>0&&
+     uploadReceipt.bucket===storage.bucket&&uploadReceipt.path===workflowObjectPath&&
+     uploadReceipt.size===asset.size&&uploadReceipt.contentType===asset.mediaType);
+    if(!uploadVerified)
+     throw fail("Canonical private storage returned no matching bucket, path, size and media-type upload receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
+   }
    let verificationReceipt=null;
    try{
     verificationReceipt=await storage.verifyObject(workflowObjectPath,{
