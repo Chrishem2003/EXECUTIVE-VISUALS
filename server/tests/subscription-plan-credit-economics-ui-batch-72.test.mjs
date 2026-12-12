@@ -55,3 +55,12 @@ test("plan simulator is a scenario-only control and does not activate plans or g
  assert.doesNotMatch(panel,/\/api\/billing\/subscription/);
  assert.doesNotMatch(panel,/grant_generation_credits|reserve_generation_credits|checkout/);
 });
+
+test("Financial Command Centre renders prepaid credit-pack profitability and currency blocks",()=>{
+ assert.match(app,/Prepaid credit-pack overage profitability/);
+ assert.match(app,/creditPackEconomics/);
+ assert.match(app,/String\(item.status\|\|item.marginAssessment/);
+ assert.match(app,/approved processor-settlement or bank-statement evidence explicitly linked to the invoice reporting month/);
+ assert.match(app,/official tax\/reference rates are not accepted for settlement costing/);
+ assert.match(app,/Inactive products remain draft-only/);
+});
