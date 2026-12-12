@@ -23,17 +23,20 @@ export function extendNeonProviderWithAleph2({
   env = process.env, fetchImpl = globalThis.fetch, provider,
   timeoutMs = 30000, maxBytes = 250 * 1024 * 1024, ffprobePath = env.FFPROBE_PATH || "ffprobe"
 } = {}) {
-  if (!provider || !provider.assets || !provider.storage ||
-      typeof provider.authorizeJob !== "function" || typeof fetchImpl !== "function") {
-    throw new Error("Aleph 2.0 provider extension requires the existing private asset, storage and authorization boundaries.");
+  if (!provider || typeof provider !== "object" || Array.isArray(provider)) {
+    throw new Error("Aleph 2.0 provider extension requires a provider registry object.");
   }
   if (env.RUNWAY_ALEPH2_ENABLED !== "true") return provider;
+  if (!provider.assets || !provider.storage ||
+      typeof provider.authorizeJob !== "function" || typeof fetchImpl !== "function") {
+    throw new Error("Enabled Aleph 2.0 requires the existing private asset, storage and authorization boundaries.");
+  }
   const apiKey = String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim();
   if (env.RUNWAY_ALEPH2_ALLOW_REMOTE !== "true" ||
       env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true" ||
       env.VIDEO_GATEWAY_ENABLED !== "true" ||
       env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" || !apiKey) {
-    throw new Error("Aleph 2.0 requires explicit global/provider remote gates, linked-workspace usage billing and a server-side Runway key.");
+    throw new Error("Aleph 2.0 requires the explicit remote gate, linked-workspace usage billing and a server-side Runway key.");
   }
   const hosts = boundedHosts(env.RUNWAY_ALEPH2_OUTPUT_HOSTS, "Aleph 2.0");
   const sourceResolver = createRunwaySourceAssetResolver({
