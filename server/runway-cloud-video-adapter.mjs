@@ -678,7 +678,7 @@ export function createRunwayCloudVideoAdapter({
           references: input.references,
           referenceVideos: input.referenceVideos,
           referenceAudio: input.referenceAudio,
-          audio: typeof input.audio === "boolean" ? input.audio : true
+          audio: typeof input.audio === "boolean" ? input.audio : undefined
         });
       }
       if (typeof input.audio === "boolean" && ["seedance2_5", "happywan", "happywan_prime", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
