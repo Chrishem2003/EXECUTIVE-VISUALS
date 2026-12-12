@@ -124,7 +124,10 @@ test("uses the built-in fail-closed Neon node adapter when no custom provider ad
  const worker=await startNeonStagingWorkerProcess({
   env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
   createProviderAdapters(){return provider;},
-  async createRuntime(args){received=args;return runtime;}
+  async createRuntime(args){
+   received=args;
+   return runtime;
+  }
  });
  assert.equal(typeof received.createWorkflowNodeExecutor,"function");
  const execute=await received.createWorkflowNodeExecutor({env:baseEnv,provider});
@@ -291,7 +294,14 @@ test("starts the Aleph 2.0 worker when the provider registry has only a transfor
   processRef:null,workerId:"aleph-only-worker",
   createProviderAdapters(){return transformationOnlyProvider;},
   createTransformationDependencies:async context=>{factoryProvider=context.provider;return transformationDependencies;},
-  async createRuntime(args){received=args;return runtime;}
+  async createRuntime(args){
+   received=args;
+   const dependencies=await args.createTransformationDependencies({
+    pool:{},storage:transformationOnlyProvider.storage,queue:{},plans:{},tasks:{},workflowAssets:{},financials:{}
+   });
+   assert.equal(dependencies,transformationDependencies);
+   return runtime;
+  }
  });
  assert.equal(factoryProvider,transformationOnlyProvider);
  assert.equal(received.workerAdapters,null,"the legacy cloud-video adapter registry remains empty");

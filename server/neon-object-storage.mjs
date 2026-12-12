@@ -214,7 +214,7 @@ export function createNeonObjectStorage({
       await request("PUT", safePath, {
         payloadHash, contentType, body: bytes, contentLength: bytes.byteLength
       });
-      return { bucket: bucketName, path, size: bytes.byteLength, contentType };
+      return { bucket: bucketName, path, size: bytes.byteLength, sha256: payloadHash, contentType };
     },
 
     async uploadFile(path, filePath, contentType, { signal = null } = {}) {
