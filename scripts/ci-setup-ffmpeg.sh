@@ -23,7 +23,7 @@ curl --fail --location --show-error \
   --connect-timeout 20 --max-time 120 \
   "$checksums_url" --output "$checksums"
 
-expected_sha256="4a9ae1fd02877b67f208a50f4fb250659908282496c4de87f22785d2c79701be"$asset_name" '$2 == asset { print $1 }' "$checksums")"
+expected_sha256="4a9ae1fd02877b67f208a50f4fb250659908282496c4de87f22785d2c79701be"
 [[ "$expected_sha256" =~ ^[a-f0-9]{64}$ ]] || {
   echo "Pinned FFmpeg release checksum manifest did not contain one valid checksum for $asset_name" >&2
   exit 1
