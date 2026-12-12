@@ -144,7 +144,7 @@ create or replace function executive_visuals.get_video_transformation_plan_v1(
    'estimatedCostMicros',p.estimated_cost_micros,'approvedBudgetMicros',p.approved_budget_micros,
    'currency',p.currency,'adapterId',p.adapter_id,'capability',p.capability,'approvedAt',p.approved_at) end)
  from executive_visuals.video_transformation_plans p
- where p.id=p_plan_id and p.owner_id=p_owner_id and p.project_id=p_project_id;
+ where p.id=p_plan_id and p.owner_id=p_owner_id and (p_project_id is null or p.project_id=p_project_id);
 $$;
 
 create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
