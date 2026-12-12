@@ -49,7 +49,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 6, "legacy adapters plus durable workflow, asset and provider-operation readiness probes");
+  assert.equal(calls.length, 7, "legacy adapters plus combined execution/queue, asset and provider-operation readiness probes");
   assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
   assert.equal(status.workflowExecution.audioExecutionReady, false);
   assert.equal(status.workflowExecution.providerOperationJournalReady, false);
@@ -610,6 +610,30 @@ test("Neon runtime composes a governed quality adapter exactly once and rejects 
     workflowQualityAdapter: adapter,
     createWorkflowQualityAdapter: async () => adapter
   }), /either a prebuilt workflow quality adapter or its staging factory/);
+});
+
+test("all workflow adapters receive the unified lifecycle repository rather than the raw execution store",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const contexts={};
+ const media={provider:"ffmpeg",supported:true,supportedKinds:["media"],async execute(){}};
+ const quality={provider:"ffmpeg",supported:true,supportedKinds:["quality-check"],async execute(){}};
+ const timeline={provider:"ffmpeg",supported:true,supportedKinds:["timeline"],async execute(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,
+  createWorkflowMediaAdapter:async context=>{contexts.media=context;return media;},
+  createWorkflowQualityAdapter:async context=>{contexts.quality=context;return quality;},
+  createWorkflowTimelineAdapter:async context=>{contexts.timeline=context;return timeline;}
+ });
+ assert.ok(runtime.workflowLifecycle);
+ for(const [name,context] of Object.entries(contexts)){
+  assert.equal(context.executions,runtime.workflowLifecycle,name+" adapter must use the shared lifecycle facade");
+  assert.equal(typeof context.executions.create,"function");
+  assert.equal(typeof context.executions.getScope,"function");
+  assert.equal(typeof context.executions.setNodeState,"function");
+ }
+ assert.equal(runtime.workflowMediaAdapter,media);
+ assert.equal(runtime.workflowQualityAdapter,quality);
+ assert.equal(runtime.workflowTimelineAdapter,timeline);
+ await runtime.close();
 });
 
 test("Neon runtime composes one governed timeline adapter and rejects ambiguous registration",async()=>{
