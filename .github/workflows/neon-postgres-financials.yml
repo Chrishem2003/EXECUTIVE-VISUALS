@@ -33,6 +33,7 @@ on:
       - "server/tests/neon-batch178-repositories.test.mjs"
       - "server/tests/batch-178-core.test.mjs"
       - "scripts/verify-neon-dubbing-completion-leases-postgres.sql"
+      - "scripts/verify-neon-video-transformations-postgres.sql"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/runway-model-router-video-adapter.mjs"
@@ -206,6 +207,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0011_tenant_scoped_video_approval_rpcs.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0013_batch_178_audio_localization_vector_artifacts.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0018_batch_186_lease_fenced_dubbing_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0016_durable_workflow_asset_registry.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0019_durable_video_transformations.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
       - name: Verify queued video cancellation and atomic verified-no-submission credit release
@@ -222,3 +225,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-rpcs-postgres.sql
       - name: Verify lease-fenced dubbing completion and private-output recovery
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-dubbing-completion-leases-postgres.sql
+      - name: Verify durable video transformation schema, tenant isolation and runtime grants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql

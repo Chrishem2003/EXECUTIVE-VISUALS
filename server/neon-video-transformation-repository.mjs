@@ -1,0 +1,110 @@
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
+const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+function id(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
+function text(value,label,max=240){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and must be bounded.");return value;}
+function jsonObject(value,label,maxBytes=65536){if(!object(value)||Buffer.byteLength(JSON.stringify(value),"utf8")>maxBytes)throw new Error(label+" must be a bounded JSON object.");}
+
+export function createNeonVideoTransformationRepository({pool}={}){
+ if(!pool||typeof pool.query!=="function")throw new Error("Neon video transformation repository requires a pg-compatible pool.");
+ const taskContext=new Map();
+ async function query(sql,values=[]){
+  try{return await pool.query(sql,values);}
+  catch(error){const safe=fail(String(error?.message||"Neon transformation request failed.").slice(0,300),"NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR");safe.sqlState=typeof error?.code==="string"?error.code:null;throw safe;}
+ }
+ async function getTask(taskId,context){
+  const result=await query("select executive_visuals.get_video_transformation_task_v1($1::uuid,$2::uuid,$3::uuid) as task",
+   [taskId,context.ownerId,context.projectId]);
+  const task=result.rows?.[0]?.task??null;
+  if(task!==null&&(!object(task)||task.id!==taskId||task.ownerId!==context.ownerId||task.projectId!==context.projectId||task.jobId!==context.jobId)){
+   throw fail("Neon transformation task lookup returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+  }
+  return task;
+ }
+ async function transition(taskId,lease,nextState,details={}){
+  id(taskId,"Transformation task ID");
+  const context=taskContext.get(taskId);
+  if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)
+   throw fail("Transformation task is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+  const current=await getTask(taskId,context);
+  if(!current)return false;
+  const result=await query("select executive_visuals.transition_video_transformation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11) as changed",
+   [taskId,context.jobId,context.workerId,context.leaseToken,current.state,nextState,
+    details.providerTaskId??null,details.provider??null,details.model??null,details.code??null,details.providerStatus??null]);
+  return result.rows?.[0]?.changed===true;
+ }
+ return Object.freeze({
+  async createPlan({id:planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,referenceAssetIds=[],preservation=[],rightsConfirmed,subjectConsentConfirmed=false,requestHash,idempotencyKey}={}){
+   id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");id(sourceAssetId,"Source asset ID");
+   if(!HASH.test(String(requestHash||"")))throw new Error("Transformation request hash must be SHA-256.");
+   text(idempotencyKey,"Transformation idempotency key",180);
+   if(idempotencyKey.length<8)throw new Error("Transformation idempotency key must contain at least 8 characters.");
+   if(!Number.isInteger(durationSeconds)||durationSeconds<1||durationSeconds>30)throw new Error("Transformation duration must be between 1 and 30 seconds.");
+   if(!Array.isArray(referenceAssetIds)||referenceAssetIds.length>4||referenceAssetIds.some(x=>!UUID.test(String(x)))||new Set(referenceAssetIds).size!==referenceAssetIds.length)throw new Error("Transformation references must contain at most four unique UUIDs.");
+   if(!Array.isArray(preservation)||preservation.length>10||preservation.some(x=>typeof x!=="string")||new Set(preservation).size!==preservation.length)throw new Error("Transformation preservation constraints are invalid or duplicated.");
+   const result=await query("select * from executive_visuals.create_video_transformation_plan_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13)",
+    [planId,ownerId,projectId,sourceAssetId,operation,prompt,durationSeconds,JSON.stringify(referenceAssetIds),JSON.stringify(preservation),rightsConfirmed===true,subjectConsentConfirmed===true,requestHash.toLowerCase(),idempotencyKey]);
+   const row=result.rows?.[0];
+   if(!row||!UUID.test(String(row.plan_id||""))||typeof row.replayed!=="boolean")throw fail("Neon transformation plan creation returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   return Object.freeze({planId:row.plan_id,replayed:row.replayed});
+  },
+  async approvePlan({planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability}={}){
+   id(planId,"Transformation plan ID");id(ownerId,"Owner ID");
+   if(!Number.isSafeInteger(estimatedCostMicros)||estimatedCostMicros<0||!Number.isSafeInteger(approvedBudgetMicros)||approvedBudgetMicros<estimatedCostMicros)throw new Error("Transformation approval requires a non-negative estimate and a covering budget.");
+   if(!/^[A-Z]{3}$/.test(String(currency||"")))throw new Error("Transformation currency must be an ISO-style three-letter code.");
+   text(adapterId,"Transformation adapter ID",80);text(capability,"Transformation capability",120);
+   const result=await query("select executive_visuals.approve_video_transformation_plan_v1($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5,$6,$7) as plan",
+    [planId,ownerId,estimatedCostMicros,approvedBudgetMicros,currency,adapterId,capability]);
+   const plan=result.rows?.[0]?.plan??null;
+   if(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.status!=="approved"||!object(plan.approval))throw fail("Neon transformation approval returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   return Object.freeze(plan);
+  },
+  async get(planId,{ownerId,projectId}={}){
+   id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
+   const result=await query("select executive_visuals.get_video_transformation_plan_v1($1::uuid,$2::uuid,$3::uuid) as plan",[planId,ownerId,projectId]);
+   const plan=result.rows?.[0]?.plan??null;
+   if(plan!==null&&(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.projectId!==projectId))throw fail("Neon transformation plan lookup returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   return plan;
+  },
+  async assertLease(context){
+   id(context?.jobId,"Job ID");id(context?.leaseToken,"Worker lease token");text(context?.workerId,"Worker ID",128);
+   const result=await query("select executive_visuals.assert_job_lease_v2($1::uuid,$2,$3::uuid) as valid",[context.jobId,context.workerId,context.leaseToken]);
+   return result.rows?.[0]?.valid===true;
+  },
+  tasks:Object.freeze({
+   async reserveSubmission({planId,ownerId,projectId,requestHash,lease}={}){
+    id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");id(lease?.jobId,"Job ID");id(lease?.leaseToken,"Worker lease token");text(lease?.workerId,"Worker ID",128);
+    if(!HASH.test(String(requestHash||"")))throw new Error("Transformation request hash must be SHA-256.");
+    const result=await query("select * from executive_visuals.reserve_video_transformation_task_v1($1::uuid,$2,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7)",
+     [lease.jobId,lease.workerId,lease.leaseToken,planId,ownerId,projectId,requestHash.toLowerCase()]);
+    const row=result.rows?.[0];
+    if(!row||!UUID.test(String(row.task_id||""))||typeof row.state!=="string")throw fail("Neon transformation task reservation returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    taskContext.set(row.task_id,{jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId});
+    return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,outputAssetId:row.output_asset_id||null});
+   },
+   markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
+   markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
+   markSubmissionUnknown:(taskId,details,lease)=>transition(taskId,lease,"submission_unknown",details),
+   markProcessing:(taskId,details,lease)=>transition(taskId,lease,"processing",details),
+   markFailed:(taskId,details,lease)=>transition(taskId,lease,"failed",details),
+   async markSucceeded(taskId,details,lease){
+    id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
+    if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)throw fail("Transformation success is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+    const result=await query("select executive_visuals.succeed_video_transformation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::bigint,$7,$8,$9) as changed",
+     [taskId,context.jobId,context.workerId,context.leaseToken,details.outputAssetId,details.actualCostMicros,details.currency,details.costEvidenceId,details.qaEvidenceId]);
+    return result.rows?.[0]?.changed===true;
+   },
+   async get(taskId){
+    id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
+    if(!context)throw fail("Transformation task is not bound to this worker process.","NEON_VIDEO_TRANSFORMATION_TASK_CONTEXT_MISSING");
+    return getTask(taskId,context);
+   }
+  }),
+  async checkReadiness(){
+   const result=await query("select to_regclass('executive_visuals.video_transformation_plans') is not null as plans_ready,to_regclass('executive_visuals.video_transformation_tasks') is not null as tasks_ready,to_regprocedure('executive_visuals.create_video_transformation_plan_v1(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,boolean,boolean,text,text)') is not null as create_plan_ready,to_regprocedure('executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)') is not null as approve_plan_ready,to_regprocedure('executive_visuals.reserve_video_transformation_task_v1(uuid,text,uuid,uuid,uuid,uuid,text)') is not null as reserve_task_ready,to_regprocedure('executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text)') is not null as transition_task_ready,to_regprocedure('executive_visuals.succeed_video_transformation_task_v1(uuid,uuid,text,uuid,uuid,bigint,text,text,text)') is not null as succeed_task_ready,to_regprocedure('executive_visuals.get_video_transformation_task_v1(uuid,uuid,uuid)') is not null as get_task_ready");
+   const row=result.rows?.[0]||{};
+   return Object.freeze({ready:Object.values(row).every(value=>value===true),...row});
+  }
+ });
+}
