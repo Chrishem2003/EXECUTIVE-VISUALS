@@ -36,8 +36,11 @@ function fixture(){
   sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
- const storage={async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);},
-  async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return true;}};
+ const storage={bucket:"executive-visuals-media",
+  async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);},
+  async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return{
+   bucket:this.bucket,path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType
+  };}};
  let workflowRegistered=false,registeredMetadata=null;
  const workflowAssets={
   async register(args){calls.push(["workflow.register",args]);workflowRegistered=true;registeredMetadata=args.metadata;return{assetId:outputAssetId,replayed:false};},
@@ -172,4 +175,42 @@ test("private output publication refuses registration when canonical storage rea
    qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
   error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID");
  assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,"unverified private bytes must never be registered as a ready asset");
+});
+
+test("private output publication rejects every mismatched structured storage verification receipt",async()=>{
+ const invalidReceipts=[
+  {bucket:"production-media",path:"PATH",size:bytes.length,sha256:sha,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"wrong/path",size:bytes.length,sha256:sha,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length+1,sha256:sha,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256:"f".repeat(64),contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256:sha,contentType:"application/octet-stream"},
+  true
+ ];
+ for(const invalid of invalidReceipts){
+  const f=fixture();
+  f.storage.verifyObject=async(path,expected)=>{
+   f.calls.push(["storage.verify",path,expected]);
+   if(invalid===true)return true;
+   return {...invalid,path:invalid.path==="PATH"?path:invalid.path};
+  };
+  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+  const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const jobId="99999999-9999-4999-8999-999999999999";
+  const planId="88888888-8888-4888-8888-888888888888";
+  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+   sha256:sha,originalName:"generated.mp4",private:true}]};
+  const qaEvidence={passed:true,evidenceId:"aleph2-qa:verified",evidence:{
+   ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
+   outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"review"}
+  }};
+  const costEvidenceId="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+  await assert.rejects(deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+   metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
+    qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
+   error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID");
+  assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false);
+ }
 });
