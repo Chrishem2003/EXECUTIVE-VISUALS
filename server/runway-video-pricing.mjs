@@ -1,4 +1,4 @@
-const SOURCE="https://docs.dev.runwayml.com/guides/pricing/";
+const SOURCE="https://dev.runway.com/pricing";
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 
 function finiteDuration(value,label,{allowZero=false,max=1800}={}) {
