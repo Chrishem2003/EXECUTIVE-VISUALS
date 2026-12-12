@@ -49,18 +49,19 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
  if(startFrameAssetId&&referenceAssetIds.length+1>50)throw fail("HappyWan image-to-video supports at most 50 image inputs including the first frame.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&config.rightsConfirmed!==true)throw fail("Confirm rights to use the HappyWan source video before quoting or approving generation.","MEDIA_RIGHTS_REQUIRED");
  if((startFrameAssetId||referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw fail("Confirm rights to use HappyWan reference media before quoting or approving generation.","MEDIA_RIGHTS_REQUIRED");
- const sourceDurationSeconds=sourceVideoAssetId?Number(config.sourceDurationSeconds??values.sourceDurationSeconds):undefined;
- if(sourceVideoAssetId&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>45))throw fail("HappyWan video-to-video requires the probed source duration (2–45 seconds).","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const sourceDurationValue=config.sourceDurationSeconds??values.sourceDurationSeconds;
+ const sourceDurationSeconds=sourceVideoAssetId&&sourceDurationValue!=null?Number(sourceDurationValue):undefined;
+ if(sourceVideoAssetId&&sourceDurationSeconds!==undefined&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>45))throw fail("HappyWan source duration metadata must be between 2 and 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const mode=sourceVideoAssetId?String(config.mode||"reference"):undefined;
  if(sourceVideoAssetId&&!['reference','edit','extend'].includes(mode))throw fail("HappyWan video mode must be reference, edit or extend.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw fail("HappyWan extend mode accepts no additional references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="edit"&&referenceVideoAssetIds.length)throw fail("HappyWan edit mode accepts image and audio references, but no additional video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const requestedDuration=config.durationSeconds??config.duration??values.durationSeconds??values.duration;
  if(sourceVideoAssetId&&mode==="extend"&&requestedDuration===undefined)throw fail("HappyWan extend mode requires an explicit output duration.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const durationSeconds=sourceVideoAssetId&&mode==="edit"?sourceDurationSeconds:Number(requestedDuration??5);
+ const durationSeconds=sourceVideoAssetId&&mode==="edit"?(sourceDurationSeconds??2):Number(requestedDuration??5);
  if(!Number.isInteger(durationSeconds)||durationSeconds<2||durationSeconds>45)throw fail("HappyWan output duration must be a whole number from 2 to 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(sourceVideoAssetId&&mode!=="edit"&&sourceDurationSeconds+durationSeconds>90)throw fail("HappyWan source plus output duration cannot exceed 90 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(sourceVideoAssetId&&mode==="edit"&&sourceDurationSeconds*2>90)throw fail("HappyWan edit output must fit the 90-second combined source/output limit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&sourceDurationSeconds!==undefined&&mode!=="edit"&&sourceDurationSeconds+durationSeconds>90)throw fail("HappyWan source plus output duration cannot exceed 90 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&sourceDurationSeconds!==undefined&&mode==="edit"&&sourceDurationSeconds*2>90)throw fail("HappyWan edit output must fit the 90-second combined source/output limit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const referenceVideoSecondsValue=config.referenceVideoSeconds??values.referenceVideoSeconds;
  const referenceAudioSecondsValue=config.referenceAudioSeconds??values.referenceAudioSeconds;
  const referenceVideoSeconds=referenceVideoSecondsValue==null?undefined:Number(referenceVideoSecondsValue);
@@ -77,7 +78,8 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
  const resolution=String(config.resolution||"720p");
  if(!["480p","720p","1080p"].includes(resolution))throw fail("HappyWan supports 480p, 720p or 1080p output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const normalized=normalizeVideoGenerationRequest({requestId,projectId:projectId.trim(),provider:"runway",model,operation,prompt,
-  durationSeconds,aspectRatio,resolution,audioMode,outputFormat:"mp4",audio,mode,sourceDurationSeconds,
+  durationSeconds,aspectRatio,resolution,audioMode,outputFormat:"mp4",audio,mode,
+  ...(sourceDurationSeconds!==undefined?{sourceDurationSeconds}:{}),
   referenceAssetIds,referenceVideoAssetIds,referenceAudioAssetIds,
   ...(referenceVideoSeconds!==undefined?{referenceVideoSeconds}:{}),...(referenceAudioSeconds!==undefined?{referenceAudioSeconds}:{}),
   ...(sourceVideoAssetId?{sourceVideoAssetId}:{}),...(startFrameAssetId?{startFrameAssetId}:{})});
