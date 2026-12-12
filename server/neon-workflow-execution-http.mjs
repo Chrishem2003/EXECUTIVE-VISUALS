@@ -6,6 +6,25 @@ const validRun=run=>object(run)&&UUID.test(String(run.id||""))&&UUID.test(String
 const validNode=node=>object(node)&&typeof node.nodeId==="string"&&node.nodeId.length>0&&node.nodeId.length<=256&&
   ["pending","running","completed","failed","blocked","awaiting_approval","skipped"].includes(node.status);
 
+function validExecutionNodes(run,nodes){
+  if(!Array.isArray(nodes)||!Array.isArray(run?.snapshot?.nodes))return false;
+  const snapshotIndex=new Map();
+  for(let index=0;index<run.snapshot.nodes.length;index++){
+    const item=run.snapshot.nodes[index];
+    if(!object(item)||typeof item.id!=="string"||item.id.length===0||item.id.length>256||snapshotIndex.has(item.id))return false;
+    snapshotIndex.set(item.id,index);
+  }
+  const seen=new Set();
+  for(const node of nodes){
+    if(!validNode(node)||seen.has(node.nodeId))return false;
+    const expectedIndex=snapshotIndex.get(node.nodeId);
+    if(expectedIndex===undefined||node.nodeIndex!==expectedIndex)return false;
+    if(!Number.isSafeInteger(node.attempt)||node.attempt<0)return false;
+    seen.add(node.nodeId);
+  }
+  return true;
+}
+
 function mapRun(run){
   const snapshot=run.snapshot||{};
   return {
@@ -71,7 +90,7 @@ export async function getNeonWorkflowRun({durable,runId,actorId}={}){
     if(!result||!Number.isInteger(result.status))return fail(503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified.");
     if(result.status!==200)return result;
     const execution=result.body;
-    if(!object(execution)||!validRun(execution.run)||!Array.isArray(execution.nodes)||execution.nodes.some(node=>!validNode(node))){
+    if(!object(execution)||!validRun(execution.run)||!validExecutionNodes(execution.run,execution.nodes)){
       return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow read returned an incomplete or malformed execution envelope.");
     }
     return {status:200,body:{
@@ -93,7 +112,7 @@ export async function approveNeonWorkflowRun({durable,runId,actorId,approvalKey}
     if(!read||!Number.isInteger(read.status))return fail(503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");
     if(read.status!==200)return read;
     const execution=read.body,run=execution?.run;
-    if(!object(execution)||!validRun(run)||!Array.isArray(execution.nodes)||execution.nodes.some(node=>!validNode(node))){
+    if(!object(execution)||!validRun(run)||!validExecutionNodes(run,execution.nodes)){
       return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval read returned an incomplete or malformed execution envelope. No approval was applied.");
     }
     const waitingNodes=execution.nodes.filter(node=>node.status==="awaiting_approval");
@@ -124,7 +143,7 @@ export async function cancelNeonWorkflowRun({durable,runId,actorId,cancellationK
     if(!read||!Number.isInteger(read.status))return fail(503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No cancellation was applied.");
     if(read.status!==200)return read;
     const run=read.body?.run;
-    if(!validRun(run)||!Array.isArray(read.body?.nodes)||read.body.nodes.some(node=>!validNode(node))){
+    if(!validRun(run)||!validExecutionNodes(run,read.body?.nodes)){
       return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow cancellation read returned an incomplete or malformed execution envelope. No cancellation was applied.");
     }
     return await durable.cancel({runId,actorId,ownerId:run.ownerId,projectId:run.projectId,cancellationKey});

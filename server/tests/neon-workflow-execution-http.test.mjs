@@ -209,3 +209,45 @@ test("approval endpoint only resumes a checkpoint whose immutable node kind is a
  assert.equal(result.body.error.code,"APPROVAL_NODE_KIND_INVALID");
  assert.equal(calls,0);
 });
+
+
+test("durable node checkpoints must map uniquely to immutable snapshot nodes and indexes",async()=>{
+ const invalid=[
+  [node,{...node,status:"completed"}],
+  [{...node,nodeId:"not-in-snapshot"}],
+  [{...node,nodeIndex:1}],
+  [{...node,attempt:-1}],
+  [{...node,attempt:1.5}],
+  [{...node,nodeId:""}],
+  [{...node},{...node,nodeIndex:0}]
+ ];
+ for(const nodes of invalid){
+  const result=await getNeonWorkflowRun({durable:{async get(){return{status:200,body:{run:baseRun,nodes}};}},runId,actorId:ownerId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+ }
+});
+
+test("approval refuses duplicate or misindexed durable checkpoints before applying approval",async()=>{
+ for(const nodes of [[node,{...node,status:"completed"}],[{...node,nodeIndex:2}]]){
+  let calls=0;
+  const result=await approveNeonWorkflowRun({durable:{
+   async get(){return{status:200,body:{run:baseRun,nodes}};},
+   async approve(){calls++;return{status:202,body:{}};}
+  },runId,actorId:ownerId,approvalKey:"approval-key-123"});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+  assert.equal(calls,0);
+ }
+});
+
+test("cancellation refuses durable checkpoints detached from immutable snapshot indexes",async()=>{
+ let calls=0;
+ const result=await cancelNeonWorkflowRun({durable:{
+  async get(){return{status:200,body:{run:baseRun,nodes:[{...node,nodeIndex:9}]}};},
+  async cancel(){calls++;return{status:202,body:{}};}
+ },runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+ assert.equal(calls,0);
+});
