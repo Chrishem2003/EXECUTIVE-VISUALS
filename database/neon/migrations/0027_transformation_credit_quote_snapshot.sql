@@ -117,6 +117,28 @@ create or replace function executive_visuals.get_video_transformation_plan_v1(
  where p.id=p_plan_id and p.owner_id=p_owner_id and p.project_id=p_project_id;
 $function$;
 
+create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $function$
+ select coalesce(jsonb_agg(jsonb_build_object(
+  'id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
+  'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
+  'referenceAssetIds',p.reference_asset_ids,'keyframes',p.keyframes,'preservation',p.preservation,
+  'status',p.status,'rightsConfirmed',p.rights_confirmed,'subjectConsentConfirmed',p.subject_consent_confirmed,
+  'requestHash',p.request_hash,
+  'approval',case when p.approval_id is null then null else jsonb_build_object(
+   'id',p.approval_id,'estimatedCostMicros',p.estimated_cost_micros,
+   'approvedBudgetMicros',p.approved_budget_micros,'currency',p.currency,
+   'adapterId',p.adapter_id,'capability',p.capability,'approvedAt',p.approved_at,
+   'estimatedCustomerCredits',p.estimated_customer_credits,
+   'approvedCustomerCredits',p.approved_customer_credits,
+   'customerCreditPolicyVersion',p.customer_credit_policy_version,
+   'customerCreditsPerUsd',p.customer_credits_per_usd
+  ) end
+ ) order by p.created_at desc),'[]'::jsonb)
+ from (select * from executive_visuals.video_transformation_plans
+  where owner_id=p_owner_id and project_id=p_project_id order by created_at desc limit 100) p;
+$function$;
+
 create or replace function executive_visuals.assert_video_transformation_credit_quote_snapshot_v1()
 returns trigger language plpgsql security definer set search_path=pg_catalog,executive_visuals as $function$
 declare p executive_visuals.video_transformation_plans%rowtype;
