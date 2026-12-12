@@ -4,6 +4,42 @@ import {validateNeonWorkflowExecutionNodes} from "./neon-workflow-execution-cont
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const PROVIDER_NODE_KINDS=new Set([
+ "video.generate","video.translate","image.generate","voice.generate","audio.speech.generate",
+ "audio.sound_effect.generate","audio.dubbing.create"
+]);
+function requireProviderReservationContext(context,{job,run,node}={}){
+ if(!object(context)||context.state!=="reserved"||context.runId!==run?.id||context.jobId!==job?.id||
+    context.ownerId!==job?.owner_id||context.projectId!==job?.project_id||
+    context.snapshotHash!==run?.snapshotHash||!HASH.test(String(context.quoteHash||""))||
+    !Array.isArray(context.providerBudgetReservations)||!Array.isArray(context.providerReservations)||
+    !object(context.quoteSnapshot)||!Array.isArray(context.quoteSnapshot.providerLines)){
+  throw fail("Provider execution requires a reserved financial context bound to the exact tenant, project, job and immutable workflow snapshot.","WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
+ }
+ const reservations=context.providerReservations.filter(line=>object(line)&&line.nodeId===node?.id);
+ const quoteLines=context.quoteSnapshot.providerLines.filter(line=>object(line)&&line.nodeId===node?.id);
+ if(reservations.length!==1||quoteLines.length!==1){
+  throw fail("Provider execution requires exactly one immutable quote line and one durable reservation for this node.","WORKFLOW_PROVIDER_RESERVATION_REQUIRED");
+ }
+ const reservation=reservations[0],quoteLine=quoteLines[0];
+ const amountMicros=value=>{
+  const text=String(value??"");
+  if(!/^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,6})?$/.test(text))return null;
+  const micros=Number(text)*1_000_000;
+  return Number.isSafeInteger(micros)&&micros>0&&micros<=1_000_000_000_000?micros:null;
+ };
+ const reservedMicros=amountMicros(reservation.reservedAmount);
+ const quoteMicros=amountMicros(quoteLine.reservedAmount);
+ if(reservedMicros===null||quoteMicros!==reservedMicros||
+    !UUID.test(String(reservation.approvalId||""))||!HASH.test(String(reservation.requestHash||""))||
+    typeof reservation.provider!=="string"||!reservation.provider.trim()||
+    typeof reservation.model!=="string"||!reservation.model.trim()||reservation.currency!=="USD"||
+    quoteLine.provider!==reservation.provider||quoteLine.model!==reservation.model||quoteLine.currency!==reservation.currency||
+    quoteLine.requestHash!==reservation.requestHash||quoteLine.approvalId!==reservation.approvalId){
+  throw fail("Provider reservation does not match the immutable quote line for this workflow node.","WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
+ }
+ return context;
+}
 const sanitizeNodeOutput=value=>{const safe={...value};delete safe.usage;return safe;};
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
@@ -308,10 +344,10 @@ export function createNeonWorkflowWorker({
         }
         try{
           let financialContext=null;
-          if(node.kind==="video.generate"){
-            if(typeof repository.getFinancialSettlementContext!=="function")throw fail("Workflow video execution requires the durable financial context repository.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
+          if(PROVIDER_NODE_KINDS.has(node.kind)){
+            if(typeof repository.getFinancialSettlementContext!=="function")throw fail("Provider execution requires the durable financial context repository.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
             financialContext=await repository.getFinancialSettlementContext({jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id});
-            if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow video execution requires an active immutable provider reservation.","WORKFLOW_VIDEO_FINANCIAL_CONTEXT_REQUIRED");
+            requireProviderReservationContext(financialContext,{job,run:execution.run,node});
           }
           const persistCheckpoint=async output=>{
             if(!object(output))throw fail("Workflow submission checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_OUTPUT_INVALID");

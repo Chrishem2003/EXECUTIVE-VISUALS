@@ -66,6 +66,17 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
 }
 
 
+function installProviderReservation(f,nodeId,{provider="runway",model="model-router"}={}){
+ const reservation={nodeId,provider,model,currency:"USD",requestHash:"d".repeat(64),
+  approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+ const context={state:"reserved",runId:f.execution.run.id,jobId:f.job.id,ownerId:f.job.owner_id,
+  projectId:f.job.project_id,snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),
+  reservedCredits:10,currency:"USD",providerBudgetReservations:[],providerReservations:[reservation],
+  quoteSnapshot:{providerLines:[{...reservation,reservedAmount:1}]}};
+ f.repository.getFinancialSettlementContext=async()=>context;
+ return context;
+}
+
 test("worker construction requires explicit financial settlement and lease-fenced repository methods",()=>{
  const f=fixture();
  assert.throws(()=>createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,
@@ -74,6 +85,52 @@ test("worker construction requires explicit financial settlement and lease-fence
   get:async()=>f.execution,setRunState:async()=>true,setNodeState:async()=>true,
   getFinancialSettlementContext:async()=>({state:"reserved"})
  },authorizeJob:async()=>true,executeNode:async()=>({ok:true}),resolveFinancialSettlement:async()=>({actualCredits:0,providerEvidence:[]})}),/lease-fenced financial settlement repository/);
+});
+
+test("gates every external provider node on an exact tenant, project, snapshot and per-node reservation",async()=>{
+ const providerKinds=["video.generate","video.translate","image.generate","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"];
+ for(const kind of providerKinds){
+  let executions=0;
+  const f=fixture({snapshot:{nodes:[{id:"provider-node",kind}],edges:[]},executeNode:async()=>{executions++;return {ok:true};}});
+  const reservation={nodeId:"provider-node",provider:"runway",model:"model-router",currency:"USD",
+   requestHash:"d".repeat(64),approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+  const context={state:"reserved",runId,jobId,ownerId:owner,projectId:project,
+   snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),reservedCredits:10,currency:"USD",
+   providerBudgetReservations:[],providerReservations:[reservation],
+   quoteSnapshot:{providerLines:[{...reservation}]}};
+  f.repository.getFinancialSettlementContext=async()=>context;
+  const result=await f.worker.runCycle();
+  assert.equal(result.status,"completed",kind);
+  assert.equal(executions,1,kind);
+ }
+});
+
+test("refuses provider submission when financial identity, quote or node reservation is mismatched",async()=>{
+ const providerKinds=["video.generate","video.translate","image.generate","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"];
+ const reservation={nodeId:"provider-node",provider:"runway",model:"model-router",currency:"USD",
+  requestHash:"d".repeat(64),approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+ for(const kind of providerKinds){
+  const cases=[
+   {name:"run",patch:{runId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"job",patch:{jobId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"owner",patch:{ownerId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"project",patch:{projectId:"623e4567-e89b-42d3-a456-426614174000"},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"snapshot",patch:{snapshotHash:"a".repeat(64)},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+   {name:"missing node reservation",patch:{providerReservations:[],quoteSnapshot:{providerLines:[]}},expected:"WORKFLOW_PROVIDER_RESERVATION_REQUIRED"},
+   {name:"quote mismatch",patch:{quoteSnapshot:{providerLines:[{...reservation,reservedAmount:"2.000000"}]}},expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"}
+  ];
+  for(const scenario of cases){
+   let executions=0;
+   const f=fixture({snapshot:{nodes:[{id:"provider-node",kind}],edges:[]},executeNode:async()=>{executions++;return {ok:true};}});
+   const base={state:"reserved",runId,jobId,ownerId:owner,projectId:project,
+    snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),reservedCredits:10,currency:"USD",
+    providerBudgetReservations:[],providerReservations:[reservation],quoteSnapshot:{providerLines:[{...reservation}]}};
+   f.repository.getFinancialSettlementContext=async()=>({...base,...scenario.patch});
+   const result=await f.worker.runCycle().catch(error=>({error}));
+   assert.equal(executions,0,kind+" "+scenario.name);
+   assert.equal(result.error?.code||result.code,scenario.expected,kind+" "+scenario.name);
+  }
+ }
 });
 
 test("removes provider usage metadata from fresh and restored completed node outputs",async()=>{
@@ -366,6 +423,7 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  const f=fixture({run:{snapshot:providerGraph,snapshotHash:createHash("sha256").update(stableJson(providerGraph)).digest("hex")},
   checkpoints:[{nodeId:"video",status:"pending",attempt:0}],executeNode:createNeonWorkflowNodeExecutor()});
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
+ installProviderReservation(f,"video");
  const result=await f.worker.runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(f.rows[0].status,"blocked");
@@ -525,6 +583,7 @@ test("reconciles an already-submitted video task before honoring workflow cancel
   checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,
    output:{submissionState:"submitted",providerTaskId:"runway-task-1"}}],
   executeNode:async()=>{throw Object.assign(new Error("provider task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:15,blocked:false});}});
+ installProviderReservation(f,"video");
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
@@ -544,6 +603,7 @@ test("blocks cancellation with an ambiguous provider submission while retaining 
  const f=fixture({snapshot:videoGraph,cancelled:true,
   checkpoints:[{nodeId:"video",nodeIndex:0,status:"pending",attempt:1,output:receipt}],
   executeNode:async()=>{throw Object.assign(new Error("provider submission needs reconciliation"),{code:"WORKFLOW_VIDEO_SUBMISSION_REQUIRES_RECONCILIATION",blocked:true});}});
+ installProviderReservation(f,"video");
  const result=await f.worker.runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(f.execution.run.status,"blocked");
@@ -558,6 +618,7 @@ test("reconciles a submitted dubbing task before honoring workflow cancellation"
  const f=fixture({snapshot:audioGraph,cancelled:true,
   checkpoints:[{nodeId:"dub",nodeIndex:0,status:"pending",attempt:1,output:receipt}],
   executeNode:async()=>{throw Object.assign(new Error("dubbing task is still running"),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30,blocked:false});}});
+ installProviderReservation(f,"dub",{provider:"elevenlabs",model:"dubbing_v2"});
  const deferred=[];
  f.queue.defer=async(...args)=>{deferred.push(args);return true;};
  const result=await f.worker.runCycle();
