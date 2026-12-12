@@ -111,6 +111,7 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
  const videoAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
  const imageAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
+ const audioAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("audio/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
  const selectedSourceAsset=videoAssets.find(asset=>asset.id===selectedSource);
@@ -400,14 +401,14 @@ document.addEventListener("submit",event=>{
   event.preventDefault();const data=new FormData(form),nodeId=String(data.get("nodeId")),node=state.graph.nodes.find(n=>n.id===nodeId);if(!node)return;
   try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"&&state.graph.nodes.some(item=>item.kind==="voice.transcribe")){const sourceAssetId=String(data.get("sourceAssetId")||"").trim();if(!sourceAssetId)throw new Error("Enter the private audio asset ID before saving this transcription workflow.");config.assetId=sourceAssetId;}if(node.kind==="video.generate"){
  const provider=String(data.get("videoProvider")||"runway"),model=String(data.get("videoModel")||"model-router");
- const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
- const supportedRunway=["model-router","gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
+ const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
+ const supportedRunway=["model-router","gen4.5","seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
  if(!(provider==="runway"&&supportedRunway.includes(model))&&!(luma&&model==="ray-3.2"))throw new Error("Choose a supported provider/model pair.");
  const operation=luma||directRunway?String(data.get("videoOperation")||"generate"):routerRunway?String(data.get("videoOperation")||"text-to-video"):"generate";
  if(!(luma?["generate","edit","reframe"].includes(operation):directRunway?(operation==="generate"||directVideoEdit&&(operation==="video-to-video"||model==="seedance2_5"&&operation==="draft-enhancement")):routerRunway?["text-to-video","image-to-video","video-to-video"].includes(operation):operation==="generate"))throw new Error("Choose a supported operation for the selected Runway model.");
  const durationSeconds=Number(data.get("videoDuration")||5);
  const minDuration=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
- const maxDuration=luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const maxDuration=luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:["happywan","happywan_prime"].includes(model)?45:30;
  if(!Number.isInteger(durationSeconds)||durationSeconds<minDuration||durationSeconds>maxDuration||
     luma&&operation==="generate"&&![5,10].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
  config.provider=provider;config.model=model;config.durationSeconds=durationSeconds;
@@ -465,10 +466,10 @@ document.addEventListener("submit",event=>{
    if(config.rightsConfirmed!==true)throw new Error("Confirm rights to use the source video before saving this operation.");
    if(startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("Source-video transformations cannot be combined with first/last frame or keyframe inputs.");
    config.sourceVideoAssetId=sourceVideoAssetId;
-   if(["seedance2_5","gemini_omni_flash_1.2"].includes(model)){
+   if(["seedance2_5","happywan","happywan_prime","gemini_omni_flash_1.2"].includes(model)){
     config.mode=String(data.get("videoMode")||"reference");
-    if(config.mode==="edit")config.duration="auto";
-    else if(config.mode==="extend")config.duration=durationSeconds;
+    if(config.mode==="edit"){config.duration="auto";delete config.durationSeconds;}
+    else if(config.mode==="extend"){config.duration=durationSeconds;config.durationSeconds=durationSeconds;}
     else delete config.duration;
    }else delete config.mode;
    delete config.startFrameAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
@@ -537,7 +538,7 @@ document.addEventListener("change",event=>{
   const modelValue=model?.value||"model-router";
   const luma=provider==="luma",routerRunway=provider==="runway"&&modelValue==="model-router",directRunway=provider==="runway"&&modelValue!=="model-router",modelBlocked=provider==="runway"&&isVideoWorkflowModelReleaseBlocked(modelValue);
   const operation=luma||directRunway?(operationSelect?.value||"generate"):routerRunway?(operationSelect?.value||"text-to-video"):"generate";
-  const supportsVideoMode=["seedance2_5","gemini_omni_flash_1.2"].includes(modelValue);
+  const supportsVideoMode=["seedance2_5","happywan","happywan_prime","gemini_omni_flash_1.2"].includes(modelValue);
   if(videoMode)videoMode.disabled=!supportsVideoMode||(operationSelect?.value||"generate")!=="video-to-video";
   const operationValues=modelBlocked?[{id:"generate",label:"Generate new video"}]:getVideoWorkflowOperationOptions(provider,modelValue);
   const directVideoEdit=directRunway&&operationValues.some(value=>value.id==="video-to-video");
@@ -571,10 +572,11 @@ document.addEventListener("change",event=>{
    modelValue==="kling_4_flash"?["720p"]:modelValue==="gemini_omni_flash_1.2"?["360p","720p","1080p","4k"]:modelValue.startsWith("kling3.0_")?["provider_default"]:
    modelValue==="gen4.5"?["provider_default","720p","1080p","4k"]:["provider_default","480p","720p","1080p"];
   const activeMode=videoMode?.value||"reference";
+  const happyWanSourceMode=["happywan","happywan_prime"].includes(modelValue)&&activeOperation==="video-to-video";
   const geminiSourceMode=modelValue==="gemini_omni_flash_1.2"&&activeOperation==="video-to-video";
   if(resolution)resolution.disabled=false;
   if(aspectRatio)aspectRatio.disabled=geminiSourceMode&&activeMode!=="reference";
-  if(duration)duration.disabled=geminiSourceMode&&activeMode==="edit";
+  if(duration)duration.disabled=(geminiSourceMode||happyWanSourceMode)&&activeMode==="edit";
   if(resolution){
    const previous=resolution.value;
    const fallback=luma?"720p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
@@ -583,7 +585,7 @@ document.addEventListener("change",event=>{
   }
   if(duration){
    const min=luma&&activeOperation==="generate"?5:modelValue==="seedance2_5"?4:modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue.startsWith("kling3.0_")?3:2;
-   const max=luma?10:modelValue==="seedance2_5"||modelValue==="kling_4"?30:modelValue==="kling_4_flash"?20:modelValue==="gemini_omni_flash_1.2"?15:modelValue.startsWith("kling3.0_")?15:modelValue==="gen4.5"?10:30;
+   const max=luma?10:modelValue==="seedance2_5"||modelValue==="kling_4"?30:modelValue==="kling_4_flash"?20:modelValue==="gemini_omni_flash_1.2"?15:modelValue.startsWith("kling3.0_")?15:modelValue==="gen4.5"?10:["happywan","happywan_prime"].includes(modelValue)?45:30;
    duration.min=String(min);duration.max=String(max);duration.step="1";
    if(Number(duration.value)<min)duration.value=String(min);
    else if(Number(duration.value)>max)duration.value=String(max);
