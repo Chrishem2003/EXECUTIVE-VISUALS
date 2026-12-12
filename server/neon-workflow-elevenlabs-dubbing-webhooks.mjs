@@ -83,7 +83,10 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
   try{
    try{
     result=await audioAdapter.completeDubbing({projectId:event.providerProjectId,languageId:event.providerLanguageId,ownerId:event.ownerId,projectScopeId:event.projectScopeId,workerId,leaseSeconds,signal:controller.signal,onLease:lease=>{taskLease=lease;}});
-    if(result?.status==="completed")state="processed";
+    if(result?.status==="completed"){
+     if(result.settled===true)state="processed";
+     else{state="reconciliation_required";errorCode="ELEVENLABS_DUBBING_COMPLETION_UNSETTLED";}
+    }
     else if(result?.status==="failed"||result?.status==="stale"||result?.financialState==="reconciliation_required"){state="reconciliation_required";errorCode="ELEVENLABS_DUBBING_FINANCIAL_RECONCILIATION_REQUIRED";}
     else{state=event.attemptCount>=maxAttempts?"reconciliation_required":"queued";errorCode="ELEVENLABS_DUBBING_NOT_TERMINAL";retrySeconds=Math.min(900,30*2**Math.max(0,event.attemptCount-1));}
    }catch(error){
@@ -94,7 +97,12 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
    }
    await heartbeatWork;
    if(leaseLost)return Object.freeze({claimed:true,finished:false,status:"lease_lost",eventId:event.id});
-   await repository.finishWebhook({eventId:event.id,workerId,claimToken:event.claimToken,state,errorCode,retrySeconds});
+   try{
+    await repository.finishWebhook({eventId:event.id,workerId,claimToken:event.claimToken,state,errorCode,retrySeconds});
+   }catch(error){
+    if(error?.code==="WORKFLOW_DUBBING_WEBHOOK_LEASE_LOST")return Object.freeze({claimed:true,finished:false,status:"lease_lost",eventId:event.id});
+    throw error;
+   }
    return Object.freeze({claimed:true,finished:state==="processed"||state==="reconciliation_required",status:state,eventId:event.id,errorCode,result});
   }finally{clearInterval(heartbeat);await heartbeatWork;}
  }
@@ -107,7 +115,7 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
    results.push(result);
    if(result.status==="lease_lost")break;
   }
-  return Object.freeze({claimed:results.length,results:Object.freeze(results),limitReached:results.length===maxEvents});
+  return Object.freeze({claimed:results.length,results:Object.freeze(results),limitReached:results.length===maxEvents&&results.at(-1)?.status!=="lease_lost"});
  }
  return Object.freeze({runCycle,drainPending});
 }
