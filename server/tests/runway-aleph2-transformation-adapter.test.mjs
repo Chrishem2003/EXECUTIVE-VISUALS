@@ -14,7 +14,7 @@ function fixture(){
   async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
-  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.owner_id+"/"+job.project_id+"/66666666-6666-4666-8666-666666666666/output.mp4",
+  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
   mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
@@ -69,8 +69,14 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
  assert.equal(status.status,"SUCCEEDED");
  const output=await adapter.download({taskId:"provider-task-1",result:status,job});
  assert.deepEqual(output.assetIds,["66666666-6666-4666-8666-666666666666"]);
- assert.equal(output.privateIngestion.private,true);
+ assert.equal(output.privateObjects.length,1);
+ assert.equal(output.privateObjects[0].private,true);
  assert.equal(calls.find(x=>x[0]==="ingest")[1].idempotencyKey,"runway-aleph2-output:provider-task-1");
+ const ingestionCall=calls.find(x=>x[0]==="ingest")[1];
+ assert.equal(ingestionCall.task.taskId,"provider-task-1");
+ assert.deepEqual(ingestionCall.task.outputUrls,["https://cdn.runway.example/output.mp4"]);
+ assert.equal(ingestionCall.input.provider,"runway");
+ assert.equal(ingestionCall.input.model,"aleph2");
 });
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter}=fixture();
@@ -84,7 +90,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true}),/pricing preflight/);
  const {adapter}=fixture();
  const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
- assert.equal(result.assetIds[0],"private-stage-asset");
+ assert.equal(result.assetIds[0],"66666666-6666-4666-8666-666666666666");
 });
 test("routes authoritative cost resolution only to the selected adapter",async()=>{
  const {adapter}=fixture();
@@ -96,12 +102,12 @@ test("routes authoritative cost resolution only to the selected adapter",async()
 
 test("rejects provider output outside the configured host allowlist and non-private ingestion receipts",async()=>{
  const {runwayAdapter}=fixture();
- const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>false});
+ const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>false,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://untrusted.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_URL_REJECTED"});
  runwayAdapter.ingestOutputs=async()=>({privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",ownerId:job.owner_id,projectId:job.project_id,objectPath:"bad/path",mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:false}]});
- const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true});
+ const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>allowed.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED"});
