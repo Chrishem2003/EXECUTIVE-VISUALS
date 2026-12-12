@@ -53,3 +53,66 @@ export function validateRunwayRouterVideoSourceInput({
   }
   return sourceId;
 }
+
+/**
+ * Validate the customer Video Studio's typed HappyWan references before
+ * quote/preflight submission. The server still performs authoritative
+ * project ownership, media-type, probe and provider-contract validation.
+ */
+export function validateHappyWanReferenceSelection({
+  operation,
+  mode = "reference",
+  sourceVideoAssetId = "",
+  firstFrameAssetId = "",
+  referenceAssetIds = [],
+  referenceVideoAssetIds = [],
+  referenceAudioAssetIds = []
+} = {}) {
+  const normalize = (values, label, maximum) => {
+    if (!Array.isArray(values) || values.length > maximum) {
+      throw new Error(label + " exceeds the supported selection limit of " + maximum + ".");
+    }
+    const ids = values.map(value => typeof value === "string" ? value.trim() : "");
+    if (ids.some(id => !id) || new Set(ids).size !== ids.length) {
+      throw new Error(label + " must contain unique, non-empty asset IDs.");
+    }
+    return ids;
+  };
+  const sourceId = typeof sourceVideoAssetId === "string" ? sourceVideoAssetId.trim() : "";
+  const firstFrameId = typeof firstFrameAssetId === "string" ? firstFrameAssetId.trim() : "";
+  if ((sourceVideoAssetId && !sourceId) || (firstFrameAssetId && !firstFrameId)) {
+    throw new Error("HappyWan source and first-frame asset IDs must be valid strings.");
+  }
+  if (operation === "video-to-video" && !sourceId) {
+    throw new Error("Choose a private source video for HappyWan video-to-video.");
+  }
+  if (operation !== "video-to-video" && sourceId) {
+    throw new Error("A HappyWan source video requires the video-to-video operation.");
+  }
+  if (operation === "video-to-video" && !["reference", "edit", "extend"].includes(mode)) {
+    throw new Error("Choose a supported HappyWan source-video mode.");
+  }
+  const images = normalize(referenceAssetIds, "HappyWan image references", 50);
+  const videos = normalize(referenceVideoAssetIds, "HappyWan video references", sourceId ? 9 : 10);
+  const audio = normalize(referenceAudioAssetIds, "HappyWan audio references", 10);
+  if (firstFrameId && (images.length || videos.length || audio.length)) {
+    throw new Error("Use either a single first-frame image or typed reference collections, not both.");
+  }
+  const allIds = [sourceId, firstFrameId, ...images, ...videos, ...audio].filter(Boolean);
+  if (new Set(allIds).size !== allIds.length) {
+    throw new Error("A HappyWan asset cannot be used in more than one input role.");
+  }
+  if (operation === "video-to-video" && mode === "edit" && videos.length) {
+    throw new Error("HappyWan edit mode accepts image and audio references, but no additional video references.");
+  }
+  if (operation === "video-to-video" && mode === "extend" && (images.length || videos.length || audio.length || firstFrameId)) {
+    throw new Error("HappyWan extend mode accepts only the source video and prompt, with no additional references.");
+  }
+  return Object.freeze({
+    sourceVideoAssetId: sourceId,
+    firstFrameAssetId: firstFrameId,
+    referenceAssetIds: Object.freeze(images),
+    referenceVideoAssetIds: Object.freeze(videos),
+    referenceAudioAssetIds: Object.freeze(audio)
+  });
+}
