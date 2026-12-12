@@ -562,7 +562,7 @@ test("Runway text-to-video submission forwards HappyWan typed multimodal referen
  };
  await submitRunwayVideoTask({model:"happywan_prime",prompt:"A cinematic product launch",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",
   audio:true,references:[{uri:"https://assets.example.test/product.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:4}],
   referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3",durationSeconds:4}],fetchImpl});
  assert.equal(calls[0].url,"https://api.dev.runwayml.com/v1/text_to_video");
  assert.deepEqual(calls[0].body,{model:"happywan_prime",ratio:"1280:720",promptText:"A cinematic product launch",duration:5,audio:true,
