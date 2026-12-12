@@ -209,3 +209,10 @@ test("dubbing workflow-node replay rejects a changed request hash or source asse
  });
  await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
 });
+
+test("classifies expired signed storage output URLs for controlled refresh",async()=>{
+ const gateway=createElevenLabsAudioGateway({env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"secret"},
+  fetchImpl:async()=>new Response("expired",{status:403,headers:{"content-type":"text/plain"}})});
+ await assert.rejects(()=>gateway.downloadDubbingOutput({url:"https://storage.googleapis.com/bucket/audio.wav?X-Goog-Signature=expired-signature",kind:"audio"}),
+  error=>error.code==="ELEVENLABS_OUTPUT_URL_EXPIRED");
+});
