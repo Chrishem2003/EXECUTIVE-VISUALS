@@ -100,8 +100,8 @@ export function createNeonWorkflowWorker({
     ["repository",repository,["get","setRunState","setNodeState"]]
   ])for(const method of methods)if(typeof service?.[method]!=="function")throw new Error("Neon workflow worker requires "+name+"."+method+".");
   if(typeof authorizeJob!=="function"||typeof executeNode!=="function")throw new Error("Neon workflow worker requires project authorization and a registered node executor.");
-  if(resolveFinancialSettlement!==null&&typeof resolveFinancialSettlement!=="function")throw new Error("Workflow financial settlement resolver must be a function.");
-  if(resolveFinancialSettlement!==null&&(typeof repository.finalizeFinancials!=="function"||typeof repository.getFinancialSettlementContext!=="function"))throw new Error("Workflow financial settlement repository is required when a settlement resolver is configured.");
+  if(typeof resolveFinancialSettlement!=="function")throw new Error("Neon workflow worker requires an explicit financial settlement resolver.");
+  if(typeof repository.finalizeFinancials!=="function"||typeof repository.getFinancialSettlementContext!=="function")throw new Error("Neon workflow worker requires the lease-fenced financial settlement repository.");
   if(!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw new Error("Workflow worker lease duration is outside supported bounds.");
   if(!Number.isInteger(heartbeatIntervalMs)||heartbeatIntervalMs<1000||heartbeatIntervalMs>=leaseSeconds*1000)throw new Error("Workflow worker heartbeat interval must be shorter than its lease.");
   if(typeof scheduleInterval!=="function"||typeof cancelInterval!=="function")throw new Error("Workflow worker heartbeat scheduler is invalid.");
@@ -154,9 +154,6 @@ export function createNeonWorkflowWorker({
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
     const finalizeRun=async({status,output=null,error=null}={})=>{
-      if(typeof resolveFinancialSettlement!=="function"){
-        return repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status,error});
-      }
       const financialContext=await repository.getFinancialSettlementContext({jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id});
       if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow financial reservation context is unavailable or no longer active.","WORKFLOW_FINANCIAL_CONTEXT_UNAVAILABLE");
       const financial=await resolveFinancialSettlement({

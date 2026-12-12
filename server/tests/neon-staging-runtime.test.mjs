@@ -521,12 +521,22 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
  await runtime.close();
 });
 
+test("refuses workflow worker composition without an explicit financial settlement resolver",async()=>{
+ const pool={async query(){throw new Error("worker composition must fail before database I/O");},async end(){}};
+ await assert.rejects(createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
+  pool,workerId:"workflow-settlement-gate-test",workerAuthorizeJob:async()=>true,
+  createWorkflowNodeExecutor:async()=>async()=>({ok:true})
+ }),/explicit financial settlement resolver/);
+});
+
 test("workflow worker cannot start until the private object storage readiness probe passes",async()=>{
  const pool={async query(){return{rows:[]};},async end(){}};
  const storage={async checkReadiness(){return{ready:false,provider:"private-test-storage"};}};
  const runtime=await createNeonStagingRuntime({
   env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
   pool,storage,includeStorage:true,workerId:"workflow-storage-gate-test",workerAuthorizeJob:async()=>true,
+  workflowSettlementResolver:async()=>({actualCredits:0,providerEvidence:[]}),
   createWorkflowNodeExecutor:async()=>async()=>({ok:true})
  });
  const readiness=await runtime.checkReadiness();

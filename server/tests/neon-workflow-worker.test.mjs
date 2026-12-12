@@ -13,6 +13,23 @@ const workerId="workflow-worker-test";
 const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"}]};
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 
+function createWorker(options={}){
+ const repository=options.repository;
+ if(!repository||typeof repository!=="object")throw new Error("Test worker repository is required.");
+ if(typeof repository.getFinancialSettlementContext!=="function"){
+  repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64),snapshotHash:"a".repeat(64),providerBudgetReservations:[],providerReservations:[]});
+ }
+ if(typeof repository.finalizeFinancials!=="function")repository.finalizeFinancials=async()=>({finalized:true});
+ const resolveFinancialSettlement=Object.hasOwn(options,"resolveFinancialSettlement")
+  ?options.resolveFinancialSettlement
+  :async({checkpoints=[]})=>({actualCredits:0,providerEvidence:checkpoints.map(row=>({
+    nodeId:row.nodeId,provider:"internal",model:"test-no-provider",currency:"USD",actualAmount:0,
+    evidenceType:"verified_no_submission",evidenceReference:"test://no-submission/"+row.nodeId,
+    evidenceId:"test-no-submission-"+row.nodeId
+   }))});
+ return createNeonWorkflowWorker({...options,resolveFinancialSettlement});
+}
+
 function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true}),scheduleInterval=setInterval,cancelInterval=clearInterval}={}){
  const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
  const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
@@ -29,16 +46,28 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async quarantine(...args){calls.quarantines.push(args);return true;},
   async recover(){return 0;}
  };
+ calls.financialFinalizations=[];
  const repository={
   async get(){return execution;},
-  async getFinancialSettlementContext(){return {state:"reserved"};},
+  async getFinancialSettlementContext(){return {state:"reserved",quoteHash:"f".repeat(64),snapshotHash,providerBudgetReservations:[],providerReservations:[]};},
+  async finalizeFinancials(input){calls.financialFinalizations.push(input);if(!leaseValid)return {finalized:false};execution.run.status=input.status;return {finalized:true};},
   async setRunState(input){calls.runStates.push(input);if(!leaseValid)return false;execution.run.status=input.status;return true;},
   async setNodeState(input){calls.nodeStates.push(input);if(!leaseValid)return false;const row=rows.find(x=>x.nodeId===input.nodeId);if(!row||row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output)row.output=input.output;if(input.error)row.error=input.error;return true;}
  };
- const worker=createNeonWorkflowWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode,scheduleInterval,cancelInterval});
+ const worker=createWorker({workerId,queue,repository,authorizeJob:async()=>authorized,executeNode,scheduleInterval,cancelInterval});
  return {worker,calls,execution,rows,job,queue,repository};
 }
 
+
+test("worker construction requires explicit financial settlement and lease-fenced repository methods",()=>{
+ const f=fixture();
+ assert.throws(()=>createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,
+  authorizeJob:async()=>true,executeNode:async()=>({ok:true})}),/explicit financial settlement resolver/);
+ assert.throws(()=>createNeonWorkflowWorker({workerId,queue:f.queue,repository:{
+  get:async()=>f.execution,setRunState:async()=>true,setNodeState:async()=>true,
+  getFinancialSettlementContext:async()=>({state:"reserved"})
+ },authorizeJob:async()=>true,executeNode:async()=>({ok:true}),resolveFinancialSettlement:async()=>({actualCredits:0,providerEvidence:[]})}),/lease-fenced financial settlement repository/);
+});
 
 test("removes provider usage metadata from fresh and restored completed node outputs",async()=>{
  const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",totalTokens:12};
@@ -77,7 +106,7 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.equal(seen[0].idempotencyKey,"workflow:"+runId+":a");
  assert.deepEqual(f.rows.map(x=>x.status),["completed","completed"]);
  assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
- assert.equal(f.calls.runStates.at(-1).status,"completed");
+ assert.equal(f.calls.financialFinalizations.at(-1).status,"completed");
 });
 
 test("skips unselected conditional branches and all downstream descendants without executing them",async()=>{
@@ -138,7 +167,7 @@ test("pauses durably at approval nodes and never executes downstream nodes",asyn
  f.job.input.snapshotHash=approvalHash;
  f.rows.splice(0,f.rows.length,...approvalGraph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0})));
  let executions=0;
- const worker=createNeonWorkflowWorker({workerId,queue:{
+ const worker=createWorker({workerId,queue:{
   ...f.workerQueue,claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,
   quarantine:async()=>true,recover:async()=>0
  },repository:{
@@ -164,7 +193,7 @@ test("does not persist outputs after the worker loses its fencing lease",async()
 test("aborts an in-flight node and discards its output when a heartbeat loses the worker lease",async()=>{
  const f=fixture();
  let tick,signal;
- const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+ const worker=createWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   workerId,leaseSeconds:60,heartbeatIntervalMs:10000,
   scheduleInterval(callback){tick=callback;return 1;},cancelInterval(){},
   executeNode:async({signal:nodeSignal})=>{
@@ -214,7 +243,7 @@ test("rejects cyclic workflow graphs without executing a node",async()=>{
 test("retries a node left running by a crashed worker with the same stable idempotency key",async()=>{
  const f=fixture({checkpoints:[{nodeId:"a",status:"running",attempt:1},{nodeId:"b",status:"pending",attempt:0}]});
  const keys=[];
- const worker=createNeonWorkflowWorker({workerId,queue:{
+ const worker=createWorker({workerId,queue:{
   claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
  },repository:f.workerRepository||{
   get:async()=>f.execution,
@@ -234,7 +263,7 @@ test("honors the immutable execution plan instead of executing excluded graph no
  f.execution.run.snapshotHash=createHash("sha256").update(stableJson(planned)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  const executed=[];
- const worker=createNeonWorkflowWorker({workerId,queue:{
+ const worker=createWorker({workerId,queue:{
   claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
  },repository:{
   get:async()=>f.execution,
@@ -250,7 +279,7 @@ test("persists cancellation and exits without executing any node",async()=>{
  const f=fixture({cancelled:true});
  const result=await f.worker.runCycle();
  assert.equal(result.status,"cancelled");
- assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+ assert.equal(f.calls.financialFinalizations.at(-1).status,"cancelled");
  assert.ok(f.calls.nodeStates.length>0);
  assert.ok(f.calls.nodeStates.every(input=>input.status==="skipped"));
 });
@@ -268,7 +297,7 @@ test("restores reused skipped-node outputs outside the selected execution order"
  f.execution.run.snapshotHash=createHash("sha256").update(stableJson(reusedGraph)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  let context;
- const worker=createNeonWorkflowWorker({workerId,queue:{
+ const worker=createWorker({workerId,queue:{
   claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
  },repository:{
   get:async()=>f.execution,
@@ -289,7 +318,7 @@ test("accepts the same immutable snapshot after PostgreSQL JSONB key-order norma
  f.execution.run.snapshot=reordered;
  f.execution.run.snapshotHash=createHash("sha256").update(stableJson(original)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
- const worker=createNeonWorkflowWorker({workerId,queue:{
+ const worker=createWorker({workerId,queue:{
   claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
  },repository:{
   get:async()=>f.execution,setRunState:async()=>true,
@@ -306,7 +335,7 @@ test("completes a no-op run when every included node is already reused",async()=
  f.execution.run.snapshotHash=createHash("sha256").update(stableJson(reused)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  let executed=0;
- const worker=createNeonWorkflowWorker({workerId,queue:{
+ const worker=createWorker({workerId,queue:{
   claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
  },repository:{get:async()=>f.execution,setRunState:async()=>true,setNodeState:async()=>true},
  authorizeJob:async()=>true,executeNode:async()=>{executed++;return{};}});
@@ -368,7 +397,7 @@ test("cancellation observed during a running node skips that checkpoint before f
  assert.equal(result.status,"cancelled");
  assert.equal(f.rows[0].status,"skipped");
  assert.equal(f.calls.nodeStates.some(input=>input.status==="skipped"&&input.error?.code==="WORKFLOW_CANCELLED"),true);
- assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+ assert.equal(f.calls.financialFinalizations.at(-1).status,"cancelled");
 });
 
 test("cancellation between lease check and node claim prevents the next node from starting",async()=>{
@@ -385,12 +414,12 @@ test("cancellation between lease check and node claim prevents the next node fro
   return original(input);
  };
  const executeNode=async()=>{executions++;return{generated:true};};
- const worker=createNeonWorkflowWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:10000});
+ const worker=createWorker({queue:f.queue,repository:f.repository,authorizeJob:async()=>true,executeNode,workerId,leaseSeconds:60,heartbeatIntervalMs:10000});
  const result=await worker.runCycle();
  assert.equal(result.status,"cancelled");
  assert.equal(executions,0);
  assert.equal(f.rows[0].status,"skipped");
- assert.equal(f.calls.runStates.at(-1).status,"cancelled");
+ assert.equal(f.calls.financialFinalizations.at(-1).status,"cancelled");
 });
 
 test("routes successful terminal execution through lease-fenced financial settlement when configured",async()=>{
@@ -398,7 +427,7 @@ test("routes successful terminal execution through lease-fenced financial settle
  f.calls.financialFinalizations=[];
  f.repository.finalizeFinancials=async input=>{f.calls.financialFinalizations.push(input);return {finalized:true};};
  f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
- const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+ const worker=createWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   executeNode:async({node})=>({nodeId:node.id,ok:true}),
   resolveFinancialSettlement:async({status,outputs})=>({actualCredits:50,providerEvidence:[{
    nodeId:"a",provider:"runway",model:"model-router",currency:"USD",actualAmount:0.25,
@@ -413,11 +442,29 @@ test("routes successful terminal execution through lease-fenced financial settle
  assert.equal(f.calls.runStates.at(-1).status,"running");
 });
 
+test("does not commit a terminal workflow state when the reserved financial context is unavailable",async()=>{
+ const f=fixture();
+ f.repository.getFinancialSettlementContext=async()=>null;
+ const result=await f.worker.runCycle().catch(error=>error);
+ assert.equal(result.code,"WORKFLOW_FINANCIAL_CONTEXT_UNAVAILABLE");
+ assert.equal(f.calls.financialFinalizations.length,0);
+ assert.notEqual(f.execution.run.status,"completed");
+});
+
+test("does not accept a terminal financial receipt after its worker lease fence is lost",async()=>{
+ const f=fixture();
+ f.repository.finalizeFinancials=async input=>{f.calls.financialFinalizations.push(input);return {finalized:false};};
+ const result=await f.worker.runCycle().catch(error=>error);
+ assert.equal(result.code,"WORKFLOW_LEASE_LOST");
+ assert.equal(f.calls.financialFinalizations.length,1);
+ assert.notEqual(f.execution.run.status,"completed");
+});
+
 test("rejects an incomplete financial settlement resolver before terminal state mutation",async()=>{
  const f=fixture();
  f.repository.finalizeFinancials=async()=>{throw new Error("must not be called");};
  f.repository.getFinancialSettlementContext=async()=>({state:"reserved",quoteHash:"f".repeat(64)});
- const worker=createNeonWorkflowWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
+ const worker=createWorker({workerId,queue:f.queue,repository:f.repository,authorizeJob:async()=>true,
   executeNode:async({node})=>({nodeId:node.id}),resolveFinancialSettlement:async()=>({actualCredits:1,providerEvidence:null})
  });
  await assert.rejects(worker.runCycle(),/incomplete receipt/);
