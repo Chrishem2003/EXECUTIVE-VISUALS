@@ -406,6 +406,7 @@ test("workflow worker cannot start until the private object storage readiness pr
  const runtime=await createNeonStagingRuntime({
   env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
   pool,storage,includeStorage:true,workerId:"workflow-storage-gate-test",workerAuthorizeJob:async()=>true,
+  workflowSettlementResolver:async()=>({settled:true}),
   createWorkflowNodeExecutor:async()=>async()=>({ok:true})
  });
  const readiness=await runtime.checkReadiness();
@@ -567,7 +568,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
  const quoteWorkflow=async()=>{quoteCalls++;throw new Error("quote must not run before dispatch readiness");};
  const apiRuntime=runtime;
  await apiRuntime.close();
- const guardedRuntime=await createNeonStagingRuntime({
+ const guardedRuntimeOptions={
   env:{...cutoverEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},pool,
   workflowAuthorizeProjectWrite:async()=>true,
   workflowQuoteService:quoteWorkflow,
@@ -577,6 +578,14 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
    projectId:"123e4567-e89b-42d3-a456-426614174000",revision:1,document:{}
   };}},
   storage:{async checkReadiness(){return{ready:true};},async createSignedUploadUrl(){return"https://storage.example.test/upload";},async createSignedUrl(){return"https://storage.example.test/download";},async verifyObject(){},async remove(){}}
+ };
+ await assert.rejects(
+  ()=>createNeonStagingRuntime(guardedRuntimeOptions),
+  /requires an explicit financial settlement resolver before it can be composed/
+ );
+ const guardedRuntime=await createNeonStagingRuntime({
+  ...guardedRuntimeOptions,
+  workflowSettlementResolver:async()=>({actualCredits:0,providerEvidence:[]})
  });
  const snapshot={edges:[],nodes:[{id:"prompt"}]};
  const snapshotHash=createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
