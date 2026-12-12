@@ -114,8 +114,19 @@ export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.e
    const assetId=randomUUID(),ext=safeExtension(extension),objectPath=ownerId+"/"+projectId+"/"+assetId+"/generated."+ext;
    const originalName=boundedName("generated-"+String(nodeId||"audio")+"."+ext);
    const sha256=createHash("sha256").update(buffer).digest("hex");
-   await storage.upload(objectPath,buffer,mediaType);
    try{
+    const uploadReceipt=await storage.upload(objectPath,buffer,mediaType);
+    const uploadVerified=Boolean(uploadReceipt&&typeof storage.bucket==="string"&&storage.bucket.length>0&&
+     uploadReceipt.bucket===storage.bucket&&uploadReceipt.path===objectPath&&
+     uploadReceipt.size===buffer.byteLength&&uploadReceipt.sha256===sha256&&uploadReceipt.contentType===mediaType);
+    if(!uploadVerified)throw fail("ElevenLabs audio upload receipt does not match the configured private bucket, object path, size, SHA-256 and media type.","ELEVENLABS_PRIVATE_ASSET_REQUIRED");
+    const verificationReceipt=await storage.verifyObject(objectPath,{
+     expectedSize:buffer.byteLength,expectedSha256:sha256,contentType:mediaType
+    });
+    const readbackVerified=Boolean(verificationReceipt&&typeof storage.bucket==="string"&&storage.bucket.length>0&&
+     verificationReceipt.bucket===storage.bucket&&verificationReceipt.path===objectPath&&
+     verificationReceipt.size===buffer.byteLength&&verificationReceipt.sha256===sha256&&verificationReceipt.contentType===mediaType);
+    if(!readbackVerified)throw fail("ElevenLabs audio storage readback does not match the private upload receipt.","ELEVENLABS_PRIVATE_ASSET_REQUIRED");
     const registered=await workflowAssets.register({assetId,ownerId,projectId,objectPath,mediaType,
      byteSize:buffer.byteLength,sha256,originalName,metadata:{...metadata,jobId,runId,nodeId,provider:"elevenlabs"}});
     if(!registered||registered.assetId!==assetId)throw fail("Generated audio asset registration was not confirmed.","ELEVENLABS_PRIVATE_ASSET_REQUIRED");
