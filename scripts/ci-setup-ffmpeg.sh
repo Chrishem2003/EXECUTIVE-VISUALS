@@ -3,9 +3,9 @@ set -euo pipefail
 
 # Pinned FFmpeg build release and SHA-256 digest.
 # Verify upstream fix ancestry and published release checksum before changing these pins.
-release_tag="autobuild-2026-11-26-12-56"
-asset_name="ffmpeg-N-129308-g17de9f8597-linux64-gpl.tar.xz"
-expected_sha256="1626509a8649d8d392ecddd9969c087e9f50df7a75f8164b5b0b4eee55a59428"
+release_tag="autobuild-2026-12-10-15-30"
+asset_name="ffmpeg-N-129786-g3166f4523b-linux64-gpl.tar.xz"
+expected_sha256="4bd90c592de2086bc3f4181c56980654fae69b003904c944acae4eb04662e5e8"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
@@ -24,6 +24,7 @@ printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum --check --strict || 
   exit 1
 }
 
+echo "Extracting verified FFmpeg archive $asset_name"
 tar -xJf "$archive" -C "$extract_dir"
 ffmpeg_source="$(find "$extract_dir" -type f -path '*/bin/ffmpeg' -print -quit)"
 ffprobe_source="$(find "$extract_dir" -type f -path '*/bin/ffprobe' -print -quit)"
@@ -36,6 +37,16 @@ install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129308-g17de9f8597" <<< "$ffmpeg_version"
-grep -Fq "N-129308-g17de9f8597" <<< "$ffprobe_version"
+echo "Verified FFmpeg binary: $(head -n 1 <<< "$ffmpeg_version")"
+echo "Verified FFprobe binary: $(head -n 1 <<< "$ffprobe_version")"
+if ! grep -Fq "N-129786-g3166f4523b" <<< "$ffmpeg_version"; then
+  echo "FFmpeg binary revision did not match the pinned release" >&2
+  printf '%s\n' "$ffmpeg_version" >&2
+  exit 1
+fi
+if ! grep -Fq "N-129786-g3166f4523b" <<< "$ffprobe_version"; then
+  echo "FFprobe binary revision did not match the pinned release" >&2
+  printf '%s\n' "$ffprobe_version" >&2
+  exit 1
+fi
 echo "$bin_dir" >> "$GITHUB_PATH"
