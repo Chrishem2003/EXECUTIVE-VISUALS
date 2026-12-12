@@ -25,7 +25,7 @@ function setup(){
  db.prepare("INSERT INTO project_members(project_id,member_id,role,invited_by) VALUES(?,?,?,?)").run(project,viewer,"viewer",owner);
  return {db,api:createControlRemediationApi({db})};
 }
-const createBody={projectId:project,findingId:"bank-reconciliation-gap",controlId:"CTRL-REC-01",title:"Resolve unmatched bank settlements",severity:"high",ownerId:editor,reviewerId:reviewer,dueAt:"2026-12-01T00:00:00.000Z",actionPlan:"Reconcile bank statement against the settlement ledger."};
+const createBody={projectId:project,findingId:"bank-reconciliation-gap",controlId:"CTRL-REC-01",title:"Resolve unmatched bank settlements",severity:"high",ownerId:editor,reviewerId:reviewer,dueAt:new Date(Date.now()+7*24*60*60*1000).toISOString(),actionPlan:"Reconcile bank statement against the settlement ledger."};
 test("persistent register creates project-scoped actions with independent owner and reviewer",async()=>{
  const f=setup();
  const result=await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:createBody});
