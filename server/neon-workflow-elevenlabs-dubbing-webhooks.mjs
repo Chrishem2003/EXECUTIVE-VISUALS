@@ -96,7 +96,18 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
    return Object.freeze({claimed:true,finished:state==="processed"||state==="reconciliation_required",status:state,eventId:event.id,errorCode,result});
   }finally{clearInterval(heartbeat);await heartbeatWork;}
  }
- return Object.freeze({runCycle,async recoverExpired(){return 0;}});
+ async function drainPending({maxEvents=10}={}){
+  if(!Number.isInteger(maxEvents)||maxEvents<1||maxEvents>100)throw new TypeError("Dubbing webhook drain limit must be an integer from 1 to 100.");
+  const results=[];
+  for(let index=0;index<maxEvents;index++){
+   const result=await runCycle();
+   if(!result.claimed)break;
+   results.push(result);
+   if(result.status==="lease_lost")break;
+  }
+  return Object.freeze({claimed:results.length,results:Object.freeze(results),limitReached:results.length===maxEvents});
+ }
+ return Object.freeze({runCycle,drainPending});
 }
 
 export function createNeonWorkflowElevenLabsWebhookRuntime({pool,workerId,audioAdapter,leaseSeconds=90,heartbeatIntervalMs,processOptions={}}={}){
