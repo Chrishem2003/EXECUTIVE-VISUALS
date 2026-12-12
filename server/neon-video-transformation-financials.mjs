@@ -30,10 +30,11 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
       !/^[A-Z]{3}$/.test(String(approval.currency||"")))throw new Error("Transformation approval has no bounded provider-cost budget.");
    const rate=approval.customerCreditsPerUsd;
    const policyVersion=approval.customerCreditPolicyVersion;
-   const expectedCredits=Number((BigInt(approval.approvedBudgetMicros)*BigInt(rate||0)+999999n)/1000000n);
+   if(!Number.isSafeInteger(rate)||rate<1||rate>1000000||typeof policyVersion!=="string"||!policyVersion.trim())
+    throw fail("Transformation approval is missing its immutable customer-credit policy snapshot.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+   const expectedCredits=Number((BigInt(approval.approvedBudgetMicros)*BigInt(rate)+999999n)/1000000n);
    const quote=customerCreditQuote;
-   if(!Number.isSafeInteger(rate)||rate<1||rate>1000000||typeof policyVersion!=="string"||!policyVersion.trim()||
-      !Number.isSafeInteger(expectedCredits)||expectedCredits<1||approval.approvedCustomerCredits!==expectedCredits||
+   if(!Number.isSafeInteger(expectedCredits)||expectedCredits<1||approval.approvedCustomerCredits!==expectedCredits||
       !object(quote)||quote.credits!==expectedCredits||quote.policyVersion!==policyVersion||quote.creditsPerUsd!==rate)
     throw fail("Transformation customer-credit quote does not match the immutable approval snapshot.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
    const quoteEvidence={
