@@ -7,11 +7,13 @@ const projectId="223e4567-e89b-42d3-a456-426614174000";
 const assetId="323e4567-e89b-42d3-a456-426614174000";
 const asset={id:assetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+assetId+"/source.png",
  mediaType:"image/png",byteSize:12,sha256:"a".repeat(64),state:"ready"};
-const job={owner_id:ownerId,project_id:projectId};
-const run={ownerId,projectId};
+const job={id:"423e4567-e89b-42d3-a456-426614174000",owner_id:ownerId,project_id:projectId};
+const run={id:"523e4567-e89b-42d3-a456-426614174000",ownerId,projectId,snapshotHash:"c".repeat(64)};
 const reservationContext=(nodeId,provider,model,requestHash)=>({
- providerReservations:[{nodeId,provider,model,requestHash}],
- quoteSnapshot:{providerLines:[{nodeId,provider,model,requestHash}]}
+ state:"reserved",runId:run.id,jobId:job.id,ownerId,projectId,snapshotHash:run.snapshotHash,
+ quoteHash:"f".repeat(64),currency:"USD",reservedCredits:10,providerBudgetReservations:[],
+ providerReservations:[{nodeId,provider,model,requestHash,approvalId:"623e4567-e89b-42d3-a456-426614174000",currency:"USD",reservedAmount:"0.020000"}],
+ quoteSnapshot:{providerLines:[{nodeId,provider,model,requestHash,approvalId:"623e4567-e89b-42d3-a456-426614174000",currency:"USD",reservedAmount:"0.020000"}]}
 });
 
 test("evaluates prompt and text nodes without touching legacy SQLite",async()=>{
@@ -207,6 +209,44 @@ test("blocks provider execution when the actual request hash, model or provider 
  }
 });
 
+test("binds provider submission checkpoints to exact job, tenant, snapshot, approval and reserved amount",async()=>{
+ const nodeId="speech-reservation";
+ const detail={model:"eleven_multilingual_v2",operation:"speech.generate",requestHash:"a".repeat(64)};
+ const base=reservationContext(nodeId,"elevenlabs","eleven_multilingual_v2",detail.requestHash);
+ const scenarios=[
+  {name:"reservation no longer active",patch:{state:"released"}},
+  {name:"wrong job",patch:{jobId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong run",patch:{runId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong owner",patch:{ownerId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong project",patch:{projectId:"723e4567-e89b-42d3-a456-426614174000"}},
+  {name:"wrong workflow snapshot",patch:{snapshotHash:"b".repeat(64)}},
+  {name:"malformed quote identity",patch:{quoteHash:"not-a-hash"}},
+  {name:"approval mismatch",patch:{providerReservations:[{...base.providerReservations[0],approvalId:"823e4567-e89b-42d3-a456-426614174000"}]}},
+  {name:"reserved amount mismatch",patch:{providerReservations:[{...base.providerReservations[0],reservedAmount:"0.030000"}]}},
+  {name:"currency mismatch",patch:{providerReservations:[{...base.providerReservations[0],currency:"EUR"}]}},
+  {name:"duplicate reservation",patch:{providerReservations:[...base.providerReservations,...base.providerReservations]}}
+ ];
+ for(const scenario of scenarios){
+  let remoteCalls=0,checkpointCalls=0;
+  const context={...base,...scenario.patch};
+  const audioAdapter={provider:"elevenlabs",async generateSpeech(input){
+   await input.onSubmitting(detail);
+   remoteCalls++;
+   return {provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,
+    submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",
+    evidenceId:"evidence-1",evidenceReference:"elevenlabs:req_1234567890",settlement:{settled:true}};
+  },async generateSoundEffect(){},async createDubbing(){}};
+  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+  await assert.rejects(()=>execute({node:{id:nodeId,kind:"audio.speech.generate",
+   config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,financialContext:context,
+   persistCheckpoint:async()=>{checkpointCalls++;}}),
+   error=>error.code==="WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"||error.code==="WORKFLOW_PROVIDER_RESERVATION_REQUIRED",
+   scenario.name);
+  assert.equal(remoteCalls,0,scenario.name+" must block remote submission");
+  assert.equal(checkpointCalls,0,scenario.name+" must not persist an invalid submission checkpoint");
+ }
+});
+
 test("does not submit audio when no governed provider adapter is registered",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>{}}),
@@ -309,16 +349,34 @@ test("enables image.generate only when the governed image adapter is ready",()=>
 test("routes image nodes only through a verified adapter and requires private settled output evidence",async()=>{
  let calls=0;
  const imageAdapter={supported:true,async execute(input){
-  calls++;
   assert.equal(input.node.kind,"image.generate");
+  await input.persistCheckpoint({submissionState:"submitting",provider:"gemini",model:"gemini-3.1-flash-image",requestHash:"a".repeat(64)});
+  calls++;
   return {provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt-1",evidenceId:"image-receipt-id-1"};
  }};
  const execute=createNeonWorkflowNodeExecutor({imageAdapter});
- const output=await execute({node:{id:"image-1",kind:"image.generate",config:{provider:"gemini"},outputs:[{id:"image"}]},job,run});
+ const output=await execute({node:{id:"image-1",kind:"image.generate",config:{provider:"gemini"},outputs:[{id:"image"}]},job,run,
+  financialContext:reservationContext("image-1","gemini","gemini-3.1-flash-image","a".repeat(64)),
+  persistCheckpoint:async()=>{}});
  assert.equal(calls,1);
  assert.equal(output.image,assetId);
  assert.equal(output.assetId,assetId);
  assert.equal(output.evidenceReference,"image-receipt-1");
+});
+
+test("rejects image and video adapter results that omit the pre-submission checkpoint",async()=>{
+ const image=createNeonWorkflowNodeExecutor({imageAdapter:{supported:true,async execute(){
+  return {provider:"gemini",model:"image-model",assetIds:[assetId],actualAmount:0.01,currency:"USD",evidenceReference:"receipt",evidenceId:"evidence"};
+ }}});
+ await assert.rejects(()=>image({node:{id:"image-no-checkpoint",kind:"image.generate"},job,run,
+  financialContext:reservationContext("image-no-checkpoint","gemini","image-model","e".repeat(64))}),
+  error=>error.code==="WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED"&&error.blocked===true);
+ const video=createNeonWorkflowNodeExecutor({videoAdapter:{supported:true,async execute(){
+  return {provider:"runway",model:"video-model",assetIds:[assetId],providerTaskId:"task-1",actualAmount:0.01,currency:"USD",evidenceReference:"receipt"};
+ }}});
+ await assert.rejects(()=>video({node:{id:"video-no-checkpoint",kind:"video.generate"},job,run,
+  financialContext:reservationContext("video-no-checkpoint","runway","video-model","f".repeat(64))}),
+  error=>error.code==="WORKFLOW_PROVIDER_SUBMISSION_CHECKPOINT_REQUIRED"&&error.blocked===true);
 });
 
 test("blocks image generation before any remote side effect when adapter is absent",async()=>{
@@ -342,13 +400,14 @@ test("routes video nodes through the injected adapter with lease-fenced checkpoi
  const calls=[];
  const videoAdapter={supported:true,async execute(input){
   calls.push(input);
+  await input.persistCheckpoint({submissionState:"submitting",provider:"runway",model:"model-router",requestHash:"d".repeat(64)});
   await input.persistCheckpoint({submissionState:"submitted",providerTaskId:"task-1"});
   return {submissionState:"completed",provider:"runway",model:"model-router",providerTaskId:"task-1",
    assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"receipt-1"};
  }};
  const execute=createNeonWorkflowNodeExecutor({videoAdapter});
  const output=await execute({node:{id:"video-1",kind:"video.generate",config:{provider:"runway",model:"model-router"},outputs:[{id:"video"}]},
-  job,run,financialContext:{state:"reserved"},checkpointOutput:null,idempotencyKey:"workflow:run:video-1",
+  job,run,financialContext:reservationContext("video-1","runway","model-router","d".repeat(64)),checkpointOutput:null,idempotencyKey:"workflow:run:video-1",
   persistCheckpoint:async value=>calls.push(value),assertLease:async()=>{}});
  assert.equal(calls[0].node.id,"video-1");
  assert.equal(output.video,assetId);
@@ -471,13 +530,13 @@ test("enforces Supabase identity consent for image, video and voice generation b
  const profile={id:"character-1",consent:{kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
  const workspaceCalls=[],providerCalls=[];
  const workspaceContext=async input=>{workspaceCalls.push(input);return{revision:3,document:{characters:[profile]}};};
- const imageAdapter={supported:true,async execute(){providerCalls.push("image");return{provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
- const videoAdapter={supported:true,async execute(){providerCalls.push("video");return{provider:"runway",model:"model-router",providerTaskId:"task-1",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
- const audioAdapter={provider:"elevenlabs",async generateSpeech(){providerCalls.push("voice");return{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,usage:{inputCharacters:5},settlement:{settled:true},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"voice-evidence",evidenceReference:"elevenlabs:req_1234567890"};},async generateSoundEffect(){},async createDubbing(){}};
+ const imageAdapter={supported:true,async execute(input){await input.persistCheckpoint({submissionState:"submitting",provider:"gemini",model:"gemini-3.1-flash-image",requestHash:"a".repeat(64)});providerCalls.push("image");return{provider:"gemini",model:"gemini-3.1-flash-image",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const videoAdapter={supported:true,async execute(input){await input.persistCheckpoint({submissionState:"submitting",provider:"runway",model:"model-router",requestHash:"b".repeat(64)});providerCalls.push("video");return{provider:"runway",model:"model-router",providerTaskId:"task-1",assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(input){await input.onSubmitting({model:"eleven_multilingual_v2",operation:"speech.generate",requestHash:"c".repeat(64)});providerCalls.push("voice");return{provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,usage:{inputCharacters:5},settlement:{settled:true},submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",evidenceId:"voice-evidence",evidenceReference:"elevenlabs:req_1234567890"};},async generateSoundEffect(){},async createDubbing(){}};
  const execute=createNeonWorkflowNodeExecutor({workspaceContext,imageAdapter,videoAdapter,audioAdapter});
- await execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1",provider:"gemini"},outputs:[{id:"image"}]},job,run,persistCheckpoint:async()=>{}});
- await execute({node:{id:"video-consent",kind:"video.generate",config:{identityProfileId:"character-1",provider:"runway",model:"model-router"},outputs:[{id:"video"}]},job,run,financialContext:{state:"reserved"},idempotencyKey:"workflow:run-1:video-consent",persistCheckpoint:async()=>{},assertLease:async()=>{}});
- await execute({node:{id:"voice-consent",kind:"audio.speech.generate",config:{identityProfileId:"character-1",text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}},outputs:[{id:"audio"}]},job,run,persistCheckpoint:async()=>{}});
+ await execute({node:{id:"image-consent",kind:"image.generate",config:{identityProfileId:"character-1",provider:"gemini"},outputs:[{id:"image"}]},job,run,financialContext:reservationContext("image-consent","gemini","gemini-3.1-flash-image","a".repeat(64)),persistCheckpoint:async()=>{}});
+ await execute({node:{id:"video-consent",kind:"video.generate",config:{identityProfileId:"character-1",provider:"runway",model:"model-router"},outputs:[{id:"video"}]},job,run,financialContext:reservationContext("video-consent","runway","model-router","b".repeat(64)),idempotencyKey:"workflow:run-1:video-consent",persistCheckpoint:async()=>{},assertLease:async()=>{}});
+ await execute({node:{id:"voice-consent",kind:"audio.speech.generate",config:{identityProfileId:"character-1",text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}},outputs:[{id:"audio"}]},job,run,financialContext:reservationContext("voice-consent","elevenlabs","eleven_multilingual_v2","c".repeat(64)),persistCheckpoint:async()=>{}});
  assert.deepEqual(providerCalls,["image","video","voice"]);
  assert.deepEqual(workspaceCalls.map(call=>({ownerId:call.ownerId,projectId:call.projectId})),[{ownerId,projectId},{ownerId,projectId},{ownerId,projectId}]);
 });
@@ -508,14 +567,14 @@ test("video identity execution enforces every explicitly declared consent scope 
  const providerCalls=[];
  const imageProfile={id:"character-1",consent:{kind:"authorized",scopes:["face-animation","lip-sync"],
   evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
- const videoAdapter={supported:true,async execute(){providerCalls.push("video");return{
+ const videoAdapter={supported:true,async execute(input){await input.persistCheckpoint({submissionState:"submitting",provider:"runway",model:"model-router",requestHash:"d".repeat(64)});providerCalls.push("video");return{
   provider:"runway",model:"model-router",providerTaskId:"task-512",assetIds:[assetId],
   actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
  const execute=createNeonWorkflowNodeExecutor({videoAdapter,
   workspaceContext:async()=>({document:{characters:[imageProfile]}})});
  const node={id:"video-multiscope",kind:"video.generate",
   config:{identityProfileId:"character-1",identityUseScopes:["face-animation","lip-sync"]},outputs:[{id:"video"}]};
- await execute({node,job,run,financialContext:{state:"reserved"},
+ await execute({node,job,run,financialContext:reservationContext("video-multiscope","runway","model-router","d".repeat(64)),
   idempotencyKey:"workflow:run-1:video-multiscope",persistCheckpoint:async()=>{},assertLease:async()=>{}});
  assert.deepEqual(providerCalls,["video"]);
 });
@@ -563,7 +622,7 @@ test("resolves a blank configured identity profile from the connected identity i
  const calls=[];
  const profile={id:"character-1",consent:{kind:"authorized",scopes:["face-animation"],
   evidenceReference:"signed-release-2026",expiresAt:"2099-01-01"}};
- const videoAdapter={supported:true,async execute(){calls.push("video");return{
+ const videoAdapter={supported:true,async execute(input){await input.persistCheckpoint({submissionState:"submitting",provider:"runway",model:"model-router",requestHash:"e".repeat(64)});calls.push("video");return{
   provider:"runway",model:"model-router",providerTaskId:"task-513",assetIds:[assetId],
   actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
  const execute=createNeonWorkflowNodeExecutor({videoAdapter,
@@ -571,7 +630,7 @@ test("resolves a blank configured identity profile from the connected identity i
  await execute({node:{id:"video-connected-profile",kind:"video.generate",
   config:{identityProfileId:"",provider:"runway",model:"model-router"}},
   dependencies:[{edge:{targetPortId:"identityProfileId",sourcePortId:"identity"},
-   output:{identity:"character-1"}}],job,run,financialContext:{state:"reserved"},
+   output:{identity:"character-1"}}],job,run,financialContext:reservationContext("video-connected-profile","runway","model-router","e".repeat(64)),
   idempotencyKey:"workflow:run-1:video-connected-profile",persistCheckpoint:async()=>{},assertLease:async()=>{}});
  assert.deepEqual(calls,["video"]);
 });
@@ -836,9 +895,10 @@ test("video generation passes the verified consent audit into the adapter and fi
  const expected=[{profileId:"character-a",scope:"face-animation",basis:"fictional"}];
  let providerCalls=0;
  const videoAdapter={supported:true,async execute(input){
-  providerCalls++;
   assert.deepEqual(input.identityConsent,expected);
   assert.deepEqual(checkpoints[0].identityConsent,expected);
+  await input.persistCheckpoint({submissionState:"submitting",provider:"runway",model:"model-router",requestHash:"f".repeat(64)});
+  providerCalls++;
   return{provider:"runway",model:"model-router",providerTaskId:"runway-task-522",
    assetIds:[assetId],actualAmount:0.02,currency:"USD",evidenceReference:"runway:task-522"};
  }};
@@ -846,7 +906,7 @@ test("video generation passes the verified consent audit into the adapter and fi
   characters:[{id:"character-a",consent:{kind:"fictional"}}]
  }})});
  const output=await execute({node:{id:"video-consent-audit",kind:"video.generate",config:{identityProfileId:"character-a"}},
-  job,run,financialContext:{state:"reserved"},idempotencyKey:"workflow:"+run.ownerId+":video-consent-audit",
+  job,run,financialContext:reservationContext("video-consent-audit","runway","model-router","f".repeat(64)),idempotencyKey:"workflow:"+run.ownerId+":video-consent-audit",
   persistCheckpoint:async value=>{checkpoints.push(value);}});
  assert.equal(providerCalls,1);
  assert.deepEqual(output.identityConsent,expected);
