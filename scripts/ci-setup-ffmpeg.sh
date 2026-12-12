@@ -24,6 +24,7 @@ printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum --check --strict || 
   exit 1
 }
 
+echo "Extracting verified FFmpeg archive $asset_name"
 tar -xJf "$archive" -C "$extract_dir"
 ffmpeg_source="$(find "$extract_dir" -type f -path '*/bin/ffmpeg' -print -quit)"
 ffprobe_source="$(find "$extract_dir" -type f -path '*/bin/ffprobe' -print -quit)"
@@ -37,6 +38,16 @@ install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129786-g3166f4523b" <<< "$ffmpeg_version"
-grep -Fq "N-129501-g48f73e9288" <<< "$ffprobe_version"
+echo "Verified FFmpeg binary: $(head -n 1 <<< "$ffmpeg_version")"
+echo "Verified FFprobe binary: $(head -n 1 <<< "$ffprobe_version")"
+if ! grep -Fq "N-129786-g3166f4523b" <<< "$ffmpeg_version"; then
+  echo "FFmpeg binary revision did not match the pinned release" >&2
+  printf '%s\n' "$ffmpeg_version" >&2
+  exit 1
+fi
+if ! grep -Fq "N-129786-g3166f4523b" <<< "$ffprobe_version"; then
+  echo "FFprobe binary revision did not match the pinned release" >&2
+  printf '%s\n' "$ffprobe_version" >&2
+  exit 1
+fi
 echo "$bin_dir" >> "$GITHUB_PATH"
