@@ -15,10 +15,13 @@ begin
   alter table executive_visuals.video_transformation_plans
    add constraint ev_video_transform_credit_quote_snapshot_check
    check(
-    (estimated_customer_credits is null or estimated_customer_credits between 1 and 100000000)
-    and (approved_customer_credits is null or approved_customer_credits between estimated_customer_credits and 100000000)
-    and (customer_credit_policy_version is null or char_length(customer_credit_policy_version) between 1 and 80)
-    and (customer_credits_per_usd is null or customer_credits_per_usd between 1 and 1000000)
+    (estimated_customer_credits is null and approved_customer_credits is null
+     and customer_credit_policy_version is null and customer_credits_per_usd is null)
+    or
+    (estimated_customer_credits between 1 and 100000000
+     and approved_customer_credits between estimated_customer_credits and 100000000
+     and char_length(customer_credit_policy_version) between 1 and 80
+     and customer_credits_per_usd between 1 and 1000000)
    );
  end if;
 end $$;
@@ -115,7 +118,7 @@ create or replace function executive_visuals.get_video_transformation_plan_v1(
 $function$;
 
 create or replace function executive_visuals.assert_video_transformation_credit_quote_snapshot_v1()
-returns trigger language plpgsql set search_path=pg_catalog,executive_visuals as $function$
+returns trigger language plpgsql security definer set search_path=pg_catalog,executive_visuals as $function$
 declare p executive_visuals.video_transformation_plans%rowtype;
 begin
  select * into p from executive_visuals.video_transformation_plans
