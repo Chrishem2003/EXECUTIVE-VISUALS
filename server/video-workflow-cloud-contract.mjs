@@ -29,7 +29,62 @@ function assetList(value, label, maximum) {
   return ids;
 }
 
-const DIRECT_RUNWAY_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
+const DIRECT_RUNWAY_MODELS=new Set(["gen4.5","seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
+function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}){
+ const prompt=firstString(values.prompt,values.text,values.input,config.prompt);
+ const sourceVideoAssetId=firstString(values.sourceVideoAssetId,values.sourceVideo,values.video,config.sourceVideoAssetId);
+ const startFrameAssetId=firstString(values.startFrameAssetId,values["start-frame"],values.image,values.referenceImage,values.reference,config.startFrameAssetId,config.referenceAssetId);
+ const operation=sourceVideoAssetId?"video-to-video":startFrameAssetId?"image-to-video":"text-to-video";
+ const requestedOperation=firstString(config.operation);
+ if(sourceVideoAssetId&&startFrameAssetId)throw fail("HappyWan source-video and first-frame inputs must be separate operations.","VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
+ if(requestedOperation&&requestedOperation!=="generate"&&requestedOperation!==operation)throw fail("Configured operation does not match the connected HappyWan source asset.","VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
+ if(requestedOperation==="generate"&&operation==="video-to-video")throw fail("Choose the explicit video-to-video operation when a HappyWan source video is connected.","VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
+ if(!prompt)throw fail("HappyWan requires a non-empty prompt.","PROMPT_REQUIRED");
+ if(prompt.length>25000)throw fail("HappyWan prompts cannot exceed 25,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const referenceAssetIds=assetList(config.referenceImageAssetIds??values.referenceImageAssetIds??config.referenceAssetIds??values.references,"HappyWan reference images",50);
+ const referenceVideoAssetIds=assetList(config.referenceVideoAssetIds??values.referenceVideoAssetIds,"HappyWan reference videos",sourceVideoAssetId?9:10);
+ const referenceAudioAssetIds=assetList(config.referenceAudioAssetIds??values.referenceAudioAssetIds??(firstString(values.referenceAudioAssetId,config.referenceAudioAssetId)?[firstString(values.referenceAudioAssetId,config.referenceAudioAssetId)]:[]),"HappyWan reference audio",10);
+ const allAssetIds=[sourceVideoAssetId,startFrameAssetId,...referenceAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds].filter(Boolean);
+ if(new Set(allAssetIds).size!==allAssetIds.length)throw fail("A HappyWan asset cannot be assigned to more than one source/reference role.","VIDEO_WORKFLOW_CLOUD_ASSET_ROLE_CONFLICT");
+ if(startFrameAssetId&&referenceAssetIds.length+1>50)throw fail("HappyWan image-to-video supports at most 50 image inputs including the first frame.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&config.rightsConfirmed!==true)throw fail("Confirm rights to use the HappyWan source video before quoting or approving generation.","MEDIA_RIGHTS_REQUIRED");
+ if((startFrameAssetId||referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw fail("Confirm rights to use HappyWan reference media before quoting or approving generation.","MEDIA_RIGHTS_REQUIRED");
+ const sourceDurationSeconds=sourceVideoAssetId?Number(config.sourceDurationSeconds??values.sourceDurationSeconds):undefined;
+ if(sourceVideoAssetId&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>45))throw fail("HappyWan video-to-video requires the probed source duration (2–45 seconds).","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const mode=sourceVideoAssetId?String(config.mode||"reference"):undefined;
+ if(sourceVideoAssetId&&!['reference','edit','extend'].includes(mode))throw fail("HappyWan video mode must be reference, edit or extend.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw fail("HappyWan extend mode accepts no additional references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&mode==="edit"&&referenceVideoAssetIds.length)throw fail("HappyWan edit mode accepts image and audio references, but no additional video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const requestedDuration=config.durationSeconds??config.duration??values.durationSeconds??values.duration;
+ if(sourceVideoAssetId&&mode==="edit"&&requestedDuration!==undefined&&requestedDuration!=="auto")throw fail("HappyWan edit mode follows the source duration and does not accept a duration field.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&mode==="extend"&&requestedDuration===undefined)throw fail("HappyWan extend mode requires an explicit output duration.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const durationSeconds=sourceVideoAssetId&&mode==="edit"?sourceDurationSeconds:Number(requestedDuration??5);
+ if(!Number.isInteger(durationSeconds)||durationSeconds<2||durationSeconds>45)throw fail("HappyWan output duration must be a whole number from 2 to 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&mode!=="edit"&&sourceDurationSeconds+durationSeconds>90)throw fail("HappyWan source plus output duration cannot exceed 90 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&mode==="edit"&&sourceDurationSeconds*2>90)throw fail("HappyWan edit output must fit the 90-second combined source/output limit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(sourceVideoAssetId&&mode==="edit"&&requestedDuration!==undefined&&requestedDuration!=="auto")throw fail("HappyWan edit mode does not accept an explicit duration.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const referenceVideoSeconds=Number(config.referenceVideoSeconds??values.referenceVideoSeconds??0);
+ const referenceAudioSeconds=Number(config.referenceAudioSeconds??values.referenceAudioSeconds??0);
+ if(referenceVideoAssetIds.length&&(!Number.isFinite(referenceVideoSeconds)||referenceVideoSeconds<2||referenceVideoSeconds>45))throw fail("HappyWan video references require verified combined duration from 2 to 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(!referenceVideoAssetIds.length&&referenceVideoSeconds!==0)throw fail("HappyWan referenceVideoSeconds requires connected video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(referenceAudioAssetIds.length&&( !Number.isFinite(referenceAudioSeconds)||referenceAudioSeconds<2*referenceAudioAssetIds.length||referenceAudioSeconds>45))throw fail("HappyWan audio references require 2–45 seconds per combined collection.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(!referenceAudioAssetIds.length&&referenceAudioSeconds!==0)throw fail("HappyWan referenceAudioSeconds requires connected audio references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const audio=config.audio===undefined?true:config.audio;
+ if(typeof audio!=="boolean")throw fail("HappyWan native audio control must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(!audio&&referenceAudioAssetIds.length)throw fail("HappyWan audio references cannot be supplied when native audio is disabled.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const audioMode=!audio?"none":referenceAudioAssetIds.length?"reference":"generated";
+ const aspectRatio=String(config.aspectRatio||"16:9");
+ const resolution=String(config.resolution||"720p");
+ if(!["480p","720p","1080p"].includes(resolution))throw fail("HappyWan supports 480p, 720p or 1080p output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const normalized=normalizeVideoGenerationRequest({requestId,projectId:projectId.trim(),provider:"runway",model,operation,prompt,
+  durationSeconds,aspectRatio,resolution,audioMode,outputFormat:"mp4",audio,mode,sourceDurationSeconds,
+  referenceAssetIds,referenceVideoAssetIds,referenceAudioAssetIds,referenceVideoSeconds,referenceAudioSeconds,
+  ...(sourceVideoAssetId?{sourceVideoAssetId}:{}),...(startFrameAssetId?{startFrameAssetId}:{})});
+ if(sourceVideoAssetId&&mode==="edit")delete normalized.durationSeconds;
+ const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+ const input=deepFreeze({...normalized,requestHash});
+ return deepFreeze({provider:"runway",model,operation,requestId,projectId:projectId.trim(),requestHash,input});
+}
 function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,model}){
  const draftEnhancement=config.operation==="draft-enhancement";
  const prompt=draftEnhancement?"Enhance approved Seedance 2.5 preview to 1080p":firstString(values.prompt,values.text,values.input,config.prompt);
@@ -291,6 +346,11 @@ export function createVideoWorkflowCloudRequest({
     if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for Luma cloud video execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
     if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
     return createLumaWorkflowRequest({values,config,projectId,requestId});
+  }
+  if(provider==="runway"&&["happywan","happywan_prime"].includes(model)){
+    if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for HappyWan cloud video execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent HappyWan execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
+    return createHappyWanWorkflowRequest({values,config,projectId,requestId,model});
   }
   if(provider==="runway"&&DIRECT_RUNWAY_MODELS.has(model)){
     if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for direct Runway cloud execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
