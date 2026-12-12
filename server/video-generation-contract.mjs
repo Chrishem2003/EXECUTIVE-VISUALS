@@ -68,11 +68,12 @@ export function normalizeVideoGenerationRequest(input) {
     throw new VideoGenerationValidationError("operation is not supported by the normalized video contract");
   }
   const isSeedance = input.provider === "runway" && input.model === "seedance2_5";
+  const isHappyWan = input.provider === "runway" && ["happywan","happywan_prime"].includes(input.model);
   const isSeedanceTextToVideo = isSeedance && operation === "text-to-video";
   const seedanceImageRefs = input.referenceAssetIds ?? input.referenceImageAssetIds;
   const isSeedanceImageToVideo = isSeedance && operation === "image-to-video" &&
     (input.startFrameAssetId != null || input.endFrameAssetId != null || Array.isArray(seedanceImageRefs) && seedanceImageRefs.length > 0);
-  const prompt = boundedString(input.prompt, "prompt", isSeedance ? 15000 : MAX_PROMPT_LENGTH, {
+  const prompt = boundedString(input.prompt, "prompt", isHappyWan ? 25000 : isSeedance ? 15000 : MAX_PROMPT_LENGTH, {
     required: !isSeedanceTextToVideo && !isSeedanceImageToVideo && !["video-upscale", "video-to-hdr"].includes(operation)
   });
   const negativePrompt = boundedString(input.negativePrompt, "negativePrompt", 4000);
@@ -104,14 +105,14 @@ export function normalizeVideoGenerationRequest(input) {
     durationSeconds: finiteNumber(input.durationSeconds ?? 5, "durationSeconds", { min: 1, max: 180, required: true, integer: true }),
     outputFormat,
     audioMode,
-    referenceAssetIds: assetIds(input.referenceAssetIds ?? input.referenceImageAssetIds, "referenceAssetIds", isSeedance ? 30 : MAX_REFERENCE_ASSETS),
-    referenceVideoAssetIds: assetIds(input.referenceVideoAssetIds, "referenceVideoAssetIds", isSeedanceTextToVideo ? 10 : 2),
-    referenceAudioAssetIds: assetIds(input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : undefined), "referenceAudioAssetIds", isSeedance ? 10 : 1),
+    referenceAssetIds: assetIds(input.referenceAssetIds ?? input.referenceImageAssetIds, "referenceAssetIds", isHappyWan ? 50 : isSeedance ? 30 : MAX_REFERENCE_ASSETS),
+    referenceVideoAssetIds: assetIds(input.referenceVideoAssetIds, "referenceVideoAssetIds", isHappyWan ? (input.sourceVideoAssetId ? 9 : 10) : isSeedanceTextToVideo ? 10 : 2),
+    referenceAudioAssetIds: assetIds(input.referenceAudioAssetIds ?? (input.referenceAudioAssetId ? [input.referenceAudioAssetId] : undefined), "referenceAudioAssetIds", isHappyWan ? 10 : isSeedance ? 10 : 1),
     ...(negativePrompt ? { negativePrompt } : {}),
   };
 
   if (input.seed != null) request.seed = finiteNumber(input.seed, "seed", { min: 0, max: 4294967295, integer: true });
-  if (audioMode === "reference" && (isSeedance
+  if (audioMode === "reference" && (isSeedance || isHappyWan
       ? request.referenceAudioAssetIds.length < 1
       : request.referenceAudioAssetIds.length !== 1)) {
     throw new VideoGenerationValidationError(isSeedance
@@ -131,6 +132,18 @@ export function normalizeVideoGenerationRequest(input) {
   }
   if (input.sourceVideoAssetId != null) {
     request.sourceVideoAssetId = boundedString(input.sourceVideoAssetId, "sourceVideoAssetId", 160, { required: true });
+  }
+  if (isHappyWan) {
+    if (input.audio != null && typeof input.audio !== "boolean") throw new VideoGenerationValidationError("audio must be a boolean for HappyWan models");
+    if (input.audio != null) request.audio = input.audio;
+    if (input.mode != null) {
+      const mode = boundedString(input.mode, "mode", 16, { required: true });
+      if (!["reference","edit","extend"].includes(mode)) throw new VideoGenerationValidationError("HappyWan mode must be reference, edit or extend");
+      request.mode = mode;
+    }
+    if (input.sourceDurationSeconds != null) request.sourceDurationSeconds = finiteNumber(input.sourceDurationSeconds, "sourceDurationSeconds", { min: 2, max: 45, required: true });
+    if (input.referenceVideoSeconds != null) request.referenceVideoSeconds = finiteNumber(input.referenceVideoSeconds, "referenceVideoSeconds", { min: 0, max: 45, required: true });
+    if (input.referenceAudioSeconds != null) request.referenceAudioSeconds = finiteNumber(input.referenceAudioSeconds, "referenceAudioSeconds", { min: 0, max: 45, required: true });
   }
   if (request.sourceVideoAssetId && request.referenceVideoAssetIds.length > 1) {
     throw new VideoGenerationValidationError("A source video leaves room for at most one additional reference video in the Runway Model Router contract");
