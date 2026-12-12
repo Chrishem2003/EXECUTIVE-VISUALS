@@ -11,6 +11,12 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/mp4", "audio/wav", "audio/wave", "audio/x-wav", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac"]);
 const SEEDANCE_AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/wave", "audio/x-wav", "audio/aac", "audio/x-aac", "audio/flac", "audio/x-flac"]);
 const fail = (message, code) => Object.assign(new Error(message), { code });
+function assertQuotedDurationEvidence(value, actual, label) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 ||
+      !Number.isFinite(actual) || Math.abs(value - actual) > 0.05) {
+    throw fail("HappyWan " + label + " duration evidence is missing, invalid or changed after the workflow quote was created.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+  }
+}
 
 function parseRate(value) {
   const match = String(value || "").match(/^(\d+)\/(\d+)$/);
@@ -250,8 +256,7 @@ export function createRunwaySourceAssetResolver({
           const source=await resolveAsset({ownerId,projectId,assetId:sourceVideoId,kinds:"video"});
           sourceMetadata=await probeVideo(source.bytes,45);
           if(sourceMetadata.durationSeconds<2)throw fail("HappyWan source video must be at least 2 seconds long.","VIDEO_INPUT_ASSET_PROBE_INVALID");
-          if(input.sourceDurationSeconds!==undefined&&Math.abs(Number(input.sourceDurationSeconds)-sourceMetadata.durationSeconds)>0.05)
-            throw fail("HappyWan source duration metadata changed after the workflow quote was created.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+          if(sourceVideoId||input.sourceDurationSeconds!==undefined)assertQuotedDurationEvidence(input.sourceDurationSeconds,sourceMetadata.durationSeconds,"source video");
           sourceVideo={buffer:source.bytes,filename:source.asset.name,mimeType:source.asset.mediaType};
         }
         let referenceVideoSeconds=0;
@@ -271,10 +276,8 @@ export function createRunwaySourceAssetResolver({
           referenceAudio.push({buffer:audio.bytes,filename:audio.asset.name,mimeType:audio.asset.mediaType,durationSeconds});
         }
         if(referenceVideoSeconds>45||referenceAudioSeconds>45)throw fail("HappyWan video and audio references are each limited to 45 seconds combined.","VIDEO_INPUT_ASSET_PROBE_INVALID");
-        if(input.referenceVideoSeconds!==undefined&&Math.abs(Number(input.referenceVideoSeconds)-referenceVideoSeconds)>0.05)
-          throw fail("HappyWan reference video duration evidence changed after the workflow quote was created.","VIDEO_INPUT_ASSET_PROBE_INVALID");
-        if(input.referenceAudioSeconds!==undefined&&Math.abs(Number(input.referenceAudioSeconds)-referenceAudioSeconds)>0.05)
-          throw fail("HappyWan reference audio duration evidence changed after the workflow quote was created.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+        if(videoIds.length||input.referenceVideoSeconds!==undefined)assertQuotedDurationEvidence(input.referenceVideoSeconds,referenceVideoSeconds,"reference video");
+        if(audioIds.length||input.referenceAudioSeconds!==undefined)assertQuotedDurationEvidence(input.referenceAudioSeconds,referenceAudioSeconds,"reference audio");
         if(sourceVideoId&&sourceMetadata&&mode==="edit"&&sourceMetadata.durationSeconds*2>90)throw fail("HappyWan edit source and output exceed the 90-second combined limit.","VIDEO_INPUT_ASSET_PROBE_INVALID");
         if(sourceVideoId&&sourceMetadata&&mode!=="edit"){
           const duration=Number(input.durationSeconds);

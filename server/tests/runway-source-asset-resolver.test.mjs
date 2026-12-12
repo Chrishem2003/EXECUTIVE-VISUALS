@@ -631,3 +631,46 @@ test("HappyWan rejects source clips and reference media beyond the 45-second inp
  await assert.rejects(()=>source.resolver.resolveMetadata({ownerId:OWNER,projectId:PROJECT,assetId:ASSET,maxDurationSeconds:45}),
   error=>error.code==="VIDEO_INPUT_ASSET_PROBE_INVALID");
 });
+
+
+test("HappyWan rejects non-numeric and stale quoted source/reference duration evidence",async()=>{
+ const ids={
+  source:"33333333-3333-4333-8333-333333333333",
+  video:"55555555-5555-4555-8555-555555555555",
+  audio:"66666666-6666-4666-8666-666666666666"
+ };
+ const records=Object.fromEntries(Object.entries(ids).map(([key,id])=>[id,{
+  id,ownerId:OWNER,projectId:PROJECT,name:key+"."+({source:"mp4",video:"mp4",audio:"mp3"}[key]),
+  mediaType:key==="audio"?"audio/mpeg":"video/mp4",size:bytes.length,
+  storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+id+"/original"
+ }]));
+ const cases=[
+  ["sourceDurationSeconds",undefined],
+  ["sourceDurationSeconds","not-a-number"],
+  ["sourceDurationSeconds",39.8],
+  ["referenceVideoSeconds",undefined],
+  ["referenceVideoSeconds","not-a-number"],
+  ["referenceVideoSeconds",39.8],
+  ["referenceAudioSeconds",undefined],
+  ["referenceAudioSeconds","not-a-number"],
+  ["referenceAudioSeconds",19.8]
+ ];
+ for(const [field,value] of cases){
+  const resolver=createRunwaySourceAssetResolver({assets:{
+   async get({assetId}){return records[assetId]||null;},
+   async createSignedUrl({assetId}){const asset=records[assetId];return{asset,url:"https://storage.example.com/storage/v1/object/sign/private/"+assetId+"?token=x"};}
+  },supabaseUrl:"https://storage.example.com",
+  fetchImpl:async url=>{const id=new URL(url).pathname.split("/").pop();return new Response(bytes,{status:200,headers:{
+   "content-type":records[id].mediaType,"content-length":String(bytes.length)
+  }});},
+  execFileImpl:(_path,args,_options,callback)=>args.includes("format=duration")
+   ?callback(null,JSON.stringify({format:{duration:"20"}}))
+   :callback(null,JSON.stringify({format:{duration:"40"},streams:[{codec_type:"video",width:1920,height:1080,nb_read_frames:"1200",avg_frame_rate:"30/1",r_frame_rate:"30/1"}]}))
+  });
+  await assert.rejects(()=>resolver.prepare({provider:"runway",model:"happywan",operation:"video-to-video",projectId:PROJECT,
+   sourceVideoAssetId:ids.source,sourceDurationSeconds:40,mode:"reference",durationSeconds:5,
+   referenceVideoAssetIds:[ids.video],referenceAudioAssetIds:[ids.audio],
+   referenceVideoSeconds:40,referenceAudioSeconds:20,[field]:value
+  },{job:{owner_id:OWNER}}),error=>error.code==="VIDEO_INPUT_ASSET_PROBE_INVALID");
+ }
+});
