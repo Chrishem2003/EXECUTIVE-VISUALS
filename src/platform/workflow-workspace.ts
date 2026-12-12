@@ -343,12 +343,23 @@ async function action(actionName:string,actionElement?:HTMLElement){
  if(actionName==="add-to-timeline"){
   const nodeId=String(actionElement?.dataset.wfNodeId||"");
   const node=state.runNodes.find(item=>item.node_id===nodeId);
+  const workflowNode=state.graph?.nodes.find(item=>item.id===nodeId);
+  const workflowConfig=workflowNode?.config||{};
   const cloudAssetId=String(node?.output?.cloudAssetIds?.[0]||"");
   const projectId=String(state.graph?.projectId||"");
+  const mode=String(workflowConfig.mode||"");
+  const sourceVideoAssetId=String(workflowConfig.sourceVideoAssetId||"");
+  const sourceAsset=sourceVideoAssetId?state.assets.find(item=>item.id===sourceVideoAssetId&&item.projectId===projectId):undefined;
+  const sourceMetadata=sourceAsset?.metadata||{};
+  const sourceProbe=sourceMetadata.probe&&typeof sourceMetadata.probe==="object"?sourceMetadata.probe as Record<string,unknown>:{};
+  const sourceMedia=sourceMetadata.media&&typeof sourceMetadata.media==="object"?sourceMetadata.media as Record<string,unknown>:{};
+  const sourceDurationSeconds=Number(sourceAsset?.durationSeconds??sourceMetadata.durationSeconds??sourceProbe.durationSeconds??sourceMedia.durationSeconds);
   if(!node||!cloudAssetId||!projectId){state.message="The completed workflow does not have a project-scoped private cloud video asset to hand off.";paint();return;}
+  if(mode==="extend"&&(!sourceVideoAssetId||!Number.isFinite(sourceDurationSeconds))){state.message="The HappyWan extension source and its verified duration are required for timeline composition.";paint();return;}
   window.dispatchEvent(new CustomEvent("ev:workflow-video-ready",{detail:{
    projectId,cloudAssetId,durationSeconds:Number(node.output?.durationSeconds||5),
-   workflowRunId:state.latestRunId,provider:String(node.output?.provider||"runway"),model:String(node.output?.model||"model-router")
+   workflowRunId:state.latestRunId,provider:String(node.output?.provider||"runway"),model:String(node.output?.model||"model-router"),
+   ...(mode==="extend"?{mode,sourceVideoAssetId,sourceDurationSeconds}:{})
   }}));
   state.message="Sending the verified generated video to the selected project's cloud timeline…";paint();return;
  }
