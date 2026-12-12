@@ -8,7 +8,7 @@ test("workflow canvas exposes HeyGen translation as a capability-gated typed nod
  assert.match(source,/videoTranslate:\{kind:"video\.translate"/);
  assert.match(source,/inputs:\[port\("sourceAssetId","video",true\),port\("approval","any",true\)\]/);
  assert.match(source,/outputs:\[port\("video","video",false,true\),port\("subtitle","subtitle-file",false,true\),port\("asset","asset",false,true\)\]/);
- assert.match(source,/state\.capabilityStatus==="ready"&&capability\?\.ready!==true/);
+ assert.match(source,/if\(state\.capabilityStatus!=="ready"\)/);\n assert.match(source,/if\(capability\?\.ready!==true\)/);
 });
 
 test("translation inspector selects only project video assets and explains server-side verification",()=>{
