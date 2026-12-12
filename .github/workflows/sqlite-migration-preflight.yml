@@ -33,7 +33,7 @@ on:
       - "package.json"
       - ".github/workflows/sqlite-migration-preflight.yml"
   push:
-    branches: ["feat/staging-sqlite-source-preflight"]
+    branches: ["feat/staging-sqlite-source-preflight", "rebuild/staging-source-preflight-batch-452-2026-12-13"]
     paths:
       - "server/sqlite-backup-archive.mjs"
       - "server/tests/sqlite-backup-archive.test.mjs"
