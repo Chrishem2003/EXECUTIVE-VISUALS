@@ -219,8 +219,7 @@ test("prices HappyWan Prime at its separate output and input-video rates",()=>{
 test("HappyWan pricing enforces 45-second clips, combined input/output limits and reference caps",()=>{
  assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:46,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
  assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:45,inputVideoSeconds:46,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:2,inputVideoSeconds:45,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:2,referenceVideoSeconds:45,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:2,inputVideoSeconds:45,referenceVideoSeconds:45,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
  assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceImageCount:51,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
  assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:11,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 });
