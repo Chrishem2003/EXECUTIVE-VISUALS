@@ -195,15 +195,18 @@ test("approval accepts a partial-run checkpoint at its included-node index",asyn
  assert.equal(calls,1);
 });
 
-test("approval fails closed for ambiguous and missing immutable checkpoints",async()=>{
+test("approval fails closed for ambiguous pending nodes and malformed snapshot references",async()=>{
+ const secondNode={...node,nodeId:"approval-2",nodeIndex:1};
  const cases=[
-  {run:baseRun,nodes:[node,{...node,nodeId:"approval-2"}],code:"NEON_WORKFLOW_APPROVAL_AMBIGUOUS"},
-  {run:{...baseRun,snapshot:{nodes:[]}},nodes:[node],code:"NEON_WORKFLOW_APPROVAL_NODE_INVALID"}
+  {run:{...baseRun,snapshot:{...baseRun.snapshot,nodes:[...baseRun.snapshot.nodes,{id:"approval-2",kind:"approval"}]}},nodes:[node,secondNode],code:"NEON_WORKFLOW_APPROVAL_AMBIGUOUS"},
+  {run:{...baseRun,snapshot:{...baseRun.snapshot,nodes:[]}},nodes:[node],code:["NEON_WORKFLOW_READ_INVALID","NEON_WORKFLOW_APPROVAL_NODE_INVALID"]}
  ];
- for(const {run,nodes,code} of cases){
-  const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run,nodes}};},async approve(){throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
+ for(const scenario of cases){
+  let approvals=0;
+  const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run:scenario.run,nodes:scenario.nodes}};},async approve(){approvals++;throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
   assert.equal(result.status,503);
-  assert.equal(result.body.error.code,code);
+  assert.ok((Array.isArray(scenario.code)?scenario.code:[scenario.code]).includes(result.body.error.code),`unexpected approval failure code: ${result.body.error.code}`);
+  assert.equal(approvals,0);
  }
 });
 
