@@ -55,7 +55,7 @@ test("dubbing configuration is scoped to private project media and validates loc
 
 test("selected saved nodes show precise fail-closed runtime capability blockers",()=>{
  assert.match(source,/function renderSelectedNodeCapability\(selected:WorkflowNode\|undefined\)/);
- assert.match(source,/renderSelectedNodeCapability\(selected\)/);
+ assert.match(source,/'<aside class="panel wf-inspector"><div class="eyebrow">NODE INSPECTOR<\/div><h3>Configuration<\/h3>'\+renderSelectedNodeCapability\(selected\)\+/);
  assert.match(source,/WORKFLOW_NODE_CAPABILITY_NOT_REGISTERED/);
  assert.match(source,/Execution blocked/);
  assert.match(source,/NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY/);
