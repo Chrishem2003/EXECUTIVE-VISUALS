@@ -31,6 +31,6 @@ test("Neon migration series remains contiguous after the new financial governanc
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
   const versions = files.map(name => Number(name.slice(0, 4)));
-  assert.equal(versions.at(-1), 29);
+  assert.equal(versions.at(-1), 30);
   assert.deepEqual(versions, Array.from({ length: versions.length }, (_, index) => index + 1));
 });
