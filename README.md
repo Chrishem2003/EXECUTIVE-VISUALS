@@ -2,11 +2,12 @@
 
 **Public release decision: NOT APPROVED.** This checkpoint distinguishes mainline source, open implementation PRs, CI evidence and live staging acceptance. A green CI run is not proof that hosted storage, provider execution, billing or the customer journey works in staging.
 
-**Verified GitHub main:** `12d88e45752707c72a9bbe090718804b5eb99720` (read 12 December 2026). **Production deployment:** not re-verified in this checkpoint; do not infer deployment from the GitHub SHA.
+**Verified GitHub main:** `69773ed785a88f54d07bcf4afb5ba55a3dec4c4e` (read 12 December 2026). **Production deployment:** not re-verified in this checkpoint; do not infer deployment from the GitHub SHA.
 
 ## Mainline and open implementation truth
 
 - The mainline release documentation was stale at 8 December. This checkpoint supersedes that date without deleting historical audit notes below.
+- [PR #937](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/937) was merged into `main` on 12 December 2026 as `69773ed785a88f54d07bcf4afb5ba55a3dec4c4e` (Vite 8.4.2). This is a dependency update, not production deployment or launch acceptance.
 - The canonical Supabase-workflow + Neon-durable-execution integration remains open and unmerged in [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276). It is a draft integration branch, not a staging-accepted executor cutover.
 - [Issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains the end-to-end cutover blocker. The active mainline executor and all dependent workspace, asset-authorization and usage-accounting paths must be reconciled to one durable source of truth; do not claim completion from isolated repository/RPC tests.
 - [PR #1503](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1503) is merged and contains a queue-isolation compatibility guard. It does not itself complete the executor cutover.
