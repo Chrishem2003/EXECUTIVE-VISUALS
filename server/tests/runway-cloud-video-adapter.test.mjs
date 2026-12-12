@@ -187,7 +187,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
         }), { status: 200 });
       }
       if (target.startsWith("https://uploads.runway.example/")) return new Response(null, { status: 204 });
-      if (target.endsWith("/video_to_video")) return new Response(JSON.stringify({ id }), { status: 200 });
+      if (target.endsWith("/video_to_video")) return new Response(JSON.stringify({ id, createdAt: "2026-12-01T00:00:00.000Z" }), { status: 200 });
       throw new Error("unexpected URL " + target);
     }
   });
