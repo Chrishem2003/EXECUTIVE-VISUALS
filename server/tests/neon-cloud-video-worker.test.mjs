@@ -122,3 +122,18 @@ test("Neon worker fails closed when the deterministic customer-credit quote is a
       currency: "USD", costEvidenceReference: "receipt-2" }, actualAmount: 1.25
   }), error => error.code === "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
 });
+
+test("Neon approved multi-shot jobs use the existing video.generate queue contract", async () => {
+  const f = fixture();
+  const claims = [];
+  f.runtime.queue.claim = async (...args) => { claims.push(args); return null; };
+  const env = { NEON_STAGING_RUNTIME_ENABLED: "true", NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+    CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true" };
+  const worker = createNeonCloudVideoWorker({ runtime: f.runtime, workerId, adapters: [{
+    provider: "runway", model: "gen4.5", async submit(){}, async getStatus(){},
+    async ingestOutputs(){ return { assetIds: ["asset-1"] }; },
+    async resolveActualCost(){ return { amount: 1, actualCredits: 10, currency: "USD", evidenceReference: "receipt" }; }
+  }], authorizeJob: async () => true, quoteCustomerCredits: f.quoteCustomerCredits, env });
+  await worker.runCycle({ heartbeatIntervalMs: 1000 });
+  assert.deepEqual(claims[0][2], ["video.generate"]);
+});

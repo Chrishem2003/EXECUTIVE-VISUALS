@@ -1,3 +1,4 @@
+import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
@@ -42,15 +43,19 @@ function safeError(error){
  * credit quote policy was configured server-side.
  */
 export function createNeonStagingApplicationDispatch({
-  db,runtime,canWriteProject,audit=()=>{}
+  db,runtime,canWriteProject,authorizeProjectWrite=null,authorizeProjectRead=null,authorizeProjectApproval=null,audit=()=>{}
 }={}){
   if(typeof db?.prepare!=="function")throw new Error("Neon staging dispatch requires the application's approval database.");
-  if(runtime?.backend!=="neon-postgres"||runtime?.branch!=="executive-visuals-staging"||
+  if(runtime?.backend!=="neon-postgres"||!["staging","executive-visuals-staging"].includes(runtime?.branch)||
      typeof runtime?.videoApprovals?.approvals?.register!=="function"||
      typeof runtime?.videoApprovals?.approvals?.enqueue!=="function"){
     throw new Error("Neon staging dispatch requires a ready, approval-enabled executive-visuals-staging runtime.");
   }
-  if(typeof canWriteProject!=="function")throw new Error("Neon staging dispatch requires the authenticated project authorization boundary.");
+  if(typeof canWriteProject!=="function"&&typeof authorizeProjectWrite!=="function")throw new Error("Neon staging dispatch requires the authenticated project authorization boundary.");
+  async function canActorWriteProject(ownerId,projectId){
+    if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId,projectId})===true;
+    return await canWriteProject(ownerId,projectId)===true;
+  }
 
   async function submit({approvalId,ownerId}={}){
     if(!UUID.test(String(approvalId||""))||!UUID.test(String(ownerId||""))){
@@ -60,7 +65,7 @@ export function createNeonStagingApplicationDispatch({
     if(!local)return {status:404,body:{error:{code:"VIDEO_APPROVAL_NOT_FOUND",message:"Production approval not found."}}};
     if(!local.project_id)return {status:422,body:{error:{code:"VIDEO_APPROVAL_PROJECT_REQUIRED",message:"Neon staging generation requires an approved production attached to a project."}}};
     let allowed=false;
-    try{allowed=canWriteProject(ownerId,local.project_id)===true;}catch{}
+    try{allowed=await canActorWriteProject(ownerId,local.project_id);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     const replay=local.status==="consumed";
     if(!replay&&local.status!=="approved_pending_submission"){
@@ -104,7 +109,7 @@ export function createNeonStagingApplicationDispatch({
       }
       const changed=db.prepare("UPDATE video_generation_approvals SET status='consumed',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND owner_id=? AND status='approved_pending_submission'").run(local.id,ownerId);
       if(changed.changes===1){
-        audit(ownerId,"video_generation.neon_staging_jobs_enqueued","video_generation_approval",local.id,
+        await audit(ownerId,"video_generation.neon_staging_jobs_enqueued","video_generation_approval",local.id,
           {jobCount:jobs.length,jobIds:jobs.map(job=>job.jobId),requestHash:local.request_hash},local.project_id);
       }
       return {status:replay?200:202,body:{
@@ -118,6 +123,52 @@ export function createNeonStagingApplicationDispatch({
       const status=detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"||detail.code==="VIDEO_APPROVAL_SNAPSHOT_MISMATCH"?409:
         detail.code==="VIDEO_REPOSITORY_TIMEOUT"?503:502;
       return {status,body:{error:detail,providerRequestsSubmitted:false,backend:"neon-postgres"}};
+    }
+  }
+
+  async function getApprovalStatus({approvalId,ownerId}={}){
+    if(!UUID.test(String(approvalId||""))||!UUID.test(String(ownerId||""))){
+      return {status:400,body:{error:{code:"VIDEO_APPROVAL_ID_INVALID",message:"A valid approval and authenticated account are required."}}};
+    }
+    const local=db.prepare("SELECT project_id FROM video_generation_approvals WHERE id=? AND owner_id=?").get(approvalId,ownerId);
+    if(!local)return {status:404,body:{error:{code:"VIDEO_APPROVAL_NOT_FOUND",message:"Production approval not found."}}};
+    if(!local.project_id)return {status:422,body:{error:{code:"VIDEO_APPROVAL_PROJECT_REQUIRED",message:"This production approval is not attached to a project."}}};
+    let allowed=false;
+    try{
+      if(typeof authorizeProjectRead==="function")allowed=await authorizeProjectRead({actorId:ownerId,projectId:local.project_id})===true;
+      else if(typeof authorizeProjectWrite==="function")allowed=await authorizeProjectWrite({ownerId,projectId:local.project_id})===true;
+      else allowed=await canWriteProject(ownerId,local.project_id)===true;
+    }catch{}
+    if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or read access required."}}};
+    if(typeof runtime.videoApprovals?.approvals?.get!=="function"){
+      return {status:503,body:{error:{code:"VIDEO_APPROVAL_STATUS_UNAVAILABLE",message:"Per-shot approval status is not available in this Neon runtime."}}};
+    }
+    try{
+      const approval=await runtime.videoApprovals.approvals.get(approvalId,{ownerId,projectId:local.project_id});
+      if(!approval||approval.id!==approvalId||approval.ownerId!==ownerId||approval.projectId!==local.project_id||
+         !Array.isArray(approval.shots)){
+        throw fail("The scoped Neon approval receipt could not be verified.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
+      }
+      return {status:200,body:{
+        backend:"neon-postgres",
+        approval:{id:approval.id,projectId:approval.projectId,status:approval.status,requestHash:approval.requestHash,
+          currency:approval.currency,quotedAmountMicros:approval.quotedAmountMicros,budgetCeilingMicros:approval.budgetCeilingMicros,
+          shotCount:approval.shots.length},
+        shots:approval.shots.map((shot,index)=>({
+          approvalId:approval.id,shotIndex:index,shotId:typeof shot.id==="string"?shot.id:null,
+          storyboardShotId:shot.storyboardShotId||null,provider:shot.provider,model:shot.model,
+          jobId:shot.jobId||null,status:shot.status,providerTaskId:shot.providerTaskId||null,
+          outputAssetIds:Array.isArray(shot.outputAssetIds)?shot.outputAssetIds:[],
+          actualAmountMicros:shot.actualAmountMicros??null,actualCredits:shot.actualCredits??null,
+          currency:shot.currency||null,costEvidenceReference:shot.costEvidenceReference||null,
+          errorCode:typeof shot.error?.code==="string"?shot.error.code:null,
+          startedAt:shot.startedAt||null,completedAt:shot.completedAt||null
+        })),
+        readOnly:true
+      }};
+    }catch(error){
+      const detail=safeError(error);
+      return {status:detail.code==="VIDEO_REPOSITORY_TIMEOUT"?503:502,body:{error:detail,readOnly:true,backend:"neon-postgres"}};
     }
   }
 
@@ -136,7 +187,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:409,body:{error:{code:"VIDEO_JOB_NOT_CANCELLABLE",message:"Only project-scoped video generation jobs can be cancelled here."}}};
     }
     let allowed=false;
-    try{allowed=await canWriteProject(ownerId,job.projectId)===true;}catch{}
+    try{allowed=await canActorWriteProject(ownerId,job.projectId);}catch{}
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
     let receipt;
     try{receipt=await runtime.queue.cancelQueuedVideoJob(jobId,ownerId);}
@@ -198,5 +249,18 @@ export function createNeonStagingApplicationDispatch({
     }
   }
 
-  return Object.freeze({submit,submitWorkflowNode,cancelJob});
+  const workflowExecutions=runtime.workflowExecutionApplication||
+    (runtime.workflowExecutions&&typeof runtime.workflowQuoteService==="function"
+      ?createNeonWorkflowExecutionApplication({
+        repository:runtime.workflowExecutions,
+        authorizeProjectWrite:({actorId,projectId})=>canActorWriteProject(actorId,projectId),
+        authorizeProjectRead:authorizeProjectRead||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+        authorizeProjectApproval:authorizeProjectApproval||(({actorId,projectId})=>canActorWriteProject(actorId,projectId)),
+        quoteWorkflow:runtime.workflowQuoteService,
+        audit,
+        isDispatchReady:async()=> (await runtime.checkReadiness())?.workflowExecution?.dispatchReady===true
+      })
+      :null);
+
+  return Object.freeze({submit,submitWorkflowNode,getApprovalStatus,cancelJob,workflowExecutions});
 }

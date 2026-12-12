@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {createNeonWorkflowProviderCostEstimator} from "../neon-workflow-provider-cost-estimator.mjs";
+
+const now=()=>new Date("2026-12-03T12:00:00.000Z");
+const fingerprint=createHash("sha256").update("Runway Dev official pricing checked 2026-12-02").digest("hex");
+const runwayCard={
+ provider:"runway",model:"seedance2_5",currency:"USD",rateCardVersion:"2026-12-02.1",
+ billingUnit:"video_second",videoSecondMinor:68,effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,
+ sourceType:"provider_pricing",sourceReference:"Runway Dev official Seedance 2.5 API pricing",
+ sourceUrl:"https://dev.runway.com/pricing",sourceCheckedAt:"2026-12-02T10:00:00.000Z",
+ sourceFingerprint:fingerprint,verificationStatus:"source_linked",
+ pricingDimensions:{referenceVideoSecondMinor:34,minGenerationMinor:80}
+};
+function fixture({card=runwayCard,description=null,clock=now,maxSourceAgeDays=30}={}){
+ const calls=[];
+ const estimator=createNeonWorkflowProviderCostEstimator({
+  now:clock,maxSourceAgeDays,
+  describeNode:async context=>description??({provider:"runway",model:"seedance2_5",currency:"USD",
+   request:{model:"seedance2_5",duration:5,ratio:"1920:1080",prompt:"cinematic"},
+   usage:{outputVideoSeconds:5,referenceVideoSeconds:5}}),
+  resolveRateCard:async input=>{calls.push(input);return card;}
+ });
+ return{estimator,calls};
+}
+
+test("uses current source-linked rate cards and prices output plus reference video exactly",async()=>{
+ const f=fixture();
+ const result=await f.estimator({nodeId:"video"});
+ assert.equal(result.estimatedAmount,"5.100000");
+ assert.equal(result.pricingEvidence.totalMinor,510);
+ assert.equal(result.pricingEvidence.subtotalMinor,510);
+ assert.equal(result.pricingEvidence.minimumGenerationMinor,80);
+ assert.equal(result.pricingEvidence.rateCardVersion,"2026-12-02.1");
+ assert.equal(result.pricingEvidence.sourceFingerprint,fingerprint);
+ assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["outputVideoSeconds","referenceVideoSeconds"]);
+ assert.deepEqual(f.calls,[{provider:"runway",model:"seedance2_5",currency:"USD",at:"2026-12-03T12:00:00.000Z"}]);
+});
+
+test("applies a per-generation minimum when measured usage is below it",async()=>{
+ const f=fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:1}}});
+ const result=await f.estimator();
+ assert.equal(result.estimatedAmount,"0.800000");
+ assert.equal(result.pricingEvidence.subtotalMinor,68);
+ assert.equal(result.pricingEvidence.totalMinor,80);
+});
+
+test("supports integer token and image rates without floating-point undercharging",async()=>{
+ const card={...runwayCard,provider:"google",model:"image-model",billingUnit:"mixed",videoSecondMinor:null,
+  inputPerMillionMinor:1,outputPerMillionMinor:2,imageUnitMinor:7,
+  pricingDimensions:{minGenerationMinor:0}};
+ const f=fixture({card,description:{provider:"google",model:"image-model",request:{model:"image-model"},usage:{inputTokens:1000001,outputTokens:1000001,imageCount:2}}});
+ const result=await f.estimator();
+ assert.equal(result.estimatedAmount,"0.190000");
+ assert.equal(result.pricingEvidence.totalMinor,19);
+});
+
+test("fails closed when rate card is missing, stale, not effective or scope-mismatched",async()=>{
+ await assert.rejects(fixture({card:null}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_NOT_FOUND");
+ await assert.rejects(fixture({card:{...runwayCard,sourceCheckedAt:"2026-10-01T00:00:00.000Z"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_SOURCE_STALE");
+ await assert.rejects(fixture({card:{...runwayCard,effectiveFrom:"2026-12-04T00:00:00.000Z"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_NOT_EFFECTIVE");
+ await assert.rejects(fixture({card:{...runwayCard,model:"another-model"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_SCOPE_MISMATCH");
+});
+
+test("rejects unsigned or mismatched pricing evidence and unsupported currencies",async()=>{
+ await assert.rejects(fixture({card:{...runwayCard,sourceFingerprint:"bad"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_EVIDENCE_INVALID");
+ await assert.rejects(fixture({card:{...runwayCard,verificationStatus:"admin_attested"}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_EVIDENCE_INVALID");
+ await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",currency:"EUR",request:{model:"seedance2_5"},usage:{outputVideoSeconds:5}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_SCOPE_MISMATCH");
+});
+
+test("rejects missing billing dimensions, malformed usage and zero-cost quotes",async()=>{
+ await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{audioSeconds:5}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_DIMENSION_MISSING");
+ await assert.rejects(fixture({description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:-1}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_USAGE_INVALID");
+ await assert.rejects(fixture({card:{...runwayCard,videoSecondMinor:0,pricingDimensions:{minGenerationMinor:0}},description:{provider:"runway",model:"seedance2_5",request:{model:"seedance2_5"},usage:{outputVideoSeconds:1}}}).estimator(),e=>e.code==="WORKFLOW_RATE_CARD_COST_ZERO");
+});
+
+test("returns null for explicitly non-billable workflow nodes and never calls a provider",async()=>{
+ const f=fixture({description:null});
+ const estimator=createNeonWorkflowProviderCostEstimator({describeNode:async()=>null,resolveRateCard:async()=>{throw new Error("Must not resolve a card.");},now});
+ assert.equal(await estimator({nodeId:"prompt"}),null);
+ assert.equal(f.calls.length,0);
+});
+
+test("requires source freshness bounds and trusted resolver callbacks",()=>{
+ assert.throws(()=>createNeonWorkflowProviderCostEstimator({}),/trusted workflow-node descriptor/);
+ assert.throws(()=>createNeonWorkflowProviderCostEstimator({describeNode:async()=>null}),/rate-card resolver/);
+ assert.throws(()=>createNeonWorkflowProviderCostEstimator({describeNode:async()=>null,resolveRateCard:async()=>null,maxSourceAgeDays:0}),/freshness/);
+});

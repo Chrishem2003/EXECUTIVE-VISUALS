@@ -1,8 +1,5 @@
-const ADMIN_EMAILS_ENV="ADMIN_EMAILS";
-export function isPlatformAdministrator(user,env=process.env){
- const allowed=new Set(String(env[ADMIN_EMAILS_ENV]||env.AI_UPSCALE_ADMIN_EMAILS||"").split(",").map(value=>value.trim().toLowerCase()).filter(Boolean));
- return Boolean(user?.email&&allowed.has(String(user.email).trim().toLowerCase()));
-}
+import { isPlatformAdministrator } from "./owner-admin-security.mjs";
+export { isPlatformAdministrator } from "./owner-admin-security.mjs";
 const boundedLimit=value=>{const parsed=value===null||value===undefined||value===""?100:Number(value);return Math.max(1,Math.min(200,Number.isFinite(parsed)?Math.trunc(parsed):100));};
 export function getAdminOperationsOverview(db,{authMode="unknown",dataPersistence="unknown",persistentDataRequired=false,now=Date.now()}={}){
  const counts=db.prepare("SELECT (SELECT COUNT(*) FROM users) AS users,(SELECT COUNT(*) FROM projects) AS projects,(SELECT COUNT(*) FROM assets WHERE deleted_at IS NULL) AS assets,(SELECT COUNT(*) FROM jobs) AS jobs").get();
@@ -26,12 +23,12 @@ export function getAdminOperationsOverview(db,{authMode="unknown",dataPersistenc
 function escapeLikeQuery(value){return String(value||"").trim().slice(0,120).replace(/[\\%_]/g,"\\$&");}
 export function listAdminOperationUsers(db,{query="",limit=100}={}){
  const q=escapeLikeQuery(query),n=boundedLimit(limit);
- return db.prepare(`SELECT u.id,u.email,u.auth_source,u.created_at,
+ return db.prepare(`SELECT u.id,u.email,u.auth_source,u.created_at,COALESCE(c.is_disabled,0) AS is_disabled,c.reason AS access_reason,c.changed_at AS access_changed_at,
  (SELECT COUNT(*) FROM projects p WHERE p.owner_id=u.id) AS projects,
  (SELECT COUNT(*) FROM jobs j WHERE j.owner_id=u.id) AS jobs,
  (SELECT COUNT(*) FROM model_usage_events m WHERE m.owner_id=u.id AND m.created_at>=?) AS usage30d
- FROM users u WHERE (?='' OR u.email LIKE '%'||?||'%' ESCAPE '\\' OR u.id LIKE '%'||?||'%' ESCAPE '\\')
- ORDER BY u.created_at DESC LIMIT ?`).all(new Date(Date.now()-30*24*60*60*1000).toISOString(),q,q,q,n).map(row=>({id:row.id,email:row.email,authSource:row.auth_source,createdAt:row.created_at,projects:Number(row.projects||0),jobs:Number(row.jobs||0),usage30d:Number(row.usage30d||0)}));
+ FROM users u LEFT JOIN user_access_controls c ON c.user_id=u.id WHERE (?='' OR u.email LIKE '%'||?||'%' ESCAPE '\\' OR u.id LIKE '%'||?||'%' ESCAPE '\\')
+ ORDER BY u.created_at DESC LIMIT ?`).all(new Date(Date.now()-30*24*60*60*1000).toISOString(),q,q,q,n).map(row=>({id:row.id,email:row.email,authSource:row.auth_source,createdAt:row.created_at,projects:Number(row.projects||0),jobs:Number(row.jobs||0),usage30d:Number(row.usage30d||0),accessDisabled:Number(row.is_disabled||0)===1,accessReason:row.access_reason||"",accessChangedAt:row.access_changed_at||null}));
 }
 export function listAdminOperationJobs(db,{limit=100,now=Date.now()}={}){
  return db.prepare(`SELECT j.id,u.email,j.job_type,j.status,j.progress,j.attempt_count,j.created_at,j.updated_at,j.completed_at,j.lease_expires_at,j.lease_heartbeat_at
@@ -149,4 +146,27 @@ export function buildAdminProviderReadinessSummary(providers){
   summary.qualityVerifiedModels+=models.filter(model=>model?.qualityVerified===true).length;
  }
  return summary;
+}
+
+export function setAdminUserAccess(db,{actorId,targetUserId,disabled,reason,now=()=>new Date().toISOString()}={}){
+ const actor=String(actorId||"").trim(),target=String(targetUserId||"").trim(),note=String(reason||"").trim();
+ if(!actor||!target||actor===target)throw Object.assign(new Error("The owner cannot suspend their own account."),{code:"ADMIN_SELF_LOCKOUT_DENIED",status:400});
+ if(typeof disabled!=="boolean")throw Object.assign(new Error("An explicit enabled or disabled state is required."),{code:"ADMIN_ACCESS_STATE_INVALID",status:400});
+ if(note.length<3||note.length>500)throw Object.assign(new Error("Provide an audit reason between 3 and 500 characters."),{code:"ADMIN_ACCESS_REASON_INVALID",status:400});
+ const exists=db.prepare("SELECT id FROM users WHERE id=?").get(target);
+ if(!exists)throw Object.assign(new Error("Account not found."),{code:"ADMIN_USER_NOT_FOUND",status:404});
+ const changedAt=now();
+ db.prepare("INSERT INTO user_access_controls(user_id,is_disabled,reason,changed_by,changed_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET is_disabled=excluded.is_disabled,reason=excluded.reason,changed_by=excluded.changed_by,changed_at=excluded.changed_at")
+  .run(target,disabled?1:0,note,actor,changedAt);
+ return {userId:target,disabled,reason:note,changedAt};
+}
+
+ 
+export function listAdminOperationSessions(db,{limit=100,now=Date.now()}={}){
+ return db.prepare(`SELECT s.user_id,u.email,s.created_at,s.access_expires_at,s.expires_at
+ FROM supabase_sessions s LEFT JOIN users u ON u.id=s.user_id
+ WHERE s.expires_at>? ORDER BY s.created_at DESC LIMIT ?`).all(new Date(now).toISOString(),boundedLimit(limit)).map(row=>({
+  userId:String(row.user_id),email:String(row.email||"Unknown account"),
+  createdAt:row.created_at,accessExpiresAt:row.access_expires_at,expiresAt:row.expires_at
+ }));
 }

@@ -1,4 +1,5 @@
 import { apiRequest } from "../core/api";
+import { uploadNeonWorkflowFile } from "./neon-workflow-asset-client";
 import { createEmptyWorkflow, planWorkflowExecution, validateWorkflow, type MediaPortType, type WorkflowEdge, type WorkflowGraph, type WorkflowNode, type WorkflowNodeKind, type WorkflowPort } from "../core/workflow";
 import { createTranscriptionCaptionWorkflow, createVideoCaptionLocalizationWorkflow } from "../core/workflow-templates";
 import { getVideoWorkflowModelOptions, isVideoWorkflowModelReleaseBlocked } from "../core/video-workflow-model-policy.mjs";
@@ -11,8 +12,8 @@ type WorkflowRunSummary={id:string;status:string;created_at?:string;updated_at?:
 type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null};
 type WorkflowRunNode={node_id:string;status:string;error?:{code?:string;message?:string}|null;output?:{videoQuote?:{quoteId:string;requestId:string;requestHash:string;provider?:string;model?:string;operation?:string;routedProvider?:string;routedModel:string;configId?:string;estimatedCredits?:number;estimatedAmount:number;currency:string;pricingSource?:string;pricingUrl?:string;expiresAt:string;paidExecutionEnabled:boolean;cloudNode:WorkflowNode;cloudValues:Record<string,unknown>};cloudJobId?:string;status?:string;quoteId?:string;approvedMaxAmount?:number;actualAmount?:number;currency?:string;assetId?:string;asset?:string;video?:string;assetIds?:string[];provider?:string;model?:string;mimeType?:string;cloudAssetIds?:string[];assetProvenance?:Array<{assetId:string;status:string;present:boolean|null;valid:boolean;trusted:boolean;validationState:string|null;findings:string[]}>;durationSeconds?:number;transcript?:string;segments?:Array<{start:number;end:number;text:string}>;words?:Array<{start:number;end:number;word:string}>;wordCount?:number;wordLevel?:boolean;language?:string;duration?:number;subtitleAssetId?:string;cueCount?:number;sha256?:string}|null};
 type VideoCostEstimate={available:boolean;estimated:boolean;reason?:string;provider?:string;model?:string;currency?:string;amount?:number;billableSeconds?:number;breakdown?:{video:number;audio:number;references:number;minimumApplied:number};pricing?:{sourceUrl:string;observedAt:string;expiresAt:string};disclaimer?:string};
-const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[]}={
- graph:null,workflows:[],serverRevision:0,status:"loading",message:"Loading workflow canvas…",selectedNode:"",plan:"",latestRunId:"",runStatus:"",runNodes:[],workflowRuns:[],costEstimate:null,assets:[]
+const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];productionPolicies:Array<{policyId:string;version:string;objective:string;status:string}>;costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[];workflowAssets:WorkflowAsset[];workflowAssetError:string;workflowUploadBusy:boolean;workflowUploadProgress:number;workflowUploadFileName:string;workflowUploadController:AbortController|null}={
+ graph:null,workflows:[],serverRevision:0,status:"loading",message:"Loading workflow canvas…",selectedNode:"",plan:"",latestRunId:"",runStatus:"",runNodes:[],workflowRuns:[],productionPolicies:[],costEstimate:null,assets:[],workflowAssets:[],workflowAssetError:"",workflowUploadBusy:false,workflowUploadProgress:0,workflowUploadFileName:"",workflowUploadController:null
 };
 const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const port=(id:string,type:MediaPortType,required=false,multiple=false):WorkflowPort=>({id,label:id,type,required,multiple});
@@ -78,12 +79,40 @@ function renderCanvas(){
  return '<div class="wf-canvas-scroll"><div id="wf-canvas" class="wf-canvas">'+renderGraphSvg()+state.graph.nodes.map(renderNode).join("")+'</div></div>';
 }
 function renderUploadAssetField(selected:WorkflowNode){
- if(selected.kind!=="upload"||!state.graph?.nodes.some(item=>item.kind==="voice.transcribe"))return "";
- const isVideoSource=state.graph.nodes.some(item=>item.kind==="video.extract-audio");
- const label=isVideoSource?"Private source video asset ID":"Private audio asset ID";
- const placeholder=isVideoSource?"Paste an existing private video asset ID":"Paste an existing private audio asset ID";
- const guidance=isVideoSource?"The workflow extracts audio locally before transcription. The server rechecks video ownership and media type.":"Use an audio asset you own. The server rechecks ownership and verifies its checksum before transcription.";
- return '<label>'+label+'</label><input name="sourceAssetId" value="'+esc(selected.config.assetId||"")+'" maxlength="128" placeholder="'+placeholder+'" required><p>'+guidance+'</p>';
+ if(selected.kind!=="upload"&&selected.kind!=="reference")return "";
+ const downstream=state.graph?.edges.filter(edge=>edge.sourceNodeId===selected.id).map(edge=>state.graph?.nodes.find(node=>node.id===edge.targetNodeId)?.kind)||[];
+ const isVideoSource=downstream.includes("video.extract-audio");
+ const isAudioSource=downstream.includes("voice.transcribe")&&!isVideoSource;
+ const allowed=selected.kind==="reference"?state.workflowAssets:
+  isVideoSource?state.workflowAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/")):
+  isAudioSource?state.workflowAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("audio/")):state.workflowAssets;
+ const label=selected.kind==="reference"?"Private reference asset":isVideoSource?"Private source video":isAudioSource?"Private source audio":"Private workflow asset";
+ const selectedId=String(selected.config.assetId||"");
+ const picker=allowed.length
+  ?'<label>Choose from this project\'s verified Neon library<select name="workflowAssetPicker"><option value="">Select a private asset…</option>'+allowed.map(asset=>'<option value="'+esc(asset.id)+'" '+(asset.id===selectedId?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+(asset.size/1024/1024).toFixed(2)+' MiB</option>').join("")+'</select></label>'
+  :'<p class="wf-asset-library-empty">'+(state.workflowAssetError?esc(state.workflowAssetError):"No compatible verified Neon assets are available yet. Upload a file below to add it to this project's private library.")+'</p>';
+ const placeholder=isVideoSource?"Private video asset ID":isAudioSource?"Private audio asset ID":"Private workflow asset ID";
+ const guidance=isVideoSource?"The video is verified in the private Neon registry before audio extraction.":isAudioSource?"The audio is verified in the private Neon registry before transcription.":"The server rechecks owner, project, ready state, object integrity and media type before using this reference.";
+ const uploadPanel=state.graph?.projectId
+  ?'<div class="wf-neon-upload"><label>Upload a new private asset<input type="file" name="workflowAssetFile" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,video/x-matroska,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,application/pdf,text/plain,text/vtt,application/json" '+(state.workflowUploadBusy?"disabled":"")+'></label><button type="button" class="secondary" data-wf-action="upload-workflow-asset" '+(state.workflowUploadBusy?"disabled":"")+'>Upload to this project\'s private library</button>'+(state.workflowUploadBusy?'<div class="wf-upload-progress" role="status"><progress id="wf-asset-upload-progress" max="100" value="'+state.workflowUploadProgress+'"></progress><span id="wf-asset-upload-progress-label">'+Math.round(state.workflowUploadProgress)+'% · '+esc(state.workflowUploadFileName)+'</span><button type="button" class="secondary" data-wf-action="cancel-workflow-asset-upload">Cancel upload</button></div>':"")+'</div>'
+  :'<p class="wf-asset-library-empty">Save this workflow into a project before uploading private assets.</p>';
+ return '<section class="wf-private-asset-picker"><b>'+label+'</b>'+picker+'<label>Or enter an existing private asset ID<input name="sourceAssetId" value="'+esc(selectedId)+'" maxlength="160" placeholder="'+placeholder+'"></label><p>'+guidance+'</p>'+uploadPanel+'</section>';
+}
+async function loadWorkflowAssetLibrary(projectId:string,isCurrent:()=>boolean=()=>true){
+ state.workflowAssets=[];state.workflowAssetError="";
+ if(!projectId)return;
+ try{
+  const response=await apiRequest<{assets:Array<{id:string;projectId:string;mediaType:string;byteSize:number;originalName:string;state?:string}>}>(
+   "/api/cloud/workflow-assets?projectId="+encodeURIComponent(projectId)+"&limit=100");
+  if(!isCurrent())return;
+  state.workflowAssets=(Array.isArray(response.assets)?response.assets:[])
+   .filter(asset=>asset.projectId===projectId&&(!asset.state||asset.state==="ready"))
+   .map(asset=>({id:asset.id,projectId:asset.projectId,name:asset.originalName,mediaType:asset.mediaType,size:asset.byteSize}));
+ }catch(error){
+  if(!isCurrent())return;
+  state.workflowAssets=[];
+  state.workflowAssetError=error instanceof Error?error.message:"The private Neon workflow asset library could not be loaded.";
+ }
 }
 function renderVideoWorkflowConfig(selected:WorkflowNode){
  const config=selected.config||{};
@@ -105,12 +134,17 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const draftEnabled=provider==="runway"&&model==="seedance2_5"&&operation==="generate";
  const durationMin=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model.startsWith("kling3.0_")?3:2;
  const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
- const keyframeAssetIds=Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.join(", "):"";
- const keyframeIndexes=Array.isArray(config.keyframeIndexes)?config.keyframeIndexes.join(", "):"";
+ const selectedKeyframeAssetIds=operation==="edit"&&Array.isArray(config.editKeyframeAssetIds)?config.editKeyframeAssetIds:Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds:[];
+ const keyframeAssetIds=selectedKeyframeAssetIds.join(", ");
+ const selectedKeyframeIndexes=operation==="edit"&&Array.isArray(config.editKeyframeIndexes)?config.editKeyframeIndexes:Array.isArray(config.keyframeIndexes)?config.keyframeIndexes:[];
+ const keyframeIndexes=selectedKeyframeIndexes.join(", ");
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
- const videoAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
- const imageAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
- const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
+ const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()):state.assets;
+ const neonAssetIds=new Set(state.workflowAssets.map(asset=>asset.id));
+ const assetSourceLabel=(asset:WorkflowAsset)=>neonAssetIds.has(asset.id)?"Neon private":"Cloud private";
+ const videoAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
+ const imageAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
+ const selectedKeyframes=new Set(selectedKeyframeAssetIds.map(String));
  const selectedSource=String(config.sourceVideoAssetId||"");
  return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
@@ -119,19 +153,19 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  '<div class="wf-video-provider-grid"><label>Duration / output duration · seconds<input name="videoDuration" type="number" min="'+durationMin+'" max="'+durationMax+'" step="1" value="'+esc(config.durationSeconds??5)+'"></label><label>Aspect ratio<select name="videoAspectRatio">'+["16:9","9:16","1:1","4:3","3:4","21:9"].map(value=>'<option value="'+value+'" '+(String(config.aspectRatio||"16:9")===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label></div>'+
  '<label>Output resolution<select name="videoResolution">'+resolutions.map(value=>'<option value="'+value+'" '+(selectedResolution===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+
  (provider==="runway"&&model==="seedance2_5"&&!modelReleaseBlocked?'<div data-wf-draft-enhancement '+(draftEnhancement?"":"hidden")+'><label>Completed Seedance draft cloud job ID<input name="sourceDraftJobId" value="'+esc(config.sourceDraftJobId||"")+'" maxlength="160" '+(draftEnhancement?"":"disabled ")+'placeholder="Cloud job ID shown on the succeeded draft node"></label><p>Only a succeeded 480p Seedance draft from this project, owned by you and less than seven days old, can be enhanced. Executive Visuals retrieves its original provider task ID securely and the provider reuses the prompt, references, duration, seed and audio.</p></div>':"")+
- '<label>Choose source video from this project<select name="sourceVideoAssetPicker" '+(!sourceVideoEnabled?"disabled ":"")+'><option value="">Select a private video asset…</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedSource===asset.id?"selected":"")+' >'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
+ '<label>Choose source video from this project<select name="sourceVideoAssetPicker" '+(!sourceVideoEnabled?"disabled ":"")+'><option value="">Select a private video asset…</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedSource===asset.id?"selected":"")+' >'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
  '<label>Or enter private source-video asset ID<input name="sourceVideoAssetId" '+(!sourceVideoEnabled?"disabled ":"")+'value="'+esc(selectedSource)+'" maxlength="160" placeholder="Private project video asset ID"></label>'+
  '<label>Edit strength<select name="editStrength" '+(!luma||operation!=="edit"?"disabled ":"")+'>'+["adhere_1","adhere_2","adhere_3","flex_1","flex_2","flex_3","reimagine_1","reimagine_2","reimagine_3"].map(value=>'<option value="'+value+'" '+(String(config.editStrength||"flex_2")===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+
  '<div class="wf-video-provider-grid"><label>Reframe crop X<input name="sourcePositionX" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="-2" max="2" step="0.01" value="'+esc(position.x_norm??0)+'"></label><label>Reframe crop Y<input name="sourcePositionY" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="-2" max="2" step="0.01" value="'+esc(position.y_norm??0)+'"></label></div>'+
  '<div class="wf-video-provider-grid"><label>Reframe crop width<input name="sourcePositionW" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="0.01" max="2" step="0.01" value="'+esc(position.w_norm??1)+'"></label><label>Reframe crop height<input name="sourcePositionH" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="0.01" max="2" step="0.01" value="'+esc(position.h_norm??1)+'"></label></div>'+
- '<label>Choose first-frame image from this project<select name="startFrameAssetPicker" '+(!startFrameEnabled?"disabled ":"")+'><option value="">No first frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.startFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
+ '<label>Choose first-frame image from this project<select name="startFrameAssetPicker" '+(!startFrameEnabled?"disabled ":"")+'><option value="">No first frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.startFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
  '<label>Or enter private first-frame asset ID<input name="startFrameAssetId" '+(!startFrameEnabled?"disabled ":"")+'value="'+esc(config.startFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
- '<label>Private last-frame asset ID · Generate only<input name="endFrameAssetId" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(config.endFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
- '<label>Choose keyframe images from this project · asset-library order<select name="keyframeAssetPicker" multiple size="5" '+(!luma||operation!=="generate"?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedKeyframes.has(asset.id)?"selected":"")+ '>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
- '<label>Or enter private keyframe asset IDs<input name="keyframeAssetIds" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(keyframeAssetIds)+'" maxlength="12000" placeholder="Paste project image asset IDs, comma-separated"></label>'+
- '<label>Output-frame indexes · match selected asset-library order<input name="keyframeIndexes" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(keyframeIndexes)+'" maxlength="1200" placeholder="e.g. 0, 72, 120"></label>'+
+ '<label>Choose last-frame image from this project · Generate only<select name="endFrameAssetId" '+(!luma||operation!=="generate"?"disabled ":"")+'><option value="">No last frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.endFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
+ '<label>Choose keyframe images from this project · Generate/Edit<select name="keyframeAssetPicker" multiple size="5" '+(!luma||(operation!=="generate"&&operation!=="edit")?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedKeyframes.has(asset.id)?"selected":"")+ '>'+esc(asset.name)+' · '+esc(asset.mediaType)+' · '+assetSourceLabel(asset)+'</option>').join("")+'</select></label>'+
+ '<label>Or enter private keyframe asset IDs<input name="keyframeAssetIds" '+(!luma||(operation!=="generate"&&operation!=="edit")?"disabled ":"")+'value="'+esc(keyframeAssetIds)+'" maxlength="12000" placeholder="Paste project image asset IDs, comma-separated"></label>'+
+ '<label>Output/source-frame indexes · match selected asset-library order<input name="keyframeIndexes" '+(!luma||(operation!=="generate"&&operation!=="edit")?"disabled ":"")+'value="'+esc(keyframeIndexes)+'" maxlength="1200" placeholder="e.g. 0, 72, 120"></label>'+
  '<label class="wf-rights-confirm"><input type="checkbox" name="videoDraft" '+(config.draft===true?'checked':'')+(draftEnabled?'':' disabled')+'> Seedance 2.5 draft preview · fixed 480p, enhance to 1080p (4K requires a full generation)</label>'+
- '<p>Direct Runway models execute through the owner-approved cloud queue. Text, private first-frame and source-video operations are validated against each model profile; Seedance draft previews are billed at 480p. Luma retains its separate generate/edit/reframe contract. Every source asset is revalidated before quote, approval and provider upload.</p>'+
+ '<p>Direct Runway models execute through the owner-approved cloud queue. Text, private first-frame and source-video operations are validated against each model profile; Seedance draft previews are billed at 480p. Luma retains its separate generate/edit/reframe contract. Runway Model Router and Luma Ray 3.2 can use verified Neon workflow assets; direct Runway models retain their existing cloud-media source contract. Every selected source is revalidated before quote, approval and provider upload.</p>'+
  '<label class="wf-rights-confirm"><input type="checkbox" name="rightsConfirmed" '+(config.rightsConfirmed===true?'checked':'')+'> I confirm I have the rights to use every connected source/reference asset.</label>';
 }
 function renderVideoCostEstimate(){
@@ -144,7 +178,7 @@ function renderVideoCostEstimate(){
 export function renderWorkflowWorkspace(){
  const nodes=state.graph?.nodes||[];
  const selected=nodes.find(n=>n.id===state.selectedNode)||nodes[0];
- return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
+ return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><select id="wf-production-policy" aria-label="Published production policy"><option value="">'+(state.productionPolicies.length?"No production policy":"No published policies available")+'</option>'+options(state.productionPolicies.map(policy=>({id:policy.policyId+"|"+policy.version,label:policy.policyId+" · "+policy.version+" · "+policy.objective})),state.graph?.productionPolicy?state.graph.productionPolicy.policyId+"|"+state.graph.productionPolicy.version:"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
  (state.message?'<div class="notice">'+esc(state.message)+'</div>':'')+
  '<div class="wf-layout"><aside class="panel wf-palette"><div class="eyebrow">NODE PALETTE</div><h3>Build a workflow</h3><p>Drag nodes into the canvas, position them, then connect typed ports.</p>'+Object.entries(palette).map(([key,value])=>'<button data-wf-add="'+key+'">＋ '+esc(value.label)+'</button>').join("")+'</aside>'+
  '<section class="panel wf-main"><div class="wf-canvas-heading"><div><div class="eyebrow">VISUAL NODE GRAPH</div><h3>'+(state.graph?esc(state.graph.name||"Untitled workflow"):"Workflow")+'</h3></div><span>'+nodes.length+' nodes · '+(state.graph?.edges.length||0)+' connections</span></div>'+renderCanvas()+
@@ -154,6 +188,11 @@ export function renderWorkflowWorkspace(){
 }
 async function refresh(){
  const list=await apiRequest<{workflows:SavedWorkflow[]}>("/api/workflows");state.workflows=list.workflows;
+ try{
+  const response=await apiRequest<{policies:Array<{policyId:string;version:string;objective:string;status:string}>}>("/api/production-routing/policies?status=published&limit=200");
+  state.productionPolicies=(Array.isArray(response.policies)?response.policies:[]).filter(policy=>policy.status==="published");
+ }catch{state.productionPolicies=[];}
+
  if(state.graph&&state.workflows.some(w=>w.id===state.graph?.id)){
   const current=await apiRequest<{workflow:SavedWorkflow}>("/api/workflows/"+state.graph.id);
   state.graph=current.workflow.graph||null;state.serverRevision=current.workflow.revision;
@@ -170,7 +209,8 @@ async function refresh(){
  if(state.graph?.projectId){
   try{const assetResponse=await apiRequest<{assets:WorkflowAsset[]}>("/api/assets?projectId="+encodeURIComponent(state.graph.projectId));state.assets=assetResponse.assets.filter(asset=>asset.projectId===state.graph?.projectId);}
   catch{state.assets=[];}
- }
+  await loadWorkflowAssetLibrary(String(state.graph.projectId||""));
+ }else{state.workflowAssets=[];state.workflowAssetError="";}
  const runs=await apiRequest<{runs:WorkflowRunSummary[]}>("/api/workflows/"+state.graph!.id+"/runs");
  state.workflowRuns=normalizeWorkflowRunHistory(runs.runs);state.latestRunId=getLatestWorkflowRunId(state.workflowRuns);
  if(state.latestRunId)await loadRun();else{state.runStatus="";state.runNodes=[];}
@@ -225,7 +265,7 @@ let workflowSelectionEpoch=0;
 async function selectWorkflow(workflowId:string){
  const epoch=++workflowSelectionEpoch;
  if(runPollTimer!==null){clearTimeout(runPollTimer);runPollTimer=null;}
- state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];state.assets=[];state.costEstimate=null;state.plan="";
+ state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];state.assets=[];state.workflowAssets=[];state.workflowAssetError="";state.costEstimate=null;state.plan="";
  state.status="loading";state.message="Loading selected workflow and its latest run…";paint();
  try{
   const response=await apiRequest<{workflow:SavedWorkflow}>("/api/workflows/"+encodeURIComponent(workflowId));
@@ -239,7 +279,8 @@ async function selectWorkflow(workflowId:string){
     if(epoch!==workflowSelectionEpoch)return;
     state.assets=assets.assets.filter(asset=>asset.projectId===projectId);
    }catch{if(epoch===workflowSelectionEpoch)state.assets=[];}
-  }
+   await loadWorkflowAssetLibrary(projectId,()=>epoch===workflowSelectionEpoch);
+  }else{state.workflowAssets=[];state.workflowAssetError="";}
   const runs=await apiRequest<{runs:Array<{id:string;status:string}>}>("/api/workflows/"+encodeURIComponent(workflowId)+"/runs");
   if(epoch!==workflowSelectionEpoch)return;
   state.workflowRuns=normalizeWorkflowRunHistory(runs.runs);state.latestRunId=getLatestWorkflowRunId(state.workflowRuns);
@@ -262,7 +303,7 @@ async function persist(){
 async function createNew(){
  const graph=createEmptyWorkflow("","local-workflow");
  const created=await apiRequest<{workflow:SavedWorkflow}>("/api/workflows",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"Untitled workflow",graph})});
- state.graph=created.workflow.graph||graph;state.serverRevision=created.workflow.revision;state.workflows.unshift(created.workflow);state.selectedNode="";state.plan="";state.costEstimate=null;state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];state.message="New workflow created.";paint();
+ state.graph=created.workflow.graph||graph;state.serverRevision=created.workflow.revision;state.workflows.unshift(created.workflow);state.selectedNode="";state.plan="";state.costEstimate=null;state.assets=[];state.workflowAssets=[];state.workflowAssetError="";state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];state.message="New workflow created.";paint();
 }
 export async function initWorkflowWorkspace(){
  try{await refresh();}catch(error){state.status=error instanceof Error&&error.message.includes("Sign in")?"auth":"offline";state.message=error instanceof Error?error.message:"Workflow service unavailable.";}
@@ -276,6 +317,47 @@ export async function refreshWorkflowWorkspace(message=""){
 
 function paint(){const root=document.querySelector<HTMLElement>("#workflow-workspace");if(root)root.outerHTML=renderWorkflowWorkspace();}
 async function action(actionName:string,actionElement?:HTMLElement){
+ if(actionName==="upload-workflow-asset"){
+  const projectId=String(state.graph?.projectId||"");
+  const input=document.querySelector<HTMLInputElement>('#wf-config-form [name="workflowAssetFile"]');
+  const file=input?.files?.[0];
+  if(!projectId){state.message="Save this workflow into a project before uploading private assets.";paint();return;}
+  if(!file){state.message="Choose a file before starting the private upload.";paint();return;}
+  if(state.workflowUploadBusy)return;
+  if(file.size<1||file.size>262144000){state.message="Choose a non-empty file no larger than 250 MiB.";paint();return;}
+  const supported=new Set(["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","video/x-matroska","audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","application/pdf","text/plain","text/vtt","application/json"]);
+  if(!supported.has(file.type.toLowerCase())){state.message="This file type is not supported by the private Neon asset library.";paint();return;}
+  const controller=new AbortController();
+  state.workflowUploadBusy=true;state.workflowUploadProgress=0;state.workflowUploadFileName=file.name;state.workflowUploadController=controller;
+  state.message="Preparing a private upload reservation for "+file.name+"…";paint();
+  try{
+   const result=await uploadNeonWorkflowFile({file,projectId,signal:controller.signal,onProgress:(uploaded,total)=>{
+    state.workflowUploadProgress=total>0?Math.min(100,uploaded/total*100):0;
+    const progress=document.querySelector<HTMLProgressElement>("#wf-asset-upload-progress");
+    if(progress)progress.value=state.workflowUploadProgress;
+    const label=document.querySelector<HTMLElement>("#wf-asset-upload-progress-label");
+    if(label)label.textContent=Math.round(state.workflowUploadProgress)+"% · "+file.name;
+   }});
+   if(state.graph?.projectId===projectId)await loadWorkflowAssetLibrary(projectId);
+   state.message="Private asset uploaded and verified in the Neon project library (asset "+result.assetId+"). Select it from the verified asset picker and apply the node configuration.";
+  }catch(error){
+   const failure=error as Error&{code?:string};
+   state.message=failure.name==="AbortError"
+    ?"Upload cancelled. The server was asked to cancel the reservation and clean up any partial object."
+    :failure.code==="WORKFLOW_ASSET_UPLOAD_NOT_READY"
+     ?"Private asset uploads are blocked until isolated Neon staging storage acceptance and readiness checks pass."
+     :failure.code==="WORKFLOW_ASSET_STORAGE_PUT_FAILED"
+      ?"The browser could not complete the Neon upload. Check exact-origin bucket CORS and the staging storage endpoint; the reservation was cancelled and cleanup requested."
+      :failure.message||"Private asset upload failed. Refresh the project library before retrying.";
+  }finally{
+   state.workflowUploadBusy=false;state.workflowUploadProgress=0;state.workflowUploadFileName="";state.workflowUploadController=null;paint();
+  }
+  return;
+ }
+ if(actionName==="cancel-workflow-asset-upload"){
+  state.message="Cancelling the private asset upload and requesting durable cleanup…";
+  state.workflowUploadController?.abort();paint();return;
+ }
  if(actionName==="new"){await createNew();return;}
  if(actionName==="template-transcription"){
   if(!state.graph)return;
@@ -388,7 +470,14 @@ document.addEventListener("submit",event=>{
  }
  if(form.id==="wf-config-form"){
   event.preventDefault();const data=new FormData(form),nodeId=String(data.get("nodeId")),node=state.graph.nodes.find(n=>n.id===nodeId);if(!node)return;
-  try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"&&state.graph.nodes.some(item=>item.kind==="voice.transcribe")){const sourceAssetId=String(data.get("sourceAssetId")||"").trim();if(!sourceAssetId)throw new Error("Enter the private audio asset ID before saving this transcription workflow.");config.assetId=sourceAssetId;}if(node.kind==="video.generate"){
+  try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"||node.kind==="reference"){
+ const pickedAssetId=String(data.get("workflowAssetPicker")||"").trim(),manualAssetId=String(data.get("sourceAssetId")||"").trim();
+ const sourceAssetId=manualAssetId||pickedAssetId;
+ if(!sourceAssetId)throw new Error("Choose a verified private Neon asset or enter its ID before saving this node.");
+ const selectedAsset=state.workflowAssets.find(asset=>asset.id===sourceAssetId);
+ if(selectedAsset&&selectedAsset.projectId!==state.graph.projectId)throw new Error("The selected workflow asset belongs to a different project.");
+ config.assetId=sourceAssetId;
+}if(node.kind==="video.generate"){
  const provider=String(data.get("videoProvider")||"runway"),model=String(data.get("videoModel")||"model-router");
  const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
  const supportedRunway=["model-router","gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
@@ -427,22 +516,31 @@ document.addEventListener("submit",event=>{
     const assetIds=assetText.split(",").map(value=>value.trim()).filter(Boolean);
     const indexes=indexText.split(",").map(value=>value.trim()).filter(Boolean).map(Number);
     if(assetIds.length<1||assetIds.length>64||new Set(assetIds).size!==assetIds.length||indexes.length!==assetIds.length||indexes.some(value=>!Number.isSafeInteger(value)))throw new Error("Enter 1–64 unique private asset IDs and the same number of integer frame indexes.");
-    let previous=-1;
-    for(const index of indexes){if(index<0||index>durationSeconds*24||index<=previous)throw new Error("Frame indexes must be strictly increasing and within the selected clip duration.");previous=index;}
+    if(indexes.some(index=>!Number.isSafeInteger(index)||index<0||index>durationSeconds*24)||new Set(indexes).size!==indexes.length)throw new Error("Generation frame indexes must be unique non-negative positions within the selected output-frame grid.");
     if(config.rightsConfirmed!==true)throw new Error("Confirm source-media rights before saving multi-keyframe inputs.");
     config.keyframeAssetIds=assetIds;config.keyframeIndexes=indexes;
    }else{delete config.keyframeAssetIds;delete config.keyframeIndexes;}
-   delete config.sourceVideoAssetId;delete config.sourcePosition;delete config.editStrength;
+   delete config.sourceVideoAssetId;delete config.sourcePosition;delete config.editStrength;delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;
   }else{
    if(!sourceVideoAssetId)throw new Error("Edit and Reframe require a private source-video asset ID from this project.");
    if(config.rightsConfirmed!==true)throw new Error("Confirm source-media rights before saving an Edit or Reframe operation.");
-   if(startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("Source-video Edit/Reframe cannot be combined with generation frame anchors.");
+   if(startFrameAssetId||endFrameAssetId)throw new Error("Source-video Edit/Reframe cannot be combined with generation first/last-frame anchors.");
    if(operation==="edit"&&![5,10].includes(durationSeconds))throw new Error("Luma Edit quotes currently support the published 5- or 10-second pricing tiers.");
+   if(operation==="reframe"&&(assetText||indexText))throw new Error("Luma Reframe does not accept edit keyframe inputs.");
    if(operation==="reframe"&&config.resolution==="1080p")throw new Error("Luma 1080p Reframe is not enabled until provider account capability is verified.");
    config.sourceVideoAssetId=sourceVideoAssetId;
    delete config.startFrameAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
-   if(operation==="edit"){config.editStrength=String(data.get("editStrength")||"flex_2");delete config.sourcePosition;}
-   else{
+   if(operation==="edit"){
+    config.editStrength=String(data.get("editStrength")||"flex_2");delete config.sourcePosition;
+    if(assetText||indexText){
+     const assetIds=assetText.split(",").map(value=>value.trim()).filter(Boolean);
+     const indexes=indexText.split(",").map(value=>value.trim()).filter(Boolean).map(Number);
+     if(assetIds.length<1||assetIds.length>64||new Set(assetIds).size!==assetIds.length||indexes.length!==assetIds.length||indexes.some(value=>!Number.isSafeInteger(value)))throw new Error("Enter 1–64 unique private edit-keyframe asset IDs and the same number of integer source-frame indexes.");
+     if(indexes.some(index=>!Number.isSafeInteger(index)||index<0)||new Set(indexes).size!==indexes.length)throw new Error("Edit keyframe indexes must be unique non-negative source-frame positions; the worker validates them against the source video probe.");
+     config.editKeyframeAssetIds=assetIds;config.editKeyframeIndexes=indexes;
+    }else{delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;}
+   }
+   else{delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;
     delete config.editStrength;
     const sourcePosition={x_norm:Number(data.get("sourcePositionX")||0),y_norm:Number(data.get("sourcePositionY")||0),w_norm:Number(data.get("sourcePositionW")||1),h_norm:Number(data.get("sourcePositionH")||1)};
     if(!Number.isFinite(sourcePosition.x_norm)||sourcePosition.x_norm< -2||sourcePosition.x_norm>2||!Number.isFinite(sourcePosition.y_norm)||sourcePosition.y_norm< -2||sourcePosition.y_norm>2||!Number.isFinite(sourcePosition.w_norm)||sourcePosition.w_norm<=0||sourcePosition.w_norm>2||!Number.isFinite(sourcePosition.h_norm)||sourcePosition.h_norm<=0||sourcePosition.h_norm>2)throw new Error("Reframe crop coordinates must be normalized and within the supported bounds.");
@@ -503,13 +601,32 @@ document.addEventListener("submit",event=>{
 });
 document.addEventListener("change",event=>{
  const target=event.target as HTMLSelectElement;if(!state.graph)return;
- if(target.name==="sourceVideoAssetPicker"||target.name==="startFrameAssetPicker"){
+ if(target.name==="workflowAssetPicker"){
+   const form=target.closest<HTMLFormElement>("#wf-config-form");
+   const manual=form?.querySelector<HTMLInputElement>('[name="sourceAssetId"]');
+   if(manual)manual.value="";
+  }
+  if(target.name==="sourceVideoAssetPicker"||target.name==="startFrameAssetPicker"){
   const form=target.closest<HTMLFormElement>("#wf-config-form");
   const manualName=target.name==="sourceVideoAssetPicker"?"sourceVideoAssetId":"startFrameAssetId";
   const manual=form?.querySelector<HTMLInputElement>('[name="'+manualName+'"]');
   if(manual)manual.value="";
  }
  if(target.id==="wf-select"){void selectWorkflow(target.value);}
+ if(target.id==="wf-production-policy"){
+  const [policyId,version]=target.value.split("|");
+  if(!state.graph)return;
+  if(!policyId||!version){const next={...state.graph};delete next.productionPolicy;state.graph=next;}
+  else{
+   const selected=state.productionPolicies.find(policy=>policy.policyId===policyId&&policy.version===version);
+   if(!selected||selected.status!=="published"){state.message="Select an exact published production policy version.";paint();return;}
+   state.graph={...state.graph,productionPolicy:{policyId,version}};
+  }
+  state.graph={...state.graph,revision:state.graph.revision+1};state.plan="";
+  state.message=state.graph.productionPolicy?"Production policy pinned to this workflow. It will be revalidated by the Neon financial admission service before provider reservations.":"No production policy is pinned to this workflow.";
+  void persist().then(paint).catch(error=>{state.message=error instanceof Error?error.message:"The production policy selection could not be saved.";paint();});
+ }
+
  if(target.id==="wf-run-select"){void selectWorkflowRun(target.value);}
  if(target.name==="videoProvider"||target.name==="videoOperation"||target.name==="videoModel"||target.name==="videoMode"){
   const form=target.closest<HTMLFormElement>("#wf-config-form");
@@ -554,7 +671,8 @@ document.addEventListener("change",event=>{
   for(const name of ["editStrength"]) {const input=form?.querySelector<HTMLSelectElement>('[name="'+name+'"]');if(input)input.disabled=!luma||activeOperation!=="edit";}
   for(const name of ["sourcePositionX","sourcePositionY","sourcePositionW","sourcePositionH"]) {const input=form?.querySelector<HTMLInputElement>('[name="'+name+'"]');if(input)input.disabled=!luma||activeOperation!=="reframe";}
   for(const name of ["startFrameAssetPicker","startFrameAssetId"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!startFrameEnabled;}
-  for(const name of ["endFrameAssetId","keyframeAssetPicker","keyframeAssetIds","keyframeIndexes"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||activeOperation!=="generate";}
+  for(const name of ["endFrameAssetId"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||activeOperation!=="generate";}
+  for(const name of ["keyframeAssetPicker","keyframeAssetIds","keyframeIndexes"]) {const input=form?.querySelector<HTMLElement>('[name="'+name+'"]') as HTMLInputElement|HTMLSelectElement|null;if(input)input.disabled=!luma||(activeOperation!=="generate"&&activeOperation!=="edit");}
   const draft=form?.querySelector<HTMLInputElement>('[name="videoDraft"]');if(draft)draft.disabled=!(provider==="runway"&&modelValue==="seedance2_5");
   const values=luma?(activeOperation==="reframe"?["360p","540p","720p"]:["360p","540p","720p","1080p"]):
    modelValue==="model-router"?["provider_default"]:modelValue==="seedance2_5"?["480p","720p","1080p","4k"]:modelValue==="kling_4"?["720p","1080p"]:

@@ -1,3 +1,4 @@
+import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
 const fail=(message,code,status=502)=>Object.assign(new Error(message),{code,status});
 function endpoint(base,path){
  let url;try{url=new URL(base);}catch{throw fail("Supabase URL is invalid.","SUPABASE_AUTH_CONFIG_INVALID",500);}
@@ -26,9 +27,9 @@ async function request({supabaseUrl,publishableKey,path,method="GET",body,access
   let payload={};try{payload=raw?JSON.parse(raw):{};}catch{throw fail("Identity provider returned invalid JSON.","SUPABASE_AUTH_INVALID_RESPONSE",502);}
   if(response.status===429)throw fail("Too many sign-in attempts. Try again shortly.","AUTH_RATE_LIMITED",429);
   if(!response.ok){
-   if(response.status===400||response.status===401)throw fail("Email or password is incorrect, or the account requires email confirmation.","INVALID_CREDENTIALS",401);
-   if(response.status===422)throw fail(String(payload.msg||payload.message||"The account details were rejected."),"AUTH_INPUT_REJECTED",400);
-   throw fail("Identity provider request failed ("+response.status+").","SUPABASE_AUTH_FAILED",502);
+   if(response.status===400||response.status===401){const error=fail("Email or password is incorrect, or the account requires email confirmation.","INVALID_CREDENTIALS",401);error.upstreamStatus=response.status;throw error;}
+   if(response.status===422){const error=fail(String(payload.msg||payload.message||"The account details were rejected."),"AUTH_INPUT_REJECTED",400);error.upstreamStatus=response.status;throw error;}
+   const error=fail("Identity provider request failed ("+response.status+").","SUPABASE_AUTH_FAILED",502);error.upstreamStatus=response.status;throw error;
   }
   return payload;
  }finally{clearTimeout(timer);}
@@ -65,10 +66,17 @@ export async function getSupabaseUser({supabaseUrl,publishableKey,accessToken,fe
  if(!accessToken)return null;
  try{
   const payload=await request({supabaseUrl,publishableKey,path:"/auth/v1/user",accessToken,fetchImpl});
-  return payload?.id?{id:String(payload.id),email:String(payload.email||"")}:null;
+  if(!payload?.id)return null;const assurance=decodeSupabaseAssurance(accessToken);return {id:String(payload.id),email:String(payload.email||""),emailVerified:Boolean(payload.email_confirmed_at),...assurance};
  }catch(error){if(error?.status===401)return null;throw error;}
 }
 export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
- if(!accessToken)return;
- try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});}catch{}
+ if(!accessToken)return false;
+ try{await request({supabaseUrl,publishableKey,path:"/auth/v1/logout",method:"POST",accessToken,fetchImpl});return true;}catch{return false;}
+}
+
+export async function revokeSupabaseSessionGlobally({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
+ const token=String(accessToken||"").trim();
+ if(!token||token.length>8192)throw fail("A valid user session is required for global revocation.","SESSION_REVOCATION_TOKEN_REQUIRED",401);
+ await request({supabaseUrl,publishableKey,path:"/auth/v1/logout?scope=global",method:"POST",accessToken:token,fetchImpl});
+ return {revoked:true,scope:"global",alreadyRevoked:false};
 }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { validateVideoFinishingDerivative } from "./video-finishing-output-acceptance.mjs";
 
 const STEP_KINDS=new Set(["transform","upscale","frame_rate","hdr","audio_finish","transcode"]);
 const SHA256=/^[a-f0-9]{64}$/i;
@@ -40,13 +41,39 @@ function validatePlan(plan,approval){
   if(approval?.remoteExecutionApproved!==true||typeof approval.approvalId!=="string"||!approval.approvalId.trim())throw fail("Explicit remote-execution approval is required before any pipeline step runs.","VIDEO_PIPELINE_APPROVAL_REQUIRED");
   if(!Number.isSafeInteger(approval.approvedBudgetMicros)||approval.approvedBudgetMicros<total)throw fail("Approved budget does not cover the full pipeline estimate.","VIDEO_PIPELINE_BUDGET_EXCEEDED");
  }
- return {pipelineId:plan.pipelineId,sourceAsset:Object.freeze({...source}),steps,totalEstimatedCostMicros:total,approvalId:approval?.approvalId||null};
+ const acceptanceContracts=plan.outputAcceptanceContracts;
+ let acceptanceByStepId=null;
+ if(acceptanceContracts!==undefined){
+  if(!Array.isArray(acceptanceContracts))throw fail("Output acceptance contracts must be an array.","VIDEO_PIPELINE_ACCEPTANCE_CONTRACT_INVALID");
+  acceptanceByStepId=new Map();
+  for(const contract of acceptanceContracts){
+   if(!plain(contract)||typeof contract.stepId!=="string"||acceptanceByStepId.has(contract.stepId)||!ids.has(contract.stepId))
+    throw fail("Every output acceptance contract must bind one unique pipeline step.","VIDEO_PIPELINE_ACCEPTANCE_CONTRACT_INVALID");
+   const step=steps.find(item=>item.id===contract.stepId);
+   if(contract.stage!==step.kind||!["upscale","frame_rate","hdr"].includes(step.kind)||contract.version!==1)
+    throw fail("Output acceptance contract stage/version does not match its pipeline step.","VIDEO_PIPELINE_ACCEPTANCE_CONTRACT_INVALID");
+   acceptanceByStepId.set(contract.stepId,deepFreeze(JSON.parse(JSON.stringify(contract))));
+  }
+  for(const step of steps){
+   if(["upscale","frame_rate","hdr"].includes(step.kind)&&!acceptanceByStepId.has(step.id))
+    throw fail("Every finishing step must have an explicit output acceptance contract.","VIDEO_PIPELINE_ACCEPTANCE_CONTRACT_MISSING");
+  }
+ }
+ return {pipelineId:plan.pipelineId,sourceAsset:Object.freeze({...source}),steps,totalEstimatedCostMicros:total,approvalId:approval?.approvalId||null,acceptanceByStepId};
 }
 
 function validateOutput(output,sourceAsset){
  if(!plain(output)||typeof output.id!=="string"||!output.id.trim()||typeof output.mediaType!=="string"||!output.mediaType.startsWith("video/")||!SHA256.test(output.sha256||"")||output.derivativeOf!==sourceAsset.id)
   throw fail("Pipeline adapter returned an invalid derivative asset receipt.","VIDEO_PIPELINE_OUTPUT_INVALID");
  return Object.freeze({...output,sha256:output.sha256.toLowerCase()});
+}
+function validateAcceptedOutput(output,inputAsset,contract){
+ const normalized=validateOutput(output,inputAsset);
+ const acceptance=validateVideoFinishingDerivative({contract,inputAsset,outputAsset:normalized,lineage:normalized.lineage});
+ if(!acceptance.accepted){
+  throw Object.assign(fail("Finishing derivative failed its verified output acceptance contract.","VIDEO_PIPELINE_OUTPUT_ACCEPTANCE_FAILED"),{failures:acceptance.failures,acceptance});
+ }
+ return {output:normalized,acceptance};
 }
 
 /**
@@ -73,18 +100,28 @@ export function createVideoFinishingPipeline({resolveAdapter,executeStep,checkpo
     const prior=await checkpoints.get(normalized.pipelineId,step.id);
     if(prior){
      if(prior.status!=="succeeded"||prior.idempotencyKey!==idempotencyKey)throw fail("A pipeline checkpoint conflicts with the current source or step configuration.","VIDEO_PIPELINE_CHECKPOINT_CONFLICT");
-     current=validateOutput(prior.outputAsset,inputAsset);
-     results.push({stepId:step.id,status:"reused",asset:current,idempotencyKey});
+     const contract=normalized.acceptanceByStepId?.get(step.id);
+     if(contract){
+      if(prior.acceptance?.accepted!==true)throw fail("A checkpoint without a successful output acceptance receipt cannot be reused.","VIDEO_PIPELINE_CHECKPOINT_ACCEPTANCE_MISSING");
+      const verified=validateAcceptedOutput(prior.outputAsset,inputAsset,contract);
+      current=verified.output;
+      results.push({stepId:step.id,status:"reused",asset:current,acceptance:verified.acceptance,idempotencyKey});
+     }else{
+      current=validateOutput(prior.outputAsset,inputAsset);
+      results.push({stepId:step.id,status:"reused",asset:current,idempotencyKey});
+     }
      onProgress({stepId:step.id,index:index+1,total:normalized.steps.length,status:"reused"});
      continue;
     }
     try{
      const raw=await executeStep({adapter,step,sourceAsset:inputAsset,idempotencyKey,approvalId:normalized.approvalId,signal});
-     const output=validateOutput(raw,inputAsset);
-     const checkpoint={pipelineId:normalized.pipelineId,stepId:step.id,status:"succeeded",inputAssetId:inputAsset.id,inputSha256:inputAsset.sha256,idempotencyKey,outputAsset:output,approvalId:normalized.approvalId};
+     const contract=normalized.acceptanceByStepId?.get(step.id);
+     const verified=contract?validateAcceptedOutput(raw,inputAsset,contract):{output:validateOutput(raw,inputAsset),acceptance:null};
+     const output=verified.output;
+     const checkpoint={pipelineId:normalized.pipelineId,stepId:step.id,status:"succeeded",inputAssetId:inputAsset.id,inputSha256:inputAsset.sha256,idempotencyKey,outputAsset:output,acceptance:verified.acceptance,approvalId:normalized.approvalId};
      await checkpoints.save(checkpoint);
      current=output;
-     results.push({stepId:step.id,status:"completed",asset:output,idempotencyKey});
+     results.push({stepId:step.id,status:"completed",asset:output,...(verified.acceptance?{acceptance:verified.acceptance}:{}),idempotencyKey});
      onProgress({stepId:step.id,index:index+1,total:normalized.steps.length,status:"completed"});
     }catch(error){
      if(error?.code==="VIDEO_PIPELINE_OUTPUT_INVALID")throw error;

@@ -2,6 +2,7 @@ import "./style.css";
 import { buildFinancialGovernanceAssessment } from "./financial-governance";
 import { initNavigation } from "./navigation";
 import { isAdminOperationsAllowed, initializeAdminOperationsCapability } from "./admin-operations-capability";
+import { renderOwnerSecurityWorkspace, initOwnerSecurityWorkspace } from "./owner-security-workspace";
 import { CAPABILITY_ATLAS, type CapabilityDefinition } from "../core/capability-atlas";
 import { apiRequest, ApiError } from "../core/api";
 import { runCloudUploadQueue, validateCloudUploadFiles, type CloudUploadItem } from "./cloud-upload-queue";
@@ -11,11 +12,14 @@ import { createGeneratedVideoClip } from "../core/timeline";
 import { planWorkflowExecution, validateWorkflow, type WorkflowGraph } from "../core/workflow";
 import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard, resolveCreativeDurationSeconds, type CreativeIntentPlan, type CreativeStoryboard } from "../core/creative-intent";
 import { createStoryboardTimeline } from "../core/storyboard-timeline";
+import { buildShotRevisionPlan } from "../core/shot-revision-plan";
 import { getVideoWorkflowOperationOptions } from "../core/video-workflow-operations.mjs";
 import { buildModelStoryboardGenerationShots } from "../core/model-storyboard-generation";
 import { buildSeriesProductionPlan, buildEpisodeTimelineDocument, buildEpisodeShotPackage, buildSeriesPlanFromStoryboard, matchGeneratedStoryboardAssets, upsertStoryBibleEntry, setEpisodeDirectionOverrides, setEpisodeStoryBibleBindings, updateEpisodeShotDirection, type SeriesProductionPlan } from "../core/series-production";
 import { renderRuntimeWorkspace, renderAssetLibrary, renderAiUpscaleReadiness, renderEngineStatus, renderRuntimeOverview, renderImageModelOptions, renderImageModelNote, renderReferenceImageOptions, renderVideoModelOptions, renderVideoResolutionOptions, renderVideoAspectRatioOptions, renderVideoDurationOptions, renderVideoModelNote, selectedVideoModel, loadCreativeDraft, getCurrentProjectId, canEditCurrentProject, initRuntime } from "./runtime";
+import { renderGraphicStudio, readGraphicCompositionForm, createGraphicPackFromForm } from "./graphic-studio";
 
+type NeonShotReceipt={approvalId:string;shotIndex:number;shotId:string|null;storyboardShotId:string|null;jobId:string|null;status:string;providerTaskId:string|null;outputAssetIds:string[];actualAmountMicros:number|null;actualCredits:number|null;currency:string|null;costEvidenceReference:string|null;errorCode:string|null;startedAt:string|null;completedAt:string|null};
 type TimelineWorkspaceModule=typeof import("./timeline-workspace");
 type WorkflowWorkspaceModule=typeof import("./workflow-workspace");
 type KnowledgeWorkspaceModule=typeof import("./knowledge-workspace");
@@ -74,6 +78,23 @@ function renderD1StagingWorkspacePanel():string{
  if(!d1StagingWorkspaceLoad)void ensureD1StagingWorkspace().then(()=>{if(state.tab==="cloud")render();});
  return d1StagingWorkspaceError?'<div class="notice error">Cloud staging workspace unavailable: '+esc(d1StagingWorkspaceError)+'</div>':'<div class="panel loading-state" role="status">Loading cloud staging tools…</div>';
 }
+type ProductionRoutingModule=typeof import("./production-routing-workspace");
+let productionRouting:ProductionRoutingModule|null=null,productionRoutingLoad:Promise<void>|null=null,productionRoutingError="";
+function ensureProductionRoutingWorkspace():Promise<void>{
+ if(productionRouting)return Promise.resolve();
+ if(!productionRoutingLoad)productionRoutingLoad=import("./production-routing-workspace").then(module=>{productionRouting=module;module.initProductionRoutingWorkspace();}).catch(error=>{productionRoutingError=error instanceof Error?error.message:"Production routing workspace failed to load.";});
+ return productionRoutingLoad;
+}
+function renderProductionRoutingWorkspacePanel():string{
+ if(productionRouting)return productionRouting.renderProductionRoutingWorkspace();
+ if(!productionRoutingLoad)void ensureProductionRoutingWorkspace().then(()=>{if(state.tab==="routing")render();});
+ return productionRoutingError?'<div class="notice error">Production routing workspace unavailable: '+esc(productionRoutingError)+'</div>':'<div class="panel loading-state" role="status">Loading production control centre…</div>';
+}
+async function loadProductionRoutingWorkspace():Promise<void>{
+ await ensureProductionRoutingWorkspace();
+ if(!productionRouting)throw new Error(productionRoutingError||"Production routing workspace failed to load.");
+ await productionRouting.loadProductionRoutingWorkspace();
+}
 type AdminOperationsModule=typeof import("./admin-operations-workspace");
 let adminOperations:AdminOperationsModule|null=null,adminOperationsLoad:Promise<void>|null=null,adminOperationsError="";
 function ensureAdminOperationsWorkspace():Promise<void>{
@@ -91,7 +112,7 @@ async function loadAdminOperationsWorkspace():Promise<void>{
  if(!adminOperations)throw new Error(adminOperationsError||"Administrator workspace failed to load.");
  await adminOperations.loadAdminOperationsWorkspace();
 }
-type Tab="home"|"explore"|"cloud"|"knowledge"|"series"|"director"|"canvas"|"characters"|"cinema"|"images"|"video"|"voice"|"enhance"|"campaigns"|"library"|"engines"|"provenance"|"settings"|"capabilities"|"runtime"|"readiness"|"billing"|"finance"|"admin";
+type Tab="home"|"explore"|"cloud"|"knowledge"|"series"|"director"|"canvas"|"characters"|"cinema"|"images"|"design"|"video"|"voice"|"enhance"|"campaigns"|"library"|"engines"|"provenance"|"settings"|"capabilities"|"runtime"|"readiness"|"billing"|"finance"|"routing"|"admin";
 type Shot={id:string;scene:string;action:string;camera:string;lens:string;movement:string;lighting:string;duration:number};
 type Character={id:string;name:string;description:string;voice:string;consent:{kind:"fictional"|"authorized"|"not-granted";scopes:string[];evidenceReference:string;expiresAt:string}};
 type Asset={id:string;name:string;type:string;size:number};
@@ -112,10 +133,10 @@ type TransformationReadiness={status:"ready"|"blocked";canSubmit:boolean;gates:A
 type TransformationDraft={id:string;projectId:string;sourceAssetId:string;sourceName:string;operation:string;targetDescription:string;prompt:string;durationSeconds:number;referenceAssetIds:string[];preserve:string[];rightsConfirmed:true;subjectConsentConfirmed:boolean;createdAt:string;status?:"draft"|"approved"|"queued"|"running"|"succeeded"|"failed"|"cancelled";execution:{mode:"draft";submitted:false;requiresApproval:true}};
 const KEY="executive-visuals:unified:v1";
 const tabs:{id:Tab;label:string;group:string;icon:string}[]=[
-{id:"home",label:"Overview",group:"Workspace",icon:"⌂"},{id:"explore",label:"Explore",group:"Explore",icon:"✧"},{id:"cloud",label:"Cloud projects",group:"Workspace",icon:"☁"},{id:"knowledge",label:"Research & knowledge",group:"Workspace",icon:"⌕"},{id:"series",label:"Series producer",group:"Plan & direct",icon:"▦"},{id:"director",label:"AI Director",group:"Plan & direct",icon:"✳"},{id:"canvas",label:"Workflow canvas",group:"Plan & direct",icon:"⌘"},{id:"characters",label:"Characters & voices",group:"Plan & direct",icon:"◉"},{id:"cinema",label:"Cinematic studio",group:"Create",icon:"▣"},{id:"images",label:"Image studio",group:"Create",icon:"▧"},{id:"video",label:"Video editor",group:"Create",icon:"▷"},{id:"voice",label:"Voice & localization",group:"Create",icon:"♫"},{id:"enhance",label:"Enhancement lab",group:"Refine",icon:"✧"},{id:"campaigns",label:"Campaign factory",group:"Refine",icon:"◇"},{id:"library",label:"Asset library",group:"Manage",icon:"▤"},{id:"engines",label:"Creative engines",group:"Manage",icon:"⛭"},{id:"settings",label:"Project settings",group:"Manage",icon:"⚙"},{id:"capabilities",label:"Capability atlas",group:"Manage",icon:"◈"},{id:"provenance",label:"Trust & provenance",group:"Manage",icon:"◇"},{id:"runtime",label:"Runtime console",group:"Manage",icon:"◉"},{id:"readiness",label:"Release readiness",group:"Manage",icon:"✓"},
-{id:"billing",label:"Billing & plan",group:"Manage",icon:"＄"},{id:"finance",label:"Financial command centre",group:"Manage",icon:"▥"},{id:"admin",label:"Administrator",group:"Manage",icon:"⚑"}];
+{id:"home",label:"Overview",group:"Workspace",icon:"⌂"},{id:"explore",label:"Explore",group:"Explore",icon:"✧"},{id:"cloud",label:"Cloud projects",group:"Workspace",icon:"☁"},{id:"knowledge",label:"Research & knowledge",group:"Workspace",icon:"⌕"},{id:"series",label:"Series producer",group:"Plan & direct",icon:"▦"},{id:"director",label:"AI Director",group:"Plan & direct",icon:"✳"},{id:"canvas",label:"Workflow canvas",group:"Plan & direct",icon:"⌘"},{id:"characters",label:"Characters & voices",group:"Plan & direct",icon:"◉"},{id:"cinema",label:"Cinematic studio",group:"Create",icon:"▣"},{id:"images",label:"Image studio",group:"Create",icon:"▧"},{id:"design",label:"Graphic studio",group:"Create",icon:"▣"},{id:"video",label:"Video editor",group:"Create",icon:"▷"},{id:"voice",label:"Voice & localization",group:"Create",icon:"♫"},{id:"enhance",label:"Enhancement lab",group:"Refine",icon:"✧"},{id:"campaigns",label:"Campaign factory",group:"Refine",icon:"◇"},{id:"library",label:"Asset library",group:"Manage",icon:"▤"},{id:"engines",label:"Creative engines",group:"Manage",icon:"⛭"},{id:"settings",label:"Project settings",group:"Manage",icon:"⚙"},{id:"capabilities",label:"Capability atlas",group:"Manage",icon:"◈"},{id:"provenance",label:"Trust & provenance",group:"Manage",icon:"◇"},{id:"runtime",label:"Runtime console",group:"Manage",icon:"◉"},{id:"readiness",label:"Release readiness",group:"Manage",icon:"✓"},
+{id:"billing",label:"Billing & plan",group:"Manage",icon:"＄"},{id:"finance",label:"Financial command centre",group:"Manage",icon:"▥"},{id:"routing",label:"Production control centre",group:"Manage",icon:"⌘"},{id:"admin",label:"Administrator",group:"Manage",icon:"⚑"}];
 const baseGraph=["Creative brief","Character reference","Image generation","Video generation","Edit & captions","Enhancement","Export"];
-const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",projectCreditPool:{error:"",message:"",members:[] as Array<{member_id:string;role:string;status:string;monthly_limit_credits:number;used_this_month:number;remaining_this_month:number|null}>,directory:[] as Array<{member_id:string;email:string;role:string;created_at:string}>,poolBalance:null as number|null},cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
+const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",projectCreditPool:{error:"",message:"",members:[] as Array<{member_id:string;role:string;status:string;monthly_limit_credits:number;used_this_month:number;remaining_this_month:number|null}>,directory:[] as Array<{member_id:string;email:string;role:string;created_at:string}>,poolBalance:null as number|null},cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;shotReceipts?:NeonShotReceipt[];statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
 
 let googleDriveConnection:{connected:boolean;email:string|null;grantedScopes:string[]}|null=null;
 let googleDriveStatusLoaded=false,googleDriveStatusLoading=false,googleDriveStatusError="",googleDriveStatusMessage="";
@@ -261,14 +282,27 @@ async function refreshCloudGenerationJobs(showErrors=false){
   const ids=[...(approval?.jobIds||[])];
   const results=await Promise.all(ids.map(id=>apiRequest<{job:{id:string;status:string;progress:number;error?:unknown;output?:unknown}}>(cloudJobStatusPath(approval?.backend,id))));
   if(state.videoApproval?.id!==approval?.id||ids.some((id,index)=>results[index]?.job?.id!==id))return;
+  let shotReceipts=approval?.shotReceipts||[];
+  if(approval?.backend==="neon-postgres"){
+   try{
+    const receipt=await apiRequest<{approval:{id:string};shots:NeonShotReceipt[]}>("/api/neon-staging/video-production-approvals/"+encodeURIComponent(approval.id));
+    if(receipt.approval?.id===approval.id&&Array.isArray(receipt.shots)&&receipt.shots.length===ids.length)shotReceipts=receipt.shots;
+   }catch{}
+  }
+  if(state.videoApproval?.id!==approval?.id)return;
   const previous=ids.map((id,index)=>approval?.jobStatuses?.find(item=>item.jobId===id)||{jobId:id,shotIndex:index,status:"queued",progress:0});
   const next=results.map((result,index)=>({jobId:result.job.id,shotIndex:previous.find(item=>item.jobId===result.job.id)?.shotIndex??index,status:String(result.job.status||"unknown"),progress:Math.max(0,Math.min(100,Number(result.job.progress)||0))}));
   const allTerminal=next.length>0&&next.every(item=>isCloudJobTerminal(item.status));
-  const allSucceeded=allTerminal&&next.every(item=>["succeeded","completed"].includes(item.status.toLowerCase()));
-  const anyFailed=next.some(item=>item.status.toLowerCase()==="failed");
+  const neonReceiptsReady=approval?.backend!=="neon-postgres"||
+   (shotReceipts.length===ids.length&&shotReceipts.every(item=>["succeeded","partial","completed"].includes(item.status.toLowerCase())&&item.outputAssetIds.length>0));
+  const allSucceeded=allTerminal&&(approval?.backend==="neon-postgres"
+   ?next.every(item=>["succeeded","completed","partial"].includes(item.status.toLowerCase()))&&neonReceiptsReady
+   :next.every(item=>["succeeded","completed"].includes(item.status.toLowerCase())));
+  const anyFailed=next.some(item=>["failed","needs_input","blocked"].includes(item.status.toLowerCase()));
   const allCancelled=allTerminal&&next.every(item=>["cancelled","canceled"].includes(item.status.toLowerCase()));
   const summary=next.map(item=>"Shot "+(item.shotIndex+1)+": "+item.status+" · "+item.progress+"%").join(" | ");
-  state.videoApproval={...approval!,status:allSucceeded?"succeeded":anyFailed?"failed":allCancelled?"cancelled":allTerminal?"completed":"processing",jobStatuses:next,statusSummary:summary};
+  const receiptSummary=shotReceipts.length?shotReceipts.map(item=>"Shot "+(item.shotIndex+1)+": "+item.outputAssetIds.length+" private output(s)").join(" | "):"";
+  state.videoApproval={...approval!,status:allSucceeded?"succeeded":anyFailed?"failed":allCancelled?"cancelled":allTerminal?"completed":"processing",jobStatuses:next,shotReceipts,statusSummary:[summary,receiptSummary].filter(Boolean).join(" | ")};
   save();
   if(hasCloudJobFinished(previous,next))await loadCloudWorkspace();
   if(state.tab==="video"||state.tab==="cloud")render();
@@ -286,7 +320,7 @@ function header(k:string,t:string,d:string,a:string){return '<div class="page-he
 function panel(t:string,b:string){return '<section class="panel"><h3>'+t+'</h3>'+b+'</section>';}
 function options(a:string[]){return a.map(x=>'<option>'+x+'</option>').join("");}
 function list(items:Task[]){return items.length?'<div class="task-list">'+items.map(x=>'<div class="task"><div><b>'+esc(x.name)+'</b><small>'+esc(x.category)+' · '+new Date(x.created).toLocaleString()+'</small></div><span class="status">Engine required</span></div>').join("")+'</div>':'<div class="empty">No production tasks yet.</div>';}
-function moduleDesc(id:string){const d:Record<string,string>={explore:"Find a production workspace by task, review available tools and check what is ready to run.",cloud:"Create, organise and reopen projects with shared production records and media.",knowledge:"Collect research, source notes and references alongside the production they support.",series:"Organise multi-season productions, episode runtimes, scene plans and continuity bibles.",director:"Briefs, scripts, hooks, storyboards and shot plans.",canvas:"Connect steps into repeatable multi-engine workflows.",characters:"Reusable character bibles, voices and consent.",cinema:"Camera, lens, lighting, movement and continuity.",images:"Prompting, references, variations and image edits.",video:"Timeline, captions, audio, cutdowns and exports.",voice:"Narration, speech, transcription and dubbing.",enhance:"Upscale, restore, retouch, repair and cleanup.",campaigns:"Ads, UGC concepts, channel variants and batches.",library:"Source media, references and derived assets.",engines:"Provider-neutral adapters and capability readiness.",capabilities:"Search the complete capability registry, requirements and readiness.",provenance:"Inspect completed Content Credentials stages, test evidence and remaining release gates.",runtime:"Persistent projects, original media, local processing jobs and audit events.",readiness:"See what is merged, what is still in progress and which infrastructure gates block a complete release.",billing:"Manage subscription plans, mobile-money renewals, payment history and invoices.",finance:"Revenue intelligence, subscription economics, settlement reconciliation, risk queues and protected finance administration."};return d[id]||"Manage production.";}
+function moduleDesc(id:string){const d:Record<string,string>={explore:"Find a production workspace by task, review available tools and check what is ready to run.",cloud:"Create, organise and reopen projects with shared production records and media.",knowledge:"Collect research, source notes and references alongside the production they support.",series:"Organise multi-season productions, episode runtimes, scene plans and continuity bibles.",director:"Briefs, scripts, hooks, storyboards and shot plans.",canvas:"Connect steps into repeatable multi-engine workflows.",characters:"Reusable character bibles, voices and consent.",cinema:"Camera, lens, lighting, movement and continuity.",images:"Prompting, references, variations and image edits.",design:"Editable vector ads, thumbnails, quote cards and brand-safe social graphics.",video:"Timeline, captions, audio, cutdowns and exports.",voice:"Narration, speech, transcription and dubbing.",enhance:"Upscale, restore, retouch, repair and cleanup.",campaigns:"Ads, UGC concepts, channel variants and batches.",library:"Source media, references and derived assets.",engines:"Provider-neutral adapters and capability readiness.",capabilities:"Search the complete capability registry, requirements and readiness.",provenance:"Inspect completed Content Credentials stages, test evidence and remaining release gates.",runtime:"Persistent projects, original media, local processing jobs and audit events.",readiness:"See what is merged, what is still in progress and which infrastructure gates block a complete release.",billing:"Manage subscription plans, mobile-money renewals, payment history and invoices.",finance:"Revenue intelligence, subscription economics, settlement reconciliation, risk queues and protected finance administration."};return d[id]||"Manage production.";}
 
 function onboardingPanel(){
  const steps=[
@@ -627,6 +661,7 @@ async function queueGenerationWorkflow(kind:"image.generate"|"video.generate",pr
  const requestedProvider=String(config.provider||"");
  const googleOmni=requestedProvider==="google"||requestedModel==="gemini-omni-1.1-flash";
  const lumaRay=requestedProvider==="luma"||requestedModel==="ray-3.2";
+ const falVideo=requestedProvider==="fal";
  const lumaOperation=String(config.operation||"generate"),sourceVideoAssetId=String(config.sourceVideoAssetId||"").trim();
  const runwayVideoEdit=requestedProvider==="runway"&&getVideoWorkflowOperationOptions("runway",requestedModel).some(value=>value.id==="video-to-video")&&lumaOperation==="video-to-video";
  if(!lumaRay&&!runwayVideoEdit&&lumaOperation!=="generate")throw new Error("Choose a verified model that supports the selected source-video operation.");
@@ -636,7 +671,7 @@ async function queueGenerationWorkflow(kind:"image.generate"|"video.generate",pr
  const referenceAssetId=String(config.referenceAssetId||"").trim();
  const generationConfig=image?config:{
   ...config,
-  provider:lumaRay?"luma":googleOmni?"google":"runway",
+  provider:lumaRay?"luma":googleOmni?"google":falVideo?"fal":"runway",
   model:requestedModel,
   projectId,
   durationSeconds:config.duration==="auto"?undefined:Number(config.durationSeconds??config.duration??5),
@@ -721,7 +756,8 @@ function engines(){return header("ENGINE READINESS","Creative engines","Verified
 
 function settings(){if(!googleDriveStatusLoaded&&!googleDriveStatusLoading)void refreshGoogleDriveStatus();return header("WORKSPACE CONFIGURATION","Project settings","Security, persistence, identity consent and server-side execution controls.",'<button class="secondary" data-action="export">Export browser planning drafts</button>')+
  googleDriveSettings()+
- panel("Persistent data","<p>Authenticated projects, source assets, processing jobs, reviews and audit events are stored by the API in SQLite and the configured media volume. Durable production use requires a mounted persistent volume. The cloud database migration is prepared but has not been applied.</p>")+
+ renderOwnerSecurityWorkspace()+
+ panel("Persistent data","<p>The core application database and local processing files still use SQLite and local disk, so not every application record or temporary file is durable. Cloud project metadata and creative direction/storyboard artifacts use verified PostgreSQL repositories. The private Neon media API and bucket pass startup readiness. End-to-end customer upload/download, tenant-isolation, complete database migration and backup/restore acceptance are still required before paid production use.</p>")+
  panel("Text-model gateway","<p>The text gateway is disabled by default. Enable it only through server environment settings. Text-model workflow nodes require a completed upstream human approval. Credentials must never be entered into browser forms or workflow JSON.</p>")+
  panel("Identity and rights","<ul><li>Use only source media and identities you own or are authorized to use.</li><li>Require documented consent for likeness transfer and voice cloning.</li><li>Require explicit review before publishing, paid execution or destructive actions.</li><li>Preserve original files and record derivative lineage.</li></ul>")+
  panel("Browser planning drafts","<p>Creative briefs, shot lists and prototype planning data are currently saved in this browser. Clearing them does not delete API-backed projects, media, jobs, reviews or audit history.</p><button class='danger' data-action='clear'>Clear browser planning drafts</button>");}
@@ -1253,7 +1289,7 @@ async function exportFinanceReport(kind:string){
  }catch(error){financeState.error=error instanceof Error?error.message:"Financial export failed.";}render();
 }
 function renderNav(){const groups=["Workspace","Explore","Plan & direct","Create","Refine","Manage"];$<HTMLElement>("#nav").innerHTML=groups.map(g=>'<div class="nav-group"><small>'+g+'</small>'+tabs.filter(t=>t.group===g&&(t.id!=="admin"||isAdminOperationsAllowed())).map(t=>'<button class="nav-item '+(state.tab===t.id?"active":"")+'" data-tab="'+t.id+'"><i>'+t.icon+'</i><span>'+t.label+'</span></button>').join("")+'</div>').join("");}
-function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
+function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,design:()=>renderGraphicStudio(state.brandKit),video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,routing:renderProductionRoutingWorkspacePanel,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();if(state.tab==="settings")void initOwnerSecurityWorkspace();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#view").dataset.productionRouting=state.tab==="routing"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
 function exportData(){const blob=new Blob([JSON.stringify({product:"EXECUTIVE VISUALS",schemaVersion:2,projects:state.projects,tasks:state.tasks,shots:state.shots,characters:state.characters,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates,assets:state.assets,workflow:state.graph,transformationDrafts:state.transformationDrafts},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="executive-visuals-project.json";a.click();URL.revokeObjectURL(url);}
 async function publishBriefToCloud(){
  const project=state.projects.find(item=>item.id===state.activeProject);
@@ -1294,7 +1330,26 @@ function action(a:string){if(a==="publish-brief-cloud"){void publishBriefToCloud
 }if(a==="clip"){const n=prompt("Timeline clip label");if(n)task(n,"Timeline","Timeline record created; source media and render engine required.");}if(a==="clear"&&confirm("Clear browser planning drafts? API-backed projects, assets and jobs will not be deleted.")){localStorage.removeItem(KEY);location.reload();}}
 
 document.addEventListener("click",e=>{
- const t=e.target as HTMLElement,action=t.closest<HTMLElement>("[data-google-drive-action]");
+ const t=e.target as HTMLElement;
+ const revisionButton=t.closest<HTMLElement>("[data-shot-revision]");
+ if(revisionButton){
+  e.preventDefault();
+  const shotId=revisionButton.dataset.shotRevision||"",shot=state.shots.find(item=>item.id===shotId);
+  if(!shot){alert("The selected shot is no longer available.");return;}
+  const changeRequest=prompt("Describe the exact change for "+shot.scene+" — "+shot.action+"\\nOnly this shot will be revised; neighboring shots are continuity context.");
+  if(!changeRequest)return;
+  try{
+   const plan=buildShotRevisionPlan({shots:state.shots,shotId,changeRequest});
+   const copyFallback=()=>window.prompt("Copy this focused revision brief. No generation was submitted.",plan.prompt);
+   if(navigator.clipboard?.writeText){
+    void navigator.clipboard.writeText(plan.prompt).then(()=>alert("Focused revision brief copied. Only "+plan.targetShotId+" is in scope. No provider was called and no credits were spent." )).catch(copyFallback);
+   }else copyFallback();
+   task("Focused revision · "+plan.targetShotId,"Cinematic studio","Prepared a single-shot revision brief with "+plan.contextShotIds.length+" adjacent continuity reference(s). "+plan.unchangedShotIds.length+" other shot(s) remain explicitly out of scope. Fresh model, price and budget preflight is required before paid generation.");
+   save();
+  }catch(error){alert(error instanceof Error?error.message:"Could not prepare the focused revision brief.");}
+  return;
+ }
+ const action=t.closest<HTMLElement>("[data-google-drive-action]");
  const geminiButton=t.closest<HTMLElement>("[data-cloud-gemini-asset]");
  if(geminiButton){void prepareCloudAssetForGemini(geminiButton.dataset.cloudGeminiAsset||"");return;}
  const exportButton=t.closest<HTMLElement>("[data-cloud-export-asset]");
@@ -1379,7 +1434,7 @@ if(storyboardBuildTimeline){void (async()=>{
    if(approval.jobStatuses.length!==modelShots.length||approval.jobStatuses.some(job=>job.status!=="succeeded"))throw new Error("Every approved model-storyboard shot must finish successfully before it can be placed on a timeline.");
    const assets=await apiRequest<{assets:Array<{id:string;projectId?:string|null;name:string;mediaType:string;size:number;sha256:string;metadata?:Record<string,unknown>}>}>("/api/cloud/assets?projectId="+encodeURIComponent(link.id));
    const episodeShots=modelShots.map(shot=>({id:shot.id,durationSeconds:shot.durationSeconds,prompt:[shot.action,shot.visualPrompt,shot.motionPrompt].filter(Boolean).join("\\n\\n"),status:"planned" as const,camera:shot.angle,framing:shot.framing,movement:shot.movement,negativePrompt:shot.negativePrompt}));
-   const matched=matchGeneratedStoryboardAssets(episodeShots,assets.assets||[],approval.id,link.id);
+   const matched=matchGeneratedStoryboardAssets(episodeShots,assets.assets||[],approval.id,link.id,approval.shotReceipts||[]);
    const timeline=createStoryboardTimeline(link.id,uid(),modelBoard,project.name+" — Generated assembly");
    const plan=(timeline.metadata as Record<string,any>)?.storyboardPlan;
    const pictureTrack=timeline.tracks.find(track=>track.id===plan?.trackIds?.picture);
@@ -1711,7 +1766,7 @@ if(t.closest("[data-finance-executive-print]")){
   const resolveException=t.closest<HTMLElement>("[data-finance-resolve]");if(resolveException){const reason=prompt("Enter the reason for resolving this settlement exception (required):");if(!reason||reason.trim().length<3){financeState.error="A resolution reason of at least three characters is required.";render();return;}void apiRequest("/api/admin/finance/reconciliation-exceptions/resolve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({exceptionId:resolveException.dataset.financeResolve,status:"resolved",reason})}).then(()=>loadFinanceWorkspace()).catch(error=>{financeState.error=error instanceof Error?error.message:"Exception resolution failed.";render();});return;}
  if(t.closest("[data-finance-refund-reconcile]")){void apiRequest("/api/admin/finance/reconcile",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({})}).then(()=>loadFinanceWorkspace()).catch(error=>{financeState.error=error instanceof Error?error.message:"Refund reconciliation failed.";render();});return;}
  if(t.closest("[data-finance-audit]")){void apiRequest<{events:Array<Record<string,unknown>>}>("/api/admin/finance/audit").then(result=>{const target=$<HTMLElement>("#finance-audit-results");if(target)target.innerHTML='<pre class="finance-json">'+esc(JSON.stringify(result.events||[],null,2))+'</pre>';}).catch(error=>{financeState.error=error instanceof Error?error.message:"Audit trail unavailable.";render();});return;}
- if(t.closest("[data-billing-refresh]")){void loadBillingWorkspace();return;}const tab=t.closest<HTMLElement>("[data-tab]");if(tab){const id=tab.dataset.tab as Tab;if(tabs.some(x=>x.id===id)){state.tab=id;trackCustomerSuccessEvent(id==="billing"?"billing_viewed":"workspace_opened");render();if(id==="cloud")void loadCloudWorkspace();if(id==="billing")void loadBillingWorkspace();if(id==="admin")void loadAdminOperationsWorkspace();if(id==="finance"){void loadFinanceWorkspace();startFinanceAutoRefresh();}else stopFinanceAutoRefresh();}return;}const a=t.closest<HTMLElement>("[data-action]");if(a){action(a.dataset.action||"");return;}const op=t.closest<HTMLElement>("[data-operation]");if(op)task(op.dataset.operation||"Enhancement","Enhancement","Source media and a connected enhancement provider are required.");const rm=t.closest<HTMLElement>("[data-remove]");if(rm){state.graph.splice(Number(rm.dataset.remove),1);save();render();}const ed=t.closest<HTMLElement>("[data-edit]");if(ed){const s=state.shots.find(x=>x.id===ed.dataset.edit);if(s){const n=prompt("Shot title",s.scene);if(n!==null)s.scene=n;const d=prompt("Action and blocking",s.action);if(d!==null)s.action=d;save();render();}}});
+ if(t.closest("[data-billing-refresh]")){void loadBillingWorkspace();return;}const tab=t.closest<HTMLElement>("[data-tab]");if(tab){const id=tab.dataset.tab as Tab;if(tabs.some(x=>x.id===id)){state.tab=id;trackCustomerSuccessEvent(id==="billing"?"billing_viewed":"workspace_opened");render();if(id==="cloud"||id==="series")void loadCloudWorkspace();if(id==="billing")void loadBillingWorkspace();if(id==="admin")void loadAdminOperationsWorkspace();if(id==="routing")void loadProductionRoutingWorkspace();if(id==="finance"){void loadFinanceWorkspace();startFinanceAutoRefresh();}else stopFinanceAutoRefresh();}return;}const a=t.closest<HTMLElement>("[data-action]");if(a){action(a.dataset.action||"");return;}const op=t.closest<HTMLElement>("[data-operation]");if(op)task(op.dataset.operation||"Enhancement","Enhancement","Source media and a connected enhancement provider are required.");const rm=t.closest<HTMLElement>("[data-remove]");if(rm){state.graph.splice(Number(rm.dataset.remove),1);save();render();}const ed=t.closest<HTMLElement>("[data-edit]");if(ed){const s=state.shots.find(x=>x.id===ed.dataset.edit);if(s){const n=prompt("Shot title",s.scene);if(n!==null)s.scene=n;const d=prompt("Action and blocking",s.action);if(d!==null)s.action=d;save();render();}}});
 
 document.addEventListener("submit",async e=>{
  const form=e.target as HTMLFormElement;
@@ -1785,6 +1840,22 @@ document.addEventListener("change",e=>{const target=e.target as HTMLInputElement
    const prompt=form?.elements.namedItem("prompt") as HTMLTextAreaElement|null;
    if(prompt)prompt.maxLength=profile.prompt;
   }
+ }else if(provider==="fal"){
+  const form=model.closest<HTMLFormElement>("#video-generate");
+  const option=model.selectedOptions[0];
+  let profile:{minDurationSeconds?:number;maxDurationSeconds?:number;aspectRatios?:string[];resolutions?:string[]}={};
+  try{profile=JSON.parse(option?.dataset.videoProfile||"{}");}catch{}
+  const ratios=Array.isArray(profile.aspectRatios)&&profile.aspectRatios.length?profile.aspectRatios:["16:9"];
+  const resolutions=Array.isArray(profile.resolutions)&&profile.resolutions.length?profile.resolutions:["provider_default"];
+  const min=Math.max(1,Math.ceil(Number(profile.minDurationSeconds||1))),max=Math.max(min,Math.min(60,Math.floor(Number(profile.maxDurationSeconds||30))));
+  const ratio=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;
+  if(ratio){ratio.innerHTML=ratios.map(value=>'<option value="'+value+'">'+value+'</option>').join("");ratio.value=ratios[0];}
+  const resolution=form?.elements.namedItem("resolution") as HTMLSelectElement|null;
+  if(resolution){resolution.innerHTML=resolutions.map(value=>'<option value="'+value+'">'+(value==="provider_default"?"Provider default":value.toUpperCase())+'</option>').join("");resolution.value=resolutions[0];}
+  const duration=form?.elements.namedItem("duration") as HTMLSelectElement|null;
+  if(duration){duration.innerHTML=Array.from({length:max-min+1},(_,index)=>min+index).map(value=>'<option value="'+value+'">'+value+' seconds</option>').join("");duration.value=String(Math.min(max,Math.max(min,5)));}
+  const prompt=form?.elements.namedItem("prompt") as HTMLTextAreaElement|null;
+  if(prompt)prompt.maxLength=12000;
  }
  const form=model.closest<HTMLFormElement>("#video-generate");
  const multi=form?.elements.namedItem("multiPrompt") as HTMLTextAreaElement|null;
@@ -2011,4 +2082,64 @@ document.addEventListener("click",event=>{
   save();render();
  }
 });
+document.addEventListener("submit",async event=>{
+ const form=event.target as HTMLFormElement;
+ if(form.id!=="graphic-composer-form")return;
+ event.preventDefault();
+ try{
+  const composition=await readGraphicCompositionForm(form,state.brandKit);
+  const preview=$<HTMLElement>("#graphic-preview");
+  const source=$<HTMLTextAreaElement>("#graphic-svg-source");
+  const quality=$<HTMLElement>("#graphic-quality");
+  preview.innerHTML=composition.svg;
+  preview.querySelector("svg")?.setAttribute("style","max-width:100%;height:auto;max-height:680px;display:block");
+  source.value=composition.svg;
+  quality.textContent="Text contrast "+composition.contrast.textOnBackground+":1 · Accent contrast "+composition.contrast.accentOnBackground+":1 · "+(composition.warnings.length?composition.warnings.join(" "):"No contrast warnings.");
+ }catch(error){
+  const quality=$<HTMLElement>("#graphic-quality");
+  quality.textContent=error instanceof Error?error.message:"Graphic composition failed.";
+ }
+});
+document.addEventListener("click",async event=>{
+ const target=event.target as HTMLElement;
+ const packButton=target.closest<HTMLButtonElement>("[data-graphic-export-pack]");
+ if(packButton){
+  const form=$<HTMLFormElement>("#graphic-composer-form");
+  if(!form){alert("Graphic composition form is unavailable.");return;}
+  try{
+   const pack=await createGraphicPackFromForm(form,state.brandKit);
+   const title=String(new FormData(form).get("title")||"executive-visuals-campaign").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"executive-visuals-campaign";
+   const blob=new Blob([pack.archive.buffer as ArrayBuffer],{type:"application/zip"});
+   const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+   anchor.href=url;anchor.download=title+"-campaign-pack.zip";anchor.click();
+   window.setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(error){alert(error instanceof Error?error.message:"Campaign pack export failed.");}
+  return;
+ }
+ const button=target.closest<HTMLButtonElement>("[data-graphic-export]");
+ if(!button)return;
+ const source=$<HTMLTextAreaElement>("#graphic-svg-source");
+ if(!source?.value){alert("Compose a graphic before exporting.");return;}
+ const form=$<HTMLFormElement>("#graphic-composer-form");
+ const title=String(new FormData(form).get("title")||"executive-visuals-graphic").trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"executive-visuals-graphic";
+ const svgBlob=new Blob([source.value],{type:"image/svg+xml;charset=utf-8"});
+ const saveBlob=(blob:Blob,extension:string)=>{
+  const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+  anchor.href=url;anchor.download=title+"."+extension;anchor.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1500);
+ };
+ if(button.dataset.graphicExport==="svg"){saveBlob(svgBlob,"svg");return;}
+ const objectUrl=URL.createObjectURL(svgBlob),image=new Image();
+ image.onload=()=>{
+  const canvas=document.createElement("canvas");
+  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const context=canvas.getContext("2d");
+  if(!context){URL.revokeObjectURL(objectUrl);alert("PNG export is unavailable in this browser.");return;}
+  context.drawImage(image,0,0);
+  canvas.toBlob(blob=>{URL.revokeObjectURL(objectUrl);if(blob)saveBlob(blob,"png");else alert("PNG export failed.");},"image/png");
+ };
+ image.onerror=()=>{URL.revokeObjectURL(objectUrl);alert("The SVG preview could not be converted to PNG.");};
+ image.src=objectUrl;
+});
+
 render();initNavigation();window.addEventListener("ev:admin-operations-capability",()=>renderNav());void initializeAdminOperationsCapability();void initRuntime();
