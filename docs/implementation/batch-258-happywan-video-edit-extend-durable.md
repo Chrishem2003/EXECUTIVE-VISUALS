@@ -6,7 +6,7 @@ Runway Dev's HappyWan API documentation confirms three video-to-video modes:
 - `edit`: transform the source in place; output follows source duration and framing, so the request must omit duration; image and audio references are supported, but additional video references are not.
 - `extend`: generate new footage before or after the source; requires a new duration and accepts no additional references. The provider returns only the new footage, which must be joined to the source by the timeline/render pipeline.
 
-The source video is supplied as `promptVideo`. For edit and extend, `ratio` is a quality selector (`auto_480p`, `auto_720p`, `auto_1080p`); reference mode uses the documented pixel ratio map. Source plus output duration must not exceed 90 seconds.
+The source video is supplied as `promptVideo`. For edit and extend, `ratio` is a quality selector (`auto_480p`, `auto_720p`, `auto_1080p`); reference mode uses the documented pixel ratio map. Executive Visuals defaults to 720p as a deliberate cost-control choice rather than inheriting Runway's 1080p auto default. Source plus output duration must not exceed 90 seconds.
 
 ## Implementation
 - Adds HappyWan and HappyWan Prime to the verified video-to-video model registry and capability catalog.
