@@ -1,39 +1,42 @@
 # Public release gates
 
 **Current decision: NOT APPROVED for public users.**
-**Last reviewed:** 8 December 2026.
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (repository head at the time of this review).
-**Latest production deployment:** not re-verified in this review. Do not infer deployment from GitHub main.
+**Last reviewed:** 12 December 2026.
+**Current GitHub main:** `51cb345310802f4bf21c2b163735c0bfd2f44931` (repository head at the time of this review).
+**Latest production deployment:** not independently re-verified in this review. Do not infer deployment from GitHub main or a successful pull-request build.
 
-## Current verified checkpoint — 8 December 2026
+## Current verified checkpoint — 12 December 2026
 
-### Workflow cutover is not complete
+### Mainline and branch-only work
 
-The mainline API workflow executor (`server/workflow-executor.mjs`) still imports synchronous SQLite-backed helpers from `server/db.mjs`. It reads and writes workflow runs, node runs, project workspace documents, asset authorization and model usage through that local database. The isolated Neon runtime/cloud worker code is not yet the API's single workflow source of truth. This is the central blocker tracked by [issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- Main includes Batch 253 private-object read-back verification for Supabase and R2 adapters. The active private-asset lifecycle still needs the isolated storage round-trip, tenant-isolation, publication and cleanup acceptance tracked by [issue #4](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/4).
+- HappyWan PR #1537 (Batch 257) is open with 3/3 exact-head workflows successful. PR #1538 (Batch 258) is open with 5/5 exact-head workflows successful. Both are stacked feature branches, not mainline merges. The Cloudflare workflow on PR #1538 completed build/typecheck successfully and skipped the production deploy step.
+- PR #1539 (Batch 259) is a draft stacked on #1538. It exposes HappyWan reference, edit and extend controls in the customer Video Studio. Exact-head CI remains pending; no merge or staging acceptance is claimed.
+- PR #1458 (Batch 214) was merged into the feature branch for Batch 213, not into main. The real Aleph 2.0 dependency composition therefore remains branch-only. [Issue #994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994) still requires a separately approved, non-production staging acceptance with an explicit spend ceiling and exact billing/ledger evidence.
+- The current productization tracker [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Customer-facing readiness requires the real first-run creation journey, authorized domain/API paths, private persistence, approvals, timeline/review/export and truthful readiness states.
 
-### Open implementation stack — not merged
+### Workflow architecture and data recovery
 
-- [PR #1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332) — core PostgreSQL, durable Neon workflows and governed Replicate.
-- [PR #1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337) — Neon private storage upload and round-trip acceptance; its latest exact-head CI run passed 33 checks with 1 skipped. An earlier attempt had 27 cancelled jobs, but those are not the latest run result. Live staging upload/read-back and tenant-isolation acceptance remain outstanding.
-- [PR #1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339) — PostgreSQL Series Producer and OTIO review workflow.
-- [PR #1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) — deterministic Neon workflow branch and export nodes.
-- [PR #1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341) — gated FFmpeg-backed media-node adapter for Neon workflows.
+The current target is one Supabase application-state layer plus one Neon durable-execution layer. Do not implement a second queue or dual-write. [Issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains open for end-to-end repository/executor, worker, asset, financial and staging acceptance.
 
-These branches are stacked. Review the exact base/head relationship and merge dependencies before any merge. PR #1341 exact-head CI at this review: 22 successful, 8 queued/in progress, 1 skipped, no reported failures. Because checks remain pending, this is not an exact-head pass.
+Historical SQLite recovery is separate from the target architecture. No independently verified backup or lossless restore path is established by this checkpoint. Do not restart/redeploy the canonical staging service to attempt recovery, fabricate a backup, or claim historical data reconciliation without a verified source and restore exercise.
 
-PR #1341 does not auto-enable media execution. A real staging factory must supply the tenant-scoped PostgreSQL asset repository, lease-aware cloud-media executor and durable compute-cost settlement implementation. Timeline rendering and quality-check nodes remain blocked.
+### Remaining release gates
 
-### Data recovery and deployment
+1. Complete canonical Supabase + Neon workflow lifecycle and durable worker acceptance: leases, heartbeat, fencing, retries, duplicate delivery, cancellation, crash recovery and terminal finalization.
+2. Complete private object storage acceptance: upload, checksum/read-back, tenant isolation, signed URL expiry/revocation, publication, derivatives and retention-aware cleanup.
+3. Complete exact provider quote → explicit owner approval → reservation → execution → actual-cost/refund/release settlement with immutable idempotent evidence.
+4. Complete one operator-triggered Aleph 2.0 staging run only after explicit owner approval of the asset, spend ceiling and acceptance window.
+5. Complete Paddle/Pesapal sandbox/webhook/entitlement reconciliation, backup/restore rehearsal and operational alert delivery.
+6. Complete the customer journey from brief to approved generation, private Asset Library, multitrack timeline, review and delivery receipt.
+7. Keep public uploads, live checkout and paid generation disabled until the relevant acceptance gates pass.
 
-The Free staging filesystem is ephemeral, and no independently verified historical SQLite backup is available in the current evidence. Do not restart/redeploy the service to attempt a new export. Treat historical SQLite records as unavailable unless a pre-existing external backup or host-support recovery path is independently verified. Never fabricate a backup or silently declare a data migration complete.
+### Deployment and safety
 
-The latest production deployment was not re-verified during this review. The older deployment details below are historical evidence only and must not be described as current.
-
-### Productization and public launch
-
-[Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. Customer-facing readiness requires the complete brief-to-delivery journey, live private storage and tenant isolation, durable workflow lifecycle, real billing/webhook acceptance, recovery drills, monitoring and truthful UI capability states. Keep paid generation, public customer uploads and live checkout fail-closed until their respective gates pass.
-
-No production deployment, hosted migration, staging restart, paid provider call, new paid infrastructure or production data change is authorized by this documentation update.
+- A Cloudflare workflow named “production deployment” also runs as a pull-request build. Its deploy step is guarded: it requires a manual `workflow_dispatch` from `main`, `confirm_production_deploy=true` and a configured `CLOUDFLARE_API_TOKEN`. A successful PR workflow is build verification, not a production deployment.
+- Preserve production and the canonical staging service. No production deploy, production schema change, shared database migration, staging restart, paid provider generation, new paid infrastructure, secrets mutation or destructive data operation is authorized by this review.
+- Do not apply repository migrations to a shared NEMA/platform Supabase project.
+- Record each capability as **merged**, **CI verified**, **staging accepted** or **production accepted**. Never promote a capability between these states by inference.
 
 ---
 
