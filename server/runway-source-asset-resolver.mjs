@@ -491,7 +491,7 @@ export function createRunwaySourceAssetResolver({
       let sourceMetadata = null;
       if (sourceVideoAssetId) {
         const source = await resolveAsset({ ownerId, projectId, assetId: sourceVideoAssetId, kinds: "video" });
-        sourceMetadata = await probeVideo(source.bytes, 45);
+        sourceMetadata = Object.freeze({ ownerId, projectId, assetId: sourceVideoAssetId, mediaType: source.asset.mediaType, ...await probeVideo(source.bytes, 45) });
         if (sourceMetadata.durationSeconds < 2) throw fail("HappyWan source video must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
       }
       const videos = []; let referenceVideoSeconds = 0;
