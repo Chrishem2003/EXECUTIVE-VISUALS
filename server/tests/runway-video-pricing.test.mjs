@@ -207,9 +207,9 @@ test("Seedance 2.5 reference audio and image counts are accepted without per-ref
 });
 
 test("prices HappyWan output and input/reference video at the documented tier rates",()=>{
- assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-08"}).estimatedCredits,100);
- assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"480p",inputVideoSeconds:5,pricingDate:"2026-12-08"}).estimatedCredits,50);
- assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceVideoSeconds:5,referenceImageCount:50,referenceAudioCount:10,referenceAudioSeconds:45,pricingDate:"2026-12-08"}).estimatedCredits,100);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-09"}).estimatedCredits,100);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"480p",inputVideoSeconds:5,pricingDate:"2026-12-09"}).estimatedCredits,50);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceVideoSeconds:5,referenceImageCount:50,referenceAudioCount:10,referenceAudioSeconds:45,pricingDate:"2026-12-09"}).estimatedCredits,100);
 });
 test("prices HappyWan Prime at its separate output and input-video rates",()=>{
  assert.equal(estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-09"}).estimatedCredits,140);
@@ -217,16 +217,16 @@ test("prices HappyWan Prime at its separate output and input-video rates",()=>{
  assert.equal(estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution:"480p",referenceVideoSeconds:5,pricingDate:"2026-12-09"}).estimatedCredits,54.4);
 });
 test("HappyWan pricing enforces 45-second clips, combined input/output limits and reference caps",()=>{
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:46,resolution:"720p",pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:1,resolution:"720p",pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:45,inputVideoSeconds:46,resolution:"720p",pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:45,inputVideoSeconds:45,referenceVideoSeconds:45,resolution:"720p",pricingDate:"2026-12-08"}).estimatedCredits,1350);
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,referenceVideoSeconds:46,resolution:"720p",pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceImageCount:51,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:11,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:46,resolution:"720p",pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:1,resolution:"720p",pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:45,inputVideoSeconds:46,resolution:"720p",pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:45,inputVideoSeconds:45,referenceVideoSeconds:45,resolution:"720p",pricingDate:"2026-12-09"}).estimatedCredits,1350);
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,referenceVideoSeconds:46,resolution:"720p",pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceImageCount:51,pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:11,pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:1,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioSeconds:46,referenceAudioCount:1,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:1,pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioSeconds:46,referenceAudioCount:1,pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 
- assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:2,referenceAudioSeconds:3,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:2,referenceAudioSeconds:3,pricingDate:"2026-12-09"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
 });
