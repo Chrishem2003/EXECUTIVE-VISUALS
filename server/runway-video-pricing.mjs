@@ -57,6 +57,8 @@ export function estimateRunwayVideoCredits(options={}) {
   if(["kling_4_flash","gemini_omni_flash_1.2"].includes(model)&&duration<3) {
     throw fail("durationSeconds must be at least 3 for "+model+".","RUNWAY_PRICE_INVALID_INPUT");
   }
+  const imageCount=count(referenceImageCount,"referenceImageCount");
+  const audioCount=count(referenceAudioCount,"referenceAudioCount");
   const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:["happywan","happywan_prime"].includes(model)?45:30});
   const referenceAudioSeconds=finiteDuration(requestedReferenceAudioSeconds,"referenceAudioSeconds",{allowZero:true,max:45});
   if(["happywan","happywan_prime"].includes(model)&&audioCount>0&&referenceAudioSeconds<2*audioCount)throw fail("HappyWan audio references require at least 2 seconds per clip and no more than 45 seconds combined.","RUNWAY_PRICE_INPUT_REQUIRED");
@@ -73,8 +75,6 @@ export function estimateRunwayVideoCredits(options={}) {
   } else if(targetFramerate!==undefined) {
     throw fail("targetFramerate is supported only by Enhance Frame Rate.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   }
-  const imageCount=count(referenceImageCount,"referenceImageCount");
-  const audioCount=count(referenceAudioCount,"referenceAudioCount");
   if(typeof hasStartFrame!=="boolean")throw fail("hasStartFrame must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   const hasImageStartFrame=hasStartFrame||inputType==="image";
   const billableImageReferences=imageCount+(hasImageStartFrame?1:0);
