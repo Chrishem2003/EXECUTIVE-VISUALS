@@ -627,3 +627,28 @@ test("HappyWan video-to-video rejects unsupported references, missing duration m
  assert.throws(()=>buildRunwayVideoToVideoPayload({model:"happywan",videoUri:"runway://ephemeral/source.mp4",prompt:"Edit"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"reference",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4",durationSeconds:30},{type:"video",uri:"runway://ephemeral/v2.mp4",durationSeconds:20}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
 });
+
+
+test("HappyWan text-to-video gateway requires probed 2–45 second reference clips and 45-second aggregate caps",()=>{
+ const valid={model:"happywan",prompt:"Follow the supplied clips",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/video",durationSeconds:24}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/audio",durationSeconds:21}]};
+ assert.equal(buildRunwayVideoPayload(valid).referenceVideos[0].uri,"runway://ephemeral/video");
+ for(const invalid of [
+  {...valid,referenceVideos:[{type:"video",uri:"runway://ephemeral/video"}]},
+  {...valid,referenceVideos:[{type:"video",uri:"runway://ephemeral/video",durationSeconds:46}]},
+  {...valid,referenceVideos:[{type:"video",uri:"runway://ephemeral/a",durationSeconds:24},{type:"video",uri:"runway://ephemeral/b",durationSeconds:22}]},
+  {...valid,referenceAudio:[{type:"audio",uri:"runway://ephemeral/audio",durationSeconds:46}]},
+  {...valid,referenceAudio:[{type:"audio",uri:"runway://ephemeral/a",durationSeconds:30},{type:"audio",uri:"runway://ephemeral/b",durationSeconds:16}]}
+ ]) assert.throws(()=>buildRunwayVideoPayload(invalid),error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+
+test("HappyWan image-to-video gateway enforces reference video and audio duration evidence",()=>{
+ const valid={model:"happywan",prompt:"Follow the supplied references",promptImage:[{uri:"runway://ephemeral/image"}],
+  durationSeconds:8,aspectRatio:"16:9",resolution:"720p",
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/video",durationSeconds:24}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/audio",durationSeconds:21}]};
+ assert.equal(buildRunwayImageToVideoPayload(valid).referenceAudio[0].type,"audio");
+ assert.throws(()=>buildRunwayImageToVideoPayload({...valid,referenceVideos:[{type:"video",uri:"runway://ephemeral/video"}]}),
+  error=>error.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
