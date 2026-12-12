@@ -555,6 +555,18 @@ document.addEventListener("change",event=>{
   const operation=luma||directRunway?(operationSelect?.value||"generate"):routerRunway?(operationSelect?.value||"text-to-video"):"generate";
   const supportsVideoMode=["seedance2_5","happywan","happywan_prime","gemini_omni_flash_1.2"].includes(modelValue);
   if(videoMode)videoMode.disabled=!supportsVideoMode||(operationSelect?.value||"generate")!=="video-to-video";
+  const happyWan=["happywan","happywan_prime"].includes(modelValue);
+  const currentMode=videoMode?.value||"reference";
+  const durationInput=form?.querySelector<HTMLInputElement>('[name="videoDuration"]');
+  if(durationInput)durationInput.disabled=happyWan&&operation==="video-to-video"&&currentMode==="edit";
+  const referenceImages=form?.querySelector<HTMLSelectElement>('[name="referenceAssetIds"]');
+  const referenceVideos=form?.querySelector<HTMLSelectElement>('[name="referenceVideoAssetIds"]');
+  const referenceAudio=form?.querySelector<HTMLSelectElement>('[name="referenceAudioAssetIds"]');
+  if(referenceImages)referenceImages.disabled=!happyWan||operation==="video-to-video"&&currentMode==="extend";
+  if(referenceVideos)referenceVideos.disabled=!happyWan||operation==="video-to-video"&&["edit","extend"].includes(currentMode);
+  if(referenceAudio)referenceAudio.disabled=!happyWan||operation==="video-to-video"&&currentMode==="extend";
+  const happyWanAudio=form?.querySelector<HTMLInputElement>('[name="happyWanAudio"]');
+  if(happyWanAudio)happyWanAudio.disabled=!happyWan;
   const operationValues=modelBlocked?[{id:"generate",label:"Generate new video"}]:getVideoWorkflowOperationOptions(provider,modelValue);
   const directVideoEdit=directRunway&&operationValues.some(value=>value.id==="video-to-video");
   if(operationSelect){
