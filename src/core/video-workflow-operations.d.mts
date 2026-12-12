@@ -11,7 +11,7 @@ export function validateRunwayRouterVideoSourceInput(input: {
 
 export function validateHappyWanReferenceSelection(input: {
   operation?: string;
-  mode?: "reference" | "edit" | "extend";
+  mode?: string;
   sourceVideoAssetId?: string;
   firstFrameAssetId?: string;
   referenceAssetIds?: string[];
