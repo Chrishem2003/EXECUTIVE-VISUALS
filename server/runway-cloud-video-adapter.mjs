@@ -303,8 +303,8 @@ export function createRunwayCloudVideoAdapter({
           if (images.length < 1 || images.length > 50 || videos.length > 10 || audio.length > 10) throw fail("HappyWan image-reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
           const promptImageReferences = [], referenceVideos = [], referenceAudio = [];
           for (const item of images) promptImageReferences.push({ uri: await uploadEphemeral(item) });
-          for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item) });
-          for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item) });
+          for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item), durationSeconds: item.durationSeconds });
+          for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item), durationSeconds: item.durationSeconds });
           return { ...input, promptImageReferences, referenceVideos, referenceAudio };
         }
         if (selectedModel === "seedance2_5" && prepared.imageReferenceMode === true) {
@@ -349,8 +349,8 @@ export function createRunwayCloudVideoAdapter({
         const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
         if (images.length > 50 || videos.length > 10 || audio.length > 10) throw fail("HappyWan reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
         for (const item of images) references.push({ uri: await uploadEphemeral(item) });
-        for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item) });
-        for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item) });
+        for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item), durationSeconds: item.durationSeconds });
+        for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item), durationSeconds: item.durationSeconds });
         return { ...input, references, referenceVideos, referenceAudio };
       }
       if (selectedModel === "seedance2_5" && input.operation === "text-to-video" &&
