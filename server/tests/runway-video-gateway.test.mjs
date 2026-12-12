@@ -620,6 +620,7 @@ test("HappyWan video-to-video rejects unsupported references, missing duration m
  const base={model:"happywan",videoUri:"runway://ephemeral/source.mp4",prompt:"Edit the clip",sourceDurationSeconds:8};
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"edit",durationSeconds:5}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"extend",durationSeconds:5,references:[{uri:"runway://ephemeral/i.png"}]}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"extend"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"reference",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4"}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"edit",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4",durationSeconds:5}]}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
  assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"other"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
