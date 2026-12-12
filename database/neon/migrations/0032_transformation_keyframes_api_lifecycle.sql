@@ -109,7 +109,7 @@ end $$;
 create or replace function executive_visuals.approve_video_transformation_plan_v1(
  p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
  p_currency text,p_adapter_id text,p_capability text
-) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
 begin
  if p_estimated_cost_micros is null or p_estimated_cost_micros<0
@@ -128,7 +128,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
 $$;
 
 create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
-returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
  select coalesce(jsonb_agg(jsonb_build_object(
   'id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
   'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
@@ -170,7 +170,7 @@ commit;
   'approval',jsonb_build_object('id',approval,'estimatedCostMicros',p_estimated_cost_micros,
   'approvedBudgetMicros',p_approved_budget_micros,'currency',p_currency,'adapterId',p_adapter_id,
   'capability',p_capability,'approvedAt',clock_timestamp()));
-end $;
+end $$;
 
 create or replace function executive_visuals.get_video_transformation_plan_v1(p_plan_id uuid,p_owner_id uuid,p_project_id uuid)
 returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
@@ -227,7 +227,7 @@ end $$;
 create or replace function executive_visuals.approve_video_transformation_plan_v1(
  p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
  p_currency text,p_adapter_id text,p_capability text
-) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
 begin
  if p_estimated_cost_micros is null or p_estimated_cost_micros<0
@@ -246,7 +246,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
 $$;
 
 create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
-returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
  select coalesce(jsonb_agg(jsonb_build_object(
   'id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
   'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
@@ -288,7 +288,7 @@ commit;
   'approval',jsonb_build_object('id',approval,'estimatedCostMicros',p_estimated_cost_micros,
   'approvedBudgetMicros',p_approved_budget_micros,'currency',p_currency,'adapterId',p_adapter_id,
   'capability',p_capability,'approvedAt',clock_timestamp()));
-end $;
+end $$;
 
 create or replace function executive_visuals.get_video_transformation_plan_v1(p_plan_id uuid,p_owner_id uuid,p_project_id uuid)
 returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
@@ -373,7 +373,7 @@ end $$;
 create or replace function executive_visuals.approve_video_transformation_plan_v1(
  p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
  p_currency text,p_adapter_id text,p_capability text
-) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
 begin
  if p_estimated_cost_micros is null or p_estimated_cost_micros<0
@@ -392,7 +392,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
 $$;
 
 create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
-returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
  select coalesce(jsonb_agg(jsonb_build_object(
   'id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
   'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
@@ -434,7 +434,7 @@ commit;
   'approval',jsonb_build_object('id',approval,'estimatedCostMicros',p_estimated_cost_micros,
   'approvedBudgetMicros',p_approved_budget_micros,'currency',p_currency,'adapterId',p_adapter_id,
   'capability',p_capability,'approvedAt',clock_timestamp()));
-end $;
+end $$;
 
 create or replace function executive_visuals.get_video_transformation_plan_v1(p_plan_id uuid,p_owner_id uuid,p_project_id uuid)
 returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
@@ -491,7 +491,7 @@ end $$;
 create or replace function executive_visuals.approve_video_transformation_plan_v1(
  p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
  p_currency text,p_adapter_id text,p_capability text
-) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $
+) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
 declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
 begin
  if p_estimated_cost_micros is null or p_estimated_cost_micros<0
@@ -510,7 +510,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,ex
 $$;
 
 create or replace function executive_visuals.list_video_transformation_plans_v1(p_owner_id uuid,p_project_id uuid)
-returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $
+returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
  select coalesce(jsonb_agg(jsonb_build_object(
   'id',p.id,'ownerId',p.owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
   'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,
@@ -552,7 +552,7 @@ commit;
   'approval',jsonb_build_object('id',approval,'estimatedCostMicros',p_estimated_cost_micros,
   'approvedBudgetMicros',p_approved_budget_micros,'currency',p_currency,'adapterId',p_adapter_id,
   'capability',p_capability,'approvedAt',clock_timestamp()));
-end $;
+end $$;
 
 create or replace function executive_visuals.get_video_transformation_plan_v1(p_plan_id uuid,p_owner_id uuid,p_project_id uuid)
 returns jsonb language sql stable security definer set search_path=pg_catalog,executive_visuals as $$
