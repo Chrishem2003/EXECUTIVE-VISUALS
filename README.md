@@ -1,36 +1,37 @@
-# Current release status — 8 December 2026
+# Current release status — 12 December 2026
 
-**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
+**Public release decision: NOT APPROVED.** This checkpoint separates merged mainline code, branch-only CI, isolated staging acceptance and production acceptance. Passing CI or a successful build is not evidence of live customer readiness.
 
-**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (latest repository read on 8 December 2026). **Latest production deployment:** not re-verified in this checkpoint; do not infer deployment from the current GitHub main SHA.
+**Current GitHub main:** `51cb345310802f4bf21c2b163735c0bfd2f44931` (latest repository read on 12 December 2026). **Latest production deployment:** not re-verified in this checkpoint; do not infer deployment from the GitHub main SHA.
 
 ## Verified implementation status
 
-- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports the SQLite-backed `db.mjs` helpers and performs synchronous SQLite reads/writes for workflow runs, node runs, project workspace context, asset authorization and model usage. The separate Neon runtime and cloud workers do not yet replace the API workflow dispatcher. See [workflow cutover blocker #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
-- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The public customer path must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests all work together.
-- The latest workflow implementation stack is still open and unmerged: [#1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332), [#1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337), [#1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339), [#1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) and [#1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341). Review stack order and exact base/head relationships before merging.
-- Batch 449 PR #1341 adds a gated FFmpeg-to-Neon workflow adapter. At the 8 December 2026 audit, its exact head had 22 successful checks, 8 queued/in progress, 1 skipped and no reported failures. This is **pending CI**, not a passing exact-head run. Its runtime adapter factory still requires a real staging composition with the tenant-scoped asset repository, cloud-media executor and durable compute-cost settlement callback.
-- PR #1337 latest exact-head CI now has a successful current run: 33 checks passed and 1 was skipped. A separate earlier attempt on the same head had 27 cancelled jobs; those cancellations are historical and are not the latest run result. Live private-storage upload/read-back and tenant-isolation acceptance are still outstanding. A green code build alone is not live storage acceptance.
-- The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. No redeploy/restart or new export endpoint is an acceptable recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or an independently verified host-support recovery path.
+- Main includes Batch 253 private-object read-back verification for the Supabase and R2 storage adapters. This verifies object bytes before asset metadata publication; it does **not** complete the active asset lifecycle or live staging acceptance. [Private storage blocker #4](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/4) remains open.
+- The productization tracker [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains open. The full customer journey—onboarding, brief, director, storyboard, approved generation, private assets, timeline, review and delivery—must not be represented as complete until each surface reaches a real authorized API/domain path with persistence and regression coverage.
+- The canonical workflow architecture is Supabase application state plus Neon durable execution. [Issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains open for end-to-end executor, worker, asset, financial and staging acceptance. Its historical SQLite recovery path is not considered available without an independently verified external backup or host-support recovery route. Do not restart/redeploy the canonical staging service to attempt recovery; do not add a competing queue or dual-write.
+- [Issue #994](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/994) remains open for the final governed Aleph 2.0 staging acceptance. The dependency composition work exists in a stacked feature branch, but no live provider generation, actual usage reconciliation or customer-credit settlement is accepted by this checkpoint.
+- HappyWan implementation remains branch-only: [PR #1537](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1537) (Batch 257) is open with 3/3 exact-head workflows successful; [PR #1538](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1538) (Batch 258) is open with 5/5 exact-head workflows successful. Both are stacked above earlier feature branches and are **not merged into main**. The Cloudflare workflow on PR #1538 built and verified the app; its production deployment step was skipped.
+- [PR #1539](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1539) (Batch 259) adds customer-facing HappyWan mode and reference controls, and remains a draft stacked on PR #1538. Exact-head CI is pending; do not treat the feature as mainline or customer-live.
+- The latest production deployment was not independently checked. A Cloudflare workflow named “production deployment” can run on pull requests, but its production deploy step requires a manual workflow-dispatch from `main`, explicit confirmation and a configured token. A successful PR build is not a production deployment.
 
 ## Release blockers that remain
 
-1. One PostgreSQL source of truth for workflow runs, nodes, approvals, cancellation, recovery, workspace context, asset authorization, usage and cost accounting; no SQLite fallback or dual-write.
-2. Durable queue/worker lease, heartbeat, fencing, retries, cancellation, crash recovery and duplicate-delivery acceptance.
-3. Private object-storage upload/read-back, tenant isolation, revocation, publication and recovery acceptance on the canonical staging service.
-4. Exact provider quote → explicit approval → reservation → execution → actual-cost settlement/refund/release with idempotent ledger evidence.
-5. Complete customer journey: brief → editable storyboard → approved generation → private assets → timeline → finishing/QC → client review → delivery receipt.
-6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, tested backups/restore and operational alert delivery.
-7. Fresh exact-head CI and manual staging acceptance for every release-critical stack.
+1. Complete the single Supabase application-state + Neon durable-execution lifecycle: workflow runs/nodes, approvals, cancellation, recovery, worker leases, assets, usage and financial settlement.
+2. Complete private storage round-trip, byte verification, tenant isolation, signed access, publication and cleanup acceptance on the canonical isolated staging service.
+3. Verify worker liveness, retries, duplicate delivery, crash recovery, cancellation and private output publication under real staging conditions.
+4. Complete the owner-approved Aleph 2.0 staging acceptance with an explicit spend ceiling, exact provider task/charge/refund evidence, private output checksum, QA evidence and idempotent customer-credit ledger receipt.
+5. Complete Paddle/Pesapal sandbox and webhook/entitlement reconciliation, backup/restore rehearsal and operational alert delivery.
+6. Complete the first-run customer journey and agency/campaign revenue workflows with real API paths, permissions, persistence and accurate readiness states.
+7. Keep public uploads, live checkout and paid provider execution fail-closed until their corresponding acceptance gates pass.
 
 ## Safety and deployment boundary
 
-- Keep the existing production + canonical staging service architecture. Do not add services or paid infrastructure.
-- No production deploy, production schema change, shared database migration, staging restart, paid provider execution, public uploads or live checkout is authorized by this checkpoint.
+- Preserve the two-service architecture (production plus one canonical staging service) and all existing production/shared resources.
+- No production deployment, production schema change, shared database migration, staging restart, paid provider execution, new paid infrastructure, public customer upload or live checkout is authorized by this checkpoint.
 - Do not request or place secrets in chat or source control.
 - Mark each capability separately as **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
 
-Historical checkpoints below are retained for audit context; the dated status above supersedes their older "current" labels.
+Historical checkpoints below are retained for audit context; this dated status supersedes their older “current” labels.
 
 ---
 
