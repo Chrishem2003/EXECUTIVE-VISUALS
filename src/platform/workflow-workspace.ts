@@ -105,7 +105,7 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const startFrameEnabled=luma&&operation==="generate"||directRunway&&operation==="generate"||routerRunway&&operation==="image-to-video";
  const draftEnabled=provider==="runway"&&model==="seedance2_5"&&operation==="generate";
  const durationMin=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model.startsWith("kling3.0_")?3:2;
- const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:happyWan?45:30;
  const keyframeAssetIds=Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.join(", "):"";
  const keyframeIndexes=Array.isArray(config.keyframeIndexes)?config.keyframeIndexes.join(", "):"";
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
@@ -517,7 +517,7 @@ document.addEventListener("submit",event=>{
    if(new Set(roleIds).size!==roleIds.length)throw new Error("A HappyWan source or reference asset cannot be assigned to more than one media role.");
    if(operation==="video-to-video"&&mode==="edit"&&referenceVideoAssetIds.length)throw new Error("HappyWan edit mode accepts image and audio references, but no additional videos.");
    if(operation==="video-to-video"&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw new Error("HappyWan extend mode accepts no additional references.");
-   if(startFrameAssetId&&referenceAssetIds.length+(referenceVideoAssetIds.length||referenceAudioAssetIds.length?1:0)>50)throw new Error("HappyWan image-to-video references, including the first frame, cannot exceed 50 images.");
+   if(startFrameAssetId&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&referenceAssetIds.length+1>50)throw new Error("HappyWan image-to-video references, including the first frame, cannot exceed 50 images.");
    if((referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use every HappyWan reference asset before saving.");
    config.referenceAssetIds=referenceAssetIds;config.referenceVideoAssetIds=referenceVideoAssetIds;config.referenceAudioAssetIds=referenceAudioAssetIds;
    config.audio=data.get("happyWanAudio")==="on";
