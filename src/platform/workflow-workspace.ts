@@ -357,7 +357,7 @@ async function action(actionName:string,actionElement?:HTMLElement){
   if(!node||!cloudAssetId||!projectId){state.message="The completed workflow does not have a project-scoped private cloud video asset to hand off.";paint();return;}
   if(mode==="extend"&&(!sourceVideoAssetId||!Number.isFinite(sourceDurationSeconds))){state.message="The HappyWan extension source and its verified duration are required for timeline composition.";paint();return;}
   window.dispatchEvent(new CustomEvent("ev:workflow-video-ready",{detail:{
-   projectId,cloudAssetId,durationSeconds:Number(node.output?.durationSeconds||5),
+   projectId,cloudAssetId,durationSeconds:Number(node.output?.durationSeconds??workflowConfig.durationSeconds??workflowConfig.duration??5),
    workflowRunId:state.latestRunId,provider:String(node.output?.provider||"runway"),model:String(node.output?.model||"model-router"),
    ...(mode==="extend"?{mode,sourceVideoAssetId,sourceDurationSeconds}:{})
   }}));
