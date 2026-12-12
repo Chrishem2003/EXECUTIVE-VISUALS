@@ -45,6 +45,9 @@ begin
  if p_next_state='submitted' and (
     p_provider_task_id is null or char_length(p_provider_task_id) not between 1 and 240
     or p_provider_submitted_at is null
+    or p_provider_submitted_at<t.created_at-interval '5 minutes'
+    or p_provider_submitted_at>clock_timestamp()+interval '1 minute'
+    or (t.provider_submitted_at is not null and t.provider_submitted_at<>p_provider_submitted_at)
  ) then
   raise exception 'VIDEO_TRANSFORMATION_PROVIDER_SUBMISSION_RECEIPT_INVALID' using errcode='22023';
  end if;
@@ -53,7 +56,7 @@ begin
  end if;
  update executive_visuals.video_transformation_tasks set state=p_next_state,
   provider_task_id=coalesce(p_provider_task_id,provider_task_id),
-  provider_submitted_at=coalesce(p_provider_submitted_at,provider_submitted_at),
+  provider_submitted_at=case when p_next_state='submitted' then coalesce(provider_submitted_at,p_provider_submitted_at) else provider_submitted_at end,
   provider=coalesce(p_provider,provider),model=coalesce(p_model,model),
   provider_status=case when p_provider_status is null then provider_status else left(p_provider_status,40) end,
   error_code=case when p_error_code is null then error_code else left(p_error_code,100) end,
