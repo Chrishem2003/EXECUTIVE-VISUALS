@@ -128,7 +128,8 @@ export async function createNeonStagingRuntime({
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const videoTransformationComposition = await createNeonVideoTransformationComposition({
-      env, pool, storage, queue, workflowAssets, financials, quoteCustomerCredits,
+      env: transformationProvider ? env : { ...env, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "false" },
+      pool, storage, queue, workflowAssets, financials, quoteCustomerCredits,
       provider: transformationProvider, workerId: transformationWorkerId || (workerId ? workerId + "-transform" : null),
       fetchImpl, createDependencies: createTransformationDependencies || undefined,
       processOptions: transformationWorkerProcessOptions
