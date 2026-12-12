@@ -501,7 +501,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  Object.defineProperties(quoteCustomerCredits,{creditsPerUsd:{value:100},policyVersion:{value:"neon-customer-credit-v1"}});
  const runtime=await createNeonStagingRuntime({env:enabledEnv,pool,storage,includeStorage:true,enableBatch178Persistence:false,
   quoteCustomerCredits,
-  transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
+  transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){},async discardUnpublished(){return{deleted:true,storageRemoved:true,cleanupPending:false};}},
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
   transformationWorkerId:"worker-transform",preflightTransformation:async(args)=>({verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence",pricing:{model:"test-model",outputFormat:"mp4",billableSeconds:8,baseCredits:224,surchargeCredits:0,width:1920,height:1080,credits:224,currency:"USD",amountMicros:2240000}})});

@@ -153,10 +153,12 @@ export function createNeonAleph2TransformationDependencies({
       stored.metadata?.outputIndex!==0)
     throw fail("Aleph 2.0 cleanup refused an asset without the matching validated provider task receipt.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID");
    const removed=await assets.softDelete({ownerId,assetId:object.assetId});
-   if(!removed||removed.id!==object.assetId||removed.deleted!==true)
-    throw fail("Aleph 2.0 unpublished output could not be safely tombstoned.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+   const cleanupConfirmed=removed?.storageRemoved===true||
+    (removed?.cleanupPending===true&&removed?.cleanupRecordFailed!==true);
+   if(!removed||removed.id!==object.assetId||removed.deleted!==true||!cleanupConfirmed)
+    throw fail("Aleph 2.0 unpublished output was tombstoned but neither physically removed nor durably queued for cleanup.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
    return Object.freeze({assetId:object.assetId,deleted:true,storageRemoved:removed.storageRemoved===true,
-    cleanupPending:removed.cleanupPending===true,reason:String(reason).slice(0,80)});
+    cleanupPending:removed.storageRemoved!==true&&removed.cleanupPending===true,reason:String(reason).slice(0,80)});
   }
  });
 
@@ -204,7 +206,7 @@ export function createNeonAleph2TransformationDependencies({
    if(!Number.isFinite(outputMetadata.frameRate))unknownChecks.push("outputFrameRate");
    if(!Number.isSafeInteger(outputMetadata.frameCount))unknownChecks.push("outputFrameCount");
    if(!Number.isSafeInteger(sourceMetadata.audioStreamCount))unknownChecks.push("sourceAudioStreamCount");
-   if(sourceMetadata.audioStreamCount>0&&!Number.isSafeInteger(outputMetadata.audioStreamCount))unknownChecks.push("outputAudioStreamCount");
+   if(!Number.isSafeInteger(outputMetadata.audioStreamCount))unknownChecks.push("outputAudioStreamCount");
    const evidence={provider:"runway",model:"aleph2",sourceAssetId:source.id,outputAssetId:outputId,
     requestId:request?.requestId||null,checks,unknownChecks:Object.freeze(unknownChecks),source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
      height:sourceMetadata.height,frameRate:sourceMetadata.frameRate,audioStreamCount:sourceMetadata.audioStreamCount??null},

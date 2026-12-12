@@ -14,7 +14,7 @@ const QUARANTINE=new Set([
  "VIDEO_TRANSFORM_SOURCE_INVALID","VIDEO_TRANSFORM_COST_UNVERIFIED",
  "VIDEO_TRANSFORM_BUDGET_EXCEEDED","VIDEO_TRANSFORM_VISUAL_QA_FAILED",
  "VIDEO_TRANSFORM_PUBLICATION_INVALID","VIDEO_TRANSFORM_PREFLIGHT_STALE","VIDEO_TENANT_AUTHORIZATION_DENIED",
- "TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID","TRANSFORMATION_TASK_LEDGER_CORRUPT",
+ "TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID","TRANSFORMATION_TASK_LEDGER_CORRUPT","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED",
  "TRANSFORMATION_TASK_TERMINAL","TRANSFORMATION_TASK_STATE_CONFLICT","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID"
 ]);
 
@@ -60,6 +60,7 @@ export function createNeonVideoTransformationWorker({
   [tasks,"markProcessing","provider processing transition"],[tasks,"markFailed","task failure transition"],
   [tasks,"markSucceeded","task success settlement"],
   [mediaIO,"prepareInput","private source preparation"],[mediaIO,"publish","private output publication"],
+  [mediaIO,"discardUnpublished","private output cleanup"],
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
@@ -160,6 +161,21 @@ export function createNeonVideoTransformationWorker({
       if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"publish_private_output"})!==true)
        throw fail("Private output publication authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       return mediaIO.publish(args);
+     },
+     async discardUnpublished(args){
+      await assertQueueLease();
+      if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"discard_unpublished_private_output"})!==true)
+       throw fail("Unpublished private output cleanup authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+      const receipt=await mediaIO.discardUnpublished(args);
+      await assertQueueLease();
+      const expectedAssetIds=Array.isArray(args?.output?.privateObjects)
+       ?args.output.privateObjects.map(object=>object?.assetId).filter(id=>UUID.test(String(id||""))):[];
+      const receiptBound=expectedAssetIds.length>0&&expectedAssetIds.includes(receipt?.assetId);
+      const physicallyRemoved=receipt?.deleted===true&&receipt?.storageRemoved===true;
+      const durablyQueued=receipt?.deleted===true&&receipt?.cleanupPending===true;
+      if(!receiptBound||(!physicallyRemoved&&!durablyQueued))
+       throw fail("Private output cleanup must confirm the exact output asset is tombstoned and either physically removed or durably queued.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+      return receipt;
      }
     });
     const guardedVisualQa=Object.freeze({

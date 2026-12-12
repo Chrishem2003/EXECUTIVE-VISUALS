@@ -103,11 +103,14 @@ export function createCloudAssetRepository({
 
   async function enqueueStorageCleanup(objectPath,reason) {
     if(!validCleanupPath(objectPath))throw new Error("Refusing to enqueue an unsafe storage cleanup path.");
-    await request("asset_storage_cleanup?on_conflict=object_path",{
+    const rows=await request("asset_storage_cleanup?on_conflict=object_path",{
       method:"POST",
       prefer:"resolution=merge-duplicates,return=representation",
       body:{storage_bucket:"executive-visuals-media",object_path:objectPath,reason:String(reason||"asset_metadata_persistence_failed").slice(0,100),attempts:0,next_attempt_at:new Date().toISOString(),completed_at:null,last_error:null}
     });
+    const receipt=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+    if(!receipt||receipt.storage_bucket!=="executive-visuals-media"||receipt.object_path!==objectPath||receipt.completed_at!==null)
+      throw Object.assign(new Error("Private storage cleanup outbox did not confirm the exact pending object path."),{code:"CLOUD_ASSET_CLEANUP_OUTBOX_RECEIPT_INVALID"});
   }
 
   async function compensateUpload(objectPath,error) {
