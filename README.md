@@ -2,19 +2,20 @@
 
 **Public release decision: NOT APPROVED.** This checkpoint distinguishes mainline source, open implementation PRs, CI evidence and live staging acceptance. A green CI run is not proof that hosted storage, provider execution, billing or the customer journey works in staging.
 
-**Verified GitHub main:** `fcd8c81e2e6848fbb1f29e5da0bd75de36d8ddb0` (read 12 December 2026). **Production deployment:** not re-verified in this checkpoint; do not infer deployment from the GitHub SHA.
+**Verified GitHub main:** `4e1fb15b4ef6471e0d21c72b5c4034ec35862940` (read 12 December 2026). **Production deployment:** not re-verified in this checkpoint; do not infer deployment from the GitHub SHA.
 
 ## Mainline and open implementation truth
 
 - The mainline release documentation was stale at 8 December. This checkpoint supersedes that date without deleting historical audit notes below.
 - The canonical Supabase-workflow + Neon-durable-execution integration remains open and unmerged in [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276). It is a draft integration branch, not a staging-accepted executor cutover.
 - [Issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains the end-to-end cutover blocker. The active mainline executor and all dependent workspace, asset-authorization and usage-accounting paths must be reconciled to one durable source of truth; do not claim completion from isolated repository/RPC tests.
-- [PR #1503](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1503) contains a queue-isolation compatibility guard but remains open. It does not itself complete the executor cutover.
+- [PR #1503](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1503) is merged and contains a queue-isolation compatibility guard. It does not itself complete the executor cutover.
 - [PR #1575](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1575) carries precise audio readiness blockers through the canvas capability manifest. It is open and based on the unmerged workflow integration branch; it is not mainline or hosted audio acceptance.
 - [PR #1457](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1457) contains runtime-owned Aleph 2.0 transformation composition and private-output read-back verification. It remains draft; the exact-head workflow-run lookup returned no runs. Do not claim exact-head CI or a live transformation.
 - [PR #1519](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1519) has successful exact-head code checks for its isolated private-storage acceptance workflow, but the manual staging write/read-back acceptance has not been run. The PR remains draft and unmerged.
 - [PR #1461](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1461) reports successful Quality, Financial Intelligence and Billing checks for its OTIO concurrency work. It remains open; this is not live staging acceptance or proof that the complete conform workflow is customer-live.
 - [PR #1521](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1521) adds provider-neutral mixed-media edit and image-output contracts. It does not establish provider adapter availability or execution readiness.
+- [PR #1580](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1580) is merged and refreshes the Runway Dev Seedance 2.5 pricing evidence while keeping published estimates non-billable and ineligible for settlement. [PR #1583](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1583) and [PR #1585](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1585) add reference-video padding, duration validation and automatic-duration budget estimation; they are open and exact-head CI is still running. These pricing changes do not activate provider execution or customer billing.
 - [Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains the productization tracker. A capability is complete only when the customer UI, domain/API path, authorization, persistence, regression tests and required staging evidence all agree.
 
 ## Release blockers
