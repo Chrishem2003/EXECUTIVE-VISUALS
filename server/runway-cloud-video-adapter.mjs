@@ -585,9 +585,14 @@ export function createRunwayCloudVideoAdapter({
           ...(typeof idempotencyKey === "string" ? ["ev_task:" + idempotencyKey] : [])
         ] : [];
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body, tags });
-        return selectedModel === "aleph2"
-          ? { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
-          : { taskId: taskId(submitted.id), status: "queued" };
+        if (selectedModel === "aleph2") {
+          const submittedAt = submitted.createdAt || submitted.created_at;
+          if (typeof submittedAt !== "string" || !Number.isFinite(Date.parse(submittedAt))) {
+            throw fail("Runway accepted the task without a provider submission timestamp receipt.", "RUNWAY_SUBMISSION_TIMESTAMP_MISSING");
+          }
+          return { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: new Date(submittedAt).toISOString() } };
+        }
+        return { taskId: taskId(submitted.id), status: "queued" };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
