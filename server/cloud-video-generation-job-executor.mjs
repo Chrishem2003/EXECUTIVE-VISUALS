@@ -27,7 +27,8 @@ export async function executeCloudVideoGenerationJob({
   authorizeSubscription,
   requireSubscription = false,
   signal,
-  assertLease = async () => true
+  assertLease = async () => true,
+  isCancellationRequested = async () => false
 } = {}) {
   if (!job?.id || !job?.owner_id || job.job_type !== "video.generate" ||
       typeof workerId !== "string" || !workerId.trim() || workerId.length > 128) {
@@ -94,6 +95,7 @@ export async function executeCloudVideoGenerationJob({
   }
 
   if (state === "prepared") {
+    if (await isCancellationRequested()) throw fail("Video generation was cancelled before provider submission.", "VIDEO_JOB_CANCELLED_BEFORE_SUBMISSION");
     const providerInput = typeof selectedAdapter.prepareInput === "function"
       ? await selectedAdapter.prepareInput(input, { job })
       : input;
@@ -129,6 +131,7 @@ export async function executeCloudVideoGenerationJob({
       }
       await ensureLease();
     }
+    if (await isCancellationRequested()) throw fail("Video generation was cancelled before provider submission.", "VIDEO_JOB_CANCELLED_BEFORE_SUBMISSION");
     await ensureLease();
     const began = await ledger.begin(job.id, workerId, job.lease_token);
     if (!began) throw fail("Another worker owns the provider submission transition.", "VIDEO_SUBMISSION_IN_PROGRESS");
@@ -190,15 +193,29 @@ export async function executeCloudVideoGenerationJob({
   }
 
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
+  if (await isCancellationRequested()) {
+    if (typeof selectedAdapter.cancel !== "function") {
+      throw fail("Owner cancellation was requested but this provider cannot cancel the accepted task; retain the reservation for reconciliation.", "VIDEO_PROVIDER_CANCELLATION_COST_UNRESOLVED");
+    }
+    try {
+      await ensureLease();
+      await selectedAdapter.cancel(providerTaskId, { job, workerId, signal });
+    } catch {
+      throw fail("Provider cancellation could not be confirmed; retain the reservation for reconciliation.", "VIDEO_PROVIDER_CANCELLATION_COST_UNRESOLVED");
+    }
+  }
   let task;
   try {
-    task = await selectedAdapter.getStatus(providerTaskId, { job, workerId });
+    task = await selectedAdapter.getStatus(providerTaskId, { job, workerId, signal });
   } catch {
     const deferred = fail("Provider status is temporarily unavailable; polling will resume on a later lease.", "VIDEO_PROVIDER_POLL_DEFERRED");
     deferred.retryAfterSeconds = minimumPollSeconds;
     throw deferred;
   }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
+  if (task.status === "succeeded" && await isCancellationRequested()) {
+    throw fail("Provider completed while owner cancellation was being processed; hold output and reconcile provider charges before finalization.", "VIDEO_PROVIDER_CANCELLATION_COST_UNRESOLVED");
+  }
   if (task.status === "canceled") {
     // Provider cancellation is not proof of a refund. Runway may still charge
     // when cancellation races with a transition to RUNNING, so retain the
