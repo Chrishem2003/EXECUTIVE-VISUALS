@@ -408,12 +408,12 @@ document.addEventListener("submit",event=>{
  if(!(luma?["generate","edit","reframe"].includes(operation):directRunway?(operation==="generate"||directVideoEdit&&(operation==="video-to-video"||model==="seedance2_5"&&operation==="draft-enhancement")):routerRunway?["text-to-video","image-to-video","video-to-video"].includes(operation):operation==="generate"))throw new Error("Choose a supported operation for the selected Runway model.");
  const durationSeconds=Number(data.get("videoDuration")||5);
  const minDuration=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
- const maxDuration=luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:["happywan","happywan_prime"].includes(model)?45:30;
+ const maxDuration=luma?10:model==="happywan"||model==="happywan_prime"?45:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:["happywan","happywan_prime"].includes(model)?45:30;
  if(!Number.isInteger(durationSeconds)||durationSeconds<minDuration||durationSeconds>maxDuration||
     luma&&operation==="generate"&&![5,10].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
  config.provider=provider;config.model=model;config.durationSeconds=durationSeconds;
  config.aspectRatio=String(data.get("videoAspectRatio")||"16:9");
- config.resolution=String(data.get("videoResolution")||(luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
+ config.resolution=String(data.get("videoResolution")||(luma?"720p":model==="happywan"||model==="happywan_prime"?"720p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
  config.rightsConfirmed=data.get("rightsConfirmed")==="on";
  if(luma||directRunway||routerRunway)config.operation=operation;else delete config.operation;
  if(operation==="draft-enhancement"){
@@ -461,6 +461,21 @@ document.addEventListener("submit",event=>{
    }
   }
  }else if(directRunway){
+  if(model==="happywan"||model==="happywan_prime"){
+   const refImages=data.getAll("referenceAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   const refVideos=data.getAll("referenceVideoAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   const refAudio=data.getAll("referenceAudioAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   config.referenceAssetIds=refImages;config.referenceVideoAssetIds=refVideos;config.referenceAudioAssetIds=refAudio;
+   config.audio=data.get("happyWanAudio")==="on";
+   const durationOf=(asset:WorkflowAsset|undefined)=>{const meta=asset?.metadata||{};const probe=meta.probe&&typeof meta.probe==="object"?meta.probe as Record<string,unknown>:{};const media=meta.media&&typeof meta.media==="object"?meta.media as Record<string,unknown>:{};const value=asset?.durationSeconds??meta.durationSeconds??probe.durationSeconds??media.durationSeconds;return Number.isFinite(Number(value))?Number(value):undefined;};
+   const sourceAsset=state.assets.find(asset=>asset.id===sourceVideoAssetId);
+   const probedSourceDuration=durationOf(sourceAsset);
+   if(probedSourceDuration!==undefined)config.sourceDurationSeconds=probedSourceDuration;else delete config.sourceDurationSeconds;
+   const videoDurations=refVideos.map(id=>durationOf(state.assets.find(asset=>asset.id===id)));
+   if(videoDurations.length&&videoDurations.every(value=>value!==undefined))config.referenceVideoSeconds=videoDurations.reduce((sum,value)=>sum+(value||0),0);else delete config.referenceVideoSeconds;
+   const audioDurations=refAudio.map(id=>durationOf(state.assets.find(asset=>asset.id===id)));
+   if(audioDurations.length&&audioDurations.every(value=>value!==undefined))config.referenceAudioSeconds=audioDurations.reduce((sum,value)=>sum+(value||0),0);else delete config.referenceAudioSeconds;
+  }else{delete config.referenceAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;delete config.audio;delete config.sourceDurationSeconds;delete config.referenceVideoSeconds;delete config.referenceAudioSeconds;}
   if(operation==="video-to-video"){
    if(!sourceVideoAssetId)throw new Error("Choose a private source-video asset from this project.");
    if(config.rightsConfirmed!==true)throw new Error("Confirm rights to use the source video before saving this operation.");
