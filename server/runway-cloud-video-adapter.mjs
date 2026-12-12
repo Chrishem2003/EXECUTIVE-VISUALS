@@ -416,6 +416,7 @@ export function createRunwayCloudVideoAdapter({
         if (mode === "edit" && (input.durationSeconds !== undefined || input.duration !== undefined)) {
           throw fail("HappyWan edit mode follows the source length and does not accept a duration field.", "RUNWAY_INPUT_INVALID");
         }
+        if (mode === "extend" && input.durationSeconds === undefined && input.duration === undefined) throw fail("HappyWan extend mode requires an explicit output duration.", "RUNWAY_INPUT_INVALID");
         const durationSeconds = mode === "edit" ? undefined : Number(input.durationSeconds ?? input.duration ?? 5);
         if (durationSeconds !== undefined && (!Number.isInteger(durationSeconds) || durationSeconds < 2 || durationSeconds > 45)) {
           throw fail("HappyWan reference and extend duration must be a whole number from 2 to 45 seconds.", "RUNWAY_INPUT_INVALID");
@@ -527,6 +528,7 @@ export function createRunwayCloudVideoAdapter({
         }
         if (isVideo && !["reference","edit","extend"].includes(mode)) throw fail("HappyWan video mode must be reference, edit or extend.", "RUNWAY_INPUT_INVALID");
         if (isVideo && mode === "edit" && (input.durationSeconds !== undefined || input.duration !== undefined)) throw fail("HappyWan edit mode does not accept a duration field.", "RUNWAY_INPUT_INVALID");
+        if (isVideo && mode === "extend" && input.durationSeconds === undefined && input.duration === undefined) throw fail("HappyWan extend preflight requires an explicit output duration.", "RUNWAY_INPUT_INVALID");
         const durationSeconds = isVideo && mode === "edit" ? sourceDurationSeconds : Number(input.durationSeconds ?? input.duration ?? 5);
         const images = Array.isArray(input.references) ? input.references : Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.referenceImages) ? input.referenceImages : [];
         const videos = Array.isArray(input.referenceVideos) ? input.referenceVideos : [];
