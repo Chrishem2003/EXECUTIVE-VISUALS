@@ -2,11 +2,11 @@
 
 ## Finding
 
-Runway documents that successful task output URLs are ephemeral and expire 24–48 hours after retrieval. The video worker polls the same persisted provider task on a later lease, but an output URL can still expire between task status retrieval and private-object download. The private ingestion path previously treated HTTP 401/403/404 as generic download failures and the job was held for review.
+Runway documents that successful task output URLs are ephemeral and expire 24–48 hours after retrieval. The video worker polls the same persisted provider task on a later lease, but an output URL can still expire between task status retrieval and private-object download. The private ingestion path previously treated HTTP 401/403/404/410 as generic download failures and the job was held for review.
 
 ## Change
 
-- Classify provider output HTTP 401/403/404 as `VIDEO_OUTPUT_URL_EXPIRED`.
+- Classify provider output HTTP 401/403/404/410 as `VIDEO_OUTPUT_URL_EXPIRED`.
 - For Runway only, refresh the status receipt for the same persisted task under the current lease.
 - Require the refreshed receipt to remain `succeeded`, retain the exact task ID and expose a changed, bounded output URL collection.
 - Retry private ingestion exactly once. Do not repeat provider submission, provider-cost reconciliation or customer-credit settlement.
