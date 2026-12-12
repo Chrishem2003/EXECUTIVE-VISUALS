@@ -16,11 +16,12 @@ import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaWorkflowQuoteAdapter } from "./luma-workflow-quote-adapter.mjs";
 import { createCloudReviewRepository } from "./cloud-reviews.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
+import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
-const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
+const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
 const DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["kling_4_flash","gemini_omni_flash_1.2"]);
 const isDisabledDirectRunwayWorkflowModel=model=>DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS.has(String(model||""));
 const directRunwayConfigId=model=>"runway-direct-"+String(model).replace(/[^a-z0-9]+/gi,"-").toLowerCase();
@@ -29,6 +30,26 @@ function directRunwayEnabled(env,model){
  return DIRECT_RUNWAY_WORKFLOW_MODELS.has(model)&&env.CLOUD_WORKER_ENABLED==="true"&&env.CLOUD_VIDEO_WORKER_ENABLED==="true"&&
   env.VIDEO_GATEWAY_ENABLED==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&env.RUNWAY_VIDEO_ALLOW_REMOTE==="true"&&
   Boolean(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET)&&allowlist.includes(model);
+}
+async function validateDirectRunwayReferenceAssets(assets,ownerId,projectId,input={}){
+ if(typeof assets?.get!=="function")return false;
+ const groups=[
+  {ids:input.referenceAssetIds||input.referenceImageAssetIds||[],kind:"image"},
+  {ids:input.referenceVideoAssetIds||[],kind:"video"},
+  {ids:input.referenceAudioAssetIds||[],kind:"audio"}
+ ];
+ for(const group of groups){
+  if(!Array.isArray(group.ids))return false;
+  for(const assetId of group.ids){
+   const asset=await assets.get({ownerId,assetId});
+   const mediaType=String(asset?.mediaType||"").toLowerCase();
+   const typeOk=group.kind==="image"?["image/jpeg","image/png","image/webp"].includes(mediaType):mediaType.startsWith(group.kind+"/");
+   if(!asset||asset.id!==assetId||(asset.projectId||null)!==projectId||!typeOk||
+      !Number.isSafeInteger(asset.size)||asset.size<1||asset.size>250*1024*1024||
+      !/^[a-f0-9]{64}$/i.test(asset.sha256||""))return false;
+  }
+ }
+ return true;
 }
 async function validateDirectRunwayFrameAsset(assets,ownerId,projectId,assetId){
  if(!assetId)return true;
