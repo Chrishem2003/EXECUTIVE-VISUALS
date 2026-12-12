@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { canonicalJson } from "../canonical-json.mjs";
 import { buildSeriesProductionPlan } from "../../src/core/series-production.ts";
 import { buildSeasonEditAssembly } from "../../src/core/season-edit-assembly.ts";
 import { buildSeasonOpenTimelineIO } from "../../src/core/season-open-timeline-io.ts";
@@ -9,6 +10,7 @@ import { buildSeasonOtioConformPlan } from "../../src/core/season-otio-conform-p
 import { createSeasonOtioConformExecutionService } from "../season-otio-conform-execution-service.mjs";
 
 const PROJECT="project-001",ACTOR="actor-001",APPROVAL="approval-001";
+
 function fixture(){
  const series=buildSeriesProductionPlan({
   title:"Northstar Stories",premise:"A short-form documentary series about independent makers.",
@@ -25,7 +27,7 @@ function fixture(){
  const picture=timeline.tracks.children.find(track=>track.metadata.executive_visuals.lane==="picture");
  picture.children.splice(2,1);
  const plan=buildSeasonOtioConformPlan(reconcileSeasonOpenTimelineIO(assembly,timeline));
- const planFingerprint=createHash("sha256").update(JSON.stringify(plan),"utf8").digest("hex");
+ const planFingerprint=createHash("sha256").update(canonicalJson(plan),"utf8").digest("hex");
  const approval={id:APPROVAL,projectId:PROJECT,seriesId,seasonId,
   sourceRevisionToken:assembly.sourceRevisionToken,planFingerprint,planSnapshot:plan,
   approvedActionIds:plan.actions.map(action=>action.id),approvedBy:ACTOR,

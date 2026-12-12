@@ -68,6 +68,10 @@ test("PostgreSQL Series Producer source → approval → authorized OTIO conform
   assert.equal(applied.body.publicationApproved,false);
   assert.equal(applied.body.revision.revision,1);
 
+  const consumedApproval=await approvalStore.get({actorId,projectId,approvalId:created.approval.id});
+  assert.equal(consumedApproval.status,"consumed");
+  assert.equal(typeof approvalStore.consume,"undefined","approval consumption must not be exposed as a standalone transition");
+
   const history=await api.handle({method:"GET",path:path.replace("/apply","/revisions"),user:request.user,readJson:async()=>({})});
   assert.equal(history.status,200);
   assert.equal(history.body.revisions.length,1);
