@@ -156,7 +156,9 @@
     "verify:campaign-sensitivity": "node --experimental-strip-types --test server/tests/campaign-sensitivity.test.mjs",
     "verify:campaign-performance-import": "node --experimental-strip-types --test server/tests/campaign-performance-import.test.mjs",
     "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs",
-    "verify:provider-video-cost-estimator": "node --test server/tests/provider-video-cost-estimator.test.mjs server/tests/provider-video-cost-estimator-api.test.mjs"
+    "verify:provider-video-cost-estimator": "node --test server/tests/provider-video-cost-estimator.test.mjs server/tests/provider-video-cost-estimator-api.test.mjs",
+    "audit:persistence-parity": "node scripts/persistence-parity-audit.mjs",
+    "verify:persistence-parity-audit": "node --test server/tests/persistence-parity-audit.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
