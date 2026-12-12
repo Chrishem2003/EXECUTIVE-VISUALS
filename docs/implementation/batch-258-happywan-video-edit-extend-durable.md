@@ -16,12 +16,12 @@ The source video is supplied as `promptVideo`. For edit and extend, `ratio` is a
 - Supports edit-mode image/audio references while rejecting additional videos; rejects all references in extend mode.
 - Preserves the existing task submission, polling, private output ingestion and authoritative task-level billing resolver.
 - Adds non-billable preflight estimates for text, image and video modes using the dated published HappyWan/HappyWan Prime pricing schedule.
-- Adds regression coverage for reference/edit/extend request payloads, source uploads, private media ingestion and preflight price validation.
+- Adds regression coverage for reference/edit/extend request payloads, source uploads, private media ingestion, preflight price validation and contiguous timeline composition.
 
 ## Safety and product behavior
 - The provider model still requires the exact server-side model allowlist, credentials, worker readiness and remote execution approval.
 - Preflight returns estimates only; it does not create provider tasks or reserve credits.
-- Extend output is returned as a derivative segment; the existing timeline must join it to the original source without modifying that source.
+- Extend output is returned as a derivative segment. The workflow timeline handoff now inserts the verified original source and generated extension as contiguous clips in one saved timeline edit, with immutable-source and segment-lineage metadata; the original asset is never overwritten.
 - MP4 remains the only accepted output format for the current private media ingestor.
 - No provider request, paid generation, credit reservation, storage write, hosted migration, secret change, service change, deployment, production merge or data mutation was performed.
 
