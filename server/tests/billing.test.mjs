@@ -175,7 +175,7 @@ test("provider settlement rejects missing spend, unsupported evidence and invali
 
 test("model price references require a valid source URL and retain provenance",()=>{
   const db=setup();
-  const price=saveBillingModelPrice(db,{provider:"fal",model:"fal-ai/seedance",capability:"video.generate",unit:"5-second 720p clip",priceMicros:35000,currency:"USD",sourceUrl:"https://fal.ai/pricing",verifiedAt:"2026-11-07"});
+  const price=saveBillingModelPrice(db,{provider:"fal",model:"fal-ai/seedance",capability:"video.generate",unit:"5-second 720p clip",priceMicros:35000,currency:"USD",sourceUrl:"https://fal.ai/pricing",verifiedAt:"2026-12-10"});
   assert.equal(price.priceMicros,35000);
   assert.equal(listBillingModelPrices(db).length,1);
   assert.throws(()=>saveBillingModelPrice(db,{provider:"fal",model:"x",capability:"video",unit:"clip",priceMicros:1,sourceUrl:"http://bad.example"}),e=>e.code==="BILLING_MODEL_PRICE_INVALID");
@@ -226,7 +226,7 @@ test("verified provider prices convert to credits using configured value and mar
   const price=saveBillingModelPrice(db,{
     provider:"runway",model:"seedance2_5",capability:"video.generate",
     unit:"second",priceMicros:300000,currency:"USD",
-    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:"2026-11-07T00:00:00.000Z"
+    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:"2026-12-10T00:00:00.000Z"
   });
   assert.equal(price.active,true);
   const estimate=resolveBillingCreditCost(db,{
@@ -267,7 +267,7 @@ test("dynamic billing estimates reject overflow rather than silently underchargi
   saveBillingModelPrice(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",priceMicros:Number.MAX_SAFE_INTEGER,currency:"USD",
-    sourceUrl:"https://example.com/pricing",verifiedAt:"2026-11-07T00:00:00.000Z"
+    sourceUrl:"https://example.com/pricing",verifiedAt:"2026-12-10T00:00:00.000Z"
   });
   assert.throws(()=>resolveBillingCreditCost(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
