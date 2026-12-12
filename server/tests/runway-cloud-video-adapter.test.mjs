@@ -1244,3 +1244,104 @@ test("marks documented Runway 429 rate limits as explicitly retryable", async ()
     error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60
   );
 });
+
+test("submits HappyWan and HappyWan Prime through the durable text-to-video task path",async()=>{
+ for(const model of ["happywan","happywan_prime"]){
+  let call;
+  const adapter=createRunwayCloudVideoAdapter({...base,model,fetchImpl:async(url,options)=>{
+   call={url:String(url),body:options.body?JSON.parse(options.body):null};
+   return new Response(JSON.stringify({id}),{status:200});
+  }});
+  const result=await adapter.submit({provider:"runway",model,operation:"text-to-video",prompt:"A cinematic product launch",
+   durationSeconds:5,aspectRatio:"16:9",resolution:"720p",audio:false});
+  assert.deepEqual(result,{taskId:id,status:"queued"});
+  assert.equal(call.url,"https://api.dev.runwayml.com/v1/text_to_video");
+  assert.deepEqual(call.body,{model,promptText:"A cinematic product launch",ratio:"1280:720",duration:5,audio:false});
+ }
+});
+test("resolves and uploads HappyWan image, video and audio references before durable image-to-video submission",async()=>{
+ let upload=0,submission;
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",
+  prepareInput:async(input,context)=>{
+   assert.equal(input.referenceImageAssetIds[0],"image-1");
+   assert.equal(context.job.owner_id,"owner-1");
+   return {
+    imageReferenceMode:true,
+    referenceImages:[{buffer:Buffer.alloc(512),filename:"subject.png",mimeType:"image/png"}],
+    referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
+    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg"}]
+   };
+  },
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);
+   if(target.endsWith("/uploads")){
+    upload++;
+    return new Response(JSON.stringify({uploadUrl:"https://uploads.runway.example/happywan-"+upload,
+     fields:{key:"happywan-"+upload},runwayUri:"runway://ephemeral/happywan-"+upload}),{status:200});
+   }
+   if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+   if(target.endsWith("/image_to_video")){
+    submission=JSON.parse(options.body);
+    return new Response(JSON.stringify({id}),{status:200});
+   }
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const input={provider:"runway",model:"happywan",operation:"image-to-video",prompt:"Animate the supplied references",
+  referenceImageAssetIds:["image-1"],referenceVideoAssetIds:["video-1"],referenceAudioAssetIds:["audio-1"],
+  durationSeconds:8,aspectRatio:"16:9",resolution:"1080p",audio:true};
+ const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+ assert.deepEqual(prepared.promptImageReferences,[{uri:"runway://ephemeral/happywan-1"}]);
+ assert.deepEqual(prepared.referenceVideos,[{type:"video",uri:"runway://ephemeral/happywan-2"}]);
+ assert.deepEqual(prepared.referenceAudio,[{type:"audio",uri:"runway://ephemeral/happywan-3"}]);
+ assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+ assert.equal(upload,3);
+ assert.deepEqual(submission,{model:"happywan",promptText:"Animate the supplied references",
+  promptImage:[{uri:"runway://ephemeral/happywan-1"}],audio:true,duration:8,ratio:"1920:1080",
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/happywan-2"}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/happywan-3"}]});
+});
+test("resolves and uploads HappyWan text-to-video references with explicit media types",async()=>{
+ let upload=0,submission;
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan_prime",
+  prepareInput:async(input)=>({
+   referenceImages:[{buffer:Buffer.alloc(512),filename:"style.png",mimeType:"image/png"}],
+   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
+   referenceAudio:[{buffer:Buffer.alloc(512),filename:"sound.mp3",mimeType:"audio/mpeg"}]
+  }),
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);
+   if(target.endsWith("/uploads")){
+    upload++;
+    return new Response(JSON.stringify({uploadUrl:"https://uploads.runway.example/happywan-text-"+upload,
+     fields:{key:"happywan-text-"+upload},runwayUri:"runway://ephemeral/happywan-text-"+upload}),{status:200});
+   }
+   if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+   if(target.endsWith("/text_to_video")){
+    submission=JSON.parse(options.body);
+    return new Response(JSON.stringify({id}),{status:200});
+   }
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const input={provider:"runway",model:"happywan_prime",operation:"text-to-video",prompt:"A polished studio product reveal",
+  referenceImageAssetIds:["image-1"],referenceVideoAssetIds:["video-1"],referenceAudioAssetIds:["audio-1"],
+  durationSeconds:6,aspectRatio:"9:16",resolution:"720p",audio:false};
+ const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+ assert.deepEqual(prepared.references,[{uri:"runway://ephemeral/happywan-text-1"}]);
+ assert.deepEqual(prepared.referenceVideos,[{type:"video",uri:"runway://ephemeral/happywan-text-2"}]);
+ assert.deepEqual(prepared.referenceAudio,[{type:"audio",uri:"runway://ephemeral/happywan-text-3"}]);
+ assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+ assert.equal(upload,3);
+ assert.deepEqual(submission,{model:"happywan_prime",promptText:"A polished studio product reveal",ratio:"720:1280",duration:6,audio:false,
+  references:[{uri:"runway://ephemeral/happywan-text-1"}],
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/happywan-text-2"}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/happywan-text-3"}]});
+});
+
+test("keeps HappyWan video-to-video edit and extend disabled until the durable source lineage adapter is implemented",async()=>{
+ let calls=0;
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",fetchImpl:async()=>{calls++;return new Response(JSON.stringify({id}),{status:200});}});
+ await assert.rejects(()=>adapter.submit({provider:"runway",model:"happywan",operation:"video-to-video",prompt:"Edit the source",videoUri:"runway://ephemeral/source"}),error=>error.code==="RUNWAY_INPUT_INVALID");
+ assert.equal(calls,0);
+});

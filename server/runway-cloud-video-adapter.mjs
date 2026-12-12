@@ -43,7 +43,7 @@ const UPLOAD_TYPES = Object.freeze({
 const isRunwayUri = value => typeof value === "string" && /^runway:\/\/[A-Za-z0-9._~:/?@!const fail = (message, code) => Object.assign(new Error(message), { code });'()*+,;=%-]{1,4980}$/.test(value);
 
 /**
- * Runway Gen-4.5 text-to-video adapter for the shared durable worker.
+ * Runway multi-model text/image/video-processing adapter for the shared durable worker.
  *
  * Actual billed credits are deliberately not inferred from estimatedCost or
  * the model pricing table. A task-level authoritative billing resolver must
@@ -62,8 +62,8 @@ export function createRunwayCloudVideoAdapter({
   timeoutMs = 30000
 } = {}) {
   const selectedModel = String(model || "").trim();
-  if (!["gen4.5", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(selectedModel)) {
-    throw fail("This Runway cloud adapter supports only verified Gen-4.5, Seedance, Kling, Gemini Omni, Veo 3.1, Aleph2, Magnific and Ruby profiles.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
+  if (!["gen4.5", "seedance2_5", "happywan", "happywan_prime", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(selectedModel)) {
+    throw fail("This Runway cloud adapter supports only verified Gen-4.5, Seedance, HappyWan, Kling, Gemini Omni, Veo 3.1, Aleph2, Magnific and Ruby profiles.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
   }
   const key = String(apiKey || "").trim();
   if (typeof fetchImpl !== "function") throw new Error("Runway cloud adapter requires fetch.");
@@ -294,7 +294,18 @@ export function createRunwayCloudVideoAdapter({
         return input;
       }
       if (isImageToVideo) {
-        if (!["gen4.5", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2"].includes(selectedModel)) throw fail("The selected Runway model does not support the verified first-frame generation path.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
+        if (!["gen4.5", "seedance2_5", "happywan", "happywan_prime", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2"].includes(selectedModel)) throw fail("The selected Runway model does not support the verified first-frame generation path.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
+        if (["happywan","happywan_prime"].includes(selectedModel) && prepared.imageReferenceMode === true) {
+          const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
+          const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
+          const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
+          if (images.length < 1 || images.length > 50 || videos.length > 10 || audio.length > 10) throw fail("HappyWan image-reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
+          const promptImageReferences = [], referenceVideos = [], referenceAudio = [];
+          for (const item of images) promptImageReferences.push({ uri: await uploadEphemeral(item) });
+          for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item) });
+          for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item) });
+          return { ...input, promptImageReferences, referenceVideos, referenceAudio };
+        }
         if (selectedModel === "seedance2_5" && prepared.imageReferenceMode === true) {
           const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
           const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
@@ -304,6 +315,13 @@ export function createRunwayCloudVideoAdapter({
           for (const item of images) promptImageReferences.push({ uri: await uploadEphemeral(item) });
           for (const item of audio) referenceAudio.push({ uri: await uploadEphemeral(item) });
           return { ...input, promptImageReferences, referenceAudio };
+        }
+        if (["happywan","happywan_prime"].includes(selectedModel) && (prepared.firstFrame || prepared.lastFrame)) {
+          if (prepared.referenceVideos?.length || prepared.referenceAudio?.length) throw fail("HappyWan keyframes cannot be combined with video or audio references.", "RUNWAY_INPUT_INVALID");
+          const promptImageKeyframes = [];
+          if (prepared.firstFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.firstFrame), position: "first" });
+          if (prepared.lastFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.lastFrame), position: "last" });
+          return { ...input, promptImageKeyframes };
         }
         if (selectedModel === "seedance2_5" && prepared.firstFrame) {
           const promptImageKeyframes = [{ uri: await uploadEphemeral(prepared.firstFrame), position: "first" }];
@@ -321,6 +339,18 @@ export function createRunwayCloudVideoAdapter({
         if (prepared.sourceVideo) videoUri = await uploadEphemeral(prepared.sourceVideo);
         if (!isRunwayUri(videoUri)) throw fail("HDR conversion requires a Runway ephemeral URI resolved from the authorized source asset.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         return { ...input, videoUri };
+      }
+      if (["happywan","happywan_prime"].includes(selectedModel) && input.operation === "text-to-video" &&
+          (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
+        const references = [], referenceVideos = [], referenceAudio = [];
+        const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
+        const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
+        const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
+        if (images.length > 50 || videos.length > 10 || audio.length > 10) throw fail("HappyWan reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
+        for (const item of images) references.push({ uri: await uploadEphemeral(item) });
+        for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item) });
+        for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item) });
+        return { ...input, references, referenceVideos, referenceAudio };
       }
       if (selectedModel === "seedance2_5" && input.operation === "text-to-video" &&
           (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
@@ -503,7 +533,7 @@ export function createRunwayCloudVideoAdapter({
         return { taskId: taskId(submitted.id), status: "queued" };
       }
       if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
-        const promptLimit = selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
+        const promptLimit = ["happywan","happywan_prime"].includes(selectedModel) ? 25000 : selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
         const hasMultiPrompt = Array.isArray(input.multiPrompt) && input.multiPrompt.length > 0;
         if ((!hasMultiPrompt && (typeof input.prompt !== "string" || !input.prompt.trim())) || typeof input.prompt === "string" && input.prompt.length > promptLimit) {
           throw fail("Video-edit prompt is empty or exceeds the selected model's limit.", "RUNWAY_INPUT_INVALID");
@@ -602,7 +632,7 @@ export function createRunwayCloudVideoAdapter({
       if ((!hasMultiPrompt && !hasSeedanceReferences && (typeof input.prompt !== "string" || !input.prompt.trim())) || typeof input.prompt === "string" && input.prompt.length > promptLimit) {
         throw fail("Runway prompt is empty or exceeds the selected model's limit.", "VIDEO_JOB_INPUT_MISMATCH");
       }
-      if (selectedModel !== "seedance2_5" && (
+      if (!["seedance2_5","happywan","happywan_prime"].includes(selectedModel) && (
         input.referenceAssetIds?.length || input.referenceImageAssetIds?.length ||
         input.referenceAudioAssetIds?.length || input.referenceVideoAssetIds?.length || input.referenceImageDataUrl
       )) {
@@ -611,30 +641,29 @@ export function createRunwayCloudVideoAdapter({
       const imageToVideo = input.operation === "image-to-video" || Boolean(input.startFrameAssetId);
       let payload;
       if (imageToVideo) {
-        const seedanceReferenceMode = selectedModel === "seedance2_5" &&
-          Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
-        const seedanceKeyframeMode = selectedModel === "seedance2_5" &&
-          Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
-        if (!seedanceReferenceMode && !seedanceKeyframeMode && !isRunwayUri(input.promptImageUri)) {
-          throw fail("Image-to-video requires a prepared Runway first-frame upload or verified Seedance reference collection.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
-        }
-        // Reuse the direct gateway's model-specific validation and ratio mapping;
-        // replace its validated placeholder with the private ephemeral upload URI.
+        const happyWan = ["happywan","happywan_prime"].includes(selectedModel);
+        const seedanceReferenceMode = selectedModel === "seedance2_5" && Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
+        const seedanceKeyframeMode = selectedModel === "seedance2_5" && Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
+        const happyWanReferenceMode = happyWan && Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
+        const happyWanKeyframeMode = happyWan && Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
+        const imageReferencesReady = seedanceReferenceMode || seedanceKeyframeMode || happyWanReferenceMode || happyWanKeyframeMode;
+        if (!imageReferencesReady && !isRunwayUri(input.promptImageUri)) throw fail("Image-to-video requires a prepared Runway first-frame upload or verified model-specific reference collection.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         payload = {
           ...buildRunwayImageToVideoPayload({
             model: selectedModel,
             prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
-            promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
-              Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
+            promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
+            referenceVideos: input.referenceVideos,
             referenceAudio: input.referenceAudio,
+            audio: typeof input.audio === "boolean" ? input.audio : undefined,
             durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
             aspectRatio: input.aspectRatio || "16:9",
             resolution: input.resolution || "provider_default", draft: input.draft === true,
             multiPrompt: input.multiPrompt,
             shotType: input.shotType || "customize"
           }),
-          promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
-            Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : input.promptImageUri,
+          promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : input.promptImageUri,
+          ...(Array.isArray(input.referenceVideos) && input.referenceVideos.length ? { referenceVideos: input.referenceVideos } : {}),
           ...(Array.isArray(input.referenceAudio) && input.referenceAudio.length ? { referenceAudio: input.referenceAudio } : {})
         };
       } else {
@@ -648,10 +677,11 @@ export function createRunwayCloudVideoAdapter({
           shotType: input.shotType || "customize",
           references: input.references,
           referenceVideos: input.referenceVideos,
-          referenceAudio: input.referenceAudio
+          referenceAudio: input.referenceAudio,
+          audio: typeof input.audio === "boolean" ? input.audio : undefined
         });
       }
-      if (typeof input.audio === "boolean" && ["seedance2_5", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
+      if (typeof input.audio === "boolean" && ["seedance2_5", "happywan", "happywan_prime", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
         payload = { ...payload, audio: input.audio };
       }
       const submitted = await request(imageToVideo ? "/image_to_video" : "/text_to_video", {
