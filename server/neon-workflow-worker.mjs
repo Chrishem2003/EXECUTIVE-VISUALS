@@ -156,6 +156,14 @@ export function createNeonWorkflowWorker({
     const finalizeRun=async({status,output=null,error=null}={})=>{
       const financialContext=await repository.getFinancialSettlementContext({jobId,ownerId:job.owner_id,workerId,leaseToken,runId:execution.run.id});
       if(!object(financialContext)||financialContext.state!=="reserved")throw fail("Workflow financial reservation context is unavailable or no longer active.","WORKFLOW_FINANCIAL_CONTEXT_UNAVAILABLE");
+      if(financialContext.runId!==execution.run.id||financialContext.jobId!==jobId||
+         financialContext.ownerId!==job.owner_id||financialContext.projectId!==job.project_id||
+         financialContext.snapshotHash!==execution.run.snapshotHash||
+         !HASH.test(String(financialContext.quoteHash||""))||
+         !Array.isArray(financialContext.providerBudgetReservations)||
+         !Array.isArray(financialContext.providerReservations)){
+        throw fail("Workflow financial context does not match the claimed tenant, job and immutable snapshot.","WORKFLOW_FINANCIAL_CONTEXT_MISMATCH");
+      }
       const financial=await resolveFinancialSettlement({
         run:execution.run,job,financialContext,outputs:Object.freeze(Object.fromEntries(outputs)),
         checkpoints:Object.freeze([...checkpoints.values()]),status,output,error
