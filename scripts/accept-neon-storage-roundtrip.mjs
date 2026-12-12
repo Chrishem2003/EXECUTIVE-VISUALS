@@ -68,7 +68,11 @@ export async function runNeonStorageRoundTrip(storage, { bucket = storage?.bucke
   let primaryError = null;
 
   try {
-    await storage.upload(path, payload, "text/plain");
+    const uploadReceipt = await storage.upload(path, payload, "text/plain");
+    if (!uploadReceipt || uploadReceipt.bucket !== bucket || uploadReceipt.path !== path ||
+        uploadReceipt.size !== payload.byteLength || uploadReceipt.contentType !== "text/plain") {
+      throw new Error("Private storage upload returned a receipt that does not match the requested staging object.");
+    }
     const receipt = await storage.verifyObject(path, {
       expectedSize: payload.byteLength,
       expectedSha256: sha256,
