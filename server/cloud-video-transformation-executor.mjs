@@ -121,11 +121,16 @@ export function createCloudVideoTransformationExecutor({
    throw error;
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
-  const customerCreditQuote=input.customerCreditQuote||{};
+  const customerCreditQuote={
+   credits:approval.approvedCustomerCredits,
+   creditsPerUsd:approval.customerCreditsPerUsd,
+   policyVersion:approval.customerCreditPolicyVersion,
+   issuedAt:approval.approvedAt||null
+  };
   if(requirePreflight&&(!Number.isSafeInteger(customerCreditQuote.credits)||customerCreditQuote.credits<1||
      !Number.isSafeInteger(customerCreditQuote.creditsPerUsd)||customerCreditQuote.creditsPerUsd<1||
      typeof customerCreditQuote.policyVersion!=="string"||!customerCreditQuote.policyVersion.trim()))
-   throw fail("A server-calculated customer-credit reservation quote is required before transformation execution.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+   throw fail("The approved customer-credit quote snapshot is required before transformation execution.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
   if(requirePreflight){
    await ensureLease(lease,signal);
    await reserveCustomerCredits({job,plan,task,adapter,approval,customerCreditQuote,lease});
