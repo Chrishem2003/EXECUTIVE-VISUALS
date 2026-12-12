@@ -451,3 +451,89 @@ test("Seedance image-to-video accepts a first keyframe and optional last keyfram
   promptImage: [{ uri: "runway://ephemeral/last-frame", position: "last" }]
  }), e => e.code === "VIDEO_GATEWAY_INVALID_INPUT");
 });
+
+test("HappyWan and HappyWan Prime expose exact native-audio text-to-video profiles",()=>{
+ const models=listRunwayVideoModels();
+ for(const id of ["happywan","happywan_prime"]){
+  const model=models.find(item=>item.id===id);
+  assert.ok(model);
+  assert.equal(model.minDurationSeconds,2);
+  assert.equal(model.maxDurationSeconds,45);
+  assert.deepEqual(model.resolutions,["480p","720p","1080p"]);
+  assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+  const caps=getRunwayVideoCapabilities(id);
+  assert.equal(caps.videoToVideo,false,"video-to-video remains outside this text/image adapter batch");
+  assert.equal(caps.referenceImages,true);
+  assert.equal(caps.referenceVideos,true);
+  assert.equal(caps.referenceAudio,true);
+  assert.equal(caps.maxReferenceImages,50);
+  assert.equal(caps.maxReferenceVideos,10);
+  assert.equal(caps.maxReferenceAudio,10);
+  assert.deepEqual(caps.audioModes,["generated","none","reference"]);
+ }
+});
+test("HappyWan text-to-video maps exact resolution ratios, native audio and typed references",()=>{
+ const payload=buildRunwayVideoPayload({
+  model:"happywan",prompt:"A lighthouse at dusk",durationSeconds:45,aspectRatio:"16:9",resolution:"1080p",audio:false,
+  references:[{uri:"https://assets.example.test/character.png"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
+ });
+ assert.deepEqual(payload,{
+  model:"happywan",ratio:"1920:1080",promptText:"A lighthouse at dusk",duration:45,audio:false,
+  references:[{uri:"https://assets.example.test/character.png"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
+ });
+ const prime=buildRunwayVideoPayload({model:"happywan_prime",prompt:"A lighthouse at dusk",durationSeconds:5,aspectRatio:"9:16",resolution:"480p"});
+ assert.equal(prime.ratio,"480:854");
+ assert.equal(prime.audio,true);
+});
+test("HappyWan text-to-video rejects unsupported duration, reference counts, media types and prompt sizes",()=>{
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"A scene",durationSeconds:46}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"A scene",references:Array.from({length:51},()=>({uri:"https://assets.example.test/a.png"}))}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"A scene",referenceVideos:[{uri:"runway://uploads/v.mp4"}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"A scene",referenceAudio:[{type:"video",uri:"runway://uploads/a.mp3"}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"x".repeat(25001)}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"A scene",audio:"false"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+test("HappyWan image-to-video supports first frames, image references and mixed reference media without mixing keyframes",()=>{
+ const first=buildRunwayImageToVideoPayload({model:"happywan",prompt:"Animate the first frame",promptImage:"https://assets.example.test/first.png",durationSeconds:5,aspectRatio:"16:9",resolution:"720p"});
+ assert.equal(first.promptImage,"https://assets.example.test/first.png");
+ assert.equal(first.ratio,"1280:720");
+ const refs=buildRunwayImageToVideoPayload({
+  model:"happywan_prime",prompt:"Use the references for the character and sound",promptImage:[
+   {uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}
+  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/voice.mp3"}],audio:true,
+  durationSeconds:10,aspectRatio:"21:9",resolution:"1080p"
+ });
+ assert.deepEqual(refs.promptImage,[{uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}]);
+ assert.deepEqual(refs.referenceVideos,[{type:"video",uri:"runway://uploads/motion.mp4"}]);
+ assert.deepEqual(refs.referenceAudio,[{type:"audio",uri:"runway://uploads/voice.mp3"}]);
+ assert.equal(refs.ratio,"2206:946");
+ const keyframes=buildRunwayImageToVideoPayload({model:"happywan",prompt:"Move between frames",promptImage:[
+  {uri:"runway://uploads/start.png",position:"first"},{uri:"runway://uploads/end.png",position:"last"}
+ ],durationSeconds:5,aspectRatio:"16:9",resolution:"480p"});
+ assert.deepEqual(keyframes.promptImage,[{uri:"runway://uploads/start.png",position:"first"},{uri:"runway://uploads/end.png",position:"last"}]);
+ assert.throws(()=>buildRunwayImageToVideoPayload({model:"happywan",prompt:"Do not mix",promptImage:[
+  {uri:"runway://uploads/start.png",position:"first"}
+ ],referenceAudio:[{type:"audio",uri:"runway://uploads/a.mp3"}]}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayImageToVideoPayload({model:"happywan",prompt:"Bad type",promptImage:[{uri:"runway://uploads/i.png"}],referenceVideos:[{uri:"runway://uploads/v.mp4"}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+test("Runway submission forwards HappyWan native audio and reference payloads to the image endpoint",async()=>{
+ const original={enabled:process.env.VIDEO_GATEWAY_ENABLED,remote:process.env.VIDEO_GATEWAY_ALLOW_REMOTE,key:process.env.RUNWAYML_API_SECRET};
+ process.env.VIDEO_GATEWAY_ENABLED="true";process.env.VIDEO_GATEWAY_ALLOW_REMOTE="true";process.env.RUNWAYML_API_SECRET="test";
+ const calls=[];
+ const fetchImpl=async(url,options={})=>{
+  calls.push({url:String(url),body:options.body?JSON.parse(options.body):null});
+  return new Response(JSON.stringify({id:"123e4567-e89b-42d3-a456-426614174000",estimatedCost:{credits:50}}),{status:200});
+ };
+ const submitted=await submitRunwayVideoTask({model:"happywan",prompt:"Animate this product",promptImage:"https://assets.example.test/frame.png",
+  durationSeconds:5,aspectRatio:"16:9",resolution:"720p",audio:false,fetchImpl});
+ assert.equal(submitted.taskId,"123e4567-e89b-42d3-a456-426614174000");
+ assert.equal(calls[0].url,"https://api.dev.runwayml.com/v1/image_to_video");
+ assert.deepEqual(calls[0].body,{model:"happywan",promptText:"Animate this product",promptImage:"https://assets.example.test/frame.png",
+  audio:false,duration:5,ratio:"1280:720"});
+ for(const [k,v] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key}))if(v===undefined)delete process.env[k];else process.env[k]=v;
+});
