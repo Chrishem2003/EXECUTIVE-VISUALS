@@ -86,4 +86,4 @@ BEGIN
   END IF;
 
   RAISE NOTICE 'Batch 190 transformation schema, least-privilege RPC grants, pinned search paths and Batch 214 timestamp guards verified.';
-END $;
+END $$;
