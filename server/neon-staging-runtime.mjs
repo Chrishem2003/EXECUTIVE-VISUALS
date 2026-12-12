@@ -175,7 +175,7 @@ export async function createNeonStagingRuntime({
         ...workflowTranslationWorkerProcessOptions})
       : null;
     const workflowTranslationWorkerProcess = workflowTranslationWorker
-      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,worker:workflowTranslationWorker})
+      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,eventPrefix:"workflow.translation.worker",worker:workflowTranslationWorker})
       : null;
     if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
     if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
@@ -376,7 +376,7 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
       : null;
     workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
-      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, eventPrefix: "workflow.dubbing-webhook.worker", worker: workflowDubbingWebhookWorker })
       : null;
 
     const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
@@ -626,7 +626,7 @@ export async function createNeonStagingRuntime({
         })
       : null;
     const workflowWorkerProcess = workflowWorker
-      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, eventPrefix: "workflow.worker", worker: workflowWorker })
       : null;
     let closed = false;
     async function checkReadiness() {
@@ -725,6 +725,14 @@ export async function createNeonStagingRuntime({
         !resolvedWorkflowQuoteService ? "WORKFLOW_IMAGE_QUOTE_SERVICE_NOT_CONFIGURED" :
         !resolvedWorkflowSettlementResolver ? "WORKFLOW_IMAGE_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowBlockers = Object.freeze([
+        // Neon worker repositories are not yet the active API lifecycle source.
+        // Keep every SQLite-backed dependency explicit until issue #953 is closed.
+        "SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED",
+        "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
+        "SQLITE_WORKFLOW_QUEUE_NOT_PORTED",
+        "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
+        "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
+        "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED",
         ...(workflowExecutionStatus.ready === true ? [] : [
           workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"
         ]),

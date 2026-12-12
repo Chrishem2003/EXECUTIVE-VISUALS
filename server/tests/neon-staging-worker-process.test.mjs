@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { createSafeWorkerEventLogger, startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
 
 const baseEnv = {
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
@@ -111,6 +111,10 @@ test("starts a workflow-only worker with Supabase project authorization and work
  assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
  assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
  assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(typeof received.workerProcessOptions.onEvent,"function");
+ received.workerProcessOptions.onEvent({type:"workflow.worker.started",at:"2026-12-08T18:00:00.000Z",accessToken:"must-not-log"});
+ assert.match(proc.stdout.last,/workflow.worker.started/);
+ assert.doesNotMatch(proc.stdout.last,/must-not-log/);
  await worker.close();assert.equal(closed,1);
 });
 
@@ -254,4 +258,43 @@ test("registers the built-in FFmpeg timeline adapter only behind the explicit ti
  assert.deepEqual(adapter.supportedKinds,["timeline"]);
  assert.equal(started,1);
  await worker.close();
+});
+
+test("worker event logger emits only bounded operational fields and excludes secrets or payloads", () => {
+  const lines = [];
+  const log = createSafeWorkerEventLogger(line => lines.push(line));
+  log({
+    type: "workflow.worker.cycle_failed",
+    at: "2026-12-08T18:00:00.000Z",
+    code: "PROVIDER_TIMEOUT",
+    status: "failed",
+    failures: 2,
+    claimed: true,
+    finished: false,
+    accessToken: "must-not-appear",
+    providerRequest: { prompt: "private prompt" },
+    errorMessage: "private provider response"
+  });
+  assert.equal(lines.length, 1);
+  const record = JSON.parse(lines[0]);
+  assert.deepEqual(record, {
+    type: "workflow.worker.cycle_failed",
+    at: "2026-12-08T18:00:00.000Z",
+    code: "PROVIDER_TIMEOUT",
+    status: "failed",
+    failures: 2,
+    claimed: true,
+    finished: false
+  });
+  log({ type: "invalid event with spaces", secret: "ignored" });
+  log({ type: "x".repeat(200), accessToken: "ignored" });
+  log({ type: "workflow.worker.cycle_failed", code: "token:secret", status: "provider response contains private data" });
+  assert.equal(JSON.parse(lines[1]).code, undefined);
+  assert.equal(JSON.parse(lines[1]).status, undefined);
+  assert.equal(lines.length, 2);
+});
+
+test("worker event logger tolerates a failed log sink without disrupting worker control", () => {
+  const log = createSafeWorkerEventLogger(() => { throw new Error("sink unavailable"); });
+  assert.doesNotThrow(() => log({ type: "workflow.worker.started", at: "2026-12-08T18:00:00.000Z" }));
 });
