@@ -22,7 +22,7 @@ const dataDir=await mkdtemp(join(tmpdir(),"ev-api-test-"));
 const webDir=join(dataDir,"web");await mkdir(webDir,{recursive:true});await writeFile(join(webDir,"index.html"),"<!doctype html><html><body>test</body></html>");
 const child=spawn(process.execPath,["server/index.mjs"],{
   cwd:process.cwd(),
-  env:{...process.env,NODE_ENV:"development",AUTH_MODE:"local",AUTH_RATE_LIMIT:"1000",REMOTE_AI_DAILY_REQUEST_LIMIT:"7",API_HOST:"127.0.0.1",API_PORT:String(port),DATA_DIR:dataDir,MEDIA_ROOT:join(dataDir,"media"),WEB_ROOT:webDir,VIDEO_MODEL_PRICING_JSON:JSON.stringify([{provider:"fal",model:"fal-ai/example-video",currency:"USD",sourceUrl:"https://fal.ai/pricing",observedAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+30*86400000).toISOString(),ratesPerSecond:{"720p":0.12},audioSurchargePerSecond:0.02,referenceImageFee:0.03,billingIncrementSeconds:1}]),AI_UPSCALE_QUALITY_EVIDENCE_PATH:"",AI_UPSCALE_ADMIN_EMAILS:"upscale-admin@example.test,upscale-route-admin@example.test",DISABLE_WORKER:"true",D1_STAGING_WORKER_URL:"http://127.0.0.1:"+d1ProxyPort},
+  env:{...process.env,NODE_ENV:"development",AUTH_MODE:"local",AUTH_RATE_LIMIT:"1000",REMOTE_AI_DAILY_REQUEST_LIMIT:"7",API_HOST:"127.0.0.1",API_PORT:String(port),DATA_DIR:dataDir,MEDIA_ROOT:join(dataDir,"media"),WEB_ROOT:webDir,VIDEO_MODEL_PRICING_JSON:JSON.stringify([{provider:"fal",model:"fal-ai/example-video",currency:"USD",sourceUrl:"https://fal.ai/pricing",observedAt:new Date(Date.now()-86400000).toISOString(),expiresAt:new Date(Date.now()+30*86400000).toISOString(),ratesPerSecond:{"720p":0.12},audioSurchargePerSecond:0.02,referenceImageFee:0.03,billingIncrementSeconds:1}]),AI_UPSCALE_QUALITY_EVIDENCE_PATH:"",PLATFORM_OWNER_EMAIL:"upscale-admin@example.test",DISABLE_WORKER:"true",D1_STAGING_WORKER_URL:"http://127.0.0.1:"+d1ProxyPort},
   stdio:["ignore","pipe","pipe"]
 });
 let stdout="",stderr="";
@@ -105,36 +105,24 @@ test("provider catalog is authenticated, safe and read-only",async()=>{
 });
 
 
-test("provider catalog exposes inference self-test only to allowlisted administrators",async()=>{
+test("local-auth users cannot obtain owner-only inference self-test access through email allowlisting",async()=>{
   const userCookie=await register("provider-self-test-user@example.test");
   const userCatalog=await (await request("/api/providers",{},userCookie)).json();
   assert.equal(userCatalog.providers.find(item=>item.id==="ai-upscale").selfTestAllowed,false);
-  const adminCookie=await register("upscale-admin@example.test");
-  const adminCatalog=await (await request("/api/providers",{},adminCookie)).json();
-  assert.equal(adminCatalog.providers.find(item=>item.id==="ai-upscale").selfTestAllowed,true);
-  assert.equal(JSON.stringify(adminCatalog).includes("upscale-admin@example.test"),false);
-});
 
-test("AI upscale inference self-test rate limit is isolated per allowlisted administrator",async()=>{
+  // A matching email is not proof of verified owner identity or an AAL2 MFA session.
+  const ownerEmailCookie=await register("upscale-admin@example.test");
+  const ownerEmailCatalog=await (await request("/api/providers",{},ownerEmailCookie)).json();
+  assert.equal(ownerEmailCatalog.providers.find(item=>item.id==="ai-upscale").selfTestAllowed,false);
+  assert.equal(JSON.stringify(ownerEmailCatalog).includes("upscale-admin@example.test"),false);
+
   const payload={method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sourceAssetId:"not-a-valid-asset"})};
   const anonymous=await fetch(base+"/api/admin/ai-upscale/self-test",payload);
   assert.equal(anonymous.status,401);
 
-  const userCookie=await register("upscale-route-user@example.test");
-  const forbidden=await request("/api/admin/ai-upscale/self-test",payload,userCookie);
-  assert.equal(forbidden.status,403);
-  assert.equal((await forbidden.json()).error.code,"AI_UPSCALE_ADMIN_REQUIRED");
-
-  const adminCookie=await register("upscale-route-admin@example.test");
-  const first=await request("/api/admin/ai-upscale/self-test",payload,adminCookie);
-  assert.equal(first.status,400);
-  assert.equal((await first.json()).error.code,"AI_UPSCALE_INVALID_INPUT");
-  const second=await request("/api/admin/ai-upscale/self-test",payload,adminCookie);
-  assert.equal(second.status,400);
-  assert.equal((await second.json()).error.code,"AI_UPSCALE_INVALID_INPUT");
-  const third=await request("/api/admin/ai-upscale/self-test",payload,adminCookie);
-  assert.equal(third.status,429);
-  assert.equal((await third.json()).error.code,"RATE_LIMITED");
+  const denied=await request("/api/admin/ai-upscale/self-test",payload,ownerEmailCookie);
+  assert.equal(denied.status,403);
+  assert.equal((await denied.json()).error.code,"AI_UPSCALE_ADMIN_REQUIRED");
 });
 
 test("video cost estimate API is authenticated, read-only and uses configured model pricing",async()=>{
