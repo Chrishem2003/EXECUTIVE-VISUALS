@@ -253,6 +253,10 @@ export function createRunwayCloudVideoAdapter({
     provider: "runway",
     model: selectedModel,
     minimumPollIntervalMs: 5000,
+    async assertActualCostReady() {
+      if (typeof assertActualCostReady !== "function") return false;
+      return await assertActualCostReady() === true;
+    },
 
     async prepareInput(input, context) {
       if (!input || typeof input !== "object" || Array.isArray(input) ||
