@@ -64,15 +64,17 @@ export function estimateProviderVideoCost({rateCard,request,now=new Date()}={}){
   const sourceCheckedAt=rateCard.sourceCheckedAt||rateCard.source_checked_at||null;
   const effectiveFrom=rateCard.effectiveFrom||rateCard.effective_from;
   const effectiveTo=rateCard.effectiveTo??rateCard.effective_to??null;
+  const hasEffectiveTo=effectiveTo!==null&&effectiveTo!==undefined;
   const clock=now instanceof Date?now.getTime():Date.parse(now);
   const from=Date.parse(effectiveFrom||"");
-  const to=effectiveTo?Date.parse(effectiveTo):Infinity;
+  const to=hasEffectiveTo?Date.parse(effectiveTo):Infinity;
   if(!new Set(["source_linked","contract_attested","admin_attested"]).has(verificationStatus))
     fail("PROVIDER_VIDEO_RATE_CARD_UNVERIFIED","A currently effective, governed rate card with matching evidence is required.");
   if(provider.length<2||provider.length>80||!model||model.length>160||!/^[A-Z]{3}$/.test(currency)||
     !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$/.test(version)||!["video_second","mixed"].includes(billingUnit)||
     !["source_linked","contract_attested","admin_attested"].includes(verificationStatus)||
-    !Number.isFinite(from)||!Number.isFinite(clock)||from>clock||to<=clock||
+    !Number.isFinite(from)||!Number.isFinite(clock)||from>clock||
+    (hasEffectiveTo&&(typeof effectiveTo!=="string"||!effectiveTo.trim()||!Number.isFinite(to)))||to<=clock||
     (verificationStatus==="source_linked"&&(!/^https:\/\//.test(sourceUrl)||!sourceCheckedAt||!Number.isFinite(Date.parse(sourceCheckedAt))||Date.parse(sourceCheckedAt)>clock||clock-Date.parse(sourceCheckedAt)>45*24*60*60*1000)))
     fail("PROVIDER_VIDEO_RATE_CARD_UNVERIFIED","A currently effective, governed rate card with matching evidence is required.");
   const dimensions=rateCard.pricingDimensions??rateCard.pricing_dimensions??{};
