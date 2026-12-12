@@ -59,7 +59,7 @@ export function estimateRunwayVideoCredits(options={}) {
   }
   const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:["happywan","happywan_prime"].includes(model)?45:30});
   const referenceAudioSeconds=finiteDuration(requestedReferenceAudioSeconds,"referenceAudioSeconds",{allowZero:true,max:45});
-  if(["happywan","happywan_prime"].includes(model)&&audioCount>0&&referenceAudioSeconds===0)throw fail("HappyWan referenceAudioSeconds is required when audio references are supplied.","RUNWAY_PRICE_INPUT_REQUIRED");
+  if(["happywan","happywan_prime"].includes(model)&&audioCount>0&&referenceAudioSeconds<2*audioCount)throw fail("HappyWan audio references require at least 2 seconds per clip and no more than 45 seconds combined.","RUNWAY_PRICE_INPUT_REQUIRED");
   if(["happywan","happywan_prime"].includes(model)&&audioCount===0&&referenceAudioSeconds>0)throw fail("referenceAudioSeconds requires at least one HappyWan audio reference.","RUNWAY_PRICE_INVALID_INPUT");
   if(!["happywan","happywan_prime"].includes(model)&&referenceAudioSeconds>0)throw fail("referenceAudioSeconds is supported only for HappyWan models.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(["happywan","happywan_prime"].includes(model)&&(inputVideo>0&&inputVideo<2||referenceVideo>0&&referenceVideo<2))throw fail("HappyWan input and reference videos must each be at least 2 seconds.","RUNWAY_PRICE_INVALID_INPUT");
