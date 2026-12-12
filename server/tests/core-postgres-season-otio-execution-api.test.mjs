@@ -6,6 +6,7 @@ const ACTOR="actor-1",PROJECT="project-1",SERIES="series-1",SEASON="season-1";
 const applyPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/apply`;
 const revisionsPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/revisions`;
 const revisionPath=revisionsPath+"/revision-1";
+const VALID_TIMELINE={OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[]}};
 function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate:false},error=null}={}){
  const calls=[];
  const repository={
@@ -20,7 +21,7 @@ const req=(method,path,body)=>({method,path,user:{id:ACTOR,email:"actor@example.
 
 test("approved conform application uses authenticated actor and exact route scope",async()=>{
  const {api,calls}=fixture();
- const body={approvalId:"approval-1",importedTimeline:{OTIO_SCHEMA:"Timeline.1"},expectedParentRevisionId:null,idempotencyKey:"apply-1"};
+ const body={approvalId:"approval-1",importedTimeline:VALID_TIMELINE,expectedParentRevisionId:null,idempotencyKey:"apply-1"};
  const result=await api.handle(req("POST",applyPath,body));
  assert.equal(result.status,201);assert.equal(result.body.backend,"postgres");
  const call=calls.find(item=>item[0]==="apply")[1];
@@ -29,7 +30,7 @@ test("approved conform application uses authenticated actor and exact route scop
 
 test("exact replay returns 200 and revision history is project-scoped",async()=>{
  const replay=fixture({applyResult:{revision:{id:"revision-1"},duplicate:true}});
- const result=await replay.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-1"}));
+ const result=await replay.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:VALID_TIMELINE,idempotencyKey:"apply-1"}));
  assert.equal(result.status,200);assert.equal(result.body.duplicate,true);
  const history=await replay.api.handle(req("GET",revisionsPath));
  assert.equal(history.status,200);assert.deepEqual(history.body.revisions,[{id:"revision-1",revision:1,checksum:"a".repeat(64)}]);
@@ -46,7 +47,7 @@ test("missing projects and unauthenticated actors are rejected before execution"
 
 test("service errors map to safe HTTP statuses and malformed inputs fail closed",async()=>{
  const stale=fixture({error:Object.assign(new Error("Stale source"),{code:"OTIO_APPROVAL_STALE"})});
- const conflict=await stale.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-3"}));
+ const conflict=await stale.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:VALID_TIMELINE,idempotencyKey:"apply-3"}));
  assert.equal(conflict.status,409);assert.equal(conflict.body.error.code,"OTIO_APPROVAL_STALE");
  const bad=fixture();
  const invalid=await bad.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-4",expectedParentRevisionId:42}));
@@ -56,7 +57,7 @@ test("service errors map to safe HTTP statuses and malformed inputs fail closed"
 test("revision and approval idempotency conflicts map to HTTP 409 without leaking internal details",async()=>{
  for(const code of ["OTIO_REVISION_IDEMPOTENCY_CONFLICT","OTIO_APPROVAL_IDEMPOTENCY_CONFLICT"]){
   const {api}=fixture({error:Object.assign(new Error("This key was already used for a different conform payload."),{code})});
-  const result=await api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{OTIO_SCHEMA:"Timeline.1"},idempotencyKey:"apply-conflict"}));
+  const result=await api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:VALID_TIMELINE,idempotencyKey:"apply-conflict"}));
   assert.equal(result.status,409,code);
   assert.equal(result.body.error.code,code);
   assert.equal(result.body.error.message,"This key was already used for a different conform payload.");
