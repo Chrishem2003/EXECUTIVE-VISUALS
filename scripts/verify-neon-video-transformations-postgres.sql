@@ -3,6 +3,7 @@
 DO $$
 DECLARE
   fn record;
+  transition_definition text;
 BEGIN
   IF to_regclass('executive_visuals.video_transformation_plans') IS NULL
      OR to_regclass('executive_visuals.video_transformation_tasks') IS NULL THEN
@@ -73,5 +74,16 @@ BEGIN
     END IF;
   END LOOP;
 
-  RAISE NOTICE 'Batch 190 transformation schema, least-privilege RPC grants and pinned search paths verified.';
-END $$;
+  SELECT lower(pg_get_functiondef(to_regprocedure(
+    'executive_visuals.transition_video_transformation_task_v1(uuid,uuid,text,uuid,text,text,text,text,text,text,text,timestamptz)'
+  ))) INTO transition_definition;
+  IF transition_definition IS NULL
+     OR position('interval ''5 minutes''' IN transition_definition)=0
+     OR position('interval ''1 minute''' IN transition_definition)=0
+     OR position('t.provider_submitted_at<>p_provider_submitted_at' IN transition_definition)=0
+     OR position('provider_submitted_at=case when p_next_state=''submitted''' IN transition_definition)=0 THEN
+    RAISE EXCEPTION 'BATCH_214_PROVIDER_SUBMISSION_TIMESTAMP_GUARDS_MISSING';
+  END IF;
+
+  RAISE NOTICE 'Batch 190 transformation schema, least-privilege RPC grants, pinned search paths and Batch 214 timestamp guards verified.';
+END $;
