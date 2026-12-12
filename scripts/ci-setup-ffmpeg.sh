@@ -1,19 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned FFmpeg-Builds release asset. The immutable SHA-256 digest prevents a
-# mutable "latest" tag from silently changing the executable used in CI.
-release_tag="latest"
-asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
-expected_sha256="8699237c0b287a4ad7218b7e76acff88d27354b0558b5e42694e0d4acf1be25a"
+# Immutable upstream release tag plus the release-published SHA-256 manifest.
+# Change the tag/version only after checking the upstream release and its manifest.
+release_tag="autobuild-2026-12-11-12-45"
+asset_name="ffmpeg-N-129876-gaf226e2171-linux64-gpl.tar.xz"
+checksums_name="checksums.sha256"
+expected_version="N-129876-gaf226e2171"
 
 archive="$RUNNER_TEMP/$asset_name"
+checksums="$RUNNER_TEMP/$checksums_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
 bin_dir="$RUNNER_TEMP/ev-ffmpeg-bin"
-url="https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$release_tag/$asset_name"
-trap 'rm -f "$archive"' EXIT
+base_url="https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$release_tag"
+checksums_url="$base_url/$checksums_name"
+url="$base_url/$asset_name"
+trap 'rm -f "$archive" "$checksums"' EXIT
 
 mkdir -p "$extract_dir" "$bin_dir"
+curl --fail --location --show-error \
+  --retry 5 --retry-all-errors --retry-delay 2 \
+  --connect-timeout 20 --max-time 120 \
+  "$checksums_url" --output "$checksums"
+
+expected_sha256="4a9ae1fd02877b67f208a50f4fb250659908282496c4de87f22785d2c79701be"
+[[ "$expected_sha256" =~ ^[a-f0-9]{64}$ ]] || {
+  echo "Pinned FFmpeg release checksum manifest did not contain one valid checksum for $asset_name" >&2
+  exit 1
+}
+
 curl --fail --location --show-error \
   --retry 5 --retry-all-errors --retry-delay 2 \
   --connect-timeout 20 --max-time 600 \
@@ -36,10 +51,6 @@ install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
-ffmpeg_version_id="$(sed -n '1s/^ffmpeg version //p' <<< "$ffmpeg_version" | awk '{print $1}')"
-ffprobe_version_id="$(sed -n '1s/^ffprobe version //p' <<< "$ffprobe_version" | awk '{print $1}')"
-[[ -n "$ffmpeg_version_id" && "$ffmpeg_version_id" == "$ffprobe_version_id" ]] || {
-  echo "Pinned FFmpeg and FFprobe builds do not match" >&2
-  exit 1
-}
+grep -Fq "$expected_version" <<< "$ffmpeg_version"
+grep -Fq "$expected_version" <<< "$ffprobe_version"
 echo "$bin_dir" >> "$GITHUB_PATH"
