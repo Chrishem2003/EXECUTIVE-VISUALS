@@ -244,17 +244,58 @@ export async function executeCloudVideoGenerationJob({
     }
   }
   let ingested;
-  try { ingested = await selectedIngestOutputs({ job, input, task, providerTaskId }); }
-  catch (error) {
-    const cleanupPending = error?.cleanupPending === true;
-    const held = fail(
-      cleanupPending
-        ? "Private output ingestion failed and compensating asset cleanup is pending."
-        : "Private output ingestion failed; the completed provider task is held for review.",
-      cleanupPending ? "VIDEO_OUTPUT_INGESTION_CLEANUP_PENDING" : "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW"
-    );
-    if (cleanupPending) held.cleanupPending = true;
-    throw held;
+  try {
+    ingested = await selectedIngestOutputs({ job, input, task, providerTaskId });
+  } catch (error) {
+    if (input.provider === "runway" && error?.code === "VIDEO_OUTPUT_URL_EXPIRED") {
+      // Runway output URLs are ephemeral. Refresh the task receipt once under
+      // the same lease, then retry only if the same completed task exposes a
+      // changed URL collection. Never resubmit or re-reserve provider work.
+      await ensureLease();
+      let refreshedTask;
+      try {
+        refreshedTask = await selectedAdapter.getStatus(providerTaskId, { job, workerId });
+      } catch {
+        throw fail("Runway output URL expired and its fresh task receipt could not be retrieved; completed work is held for review.", "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW");
+      }
+      const refreshedUrls = refreshedTask?.outputUrls;
+      const validRefresh = refreshedTask?.taskId === providerTaskId &&
+        refreshedTask?.status === "succeeded" &&
+        Array.isArray(refreshedUrls) &&
+        refreshedUrls.length === task.outputUrls.length &&
+        refreshedUrls.length >= 1 && refreshedUrls.length <= 10 &&
+        refreshedUrls.every(url => typeof url === "string" && url.trim()) &&
+        refreshedUrls.some((url, index) => url !== task.outputUrls[index]);
+      if (!validRefresh) {
+        throw fail("Runway did not return a fresh, same-task output URL collection; completed work is held for review.", "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW");
+      }
+      if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
+      task = refreshedTask;
+      await ensureLease();
+      try {
+        ingested = await selectedIngestOutputs({ job, input, task, providerTaskId });
+      } catch (retryError) {
+        const cleanupPending = retryError?.cleanupPending === true;
+        const held = fail(
+          cleanupPending
+            ? "Runway output URL refresh was attempted once, but private output cleanup remains pending."
+            : "Runway output URL refresh was attempted once; private output ingestion remains held for review.",
+          cleanupPending ? "VIDEO_OUTPUT_INGESTION_CLEANUP_PENDING" : "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW"
+        );
+        if (cleanupPending) held.cleanupPending = true;
+        throw held;
+      }
+    } else {
+      const cleanupPending = error?.cleanupPending === true;
+      const held = fail(
+        cleanupPending
+          ? "Private output ingestion failed and compensating asset cleanup is pending."
+          : "Private output ingestion failed; the completed provider task is held for review.",
+        cleanupPending ? "VIDEO_OUTPUT_INGESTION_CLEANUP_PENDING" : "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW"
+      );
+      if (cleanupPending) held.cleanupPending = true;
+      throw held;
+    }
   }
   if (signal?.aborted) throw fail("Cloud video worker lease was lost.", "VIDEO_WORKER_LEASE_LOST");
   if (!ingested || !Array.isArray(ingested.assetIds) || ingested.assetIds.length !== task.outputUrls.length ||
