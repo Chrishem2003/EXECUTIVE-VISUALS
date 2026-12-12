@@ -134,7 +134,7 @@ test("HappyWan edit mode rejects video references and extend mode rejects all re
 test("HappyWan Studio rejects conflicting source, first-frame and typed-reference identities", () => {
   assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",firstFrameAssetId:"image",referenceAssetIds:["image"]}), /either a single first-frame/);
   assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video",sourceVideoAssetId:"source",referenceAssetIds:["source"]}), /more than one input role/);
-  assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video",sourceVideoAssetId:"source"}), /private source video/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video"}), /private source video/);
   assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",sourceVideoAssetId:"source"}), /requires the video-to-video operation/);
 });
 
