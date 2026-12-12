@@ -641,30 +641,29 @@ export function createRunwayCloudVideoAdapter({
       const imageToVideo = input.operation === "image-to-video" || Boolean(input.startFrameAssetId);
       let payload;
       if (imageToVideo) {
-        const seedanceReferenceMode = selectedModel === "seedance2_5" &&
-          Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
-        const seedanceKeyframeMode = selectedModel === "seedance2_5" &&
-          Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
-        if (!seedanceReferenceMode && !seedanceKeyframeMode && !isRunwayUri(input.promptImageUri)) {
-          throw fail("Image-to-video requires a prepared Runway first-frame upload or verified Seedance reference collection.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
-        }
-        // Reuse the direct gateway's model-specific validation and ratio mapping;
-        // replace its validated placeholder with the private ephemeral upload URI.
+        const happyWan = ["happywan","happywan_prime"].includes(selectedModel);
+        const seedanceReferenceMode = selectedModel === "seedance2_5" && Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
+        const seedanceKeyframeMode = selectedModel === "seedance2_5" && Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
+        const happyWanReferenceMode = happyWan && Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
+        const happyWanKeyframeMode = happyWan && Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
+        const imageReferencesReady = seedanceReferenceMode || seedanceKeyframeMode || happyWanReferenceMode || happyWanKeyframeMode;
+        if (!imageReferencesReady && !isRunwayUri(input.promptImageUri)) throw fail("Image-to-video requires a prepared Runway first-frame upload or verified model-specific reference collection.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         payload = {
           ...buildRunwayImageToVideoPayload({
             model: selectedModel,
             prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
-            promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
-              Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
+            promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
+            referenceVideos: input.referenceVideos,
             referenceAudio: input.referenceAudio,
+            audio: typeof input.audio === "boolean" ? input.audio : true,
             durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
             aspectRatio: input.aspectRatio || "16:9",
             resolution: input.resolution || "provider_default", draft: input.draft === true,
             multiPrompt: input.multiPrompt,
             shotType: input.shotType || "customize"
           }),
-          promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
-            Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : input.promptImageUri,
+          promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : input.promptImageUri,
+          ...(Array.isArray(input.referenceVideos) && input.referenceVideos.length ? { referenceVideos: input.referenceVideos } : {}),
           ...(Array.isArray(input.referenceAudio) && input.referenceAudio.length ? { referenceAudio: input.referenceAudio } : {})
         };
       } else {
@@ -678,10 +677,11 @@ export function createRunwayCloudVideoAdapter({
           shotType: input.shotType || "customize",
           references: input.references,
           referenceVideos: input.referenceVideos,
-          referenceAudio: input.referenceAudio
+          referenceAudio: input.referenceAudio,
+          audio: typeof input.audio === "boolean" ? input.audio : true
         });
       }
-      if (typeof input.audio === "boolean" && ["seedance2_5", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
+      if (typeof input.audio === "boolean" && ["seedance2_5", "happywan", "happywan_prime", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
         payload = { ...payload, audio: input.audio };
       }
       const submitted = await request(imageToVideo ? "/image_to_video" : "/text_to_video", {
