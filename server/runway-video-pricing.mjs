@@ -53,10 +53,12 @@ export function estimateRunwayVideoCredits(options={}) {
   const inputVideoLimit=model==="enhance_frame_rate"?300:["happywan","happywan_prime"].includes(model)?45:30;
   const inputVideo=finiteDuration(requestedInputVideoSeconds??(model==="enhance_frame_rate"?durationSeconds:0),"inputVideoSeconds",{allowZero:true,max:inputVideoLimit});
   if(model==="gen4.5"&&(duration<2||duration>10))throw fail("durationSeconds must be between 2 and 10 for Gen-4.5.","RUNWAY_PRICE_INVALID_INPUT");
+  if(["happywan","happywan_prime"].includes(model)&&duration<2)throw fail("HappyWan durationSeconds must be between 2 and 45.","RUNWAY_PRICE_INVALID_INPUT");
   if(["kling_4_flash","gemini_omni_flash_1.2"].includes(model)&&duration<3) {
     throw fail("durationSeconds must be at least 3 for "+model+".","RUNWAY_PRICE_INVALID_INPUT");
   }
   const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:["happywan","happywan_prime"].includes(model)?45:30});
+  if(["happywan","happywan_prime"].includes(model)&&(inputVideo>0&&inputVideo<2||referenceVideo>0&&referenceVideo<2))throw fail("HappyWan input and reference videos must each be at least 2 seconds.","RUNWAY_PRICE_INVALID_INPUT");
   if(["happywan","happywan_prime"].includes(model)&&inputVideo+referenceVideo+duration>90)throw fail("HappyWan input/reference video plus requested output duration cannot exceed 90 seconds.","RUNWAY_PRICE_INVALID_INPUT");
   if(!["text","image","video"].includes(inputType))throw fail("inputType must be text, image or video.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="ruby"&&sourceDynamicRange!=="sdr")throw fail("Ruby requires an explicitly verified SDR source video.","RUNWAY_PRICE_INPUT_REQUIRED");
