@@ -2,7 +2,7 @@
 
 **Public release remains NOT APPROVED.** This checkpoint separates GitHub integration, exact-head CI and live staging acceptance. A passing workflow is not proof that hosted execution, private storage, billing or the customer journey is production-ready.
 
-**Verified main SHA recorded by the 12 December release-truth branch:** `12d88e45752707c72a9bbe090718804b5eb99720`. Production deployment was not re-verified; do not infer deployment from the GitHub main SHA.
+**Verified main SHA recorded by the 12 December release-truth branch:** `69773ed785a88f54d07bcf4afb5ba55a3dec4c4e`. Production deployment was not re-verified; do not infer deployment from the GitHub main SHA.
 
 ## Current canonical implementation boundary
 
@@ -11,7 +11,7 @@
 - [PR #1449](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1449) and [PR #1457](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1457) remain draft transformation extensions. Their exact-head CI and live provider execution are not established by this checkpoint.
 - [PR #1574](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1574) merged into the canonical feature branch with five reported successful exact-head workflows. [PR #1577](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1577) merged into its immediate Batch 294 feature parent; this is an intermediate feature-branch merge, not a mainline release. [PR #1575](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1575) is closed without merge, so its implementation must not be treated as independently accepted.
 - [PR #1587](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1587) is merged into the staging/agency feature chain. Its recorded private-storage round-trip is staging-only evidence and does not prove the complete production media workflow.
-- [PR #937](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/937) (Vite 8.4.2) had eight successful exact-head workflows and was mergeable, but targets `main`. It remains unmerged under the staging-only release boundary; do not promote it to production without explicit approval and deployment verification.
+- [PR #937](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/937) (Vite 8.4.2) was merged into `main` on 12 December 2026 as `69773ed785a88f54d07bcf4afb5ba55a3dec4c4e` after eight successful exact-head workflows. This dependency update does not authorize or prove a production deployment.
 - [PR #1300](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1300) (C2PA Node 0.12.3) is open, non-draft but currently non-mergeable, with no exact-head workflow runs exposed. The superseded 0.12.2 PR #938 was closed; this does not mean the newer dependency update is accepted.
 - Older release-truth PR #1422 records a 9 December checkpoint. This 12 December checkpoint supersedes its current-status narrative; historical sections remain for audit context.
 
