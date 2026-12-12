@@ -8,16 +8,17 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex") } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex"), assetOverrides = {}, signedAssetOverrides = {} } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
     size: bytes.length, sha256, storageBucket: "executive-visuals-media",
-    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
+    objectPath: PROJECT + "/" + ASSET + "/original.mp4",
+    ...assetOverrides
   };
   const calls = [];
   const assets = {
     async get(args) { calls.push(["get", args]); return asset; },
-    async createSignedUrl(args) { calls.push(["sign", args]); return { asset, url: signedUrl }; }
+    async createSignedUrl(args) { calls.push(["sign", args]); return { asset: { ...asset, ...signedAssetOverrides }, url: signedUrl }; }
   };
   return {
     calls,
@@ -54,6 +55,52 @@ test("Runway Aleph2 source preparation inherits the project scope from its claim
   }, { job: { owner_id: OWNER, project_id: PROJECT } });
   assert.equal(result.sourceVideo.buffer.length, bytes.length);
   assert.equal(result.sourceMetadata.durationSeconds, 11.2);
+});
+
+test("Aleph 2.0 rejects source records owned by another tenant before signing", async () => {
+  const { resolver, calls } = fixture({
+    assetOverrides: { ownerId: "99999999-9999-4999-8999-999999999999" }
+  });
+  await assert.rejects(() => resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } }),
+  error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+  assert.equal(calls.some(call => call[0] === "sign"), false);
+});
+
+test("Aleph 2.0 rejects traversal and non-canonical private object paths", async () => {
+  const { resolver, calls } = fixture({
+    assetOverrides: { objectPath: PROJECT + "/" + ASSET + "/../other-tenant/source.mp4" }
+  });
+  await assert.rejects(() => resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } }),
+  error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+  assert.equal(calls.some(call => call[0] === "sign"), false);
+});
+
+test("Aleph 2.0 rejects a signed asset receipt with a different source checksum", async () => {
+  const { resolver, calls } = fixture({
+    signedAssetOverrides: { sha256: "a".repeat(64) }
+  });
+  await assert.rejects(() => resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } }),
+  error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+  assert.equal(calls.some(call => call[0] === "sign"), true);
+});
+
+test("Aleph 2.0 rejects source records without a persisted SHA-256 checksum", async () => {
+  const { resolver, calls } = fixture({ sha256: "" });
+  await assert.rejects(() => resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } }),
+  error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+  assert.equal(calls.some(call => call[0] === "sign"), false);
 });
 
 test("Runway source preparation rejects cross-project asset references", async () => {
