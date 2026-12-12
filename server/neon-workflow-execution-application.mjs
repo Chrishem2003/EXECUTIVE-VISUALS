@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import {getNeonWorkflowExpectedNodeIds,validateNeonWorkflowExecutionNodes} from "./neon-workflow-execution-contract.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -129,10 +130,31 @@ export function createNeonWorkflowExecutionApplication({
     if(!await dispatchReady())return {status:503,body:{error:{code:"NEON_WORKFLOW_DISPATCH_NOT_READY",message:"Approval resume remains disabled until the durable executor and worker integration pass staging acceptance."}}};
     try{
       const execution=await repository.get({runId,ownerId});
-      if(!execution||execution.run.projectId!==projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
-      const waiting=execution.nodes.find(node=>node.nodeId===nodeId);
-      if(execution.run.status!=="awaiting_approval"||waiting?.status!=="awaiting_approval"){
-        return {status:409,body:{error:{code:"APPROVAL_NOT_PENDING",message:"This workflow node is not waiting for approval."}}};
+      if(!execution||execution.run?.id!==runId||execution.run?.ownerId!==ownerId||execution.run?.projectId!==projectId){
+        return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      }
+      if(execution.run.status!=="awaiting_approval"){
+        return {status:409,body:{error:{code:"APPROVAL_NOT_PENDING",message:"This workflow is not waiting for approval."}}};
+      }
+      if(!validateNeonWorkflowExecutionNodes(execution.run,execution.nodes)){
+        return {status:503,body:{error:{code:"NEON_WORKFLOW_APPROVAL_READ_INVALID",message:"Durable approval checkpoints do not match the immutable workflow snapshot. No approval was applied."}}};
+      }
+      const waitingNodes=execution.nodes.filter(node=>node.status==="awaiting_approval");
+      if(waitingNodes.length===0)return {status:409,body:{error:{code:"APPROVAL_NOT_PENDING",message:"This workflow has no pending approval checkpoint."}}};
+      if(waitingNodes.length!==1)return {status:503,body:{error:{code:"NEON_WORKFLOW_APPROVAL_AMBIGUOUS",message:"Multiple approval checkpoints are pending. No approval was applied."}}};
+      const waiting=waitingNodes[0];
+      if(waiting.nodeId!==nodeId)return {status:409,body:{error:{code:"APPROVAL_NOT_PENDING",message:"The requested workflow node is not the pending approval checkpoint."}}};
+      const expectedNodeIds=getNeonWorkflowExpectedNodeIds(execution.run.snapshot);
+      const nodeIndex=expectedNodeIds?.indexOf(nodeId)??-1;
+      const node=nodeIndex>=0?execution.run.snapshot.nodes.find(item=>object(item)&&item.id===nodeId):null;
+      if(!node||waiting.nodeIndex!==nodeIndex){
+        return {status:503,body:{error:{code:"NEON_WORKFLOW_APPROVAL_NODE_INVALID",message:"Pending approval checkpoint does not match the immutable workflow snapshot. No approval was applied."}}};
+      }
+      if(node.kind==="video.generate"){
+        return {status:503,body:{error:{code:"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY",message:"Paid video quote approval is not yet connected to the durable workflow resume transaction. No approval was applied."}}};
+      }
+      if(node.kind!=="approval"){
+        return {status:409,body:{error:{code:"APPROVAL_NODE_KIND_INVALID",message:"Only an explicit approval node can be resumed through this endpoint."}}};
       }
       const approvalOutput={approved:true,approvedBy:actorId,approvedAt:clock().toISOString()};
       const receipt=await repository.resumeAfterApproval({runId,ownerId,nodeId,approverId:actorId,
