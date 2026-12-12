@@ -109,9 +109,9 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   const maxPrompt=happyWan?25000:id==="seedance2_5"?15000:["kling_4","kling_4_flash"].includes(id)?26000:id==="gemini_omni_flash_1.2"?4000:kling3?2500:1000;
   const segments=validateKlingMultiPrompt(id,multiPrompt,shotType,text);
   const validUri=value=>typeof value==="string"&&(/^(https:\/\/|runway:\/\/)/i.test(value));
-  const maxImages=happyWan?50:id==="seedance2_5"?30:0;
-  const maxVideos=happyWan||id==="seedance2_5"?10:0;
-  const maxAudio=happyWan||id==="seedance2_5"?10:0;
+  const maxImages=happyWan?50:30;
+  const maxVideos=10;
+  const maxAudio=10;
   if(!Array.isArray(references)||references.length>maxImages||references.some(item=>!item||!validUri(item.uri)))throw fail("Image references exceed the selected model's verified limit or contain an invalid URI.","VIDEO_GATEWAY_INVALID_INPUT");
   if(!Array.isArray(referenceVideos)||referenceVideos.length>maxVideos||referenceVideos.some(item=>!item||!validUri(item.uri)||(happyWan&&item.type!=="video")))throw fail("Video references exceed the selected model's verified limit or lack a valid media type/URI.","VIDEO_GATEWAY_INVALID_INPUT");
   if(!Array.isArray(referenceAudio)||referenceAudio.length>maxAudio||referenceAudio.some(item=>!item||!validUri(item.uri)||(happyWan&&item.type!=="audio")))throw fail("Audio references exceed the selected model's verified limit or lack a valid media type/URI.","VIDEO_GATEWAY_INVALID_INPUT");
@@ -122,7 +122,7 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   if(!profile.aspectRatios.includes(aspectRatio))throw fail("Aspect ratio is not supported by the selected Runway model.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   if(!profile.resolutions.includes(resolution))throw fail("Resolution is not supported by the selected Runway model.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   const effectiveResolution=draft?"480p":resolution==="provider_default"?profile.defaultResolution:resolution;
-  const ratio=ratioFor(id,aspectRatio,effectiveResolution);
+  const ratio=ratioFor(id,aspectRatio,draft?"720p":effectiveResolution);
   if(!ratio)throw fail("No verified output ratio mapping exists for this model and aspect ratio.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   const payload={model:id,ratio,...(text?{promptText:text}:{}),...(segments?{providerSettings:{multiPrompt:segments,shotType}}:{duration:durationSeconds}),
     ...(happyWan?{audio}:{}),
