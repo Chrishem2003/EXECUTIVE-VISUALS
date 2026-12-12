@@ -50,9 +50,9 @@ export function createNeonTransformationApi({repository,authorizeProjectWrite,au
    if(!Array.isArray(keyframes)||keyframes.length>5||
       keyframes.some((frame,index)=>!object(frame)||Object.keys(frame).some(key=>!["assetId","at"].includes(key))||
        !UUID.test(String(frame.assetId||""))||typeof frame.at!=="number"||!Number.isFinite(frame.at)||
-       frame.at<0||frame.at>=body.durationSeconds||(index>0&&frame.at<=keyframes[index-1].at))||
+       frame.at<0||frame.at>30||(index>0&&frame.at<=keyframes[index-1].at))||
       new Set(keyframes.map(frame=>frame.assetId)).size!==keyframes.length) {
-    throw fail("Use at most five unique image keyframes with strictly increasing timestamps in seconds inside the source duration.","TRANSFORMATION_KEYFRAME_INVALID");
+    throw fail("Use at most five unique image keyframes with strictly increasing timestamps in seconds within the 30-second source limit.","TRANSFORMATION_KEYFRAME_INVALID");
    }
    if(keyframes.length&&refs.length)throw fail("Keyframes cannot be combined with reference images for this transformation.","TRANSFORMATION_KEYFRAME_REFERENCE_CONFLICT");
    const preservation=body.preservation===undefined?[]:body.preservation;
