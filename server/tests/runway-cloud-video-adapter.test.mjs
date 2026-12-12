@@ -1394,7 +1394,11 @@ test("HappyWan durable video-to-video supports reference, edit and extend with p
    resolution:entry.resolution,aspectRatio:"16:9"};
   const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
   assert.equal(prepared.sourceDurationSeconds,8);
-  assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+  const submitted=await adapter.submit(prepared);
+  assert.equal(submitted.taskId,id); assert.equal(submitted.status,"queued");
+  assert.equal(submitted.metadata.mode,entry.mode); assert.equal(submitted.metadata.sourceIsImmutable,true);
+  assert.equal(submitted.metadata.outputSegmentOnly,entry.mode==="extend");
+  assert.equal(submitted.metadata.joinSourceRequired,entry.mode==="extend");
   assert.equal(body.model,"happywan"); assert.equal(body.promptVideo,"runway://ephemeral/asset-1");
   assert.equal(body.promptText,input.prompt);
   for(const [key,value] of Object.entries(entry.expected))assert.deepEqual(body[key],value);
