@@ -1287,7 +1287,8 @@ test("HappyWan Video Studio quote and approval bind server-probed 40-second edit
   return{sourceMetadata:id?{ownerId,projectId:pid,assetId:id,mediaType:"video/mp4",durationSeconds:40}:null,
    referenceVideoSeconds:0,referenceAudioSeconds:0};
  }};
- const env={RUNWAY_MODEL_ROUTER_ENABLED:"true",CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
+ const env={SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"service-secret",CLOUD_VIDEO_OUTPUT_HOSTS:"cdn.runwayml.com",
+  RUNWAY_MODEL_ROUTER_ENABLED:"true",CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
   RUNWAY_VIDEO_ALLOW_REMOTE:"true",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
   RUNWAY_VIDEO_MODELS:"happywan",RUNWAY_API_KEY:"test-runway-key"};
  const f=setup({env,runwaySourceResolver});
