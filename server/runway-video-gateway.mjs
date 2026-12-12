@@ -477,6 +477,7 @@ export function buildRunwayVideoToVideoPayload({
     if(selectedMode==="edit"&&durationSeconds!==undefined)throw fail("HappyWan edit mode follows the source duration and must not include a duration field.","VIDEO_GATEWAY_INVALID_INPUT");
     if(selectedMode==="extend"&&(imageRefs.length||videoRefs.length||audioRefs.length))throw fail("HappyWan extend mode accepts only the source video and prompt, without other references.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
     if(selectedMode==="edit"&&videoRefs.length)throw fail("HappyWan edit mode accepts image and audio references, but not additional video references.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    if(selectedMode==="extend"&&durationSeconds===undefined)throw fail("HappyWan extend mode requires an explicit output duration.","RUNWAY_PRICE_INPUT_REQUIRED");
     const duration=selectedMode==="edit"?undefined:(durationSeconds===undefined?5:durationSeconds);
     if(duration!==undefined&&(!Number.isInteger(duration)||duration<2||duration>45))throw fail("HappyWan reference and extend durations must be whole seconds from 2 to 45.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
     if(selectedMode!=="edit"&&sourceDurationSeconds+duration>90)throw fail("HappyWan source video plus output duration cannot exceed 90 seconds.","VIDEO_GATEWAY_INVALID_INPUT");
