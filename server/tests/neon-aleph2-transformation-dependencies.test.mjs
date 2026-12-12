@@ -54,8 +54,8 @@ function fixture(){
  };
  const financials={async settleJob(args){calls.push(["financials.settle",args]);return{balance:900,replayed:false};}};
  const provider={assets,transformation:{runwayAdapter,sourceResolver,validateOutputUrl:async()=>true},
-  async authorizeJob(){calls.push(["authorize-job"]);return true;},
-  async authorizeSubmit(){calls.push(["authorize-submit"]);return true;}};
+  async authorizeJob(context){calls.push(["authorize-job",context]);return true;},
+  async authorizeSubmit(context){calls.push(["authorize-submit",context]);return true;}};
  const fetchImpl=async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
  const execFileImpl=(binary,args,options,callback)=>{
   calls.push(["exec",binary,args]);
@@ -83,10 +83,11 @@ test("composes source preparation, Aleph 2.0 adapter and separate owner/submit a
  const prepared=await deps.mediaIO.prepareInput({ownerId,projectId,sourceAssetId,keyframes:[]});
  assert.equal(prepared.sourceAsset.id,sourceAssetId);
  assert.equal(f.calls.find(x=>x[0]==="source.prepare")[1].model,"aleph2");
- assert.equal(await deps.authorizeJob({ownerId,projectId}),true);
- assert.equal(await deps.authorizeSubmit({ownerId,projectId}),true);
- assert.equal(f.calls.some(x=>x[0]==="authorize-job"),true);
- assert.equal(f.calls.some(x=>x[0]==="authorize-submit"),true);
+ const authContext={ownerId,projectId,adapterId:"runway:aleph2",operation:"execute"};
+ assert.equal(await deps.authorizeJob(authContext),true);
+ assert.equal(await deps.authorizeSubmit({...authContext,operation:"submit"}),true);
+ assert.deepEqual(f.calls.find(x=>x[0]==="authorize-job")[1],authContext);
+ assert.deepEqual(f.calls.find(x=>x[0]==="authorize-submit")[1],{...authContext,operation:"submit"});
  const submitted=await deps.adapters[0].submit({job:{owner_id:ownerId,project_id:projectId},prepared,
   signal:new AbortController().signal,idempotencyKey:"task-id",request:{prompt:"Replace the background",durationSeconds:9,
    sourceAsset:{id:sourceAssetId},keyframes:[]}});
@@ -181,8 +182,9 @@ test("provider submission authorization remains disabled when any explicit remot
   pool:{query:async()=>({rows:[]})},storage:f.storage,queue:{},plans:{},tasks:{},
   workflowAssets:f.workflowAssets,financials:f.financials,quoteCustomerCredits:()=>100,
   provider:f.provider,workerId:"worker-aleph2"});
- assert.equal(await deps.authorizeJob({ownerId,projectId}),true);
- assert.equal(await deps.authorizeSubmit({ownerId,projectId}),false);
+ const authContext={ownerId,projectId,adapterId:"runway:aleph2",operation:"execute"};
+ assert.equal(await deps.authorizeJob(authContext),true);
+ assert.equal(await deps.authorizeSubmit({...authContext,operation:"submit"}),false);
  assert.equal(f.calls.some(x=>x[0]==="authorize-submit"),false);
 });
 

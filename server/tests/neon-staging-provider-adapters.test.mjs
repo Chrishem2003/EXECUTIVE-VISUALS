@@ -43,6 +43,7 @@ test("composes an exact FAL model, private Neon storage and Supabase authorizati
   assert.equal(result.readiness.metadata, "supabase");
   assert.equal(result.readiness.billing, "fal-task-usage");
   assert.equal(await result.authorizeJob({ ownerId: "123e4567-e89b-42d3-a456-426614174000", projectId: null }), false);
+  assert.equal(await result.authorizeJob({ ownerId: "123e4567-e89b-42d3-a456-426614174000", projectId: "123e4567-e89b-42d3-a456-426614174001", adapterId: "runway:aleph2", operation: "execute" }), false);
   assert.equal(networkCalls, 0);
 });
 
@@ -198,4 +199,36 @@ test("Neon provider registry refuses to start without any explicitly configured 
     fetchImpl: async () => { throw new Error("not called"); }
   });
   assert.throws(() => createNeonStagingProviderAdapters({ env: noProviderEnv, storage }), /at least one explicitly configured/);
+});
+
+
+test("Aleph 2.0 provider authorization requires the exact adapter and an allowlisted operation",async()=>{
+ const ownerId="123e4567-e89b-42d3-a456-426614174000";
+ const projectId="123e4567-e89b-42d3-a456-426614174001";
+ let authorizationLookups=0;
+ const fetchImpl=async url=>{
+  authorizationLookups++;
+  assert.match(String(url),/\/rest\/v1\/projects\?/);
+  return{ok:true,json:async()=>[{id:projectId}]};
+ };
+ const runwayEnv={...env,RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",
+  RUNWAY_WORKSPACE_USAGE_ENABLED:"true",RUNWAY_API_KEY:"runway-test-key",
+  RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com"};
+ delete runwayEnv.FAL_VIDEO_MODEL;delete runwayEnv.FAL_KEY;delete runwayEnv.FAL_BILLING_KEY;
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl});
+ const result=createNeonStagingProviderAdapters({env:runwayEnv,fetchImpl,storage});
+ const context={ownerId,projectId,adapterId:"runway:aleph2",operation:"execute"};
+ assert.equal(await result.authorizeJob({...context,adapterId:"runway:model-router"}),false);
+ assert.equal(await result.authorizeJob({...context,operation:"delete_customer"}),false);
+ assert.equal(authorizationLookups,0,"invalid adapter and operation must fail before authorization lookup");
+ for(const operation of ["execute","submit","poll","download","prepare_private_input","publish_private_output",
+  "visual_qa","reconcile_actual_cost","settle_customer_credits"]){
+  assert.equal(await result.authorizeJob({...context,operation}),true,"expected allowlisted operation: "+operation);
+ }
+ assert.equal(await result.authorizeSubmit({...context,operation:"poll"}),false);
+ assert.equal(await result.authorizeSubmit({...context,adapterId:"runway:model-router",operation:"submit"}),false);
+ assert.equal(await result.authorizeSubmit({...context,operation:"submit"}),true);
+ assert.equal(authorizationLookups,10,"only valid Aleph 2.0 operations should reach project authorization");
 });

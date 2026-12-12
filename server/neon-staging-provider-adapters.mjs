@@ -10,6 +10,12 @@ import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 
+const ALEPH2_TRANSFORMATION_ADAPTER_ID = "runway:aleph2";
+const ALEPH2_TRANSFORMATION_OPERATIONS = new Set([
+  "execute", "submit", "poll", "download", "prepare_private_input",
+  "publish_private_output", "visual_qa", "reconcile_actual_cost", "settle_customer_credits"
+]);
+
 /**
  * Build the production-shaped Neon staging provider registry.
  *
@@ -174,18 +180,19 @@ export function createNeonStagingProviderAdapters({
     throw new Error("Neon staging requires at least one explicitly configured, billing-capable video provider adapter.");
   }
 
-  const authorizeJob = async ({ ownerId, projectId } = {}) => {
-    if (typeof ownerId !== "string" || typeof projectId !== "string" ||
-        !projectId.trim()) return false;
+  const authorizeJob = async ({ ownerId, projectId, adapterId, operation } = {}) => {
+    if (!runwayAleph2Requested || adapterId !== ALEPH2_TRANSFORMATION_ADAPTER_ID ||
+        !ALEPH2_TRANSFORMATION_OPERATIONS.has(operation) ||
+        typeof ownerId !== "string" || typeof projectId !== "string" || !projectId.trim()) return false;
     try {
       return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
     } catch {
       return false;
     }
   };
-  const authorizeSubmit = async ({ ownerId, projectId } = {}) => {
-    if (!runwayAleph2Requested || env.RUNWAY_ALEPH2_ALLOW_REMOTE !== "true" ||
-        env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true" ||
+  const authorizeSubmit = async ({ ownerId, projectId, adapterId, operation } = {}) => {
+    if (!runwayAleph2Requested || adapterId !== ALEPH2_TRANSFORMATION_ADAPTER_ID || operation !== "submit" ||
+        env.RUNWAY_ALEPH2_ALLOW_REMOTE !== "true" || env.RUNWAY_WORKSPACE_USAGE_ENABLED !== "true" ||
         typeof ownerId !== "string" || typeof projectId !== "string" || !projectId.trim()) return false;
     try {
       return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
