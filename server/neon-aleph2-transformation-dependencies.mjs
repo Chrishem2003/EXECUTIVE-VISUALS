@@ -163,7 +163,7 @@ export async function createNeonAleph2TransformationDependencies({
     const uploadReceipt=await storage.upload(workflowObjectPath,bytes,asset.mediaType);
     const uploadVerified=Boolean(uploadReceipt&&typeof storage.bucket==="string"&&storage.bucket.length>0&&
      uploadReceipt.bucket===storage.bucket&&uploadReceipt.path===workflowObjectPath&&
-     uploadReceipt.size===asset.size&&uploadReceipt.contentType===asset.mediaType);
+     uploadReceipt.size===asset.size&&uploadReceipt.sha256===asset.sha256&&uploadReceipt.contentType===asset.mediaType);
     if(!uploadVerified)
      throw fail("Canonical private storage returned no matching bucket, path, size and media-type upload receipt.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    }

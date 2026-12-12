@@ -40,7 +40,7 @@ test("uploads private media with path-style addressing and AWS SigV4", async () 
   });
   const bytes = new Uint8Array([1, 2, 3, 4]);
   const result = await storage.upload(path, bytes, "video/mp4");
-  assert.deepEqual(result, { bucket: "executive-visuals-media", path, size: 4, contentType: "video/mp4" });
+  assert.deepEqual(result, { bucket: "executive-visuals-media", path, size: 4, sha256: createHash("sha256").update(bytes).digest("hex"), contentType: "video/mp4" });
   assert.equal(calls[0].url, config.endpoint + "/executive-visuals-media/" + path);
   assert.equal(calls[0].options.method, "PUT");
   assert.match(calls[0].options.headers.authorization, /^AWS4-HMAC-SHA256 Credential=/);

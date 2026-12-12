@@ -37,7 +37,7 @@ function fixture(){
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
  const storage={bucket:"executive-visuals-media",
-  async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);return{bucket:this.bucket,path,size:payload.length,contentType:type};},
+  async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);return{bucket:this.bucket,path,size:payload.length,sha256:createHash("sha256").update(payload).digest("hex"),contentType:type};},
   async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return{
    bucket:this.bucket,path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType
   };}};
@@ -218,10 +218,12 @@ test("private output publication rejects every mismatched structured storage ver
 
 test("private output publication rejects mismatched upload receipts before readback or workflow registration",async()=>{
  const invalidReceipts=[
-  {bucket:"production-media",path:"PATH",size:bytes.length,contentType:"video/mp4"},
-  {bucket:"executive-visuals-media",path:"wrong/path",size:bytes.length,contentType:"video/mp4"},
-  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length+1,contentType:"video/mp4"},
-  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,contentType:"application/octet-stream"},
+  {bucket:"production-media",path:"PATH",size:bytes.length,sha256:sha,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"wrong/path",size:bytes.length,sha256:sha,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length+1,sha256:sha,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256:sha,contentType:"application/octet-stream"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256:"f".repeat(64),contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,contentType:"video/mp4"},
   true,
   null
  ];
