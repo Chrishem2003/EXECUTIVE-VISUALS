@@ -131,3 +131,28 @@ test("Replicate oversized submission responses require reconciliation and are ne
   await assert.rejects(adapter.createPrediction({ model, input: { prompt: "test" } }), error => error.code === "REPLICATE_SUBMISSION_AMBIGUOUS");
   assert.equal(calls, 1);
 });
+
+test("Replicate adapter accepts the existing REPLICATE_API_KEY server environment name", async () => {
+  const previousToken = process.env.REPLICATE_API_TOKEN;
+  const previousKey = process.env.REPLICATE_API_KEY;
+  delete process.env.REPLICATE_API_TOKEN;
+  process.env.REPLICATE_API_KEY = "replicate-existing-server-key";
+  let authorization;
+  try {
+    const adapter = createReplicateAdapter({
+      allowedModels: base.allowedModels,
+      fetchImpl: async (_url, options) => {
+        authorization = options.headers.authorization;
+        return response(prediction());
+      }
+    });
+    const result = await adapter.createPrediction({ model, input: { prompt: "A cinematic dawn" } });
+    assert.equal(result.status, "starting");
+    assert.equal(authorization, "Bearer replicate-existing-server-key");
+  } finally {
+    if (previousToken === undefined) delete process.env.REPLICATE_API_TOKEN;
+    else process.env.REPLICATE_API_TOKEN = previousToken;
+    if (previousKey === undefined) delete process.env.REPLICATE_API_KEY;
+    else process.env.REPLICATE_API_KEY = previousKey;
+  }
+});
