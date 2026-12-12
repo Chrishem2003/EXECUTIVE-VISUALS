@@ -276,3 +276,10 @@ A green GitHub build is necessary but not sufficient. Public release requires a 
 - The queue migration ledger does not contain transformation migration identifiers 0019–0021. Do not apply them until the explicit additive staging migration approval and the exact PR migration chain are reconciled.
 - Render logs show the service process started successfully, with subsequent SIGTERM messages on the Free service. HTTP request/latency metrics returned no data in the inspected window, so a successful live health probe is not claimed.
 - No database writes, object-storage writes, migrations, service restarts, deploys, secret changes, paid resources, production actions or merges were performed during this audit.
+
+
+### Free-tier runtime clarification — 12 December 2026
+
+The SIGTERM messages observed approximately 16 minutes after the last process/deploy activity are consistent with Render Free web-service spin-down after 15 minutes without inbound traffic; they are not enough to classify as an application crash. HTTP request/latency metrics returned no samples in the inspected window. Keep the live health-probe gate open. Render Free services are for preview/testing, have ephemeral filesystems, and do not support persistent disks or free background workers. Production acceptance therefore requires a separately reviewed, explicitly approved hosting/worker/storage cost plan; do not upgrade or create resources automatically.
+
+Official platform constraints: https://render.com/docs/free
