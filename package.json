@@ -158,7 +158,13 @@
     "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs",
     "verify:provider-video-cost-estimator": "node --test server/tests/provider-video-cost-estimator.test.mjs server/tests/provider-video-cost-estimator-api.test.mjs",
     "audit:persistence-parity": "node scripts/persistence-parity-audit.mjs",
-    "verify:persistence-parity-audit": "node --test server/tests/persistence-parity-audit.test.mjs"
+    "verify:persistence-parity-audit": "node --test server/tests/persistence-parity-audit.test.mjs",
+    "verify:sqlite-postgres-plan": "node --test server/tests/sqlite-postgres-migration-plan.test.mjs",
+    "verify:cloud-application-metadata": "node --test server/tests/cloud-application-metadata.test.mjs",
+    "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-run-migration.test.mjs",
+    "verify:cloud-evidence-ledger": "node --test server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs",
+    "verify:sqlite-consistent-backup": "node --test server/tests/sqlite-consistent-backup.test.mjs server/tests/sqlite-backup-archive.test.mjs",
+    "verify:sqlite-migration-preflight": "npm run verify:sqlite-postgres-plan && npm run verify:cloud-application-metadata && npm run verify:cloud-workflow-runs && npm run verify:cloud-evidence-ledger && npm run verify:sqlite-consistent-backup && node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/sqlite-postgres-target-schema-migration.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
