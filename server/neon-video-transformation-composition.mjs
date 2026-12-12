@@ -39,8 +39,7 @@ export async function createNeonVideoTransformationComposition({
     return Object.freeze({
       configured: false, plans, worker: null,
       async checkReadiness() {
-        const repository = await plans.checkReadiness();
-        return Object.freeze({ configured: false, ready: false, repository, workerReady: false,
+        return Object.freeze({ configured: false, ready: false, repository: null, workerReady: false,
           blocker: "NEON_VIDEO_TRANSFORMATION_WORKER_DISABLED" });
       },
       async submitApprovedTransformation() {
