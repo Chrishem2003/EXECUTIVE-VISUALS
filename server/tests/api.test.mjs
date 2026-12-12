@@ -981,3 +981,17 @@ test("ElevenLabs dubbing webhook endpoint is explicitly disabled by default",asy
   const body=await response.json();
   assert.equal(body.error.code,"ELEVENLABS_DUBBING_WEBHOOK_DISABLED");
 });
+
+test("Neon transformation routes remain authenticated and disabled unless staging dispatch is explicitly enabled",async()=>{
+  const anonymous=await fetch(base+"/api/neon-staging/transformations");
+  assert.equal(anonymous.status,401);
+  const cookie=await register("neon-transformation-api@example.test");
+  const list=await request("/api/neon-staging/transformations?projectId=223e4567-e89b-42d3-a456-426614174000",{},cookie);
+  assert.equal(list.status,503);
+  assert.equal((await list.json()).error.code,"NEON_STAGING_TRANSFORMATIONS_DISABLED");
+  const create=await request("/api/neon-staging/transformations",{method:"POST",
+    headers:{"content-type":"application/json","idempotency-key":"api-test-transform-001"},
+    body:JSON.stringify({projectId:"223e4567-e89b-42d3-a456-426614174000"})},cookie);
+  assert.equal(create.status,503);
+  assert.equal((await create.json()).error.code,"NEON_STAGING_TRANSFORMATIONS_DISABLED");
+});

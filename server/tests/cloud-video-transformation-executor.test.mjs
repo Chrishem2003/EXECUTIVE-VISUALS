@@ -20,7 +20,7 @@ function fixture(overrides={}){
    estimatedCostMicros:100,budgetApprovedMicros:200,approvedBudgetMicros:200,currency:"USD"}};
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
  const adapter={provider:"test-provider",model:"test-model",
-  capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
+  capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
   submit:async()=>{calls.push("submit");return {taskId:"provider-task-1"};},
   poll:async()=>{calls.push("poll");return {status:"SUCCEEDED"};},
   download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
@@ -44,7 +44,7 @@ function fixture(overrides={}){
   adapters:{"test-adapter":adapter},assertLease:async()=>true,sleepImpl:async()=>{},pollIntervalMs:1000,maxPolls:2,
   ...overrides
  };
- return {execute:createCloudVideoTransformationExecutor(dependencies),calls,dependencies};
+ return {execute:createCloudVideoTransformationExecutor(dependencies),calls,dependencies,plan};
 }
 
 test("executes approved transformations with lease fencing, visual QA, exact cost and private publication",async()=>{
@@ -90,4 +90,22 @@ test("rejects an adapter that cannot preserve requested source properties",async
  dependencies.adapters["test-adapter"].capabilities.preserves=["timing"];
  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_UNSUPPORTED_PRESERVATION"});
  assert.equal(calls.includes("submit"),false);
+});
+
+test("converts normalized keyframe positions to probed source timestamps before adapter submission",async()=>{
+ const {execute,plan,dependencies}=fixture();
+ plan.keyframes=[
+  {assetId:"99999999-9999-4999-8999-999999999999",at:0},
+  {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:1}
+ ];
+ dependencies.mediaIO.prepareInput=async()=>({sourceAsset:{id:sourceId,projectId:project,media_type:"video/mp4"},
+  sourceMetadata:{durationSeconds:8}});
+ let submittedRequest;
+ dependencies.adapters["test-adapter"].submit=async({request})=>{submittedRequest=request;return{taskId:"provider-task-keyframes"};};
+ const result=await execute({job});
+ assert.equal(result.providerTaskId,"provider-task-keyframes");
+ assert.deepEqual(submittedRequest.keyframes,[
+  {assetId:"99999999-9999-4999-8999-999999999999",at:0},
+  {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:8}
+ ]);
 });

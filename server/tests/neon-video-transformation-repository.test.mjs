@@ -25,8 +25,8 @@ test("creates tenant-scoped transformation plans using immutable request hashes 
   operation:"object_replace",prompt:"Replace the red car with a blue car",durationSeconds:5,
   referenceAssetIds:[],preservation:["timing"],rightsConfirmed:true,requestHash:hash,idempotencyKey:"transform-001"}),
  {planId:plan,replayed:false});
- assert.match(call.sql,/create_video_transformation_plan_v1/);
- assert.equal(call.values[0],plan);assert.equal(call.values[1],owner);assert.equal(call.values[11],hash);
+ assert.match(call.sql,/create_video_transformation_plan_v2/);
+ assert.equal(call.values[0],plan);assert.equal(call.values[1],owner);assert.equal(call.values[12],hash);
 });
 
 test("rejects malformed plan identity, hash, duration and reference lists before database access",async()=>{

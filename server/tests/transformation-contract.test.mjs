@@ -49,3 +49,23 @@ test("records source lineage and a stable hash from a normalized draft",()=>{
  assert.equal(provenance.executionSubmitted,false);
  assert.match(provenance.requestHash,/^[a-f0-9]{64}$/);
 });
+
+test("normalizes timestamped keyframes and includes them in immutable provenance",()=>{
+ const frames=[{assetId:"image-a",at:0},{assetId:"image-b",at:0.4},{assetId:"image-c",at:1}];
+ const request=normalizeVideoTransformationRequest({...base,requestId:"keyframe-plan",keyframes:frames});
+ assert.deepEqual(request.keyframes,frames);
+ const provenance=createTransformationProvenance(request);
+ assert.match(provenance.requestHash,/^[a-f0-9]{64}$/);
+ assert.throws(()=>normalizeVideoTransformationRequest({...base,keyframes:[{assetId:"image-a",at:0.5},{assetId:"image-b",at:0.4}]}),
+  error=>error.code==="VIDEO_TRANSFORM_KEYFRAME_INVALID");
+ assert.throws(()=>normalizeVideoTransformationRequest({...base,referenceAssetIds:["image-a"],keyframes:frames}),
+  error=>error.code==="VIDEO_TRANSFORM_KEYFRAME_INVALID");
+});
+test("requires the adapter to declare timestamped keyframe capacity",()=>{
+ const request=normalizeVideoTransformationRequest({...base,keyframes:[{assetId:"image-a",at:0}]});
+ assert.throws(()=>assertTransformationCapabilities(request,{operations:["vehicle_replace"],maxDurationSeconds:30,
+  maxReferenceImages:4,preserves:["camera_motion","timing","composition","source_audio"]}),
+ error=>error.code==="VIDEO_TRANSFORM_UNSUPPORTED_CAPABILITY");
+ assert.equal(assertTransformationCapabilities(request,{operations:["vehicle_replace"],maxDurationSeconds:30,
+  maxReferenceImages:4,maxKeyframes:5,preserves:["camera_motion","timing","composition","source_audio"]}),true);
+});

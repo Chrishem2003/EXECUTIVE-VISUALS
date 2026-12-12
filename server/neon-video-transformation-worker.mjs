@@ -13,7 +13,7 @@ const QUARANTINE=new Set([
  "TRANSFORMATION_APPROVAL_INVALID","TRANSFORMATION_REQUEST_HASH_INVALID",
  "VIDEO_TRANSFORM_SOURCE_INVALID","VIDEO_TRANSFORM_COST_UNVERIFIED",
  "VIDEO_TRANSFORM_BUDGET_EXCEEDED","VIDEO_TRANSFORM_VISUAL_QA_FAILED",
- "VIDEO_TRANSFORM_PUBLICATION_INVALID","VIDEO_TENANT_AUTHORIZATION_DENIED",
+ "VIDEO_TRANSFORM_PUBLICATION_INVALID","VIDEO_TRANSFORM_PREFLIGHT_STALE","VIDEO_TENANT_AUTHORIZATION_DENIED",
  "TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID","TRANSFORMATION_TASK_LEDGER_CORRUPT",
  "TRANSFORMATION_TASK_TERMINAL","TRANSFORMATION_TASK_STATE_CONFLICT","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID"
 ]);
@@ -130,7 +130,7 @@ export function createNeonVideoTransformationWorker({
     };
     const execute=createCloudVideoTransformationExecutor({
      plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,adapters:guardedAdapters,
-     assertLease:context=>plans.assertLease(context)
+     assertLease:context=>plans.assertLease(context),requirePreflight:true
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
     if(leaseLost||controller.signal.aborted)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};

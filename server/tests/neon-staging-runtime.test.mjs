@@ -464,13 +464,13 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const planId="33333333-3333-4333-8333-333333333333";
  const ownerId="11111111-1111-4111-8111-111111111111";
  const projectId="22222222-2222-4222-8222-222222222222";
- const plan={id:planId,ownerId,projectId,status:"approved",approval:{approvedAt:"2026-12-01T00:00:00Z",
+ const plan={id:planId,ownerId,projectId,status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
   adapterId:"runway-aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD"}};
  const calls=[];
  const pool={async query(sql,values){
   calls.push({sql,values});
   if(sql.includes("video_transformation_plans"))return{rows:[{plans_ready:true,tasks_ready:true,create_plan_ready:true,
-   approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,succeed_task_ready:true,get_task_ready:true}]};
+   approve_plan_ready:true,reserve_task_ready:true,transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,list_plan_ready:true}]};
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,
    read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,
    api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
@@ -495,7 +495,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
   settleTransformationCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
-  transformationWorkerId:"worker-transform"});
+  transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
  const status=await runtime.checkReadiness();
  assert.equal(status.videoTransformations.workerConfigured,true);
  assert.equal(status.videoTransformations.workerReady,true);
@@ -504,7 +504,7 @@ test("composes a separately gated Neon transformation worker and dispatches only
  assert.equal(queued.jobId,"44444444-4444-4444-8444-444444444444");
  const enqueue=calls.find(x=>x.sql.includes("enqueue_job_v1"));
  assert.equal(enqueue.values[2],"video.transform");
- assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway-aleph2"});
+ assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway-aleph2",preflightQuote:{verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}});
  assert.equal(enqueue.values[4],"video-transformation:"+planId);
  await runtime.close();
 });

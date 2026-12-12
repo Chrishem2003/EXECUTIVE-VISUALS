@@ -28,12 +28,18 @@ export async function createNeonStagingApprovalDispatch({
     throw new Error("Neon application runtime options must be a plain configuration object.");
   }
   const quoteCustomerCredits=createNeonCustomerCreditQuotePolicy({env});
+  const authorizeWrite=async({ownerId,projectId})=>{
+    if(typeof authorizeProjectWrite==="function")return await authorizeProjectWrite({ownerId,projectId})===true;
+    return await canWriteProject(ownerId,projectId)===true;
+  };
   let runtime=null;
   try{
     runtime=await createRuntime({
       ...runtimeOptions,
       env,
       quoteCustomerCredits,
+      authorizeTransformationSubmit:runtimeOptions.authorizeTransformationSubmit||authorizeWrite,
+      authorizeTransformationJob:runtimeOptions.authorizeTransformationJob||authorizeWrite,
       enableVideoApprovals: true
     });
     if(runtime?.backend!=="neon-postgres"||runtime?.branch!==stagingIdentity.branchName){

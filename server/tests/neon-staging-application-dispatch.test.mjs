@@ -26,7 +26,28 @@ function fixture({status=local.status,allowed=true,authorizeProjectWrite=null,re
     {jobId:job,shotIndex:0,status:"queued"},
     {jobId:"523e4567-e89b-42d3-a456-426614174000",shotIndex:1,status:"queued"}
   ];
+  const plans=new Map(),planKeys=new Map();
   const runtime={backend:"neon-postgres",branch,
+   videoTransformations:{
+    async checkReadiness(){return{ready:true};},
+    async createPlan(input){
+     calls.push(["createPlan",input]);
+     const existingId=planKeys.get(input.idempotencyKey);
+     if(existingId)return{planId:existingId,replayed:true};
+     const plan={...input,status:"draft",approval:null};
+     plans.set(plan.id,plan);planKeys.set(input.idempotencyKey,plan.id);
+     return{planId:plan.id,replayed:false};
+    },
+    async get(id,scope){const plan=plans.get(id);return plan&&plan.ownerId===scope.ownerId&&plan.projectId===scope.projectId?plan:null;},
+    async list(scope){return [...plans.values()].filter(plan=>plan.ownerId===scope.ownerId&&plan.projectId===scope.projectId);},
+    async approvePlan(input){
+     const plan=plans.get(input.planId);
+     if(!plan||plan.ownerId!==input.ownerId)throw Object.assign(new Error("not approvable"),{code:"VIDEO_TRANSFORMATION_PLAN_NOT_APPROVABLE"});
+     plan.status="approved";plan.approval={id:"523e4567-e89b-42d3-a456-426614174000",...input,approvedAt:"2026-12-01T00:00:00Z"};
+     return plan;
+    }
+   },
+   async submitApprovedTransformation(input){calls.push(["submitTransformation",input]);return{jobId:job,status:"queued",replayed:false};},
    queue:{
     async getOwnedJob(id,ownerId){calls.push(["getOwnedJob",id,ownerId]);return id===job&&ownerId===owner?{id,ownerId,projectId:project,jobType:"video.generate",status:jobStatus}:null;},
     async cancelQueuedVideoJob(id,ownerId){calls.push(["cancelQueuedVideoJob",id,ownerId]);return cancelReceipt;}
@@ -191,4 +212,46 @@ test("awaits canonical asynchronous project membership before queued cancellatio
  assert.equal(result.status,200);
  assert.deepEqual(authorizationCalls,[{ownerId:owner,projectId:project}]);
  assert.ok(f.calls.some(x=>x[0]==="cancelQueuedVideoJob"));
+});
+
+test("creates, lists, reads, approves and queues tenant-scoped Neon transformation plans",async()=>{
+ const f=fixture();
+ const body={projectId:project,sourceAssetId:"323e4567-e89b-42d3-a456-426614174000",operation:"object_replace",
+  prompt:"Replace the red car with a blue electric car while preserving the camera movement.",
+  durationSeconds:8,referenceAssetIds:[],keyframes:[
+   {assetId:"623e4567-e89b-42d3-a456-426614174000",at:0},
+   {assetId:"723e4567-e89b-42d3-a456-426614174000",at:1}
+  ],preservation:["camera_motion","timing"],rightsConfirmed:true};
+ const created=await f.dispatch.createTransformationDraft({ownerId:owner,body,idempotencyKey:"neon-transform-001"});
+ assert.equal(created.status,201);assert.equal(created.body.plan.status,"draft");
+ assert.equal(created.body.plan.keyframes.length,2);
+ const replay=await f.dispatch.createTransformationDraft({ownerId:owner,body,idempotencyKey:"neon-transform-001"});
+ assert.equal(replay.status,200);assert.equal(replay.body.idempotentReplay,true);
+ const list=await f.dispatch.listTransformations({ownerId:owner,projectId:project});
+ assert.equal(list.status,200);assert.equal(list.body.plans.length,1);
+ const planId=created.body.plan.id;
+ const read=await f.dispatch.getTransformation({ownerId:owner,projectId:project,planId});
+ assert.equal(read.status,200);
+ const approved=await f.dispatch.approveTransformation({ownerId:owner,projectId:project,planId,body:{
+  estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD",adapterId:"runway:aleph2",capability:"video-to-video"
+ }});
+ assert.equal(approved.status,200);assert.equal(approved.body.plan.status,"approved");
+ const submitted=await f.dispatch.submitTransformation({ownerId:owner,projectId:project,planId});
+ assert.equal(submitted.status,202);assert.equal(submitted.body.job.jobId,job);
+ assert.equal(submitted.body.providerRequestsSubmitted,false);
+ assert.ok(f.calls.some(x=>x[0]==="submitTransformation"));
+});
+test("rejects transformation drafts without rights, with unauthorized projects or malformed keyframes",async()=>{
+ const f=fixture();
+ const body={projectId:project,sourceAssetId:"323e4567-e89b-42d3-a456-426614174000",operation:"object_replace",
+  prompt:"Replace the red car with a blue electric car.",durationSeconds:5,rightsConfirmed:false};
+ const rights=await f.dispatch.createTransformationDraft({ownerId:owner,body,idempotencyKey:"neon-transform-rights"});
+ assert.equal(rights.status,422);assert.equal(rights.body.error.code,"VIDEO_TRANSFORM_RIGHTS_REQUIRED");
+ const denied=fixture({allowed:false});
+ const unauthorized=await denied.dispatch.createTransformationDraft({ownerId:owner,body:{...body,rightsConfirmed:true},idempotencyKey:"neon-transform-denied"});
+ assert.equal(unauthorized.status,404);
+ const badFrames=await f.dispatch.createTransformationDraft({ownerId:owner,body:{...body,rightsConfirmed:true,
+  keyframes:[{assetId:"623e4567-e89b-42d3-a456-426614174000",at:0.7},{assetId:"723e4567-e89b-42d3-a456-426614174000",at:0.2}]},
+  idempotencyKey:"neon-transform-bad-frames"});
+ assert.equal(badFrames.status,422);assert.equal(badFrames.body.error.code,"VIDEO_TRANSFORM_KEYFRAME_INVALID");
 });

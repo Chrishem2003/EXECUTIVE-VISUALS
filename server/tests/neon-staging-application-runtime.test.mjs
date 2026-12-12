@@ -67,6 +67,9 @@ test("forwards isolated worker, authorization and storage dependencies without a
   const runtime=readyRuntime();
   const workerAdapters=[{provider:"test",model:"test-model"}];
   const authorizeJob=async()=>true;
+  const authorizeTransformationJob=async()=>true;
+  const authorizeTransformationSubmit=async()=>true;
+  const preflightTransformation=async()=>({verified:true});
   const storageOptions={endpoint:"https://storage.example.test"};
   let received;
   const createRuntime=async(args)=>{
@@ -75,13 +78,16 @@ test("forwards isolated worker, authorization and storage dependencies without a
   };
   const result=await createNeonStagingApprovalDispatch({
     env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,createRuntime,
-    runtimeOptions:{includeStorage:true,storageOptions,workerAdapters,workerAuthorizeJob:authorizeJob,workerId:"neon-staging-worker"}
+    runtimeOptions:{includeStorage:true,storageOptions,workerAdapters,workerAuthorizeJob:authorizeJob,workerId:"neon-staging-worker",authorizeTransformationJob,authorizeTransformationSubmit,preflightTransformation}
   });
   assert.equal(received.includeStorage,true);
   assert.equal(received.storageOptions,storageOptions);
   assert.equal(received.workerAdapters,workerAdapters);
   assert.equal(received.workerAuthorizeJob,authorizeJob);
   assert.equal(received.workerId,"neon-staging-worker");
+  assert.equal(received.authorizeTransformationJob,authorizeTransformationJob);
+  assert.equal(received.authorizeTransformationSubmit,authorizeTransformationSubmit);
+  assert.equal(received.preflightTransformation,preflightTransformation);
   assert.equal(typeof received.quoteCustomerCredits,"function");
   await result.close();
 });
