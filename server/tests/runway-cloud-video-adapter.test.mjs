@@ -1268,8 +1268,8 @@ test("resolves and uploads HappyWan image, video and audio references before dur
    return {
     imageReferenceMode:true,
     referenceImages:[{buffer:Buffer.alloc(512),filename:"subject.png",mimeType:"image/png"}],
-    referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
-    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg"}]
+    referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4",durationSeconds:6}],
+    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg",durationSeconds:4}]
    };
   },
   fetchImpl:async(url,options={})=>{
@@ -1292,8 +1292,8 @@ test("resolves and uploads HappyWan image, video and audio references before dur
   durationSeconds:8,aspectRatio:"16:9",resolution:"1080p",audio:true};
  const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
  assert.deepEqual(prepared.promptImageReferences,[{uri:"runway://ephemeral/happywan-1"}]);
- assert.deepEqual(prepared.referenceVideos,[{type:"video",uri:"runway://ephemeral/happywan-2"}]);
- assert.deepEqual(prepared.referenceAudio,[{type:"audio",uri:"runway://ephemeral/happywan-3"}]);
+ assert.deepEqual(prepared.referenceVideos,[{type:"video",uri:"runway://ephemeral/happywan-2",durationSeconds:6}]);
+ assert.deepEqual(prepared.referenceAudio,[{type:"audio",uri:"runway://ephemeral/happywan-3",durationSeconds:4}]);
  assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
  assert.equal(upload,3);
  assert.deepEqual(submission,{model:"happywan",promptText:"Animate the supplied references",
@@ -1306,8 +1306,8 @@ test("resolves and uploads HappyWan text-to-video references with explicit media
  const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan_prime",
   prepareInput:async(input)=>({
    referenceImages:[{buffer:Buffer.alloc(512),filename:"style.png",mimeType:"image/png"}],
-   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
-   referenceAudio:[{buffer:Buffer.alloc(512),filename:"sound.mp3",mimeType:"audio/mpeg"}]
+   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4",durationSeconds:6}],
+   referenceAudio:[{buffer:Buffer.alloc(512),filename:"sound.mp3",mimeType:"audio/mpeg",durationSeconds:4}]
   }),
   fetchImpl:async(url,options={})=>{
    const target=String(url);
@@ -1329,8 +1329,8 @@ test("resolves and uploads HappyWan text-to-video references with explicit media
   durationSeconds:6,aspectRatio:"9:16",resolution:"720p",audio:false};
  const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
  assert.deepEqual(prepared.references,[{uri:"runway://ephemeral/happywan-text-1"}]);
- assert.deepEqual(prepared.referenceVideos,[{type:"video",uri:"runway://ephemeral/happywan-text-2"}]);
- assert.deepEqual(prepared.referenceAudio,[{type:"audio",uri:"runway://ephemeral/happywan-text-3"}]);
+ assert.deepEqual(prepared.referenceVideos,[{type:"video",uri:"runway://ephemeral/happywan-text-2",durationSeconds:6}]);
+ assert.deepEqual(prepared.referenceAudio,[{type:"audio",uri:"runway://ephemeral/happywan-text-3",durationSeconds:4}]);
  assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
  assert.equal(upload,3);
  assert.deepEqual(submission,{model:"happywan_prime",promptText:"A polished studio product reveal",ratio:"720:1280",duration:6,audio:false,
