@@ -1785,7 +1785,15 @@ export function createAppServer() {
         }
         if(transformationMatch[2]==="submit"&&req.method==="POST"){
           if(plan.status!=="approved"){fail(res,409,"TRANSFORMATION_APPROVAL_REQUIRED","Approve the plan and budget before submission.");return;}
-          fail(res,503,"TRANSFORMATION_WORKER_NOT_RELEASED","The durable transformation worker is not yet accepted on isolated staging. The approved plan remains saved; no job, provider request or charge was created.");return;
+          const dispatch=neonStagingApprovalRuntime.runtime?.submitApprovedTransformation;
+          if(typeof dispatch!=="function"){fail(res,503,"TRANSFORMATION_WORKER_NOT_READY","The approved plan is saved, but the durable transformation dispatcher is not configured.");return;}
+          try{
+            const job=await dispatch({planId:plan.id,ownerId:user.id,projectId:plan.projectId});
+            audit(db,user.id,"transformation.submitted","transformation",plan.id,{jobId:job?.id||null},plan.projectId);
+            send(res,202,{job},cors);return;
+          }catch(error){
+            fail(res,503,error?.code||"TRANSFORMATION_WORKER_NOT_READY",error?.message||"Transformation submission is blocked until worker, billing and private-storage readiness pass.");return;
+          }
         }
       }
       if(transformationMatch&&!neonTransformationApi){
