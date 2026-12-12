@@ -710,6 +710,16 @@ export function createRunwayCloudVideoAdapter({
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
+        if (["happywan","happywan_prime"].includes(selectedModel)) {
+          return { taskId: taskId(submitted.id), status: "queued", metadata: Object.freeze({
+            operation: "video-to-video", model: selectedModel, mode: body.mode,
+            sourceVideoAssetId: input.sourceVideoAssetId || null,
+            sourceDurationSeconds: input.sourceDurationSeconds,
+            sourceIsImmutable: true,
+            outputSegmentOnly: body.mode === "extend",
+            joinSourceRequired: body.mode === "extend"
+          }) };
+        }
         return { taskId: taskId(submitted.id), status: "queued" };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
