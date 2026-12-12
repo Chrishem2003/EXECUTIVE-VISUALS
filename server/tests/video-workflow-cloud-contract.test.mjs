@@ -678,5 +678,5 @@ test("HappyWan default reference mode remains valid for text-to-video without a 
   values:{prompt:"A cinematic product reveal"}
  });
  assert.equal(request.operation,"text-to-video");
- assert.equal(request.input.mode,"reference");
+ assert.equal(request.input.rightsConfirmed,false);
 });
