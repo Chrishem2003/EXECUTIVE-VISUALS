@@ -254,8 +254,10 @@ export function createRunwayCloudVideoAdapter({
     model: selectedModel,
     minimumPollIntervalMs: 5000,
     async assertActualCostReady() {
-      if (typeof assertActualCostReady !== "function") return false;
-      return await assertActualCostReady() === true;
+      if (typeof assertActualCostReady !== "function" || await assertActualCostReady() !== true) {
+        throw fail("Runway linked-workspace task billing is not ready.", "RUNWAY_TASK_BILLING_DISABLED");
+      }
+      return true;
     },
 
     async prepareInput(input, context) {
