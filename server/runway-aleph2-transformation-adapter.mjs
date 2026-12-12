@@ -4,6 +4,33 @@ const STATUS_MAP=Object.freeze({queued:"QUEUED",pending:"PENDING",running:"RUNNI
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const textValue=(value,label,max=500)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Runway Aleph2 adapter requires "+label+".");return value;};
 
+function numericRate(value){
+ if(typeof value==="number")return Number.isFinite(value)&&value>0?value:null;
+ if(typeof value!=="string")return null;
+ const parts=value.trim().split("/");
+ if(parts.length===1){const n=Number(parts[0]);return Number.isFinite(n)&&n>0?n:null;}
+ if(parts.length===2){const n=Number(parts[0]),d=Number(parts[1]);return Number.isFinite(n)&&Number.isFinite(d)&&n>0&&d>0?n/d:null;}
+ return null;
+}
+
+function validateAleph2SourceEnvelope(prepared,request){
+ const metadata=prepared?.sourceMetadata||prepared?.sourceAsset?.metadata||{};
+ const duration=Number(metadata.durationSeconds??metadata.duration_seconds??prepared?.sourceAsset?.durationSeconds);
+ const fps=numericRate(metadata.fps??metadata.frameRate??metadata.frame_rate??metadata.avgFrameRate??metadata.avg_frame_rate);
+ const width=Number(metadata.width??metadata.videoWidth??metadata.video_width);
+ const height=Number(metadata.height??metadata.videoHeight??metadata.video_height);
+ if(!Number.isFinite(duration)||duration<2||duration>30)
+  throw fail("Aleph 2.0 requires a probed source video between 2 and 30 seconds.","RUNWAY_ALEPH2_DURATION_UNSUPPORTED");
+ if(!Number.isFinite(fps)||fps>30)
+  throw fail("Aleph 2.0 requires verified source frame-rate metadata at or below 30 FPS.","RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED");
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||Math.max(width,height)>1920||width*height>1920*1080)
+  throw fail("Aleph 2.0 requires verified source dimensions no larger than 1080p.","RUNWAY_ALEPH2_RESOLUTION_UNSUPPORTED");
+ const frames=Array.isArray(request?.keyframes)?request.keyframes:[];
+ if(frames.some(frame=>!Number.isFinite(Number(frame.at))||Number(frame.at)<0||Number(frame.at)>=duration))
+  throw fail("Aleph 2.0 keyframe timestamps must fall inside the probed source duration.","RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID");
+ return Object.freeze({durationSeconds:duration,fps,width,height});
+}
+
 function validateCapabilities(capabilities){
  if(!capabilities||typeof capabilities!=="object"||Array.isArray(capabilities)||
     !Array.isArray(capabilities.operations)||capabilities.operations.length<1||
@@ -42,9 +69,15 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   async submit({request,prepared,job,signal,idempotencyKey}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
+   if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
+    throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
+   if(keyframes.length>5)
+    throw fail("Aleph 2.0 accepts at most five keyframe images.","RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED");
+   const sourceEnvelope=validateAleph2SourceEnvelope(prepared,request);
    const input={
     provider:"runway",model:"aleph2",operation:"video-to-video",
-    prompt:request.prompt,durationSeconds:request.durationSeconds,
+    prompt:request.prompt,durationSeconds:sourceEnvelope.durationSeconds,
+    sourceMetadata:sourceEnvelope,
     sourceVideoAssetId:request.sourceAsset?.id,
     keyframeAssetIds:keyframes.map(frame=>frame.assetId),
     keyframes:keyframes.map(frame=>({assetId:frame.assetId,at:frame.at})),
@@ -70,14 +103,17 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     throw fail("Runway Aleph2 completed without a verified output URL.","VIDEO_TRANSFORM_OUTPUT_MISSING");
    for(const outputUrl of result.outputUrls){if(await validateOutputUrl(outputUrl,{providerTaskId:taskId,job})!==true)throw fail("Runway output URL failed the configured host allowlist.","VIDEO_TRANSFORM_OUTPUT_URL_REJECTED");}
    const ingestion=await runwayAdapter.ingestOutputs({
-    job,taskId:job?.id,providerTaskId:taskId,providerOutput:result,
+    job,
+    task:{taskId,outputUrls:result.outputUrls},
+    input:{provider:"runway",model:"aleph2",operation:"video-to-video",
+     prompt:result.prompt||null,sourceVideoAssetId:result.sourceVideoAssetId||null},
     idempotencyKey:"runway-aleph2-output:"+taskId
    });
    const privateObjects=ingestion?.privateObjects;
    const valid=Array.isArray(privateObjects)&&privateObjects.length===1&&privateObjects.every(object=>
     object&&object.private===true&&object.ownerId===job?.owner_id&&object.projectId===job?.project_id&&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(object.assetId||""))&&
-    typeof object.objectPath==="string"&&object.objectPath.startsWith(job.owner_id+"/"+job.project_id+"/"+object.assetId+"/")&&
+    typeof object.objectPath==="string"&&object.objectPath.startsWith((job.project_id||job.owner_id)+"/"+object.assetId+"/")&&
     typeof object.mediaType==="string"&&object.mediaType.startsWith("video/")&&
     Number.isSafeInteger(object.byteSize)&&object.byteSize>0&&/^[a-f0-9]{64}$/i.test(String(object.sha256||""))&&
     typeof object.originalName==="string"&&object.originalName.trim());

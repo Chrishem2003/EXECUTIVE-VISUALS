@@ -14,7 +14,7 @@ function fixture(){
   async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
-  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.owner_id+"/"+job.project_id+"/66666666-6666-4666-8666-666666666666/output.mp4",
+  ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
   mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
   async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
  };
@@ -22,7 +22,7 @@ function fixture(){
 }
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
- const result=await adapter.submit({job,signal:new AbortController().signal,idempotencyKey:"task-1",
+ const result=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},signal:new AbortController().signal,idempotencyKey:"task-1",
   request:{prompt:"Replace the car with a blue electric car",durationSeconds:8,
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
    keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
@@ -32,14 +32,51 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
  assert.equal(calls[0][1].keyframes[0].at,4);
  assert.equal(calls[0][2].job,job);
 });
+test("enforces Aleph 2.0 source duration, frame-rate and resolution limits before provider upload",async()=>{
+ const {adapter,calls}=fixture();
+ const request={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[]};
+ const submit=(sourceMetadata,durationSeconds=8)=>adapter.submit({job,prepared:{sourceMetadata},signal:new AbortController().signal,request:{...request,durationSeconds}});
+ await assert.rejects(()=>submit({durationSeconds:1.99,fps:24,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_DURATION_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:30.01,fps:24,width:1920,height:1080},30.01),{code:"RUNWAY_ALEPH2_DURATION_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:8,fps:30.01,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:8,fps:"30000/1001",width:2048,height:1080}),{code:"RUNWAY_ALEPH2_RESOLUTION_UNSUPPORTED"});
+ await assert.rejects(()=>submit({durationSeconds:8,width:1920,height:1080}),{code:"RUNWAY_ALEPH2_FRAME_RATE_UNSUPPORTED"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0,"invalid media must be rejected before ephemeral provider upload");
+});
+test("enforces the documented prompt and five-keyframe limits before provider upload",async()=>{
+ const {adapter,calls}=fixture();
+ const base={prompt:"Preserve the shot",durationSeconds:8,sourceAsset:{id:"44444444-4444-4444-8444-444444444444"}};
+ const prepared={sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}};
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,prompt:"x".repeat(1001)}}),
+  {code:"RUNWAY_ALEPH2_PROMPT_INVALID"});
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,prompt:" "}}),
+  {code:"RUNWAY_ALEPH2_PROMPT_INVALID"});
+ await assert.rejects(()=>adapter.submit({job,prepared,signal:new AbortController().signal,request:{...base,keyframes:Array.from({length:6},(_,i)=>({assetId:String(i),at:i}))}}),
+  {code:"RUNWAY_ALEPH2_KEYFRAME_LIMIT_EXCEEDED"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
+});
+test("requires keyframe timestamps to be within the probed source duration",async()=>{
+ const {adapter,calls}=fixture();
+ await assert.rejects(()=>adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},
+  signal:new AbortController().signal,request:{prompt:"Preserve the shot",durationSeconds:8,
+   sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:8}]}}),
+  {code:"RUNWAY_ALEPH2_KEYFRAME_TIMESTAMP_INVALID"});
+ assert.equal(calls.filter(call=>call[0]==="prepare").length,0);
+});
 test("normalizes Runway status and ingests output privately with task-scoped idempotency",async()=>{
  const {adapter,calls}=fixture();
  const status=await adapter.poll({taskId:"provider-task-1",job});
  assert.equal(status.status,"SUCCEEDED");
  const output=await adapter.download({taskId:"provider-task-1",result:status,job});
  assert.deepEqual(output.assetIds,["66666666-6666-4666-8666-666666666666"]);
- assert.equal(output.privateIngestion.private,true);
+ assert.equal(output.privateObjects.length,1);
+ assert.equal(output.privateObjects[0].private,true);
  assert.equal(calls.find(x=>x[0]==="ingest")[1].idempotencyKey,"runway-aleph2-output:provider-task-1");
+ const ingestionCall=calls.find(x=>x[0]==="ingest")[1];
+ assert.equal(ingestionCall.task.taskId,"provider-task-1");
+ assert.deepEqual(ingestionCall.task.outputUrls,["https://cdn.runway.example/output.mp4"]);
+ assert.equal(ingestionCall.input.provider,"runway");
+ assert.equal(ingestionCall.input.model,"aleph2");
 });
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter}=fixture();
@@ -53,7 +90,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true}),/pricing preflight/);
  const {adapter}=fixture();
  const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
- assert.equal(result.assetIds[0],"private-stage-asset");
+ assert.equal(result.assetIds[0],"66666666-6666-4666-8666-666666666666");
 });
 test("routes authoritative cost resolution only to the selected adapter",async()=>{
  const {adapter}=fixture();
@@ -65,12 +102,12 @@ test("routes authoritative cost resolution only to the selected adapter",async()
 
 test("rejects provider output outside the configured host allowlist and non-private ingestion receipts",async()=>{
  const {runwayAdapter}=fixture();
- const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>false});
+ const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>false,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://untrusted.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_URL_REJECTED"});
  runwayAdapter.ingestOutputs=async()=>({privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",ownerId:job.owner_id,projectId:job.project_id,objectPath:"bad/path",mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:false}]});
- const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true});
+ const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>allowed.download({taskId:"provider-task-1",job,result:{
   status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED"});

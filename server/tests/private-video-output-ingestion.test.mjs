@@ -25,7 +25,8 @@ function assetRepo({ failOn = -1, cleanupFails = false, cleanupPending = false }
       if (created.length === failOn) throw new Error("storage registration failed");
       const asset = {
         id: `323e4567-e89b-42d3-a456-42661417400${created.length + 1}`,
-        ownerId: value.ownerId, projectId: value.projectId, mediaType: value.mediaType, size: 1024, value
+        ownerId: value.ownerId, projectId: value.projectId, name: value.originalName,
+        mediaType: value.mediaType, size: 1024, sha256: "a".repeat(64), value
       };
       created.push(asset);
       return asset;
@@ -54,6 +55,13 @@ test("downloads only from allowlisted HTTPS hosts, validates, and registers priv
   });
   assert.equal(result.assetIds.length, 1);
   assert.equal(result.assetIds[0], assets.created[0].id);
+  assert.equal(result.privateObjects.length, 1);
+  assert.equal(result.privateObjects[0].private, true);
+  assert.equal(result.privateObjects[0].ownerId, ownerId);
+  assert.equal(result.privateObjects[0].projectId, projectId);
+  assert.equal(result.privateObjects[0].objectPath, projectId + "/" + result.assetIds[0] + "/original.mp4");
+  assert.equal(result.privateObjects[0].byteSize, 1024);
+  assert.equal(result.privateObjects[0].sha256, "a".repeat(64));
   assert.equal(assets.created[0].value.ownerId, ownerId);
   assert.equal(assets.created[0].value.projectId, projectId);
   assert.equal(assets.created[0].value.metadata.validated, true);
