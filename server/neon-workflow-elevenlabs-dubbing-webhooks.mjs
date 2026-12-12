@@ -34,8 +34,10 @@ export function createNeonWorkflowElevenLabsWebhookReceiver({secret,repository,n
  if(typeof repository?.ingest!=="function")throw new TypeError("ElevenLabs webhook receiver requires a durable inbox repository.");
  return Object.freeze({
   async handle({rawBody,signature}={}){
-   let event;
-   try{event=verifyNeonWorkflowElevenLabsWebhook({rawBody,signature,secret,now:now()});}
+   let event,currentTime;
+   try{currentTime=now();}
+   catch{return Object.freeze({status:503,body:{error:{code:"ELEVENLABS_WEBHOOK_CLOCK_INVALID",message:"Webhook verifier clock is unavailable."}}});}
+   try{event=verifyNeonWorkflowElevenLabsWebhook({rawBody,signature,secret,now:currentTime});}
    catch(error){return Object.freeze({status:error.status||400,body:{error:{code:error.code||"ELEVENLABS_WEBHOOK_INVALID",message:error.message}}});}
    try{
     const receipt=await repository.ingest(event);
