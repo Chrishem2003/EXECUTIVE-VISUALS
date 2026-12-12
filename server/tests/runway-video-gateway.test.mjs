@@ -565,3 +565,16 @@ test("Runway text-to-video submission forwards HappyWan typed multimodal referen
   referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3"}]});
  for(const [k,v] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key}))if(v===undefined)delete process.env[k];else process.env[k]=v;
 });
+
+test("HappyWan accepts bounded media data URIs and rejects wrong media types",()=>{
+ const image="data:image/png;base64,"+"A".repeat(32);
+ const video="data:video/mp4;base64,"+"A".repeat(32);
+ const audio="data:audio/mpeg;base64,"+"A".repeat(32);
+ const payload=buildRunwayVideoPayload({model:"happywan",prompt:"Use the supplied media",references:[{uri:image}],
+  referenceVideos:[{type:"video",uri:video}],referenceAudio:[{type:"audio",uri:audio}]});
+ assert.equal(payload.references[0].uri,image);
+ assert.equal(payload.referenceVideos[0].uri,video);
+ assert.equal(payload.referenceAudio[0].uri,audio);
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"Wrong type",referenceVideos:[{type:"video",uri:audio}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"Wrong type",referenceAudio:[{type:"audio",uri:video}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
