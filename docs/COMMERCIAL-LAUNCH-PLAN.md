@@ -153,3 +153,16 @@ Runway's public offer demonstrates that customers understand a transparent credi
 ### Initial sales motion for Uganda and international agencies
 
 Start with founder-led outreach and paid fixed-scope pilots rather than broad paid advertising. Offer one tightly defined package (for example, a product launch creative pack with a fixed number of short-form deliverables, revisions, turnaround and usage rights). Quote in USD for international clients and show local-currency payment options only after Pesapal settlement, FX, fees and refund behavior have passed staging acceptance. For each pilot, record collected revenue, payment fees, provider charges, rendering/storage, labor, revisions, refunds and time-to-delivery. Only turn the package into a subscription when repeat demand and contribution margin are proven.
+
+
+## 10. Hosting cost gate and production readiness
+
+The current Render staging web service is on Free compute. Render documents that Free web services spin down after 15 minutes without inbound traffic, have ephemeral filesystems, and do not support persistent disks; background workers and cron jobs require paid compute. Render's public page lists paid web services from $7/month and a 1 CPU / 2 GB tier at $25/month, before any separate worker, database, storage, bandwidth or other service costs.
+
+Official references checked 12 December 2026:
+- https://render.com/docs/free
+- https://render.com/hosting/docker
+
+Do not assume the web-service headline price is the total production cost. Before launch, build a line-item monthly estimate for the canonical web service, durable worker(s), Neon usage, object storage/egress, monitoring, email, payment fees and provider minimums. Compare the total with conservative paid-customer and usage scenarios. No upgrade, new worker, new service or paid resource is authorized by this plan; obtain explicit owner approval after reviewing the exact quote.
+
+For the initial pilot, prefer fixed-scope, manually supervised campaigns with a strict generation spend cap and a customer delivery promise that matches the actual staging-accepted capabilities. Do not sell always-on or immediate-turnaround service while the only runtime is a Free instance that may sleep.
