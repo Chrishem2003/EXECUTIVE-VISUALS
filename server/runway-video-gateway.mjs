@@ -437,6 +437,7 @@ export function buildRunwayVideoToVideoPayload({
   keyframes = [],
   outputFormat = "mp4",
   durationSeconds,
+  mode, aspectRatio="16:9", resolution="provider_default", audio, references=[], referenceVideos=[], referenceAudio=[], sourceDurationSeconds,
 } = {}) {
   const id = String(model || "").trim();
   if (!VIDEO_TO_VIDEO_MODELS.has(id)) {
