@@ -70,3 +70,15 @@ approval.
 - Signed output URLs are downloaded server-side and never persisted as assets.
 - No provider spending flag, credential, hosted migration or worker deployment
   is enabled by this batch.
+
+
+## Bounded recovery drain
+
+The worker exposes `drainPending({ maxEvents })` as an explicit bounded recovery
+operation. It repeatedly calls the existing atomic inbox claim function, which
+selects due queued events and reclaims expired `processing` leases using
+`FOR UPDATE SKIP LOCKED`. The drain accepts 1–100 claims per invocation,
+stops when the queue is idle, and stops immediately when a lease is lost. It
+does not run a background timer, start automatically, bypass claim tokens, or
+create provider tasks. Each claimed event still passes through the ordinary
+lease-fenced completion lifecycle.
