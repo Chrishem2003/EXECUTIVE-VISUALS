@@ -68,17 +68,18 @@ export function listRunwayVideoModels(){
   }));
 }
 export function getRunwayVideoCapabilities(model=process.env.RUNWAY_VIDEO_MODEL||""){
-  const profile=MODEL_PROFILES[String(model||"").trim()];
-  if(!profile)return Object.freeze({negativePrompt:false,seed:false,startFrame:false,endFrame:false,motionReference:false,referenceImages:false,audioModes:[],aspectRatios:[],resolutions:[],minDurationSeconds:0,maxDurationSeconds:0});
+  const id=String(model||"").trim(),profile=MODEL_PROFILES[id],happyWan=["happywan","happywan_prime"].includes(id);
+  if(!profile)return Object.freeze({negativePrompt:false,seed:false,startFrame:false,endFrame:false,motionReference:false,videoToVideo:false,referenceImages:false,referenceVideos:false,referenceAudio:false,maxReferenceImages:0,maxReferenceVideos:0,maxReferenceAudio:0,audioModes:[],aspectRatios:[],resolutions:[],minDurationSeconds:0,maxDurationSeconds:0});
   return Object.freeze({
     negativePrompt:false,seed:false,startFrame:true,endFrame:false,motionReference:false,
-    referenceImages:String(model||"").trim()!=="kling_4_flash",
-    referenceVideos:String(model||"").trim()==="seedance2_5",
-    referenceAudio:String(model||"").trim()==="seedance2_5",
-    maxReferenceImages:String(model||"").trim()==="seedance2_5"?30:0,
-    maxReferenceVideos:String(model||"").trim()==="seedance2_5"?10:0,
-    maxReferenceAudio:String(model||"").trim()==="seedance2_5"?10:0,
-    audioModes:Object.freeze(["seedance2_5","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(String(model||"").trim())?["generated","none","reference"]:["kling_4","kling_4_flash"].includes(String(model||"").trim())?["generated"]:[]),
+    videoToVideo:id==="aleph2"||["kling_4_flash","gemini_omni_flash_1.2"].includes(id),
+    referenceImages:id!=="kling_4_flash",
+    referenceVideos:id==="seedance2_5"||happyWan,
+    referenceAudio:id==="seedance2_5"||happyWan,
+    maxReferenceImages:happyWan?50:id==="seedance2_5"?30:0,
+    maxReferenceVideos:id==="seedance2_5"||happyWan?10:0,
+    maxReferenceAudio:id==="seedance2_5"||happyWan?10:0,
+    audioModes:Object.freeze(["seedance2_5","happywan","happywan_prime","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(id)?["generated","none","reference"]:["kling_4","kling_4_flash"].includes(id)?["generated"]:[]),
     aspectRatios:Object.freeze([...profile.aspectRatios]),
     resolutions:Object.freeze([...profile.resolutions]),
     minDurationSeconds:profile.minDurationSeconds,maxDurationSeconds:profile.maxDurationSeconds
