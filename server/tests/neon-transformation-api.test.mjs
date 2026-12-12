@@ -84,8 +84,8 @@ test("creates timestamped image keyframes in absolute source seconds",async()=>{
  await api.create({ownerId:owner,body:{...body,durationSeconds:2,referenceAssetIds:[],keyframes},idempotencyKey:"transform-keyframes-001"});
  assert.deepEqual(calls[0][1].keyframes,keyframes);
 });
-test("rejects keyframes outside source duration or with non-increasing timestamps",async()=>{
+test("rejects keyframes outside the provider source limit or with non-increasing timestamps",async()=>{
  const {api}=fixture();
- await assert.rejects(()=>api.create({ownerId:owner,body:{...body,referenceAssetIds:[],keyframes:[{assetId:"623e4567-e89b-42d3-a456-426614174000",at:5}]},idempotencyKey:"transform-keyframes-002"}),{code:"TRANSFORMATION_KEYFRAME_INVALID"});
+ await assert.rejects(()=>api.create({ownerId:owner,body:{...body,referenceAssetIds:[],keyframes:[{assetId:"623e4567-e89b-42d3-a456-426614174000",at:31}]},idempotencyKey:"transform-keyframes-002"}),{code:"TRANSFORMATION_KEYFRAME_INVALID"});
  await assert.rejects(()=>api.create({ownerId:owner,body:{...body,referenceAssetIds:[],keyframes:[{assetId:"623e4567-e89b-42d3-a456-426614174000",at:3},{assetId:"723e4567-e89b-42d3-a456-426614174000",at:2}]},idempotencyKey:"transform-keyframes-003"}),{code:"TRANSFORMATION_KEYFRAME_INVALID"});
 });
