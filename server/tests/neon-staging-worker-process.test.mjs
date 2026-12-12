@@ -150,7 +150,7 @@ test("workflow-only worker uses the Core PostgreSQL workspace resolver instead o
   async query(){return{rows:[]};}
   async connect(){return{async query(sql){
    if(sql.includes("FROM executive_visuals_core.projects"))return{rows:[{id:"22222222-2222-4222-8222-222222222222",owner_id:"11111111-1111-4111-8111-111111111111",name:"Workspace",description:"",settings_json:"{}",revision:1,created_at:"2026-01-01",updated_at:"2026-01-01",archived_at:null}]};
-   if(sql.includes("FROM executive_visuals_core.project_workspace_documents")){workspaceReads++;return{rows:[{project_id:"22222222-2222-4222-8222-222222222222",revision:7,document_json:"{\"timeline\":{\"tracks\":[]}}",updated_at:"2026-01-01"}]};
+   if(sql.includes("FROM executive_visuals_core.project_workspace_documents")){workspaceReads++;return{rows:[{project_id:"22222222-2222-4222-8222-222222222222",revision:7,document_json:"{\"timeline\":{\"tracks\":[]}}",updated_at:"2026-01-01"}]};}
    return{rows:[]};
   },release(){}};}
   async end(){closed++;}
