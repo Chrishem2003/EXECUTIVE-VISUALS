@@ -537,3 +537,31 @@ test("Runway submission forwards HappyWan native audio and reference payloads to
   audio:false,duration:5,ratio:"1280:720"});
  for(const [k,v] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key}))if(v===undefined)delete process.env[k];else process.env[k]=v;
 });
+
+test("HappyWan default model selection resolves to the documented 720p tier",()=>{
+ const text=buildRunwayVideoPayload({model:"happywan",prompt:"A quiet coastal scene"});
+ assert.equal(text.ratio,"1280:720");
+ assert.equal(text.duration,5);
+ const image=buildRunwayImageToVideoPayload({model:"happywan_prime",prompt:"Animate the frame",promptImage:"https://assets.example.test/frame.png"});
+ assert.equal(image.ratio,"1280:720");
+ assert.equal(image.duration,5);
+});
+test("Runway text-to-video submission forwards HappyWan typed multimodal references",async()=>{
+ const original={enabled:process.env.VIDEO_GATEWAY_ENABLED,remote:process.env.VIDEO_GATEWAY_ALLOW_REMOTE,key:process.env.RUNWAYML_API_SECRET};
+ process.env.VIDEO_GATEWAY_ENABLED="true";process.env.VIDEO_GATEWAY_ALLOW_REMOTE="true";process.env.RUNWAYML_API_SECRET="test";
+ const calls=[];
+ const fetchImpl=async(url,options={})=>{
+  calls.push({url:String(url),body:options.body?JSON.parse(options.body):null});
+  return new Response(JSON.stringify({id:"123e4567-e89b-42d3-a456-426614174000",estimatedCost:{credits:50}}),{status:200});
+ };
+ await submitRunwayVideoTask({model:"happywan_prime",prompt:"A cinematic product launch",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",
+  audio:true,references:[{uri:"https://assets.example.test/product.png"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3"}],fetchImpl});
+ assert.equal(calls[0].url,"https://api.dev.runwayml.com/v1/text_to_video");
+ assert.deepEqual(calls[0].body,{model:"happywan_prime",ratio:"1280:720",promptText:"A cinematic product launch",duration:5,audio:true,
+  references:[{uri:"https://assets.example.test/product.png"}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3"}]});
+ for(const [k,v] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key}))if(v===undefined)delete process.env[k];else process.env[k]=v;
+});
