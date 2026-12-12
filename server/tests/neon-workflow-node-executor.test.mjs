@@ -572,3 +572,49 @@ test("video translation requires face-animation and voice consent before HeyGen 
   error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
  assert.equal(calls,0);
 });
+
+
+test("image identity authorization keeps likeness mandatory and enforces every additional declared scope",async()=>{
+ let calls=0;
+ const imageAdapter={supported:true,async execute(){calls++;return{
+  provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
+  evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter,
+  workspaceContext:async()=>({document:{characters:[{id:"character-1",consent:{
+   kind:"authorized",scopes:["likeness"],evidenceReference:"release",expiresAt:"2099-01-01"}}]}})});
+ await assert.rejects(()=>execute({node:{id:"image-extra-scope",kind:"image.generate",
+  config:{identityProfileId:"character-1",identityUseScopes:["voice"]}},job,run}),
+  error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
+});
+
+test("video identity authorization cannot replace mandatory face-animation with optional scopes",async()=>{
+ let calls=0;
+ const videoAdapter={supported:true,async execute(){calls++;return{
+  provider:"runway",model:"model-router",providerTaskId:"task-515",assetIds:[assetId],
+  actualAmount:0.02,currency:"USD",evidenceReference:"video-receipt"};}};
+ const execute=createNeonWorkflowNodeExecutor({videoAdapter,
+  workspaceContext:async()=>({document:{characters:[{id:"character-1",consent:{
+   kind:"authorized",scopes:["lip-sync"],evidenceReference:"release",expiresAt:"2099-01-01"}}]}})});
+ await assert.rejects(()=>execute({node:{id:"video-mandatory-scope",kind:"video.generate",
+  config:{identityProfileId:"character-1",identityUseScopes:["lip-sync"]}},job,run,
+  financialContext:{state:"reserved"},idempotencyKey:"workflow:run-1:video-mandatory-scope",
+  persistCheckpoint:async()=>{},assertLease:async()=>{}}),
+  error=>error.code==="IDENTITY_PERMISSION_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
+});
+
+test("identity scope declarations must be arrays and are rejected for non-identity sound effects",async()=>{
+ let calls=0;
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){calls++;return{
+  provider:"elevenlabs",model:"sound",operation:"sound_effect.generate",assetId,usage:{},
+  settlement:{settled:true},submissionState:"completed",providerTaskId:"req_1234567890",
+  actualAmount:0.02,currency:"USD",evidenceId:"sound-evidence",evidenceReference:"sound-receipt"};},
+  async createDubbing(){return{};}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"sound-identity-scope",kind:"audio.sound_effect.generate",
+  config:{prompt:"rain",estimate:{maximumUsd:1},identityUseScopes:["voice"]}},job,run,
+  persistCheckpoint:async()=>{}}),
+  error=>error.code==="IDENTITY_SCOPE_NOT_APPLICABLE"&&error.blocked===true);
+ assert.equal(calls,0);
+});
