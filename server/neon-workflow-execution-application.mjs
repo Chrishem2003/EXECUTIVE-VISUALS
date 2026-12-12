@@ -89,11 +89,17 @@ export function createNeonWorkflowExecutionApplication({
        (projectId!==undefined&&projectId!==null&&!UUID.test(String(projectId)))){
       return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow and account identifiers are required."}}};
     }
-    if(!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
+    if(projectId&&!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
     try{
       const runs=await repository.list({workflowId,ownerId:actorId});
-      if(runs.some(run=>projectId&&run.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
-      return {status:200,body:{runs,backend:"neon-postgres"}};
+      if(!Array.isArray(runs))throw fail("Durable workflow history returned an invalid collection.","NEON_WORKFLOW_INVALID_RECEIPT");
+      if(projectId&&runs.some(run=>run.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
+      const visibleRuns=[];
+      for(const run of runs){
+        if(!UUID.test(String(run?.projectId||"")))throw fail("Durable workflow history contains a run without a valid project scope.","NEON_WORKFLOW_INVALID_RECEIPT");
+        if(await allowed(authorizeProjectRead,{actorId,projectId:run.projectId}))visibleRuns.push(run);
+      }
+      return {status:200,body:{runs:visibleRuns,backend:"neon-postgres"}};
     }catch{
       return {status:503,body:{error:{code:"NEON_WORKFLOW_LIST_FAILED",message:"Durable workflow history could not be verified."}}};
     }

@@ -16,11 +16,11 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
 const nodes=[{nodeId:"prompt",status:"pending"},{nodeId:"approval",status:"pending"},{nodeId:"media",status:"pending"}];
 const quoteWorkflow=async({snapshotHash})=>({quote:{quoteHash:"d".repeat(64),snapshotHash,currency:"USD",reservedCredits:100,expiresAt:"2099-01-01T00:00:00.000Z"},providerReservations:[{nodeId:"media",provider:"runway",model:"gen4.5",currency:"USD",requestHash:"e".repeat(64),approvalId:job,reservedAmount:1.25}]});
-function fixture({ready=false,write=true,read=true,approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow,readinessProbe=null}={}){
+function fixture({ready=false,write=true,read=true,readPolicy=null,listRuns=[],approve=true,execution=null,cancelResult=null,quoteService=quoteWorkflow,readinessProbe=null}={}){
  const calls=[];
  const repository={
   async create(input){calls.push(["create",input]);return{runId:run,jobId:job,status:"queued",replayed:false,quoteHash:"d".repeat(64),creditReservationId:job,providerReservationCount:1,availableCredits:900};},
-  async list(input){calls.push(["list",input]);return[];},
+  async list(input){calls.push(["list",input]);return listRuns;},
   async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
     nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
   async resumeAfterApproval(input){calls.push(["resume",input]);return{jobId:job,status:"queued",replayed:false};},
@@ -28,7 +28,7 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
  };
  const audits=[];
  const app=createNeonWorkflowExecutionApplication({repository,quoteWorkflow:quoteService,
-  authorizeProjectWrite:async()=>write,authorizeProjectRead:async()=>read,
+  authorizeProjectWrite:async()=>write,authorizeProjectRead:async(input)=>readPolicy?readPolicy(input):read,
   authorizeProjectApproval:async()=>approve,audit:async(...args)=>audits.push(args),
   isDispatchReady:readinessProbe||(async()=>ready),clock:()=>new Date("2026-11-30T12:00:00.000Z")});
  return{app,calls,audits};
@@ -94,6 +94,54 @@ test("lists durable workflow history only after project read authorization",asyn
  const denied=fixture({read:false});
  assert.equal((await denied.app.list({workflowId:workflow,actorId:owner,projectId:project})).status,404);
  assert.equal(denied.calls.length,0);
+});
+
+test("filters unqualified workflow history by authorization for each returned project",async()=>{
+ const otherProject="723e4567-e89b-42d3-a456-426614174000";
+ const visible={id:run,workflow:workflow,ownerId:owner,projectId:project,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const hidden={id:"823e4567-e89b-42d3-a456-426614174000",workflow:workflow,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const f=fixture({listRuns:[visible,hidden],readPolicy:async({projectId:scope})=>scope===project});
+ const result=await f.app.list({workflowId:workflow,actorId:owner});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.runs,[visible]);
+ assert.deepEqual(f.calls[0],["list",{workflowId:workflow,ownerId:owner}]);
+});
+
+test("fails closed per project when read authorization throws during unqualified history listing",async()=>{
+ const otherProject="923e4567-e89b-42d3-a456-426614174000";
+ const visible={id:run,workflow:workflow,ownerId:owner,projectId:project,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const unavailable={id:"a23e4567-e89b-42d3-a456-426614174000",workflow:workflow,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const f=fixture({listRuns:[visible,unavailable],readPolicy:async({projectId:scope})=>{
+  if(scope===otherProject)throw new Error("membership service unavailable");
+  return true;
+ }});
+ const result=await f.app.list({workflowId:workflow,actorId:owner});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.runs,[visible]);
+});
+
+test("fails closed before querying explicitly scoped history when project authorization is unavailable",async()=>{
+ const f=fixture({readPolicy:async()=>{throw new Error("membership service unavailable");}});
+ const result=await f.app.list({workflowId:workflow,actorId:owner,projectId:project});
+ assert.equal(result.status,404);
+ assert.equal(f.calls.length,0);
+});
+
+test("rejects cross-project repository rows for explicitly scoped history",async()=>{
+ const otherProject="b23e4567-e89b-42d3-a456-426614174000";
+ const row={id:run,workflow:workflow,ownerId:owner,projectId:otherProject,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const f=fixture({listRuns:[row]});
+ const result=await f.app.list({workflowId:workflow,actorId:owner,projectId:project});
+ assert.equal(result.status,404);
+ assert.deepEqual(f.calls[0],["list",{workflowId:workflow,ownerId:owner}]);
+});
+
+test("rejects malformed project scope in durable workflow history instead of returning it",async()=>{
+ const malformed={id:run,workflow:workflow,ownerId:owner,projectId:null,status:"completed",snapshot:{nodes:[],edges:[]}};
+ const f=fixture({listRuns:[malformed]});
+ const result=await f.app.list({workflowId:workflow,actorId:owner});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_LIST_FAILED");
 });
 
 test("reads durable execution only after project read authorization and owner scoping",async()=>{
