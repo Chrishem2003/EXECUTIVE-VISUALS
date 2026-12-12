@@ -168,9 +168,13 @@ export function createNeonVideoTransformationWorker({
        throw fail("Unpublished private output cleanup authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
       const receipt=await mediaIO.discardUnpublished(args);
       await assertQueueLease();
-      if(!receipt||(receipt.deleted!==true&&receipt.cleanupPending!==true)||
-         (receipt.deleted===true&&receipt.storageRemoved!==true))
-       throw fail("Private output cleanup did not return a confirmed deletion or durable cleanup receipt.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+      const expectedAssetIds=Array.isArray(args?.output?.privateObjects)
+       ?args.output.privateObjects.map(object=>object?.assetId).filter(id=>UUID.test(String(id||""))):[];
+      const receiptBound=expectedAssetIds.length>0&&expectedAssetIds.includes(receipt?.assetId);
+      const physicallyRemoved=receipt?.deleted===true&&receipt?.storageRemoved===true;
+      const durablyQueued=receipt?.deleted===true&&receipt?.cleanupPending===true;
+      if(!receiptBound||(!physicallyRemoved&&!durablyQueued))
+       throw fail("Private output cleanup must confirm the exact output asset is tombstoned and either physically removed or durably queued.","VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
       return receipt;
      }
     });

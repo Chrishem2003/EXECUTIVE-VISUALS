@@ -22,10 +22,10 @@ const frame={id:frameId,ownerId:owner,projectId:project,mediaType:"image/png",st
 const output={id:outputId,ownerId:owner,projectId:project,mediaType:"video/mp4",media_type:"video/mp4",
  storageBucket:"executive-visuals-media",objectPath:project+"/"+outputId+"/original.mp4",size:1100,sha256:digest,
  metadata:{provider:"runway",model:"aleph2",providerTaskId,outputIndex:0,validated:true}};
-function fixture({qaOutput,qaAudioCount=1,sourceAudioCount=1}={}){
+function fixture({qaOutput,qaAudioCount=1,sourceAudioCount=1,softDeleteResult={storageRemoved:true,cleanupPending:false}}={}){
  const calls=[];
  const assets={async get({assetId}){calls.push(["get",assetId]);return ({[sourceId]:source,[frameId]:frame,[outputId]:qaOutput||output})[assetId]||null;},
-  async softDelete({assetId}){calls.push(["delete",assetId]);return {id:assetId,deleted:true,storageRemoved:true,cleanupPending:false};}};
+  async softDelete({assetId}){calls.push(["delete",assetId]);return {id:assetId,deleted:true,...softDeleteResult};}};
  const sourceResolver={
   async prepare(input,context){calls.push(["prepare",input,context]);return{
    sourceVideo:{buffer:sourceBytes,filename:"source.mp4",mimeType:"video/mp4"},
@@ -228,4 +228,24 @@ test("technical QA records unknown stream metadata and never treats it as a pass
  assert.equal(result.metadata.checks.audioPreserved,false);
  assert.ok(result.metadata.unknownChecks.includes("sourceAudioStreamCount"));
   assert.ok(result.metadata.unknownChecks.includes("outputAudioStreamCount"));
+});
+
+test("rejects a tombstoned output when durable cleanup-outbox persistence failed",async()=>{
+ const {deps,calls}=fixture({softDeleteResult:{storageRemoved:false,cleanupPending:true,cleanupRecordFailed:true}});
+ await assert.rejects(()=>deps.mediaIO.discardUnpublished({ownerId:owner,projectId:project,providerTaskId,
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project,
+   objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",private:true}]}}),
+  error=>error.code==="VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+ assert.equal(calls.some(call=>call[0]==="delete"&&call[1]===outputId),true);
+});
+
+test("accepts asynchronous cleanup only when the storage repository confirms the outbox record",async()=>{
+ const {deps}=fixture({softDeleteResult:{storageRemoved:false,cleanupPending:true,cleanupRecordFailed:false}});
+ const result=await deps.mediaIO.discardUnpublished({ownerId:owner,projectId:project,providerTaskId,
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project,
+   objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",private:true}]}});
+ assert.equal(result.assetId,outputId);
+ assert.equal(result.deleted,true);
+ assert.equal(result.storageRemoved,false);
+ assert.equal(result.cleanupPending,true);
 });
