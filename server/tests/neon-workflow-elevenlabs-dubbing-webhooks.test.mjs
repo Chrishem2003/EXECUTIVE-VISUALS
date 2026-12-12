@@ -107,3 +107,13 @@ test("invalid verifier clock never reaches the durable webhook inbox",async()=>{
  assert.equal(result.body.error.code,"ELEVENLABS_WEBHOOK_CLOCK_INVALID");
  assert.equal(calls,0);
 });
+
+
+test("webhook receiver returns 503 when its trusted clock source throws",async()=>{
+ let calls=0;
+ const receiver=createNeonWorkflowElevenLabsWebhookReceiver({secret,repository:{async ingest(){calls++;return{accepted:true};}},now:()=>{throw new Error("clock unavailable");}});
+ const result=await receiver.handle({rawBody,signature});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"ELEVENLABS_WEBHOOK_CLOCK_INVALID");
+ assert.equal(calls,0);
+});
