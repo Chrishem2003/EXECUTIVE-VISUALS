@@ -165,8 +165,7 @@ test("rejects malformed, duplicated and price-inconsistent provider reservations
    const result=await f.worker.runCycle().catch(error=>({error}));
    assert.equal(executions,0,kind+" "+scenario.name);
    assert.equal(result.error?.code||result.code,scenario.expected,kind+" "+scenario.name);
-   // Invalid admission must stop before provider execution; the failed-run financial
-   // finalizer still runs to release/reconcile the reserved credits safely.
+   // Invalid admission stops provider execution; finalize the failed run to release/reconcile reserved credits.
    assert.equal(f.calls.financialFinalizations.length,1,kind+" "+scenario.name);
    assert.equal(f.calls.financialFinalizations[0].status,"failed",kind+" "+scenario.name);
   }

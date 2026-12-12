@@ -9,6 +9,10 @@ const asset={id:assetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+a
  mediaType:"image/png",byteSize:12,sha256:"a".repeat(64),state:"ready"};
 const job={owner_id:ownerId,project_id:projectId};
 const run={ownerId,projectId};
+const reservationContext=(nodeId,provider,model,requestHash)=>({
+ providerReservations:[{nodeId,provider,model,requestHash}],
+ quoteSnapshot:{providerLines:[{nodeId,provider,model,requestHash}]}
+});
 
 test("evaluates prompt and text nodes without touching legacy SQLite",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
@@ -160,7 +164,7 @@ test("runs governed speech generation and persists only a settled private asset 
   async generateSoundEffect(){},async createDubbing(){}};
  let checks=0;const checkpoints=[];
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;},persistCheckpoint:async value=>{checkpoints.push(value);}});
+ const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",financialContext:reservationContext("speech-1","elevenlabs","eleven_multilingual_v2","a".repeat(64)),assertLease:async()=>{checks++;},persistCheckpoint:async value=>{checkpoints.push(value);}});
  assert.equal(calls.length,1);
  assert.equal(calls[0].ownerId,ownerId);
  assert.equal(calls[0].projectId,projectId);
@@ -171,6 +175,36 @@ test("runs governed speech generation and persists only a settled private asset 
  assert.equal(checkpoints[1].submissionState,"completed");
  assert.equal(checkpoints.length,2,"submission and completion must each be persisted exactly once");
  assert.equal(checks,2);
+});
+
+
+test("blocks provider execution when the actual request hash, model or provider differs from the reserved quote",async()=>{
+ const cases=[
+  {name:"request hash",context:reservationContext("speech-reservation","elevenlabs","eleven_multilingual_v2","a".repeat(64)),
+   detail:{model:"eleven_multilingual_v2",operation:"speech.generate",requestHash:"b".repeat(64)}},
+  {name:"model",context:reservationContext("speech-reservation","elevenlabs","approved-model","a".repeat(64)),
+   detail:{model:"eleven_multilingual_v2",operation:"speech.generate",requestHash:"a".repeat(64)}},
+  {name:"provider",context:reservationContext("speech-reservation","runway","eleven_multilingual_v2","a".repeat(64)),
+   detail:{model:"eleven_multilingual_v2",operation:"speech.generate",requestHash:"a".repeat(64)}}
+ ];
+ for(const scenario of cases){
+  let providerCalls=0,checkpointCalls=0;
+  const audioAdapter={provider:"elevenlabs",async generateSpeech(input){
+   await input.onSubmitting(scenario.detail);
+   providerCalls++;
+   return {provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,
+    submissionState:"completed",providerTaskId:"req_1234567890",actualAmount:0.02,currency:"USD",
+    evidenceId:"evidence-1",evidenceReference:"elevenlabs:req_1234567890"};
+  },async generateSoundEffect(){},async createDubbing(){}};
+  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+  await assert.rejects(()=>execute({node:{id:"speech-reservation",kind:"audio.speech.generate",
+   config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,
+   financialContext:scenario.context,persistCheckpoint:async()=>{checkpointCalls++;}}),
+   error=>error.code==="WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"&&error.blocked===true,
+   scenario.name);
+  assert.equal(providerCalls,0,scenario.name+" provider must not be invoked after rejected preflight");
+  assert.equal(checkpointCalls,0,scenario.name+" invalid submission must not be persisted");
+ }
 });
 
 test("does not submit audio when no governed provider adapter is registered",async()=>{
@@ -199,7 +233,7 @@ test("dubbing nodes require a durably journaled provider task handle",async()=>{
   async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);assert.equal(input.sourceDurationSeconds,4);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing",requestHash:"a".repeat(64)});return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const checkpoints=[];
- await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",sourceDurationSeconds:4,estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async value=>{checkpoints.push(value);}}),
+ await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",sourceDurationSeconds:4,estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,financialContext:reservationContext("dub-1","elevenlabs","dubbing_v2","a".repeat(64)),persistCheckpoint:async value=>{checkpoints.push(value);}}),
   error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
  assert.deepEqual(checkpoints.at(-1),{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId,submissionState:"submitted"});
  assert.equal(checkpoints[0].submissionState,"submitting");
@@ -341,7 +375,7 @@ test("routes video.translate through the governed HeyGen adapter and checkpoints
  const execute=createNeonWorkflowNodeExecutor({translationAdapter});
  await assert.rejects(()=>execute({node:{id:"translate-1",kind:"video.translate",
   config:{sourceAssetId:assetId,targetLanguages:["es-ES","fr-FR"],mode:"precision",estimate:{maximumUsd:2}},outputs:[{id:"translations"}]},
-  job,run,idempotencyKey:"workflow:run-1:translate-1",persistCheckpoint:async value=>checkpoints.push(value)}),
+  job,run,idempotencyKey:"workflow:run-1:translate-1",financialContext:reservationContext("translate-1","heygen","video-translation","a".repeat(64)),persistCheckpoint:async value=>checkpoints.push(value)}),
   error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
  assert.equal(calls.length,1);
  assert.equal(calls[0].sourceAssetId,assetId);
@@ -700,7 +734,7 @@ test("image identity consent is durably checkpointed before provider invocation 
   assert.deepEqual(input.identityConsent,expected);
   assert.deepEqual(checkpoints[0].identityConsent,expected);
   assert.equal(checkpoints[0].identityConsentState,"verified");
-  await input.persistCheckpoint({submissionState:"submitting",provider:"gemini"});
+  await input.persistCheckpoint({submissionState:"submitting",provider:"gemini",model:"image-model",requestHash:"a".repeat(64)});
   await input.persistCheckpoint({providerTaskId:"gemini-task-522"});
   return{provider:"gemini",model:"image-model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
    evidenceReference:"image-receipt",evidenceId:"image-evidence"};
@@ -710,6 +744,7 @@ test("image identity consent is durably checkpointed before provider invocation 
  }})});
  const output=await execute({node:{id:"image-consent-audit",kind:"image.generate",config:{identityProfileId:"character-a"}},
   job,run,idempotencyKey:"workflow:"+run.ownerId+":image-consent-audit",
+  financialContext:reservationContext("image-consent-audit","gemini","image-model","a".repeat(64)),
   persistCheckpoint:async value=>{checkpoints.push(value);}});
  assert.equal(providerCalls,1);
  assert.deepEqual(output.identityConsent,expected);
@@ -741,7 +776,7 @@ test("video translation carries verified identity consent through submission and
  const translationAdapter={supported:true,provider:"heygen",async createTranslation(input){
   providerCalls++;
   assert.deepEqual(input.identityConsent,expected);
-  await input.onSubmitting({requestHash:"a".repeat(64)});
+  await input.onSubmitting({provider:"heygen",model:"video-translation",requestHash:"a".repeat(64)});
   return{provider:"heygen",translationIds:["translation-1"],targetLanguages:["fr"],status:"queued",
    submissionState:"submitted",financialState:"reserved",reservationId:"reservation-1"};
  }};
@@ -751,6 +786,7 @@ test("video translation carries verified identity consent through submission and
  await assert.rejects(()=>execute({node:{id:"translate-consent-audit",kind:"video.translate",config:{
   identityProfileId:"character-a",sourceAssetId:assetId,targetLanguages:["fr"],estimate:{maximumUsd:1}
  }},job,run,idempotencyKey:"workflow:"+run.ownerId+":translate-consent-audit",
+  financialContext:reservationContext("translate-consent-audit","heygen","video-translation","a".repeat(64)),
   persistCheckpoint:async value=>{checkpoints.push(value);}}),
   error=>error.code==="WORKFLOW_NODE_DEFERRED");
  assert.equal(providerCalls,1);
@@ -783,6 +819,7 @@ test("speech generation preserves voice consent evidence across preflight, submi
  const output=await execute({node:{id:"speech-consent-audit",kind:"audio.speech.generate",config:{
   identityProfileId:"character-a",text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}
  }},job,run,idempotencyKey:"workflow:"+run.ownerId+":speech-consent-audit",
+  financialContext:reservationContext("speech-consent-audit","elevenlabs","eleven_multilingual_v2","b".repeat(64)),
   persistCheckpoint:async value=>{checkpoints.push(value);}});
  assert.equal(providerCalls,1);
  assert.deepEqual(output.identityConsent,expected);
@@ -835,6 +872,7 @@ test("dubbing consent remains attached to the durable asynchronous provider task
  await assert.rejects(()=>execute({node:{id:"dubbing-consent-audit",kind:"audio.dubbing.create",config:{
   identityProfileId:"character-a",sourceAssetId:assetId,targetLanguage:"fr",sourceDurationSeconds:4,estimate:{maximumUsd:2}
  }},job,run,idempotencyKey:"workflow:"+run.ownerId+":dubbing-consent-audit",
+  financialContext:reservationContext("dubbing-consent-audit","elevenlabs","dubbing_v2","c".repeat(64)),
   persistCheckpoint:async value=>{checkpoints.push(value);}}),error=>error.code==="WORKFLOW_NODE_DEFERRED");
  assert.equal(providerCalls,1);
  assert.equal(checkpoints.length,3);
