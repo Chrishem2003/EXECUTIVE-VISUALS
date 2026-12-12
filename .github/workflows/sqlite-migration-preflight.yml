@@ -1,7 +1,7 @@
 name: SQLite migration source preflight
 on:
   pull_request:
-    branches: ["feat/**"]
+    branches: ["feat/**", "integration/**"]
     paths:
       - "server/index.mjs"
       - "server/sqlite-backup-archive.mjs"
