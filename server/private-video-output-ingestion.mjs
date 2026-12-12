@@ -13,6 +13,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 const RESPONSE_TYPES = new Set([...VIDEO_TYPES, "application/octet-stream"]);
 
+export function isExpiredProviderOutputStatus(statusCode) {
+  return [401, 403, 404, 410].includes(Number(statusCode));
+}
+
 function fail(message, code) { return Object.assign(new Error(message), { code }); }
 
 /**
@@ -191,7 +195,7 @@ async function downloadPinned(url, destination, { address, maxBytes, timeoutMs }
     }, response => {
       if (response.statusCode !== 200) {
         response.destroy();
-        if ([401, 403, 404].includes(response.statusCode)) {
+        if (isExpiredProviderOutputStatus(response.statusCode)) {
           finish(fail("Provider output URL is expired or no longer accessible.", "VIDEO_OUTPUT_URL_EXPIRED"));
         } else {
           finish(fail("Provider output download returned HTTP " + response.statusCode + ".", "VIDEO_OUTPUT_HTTP_ERROR"));
