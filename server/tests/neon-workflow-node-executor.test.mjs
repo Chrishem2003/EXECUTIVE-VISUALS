@@ -9,6 +9,8 @@ const asset={id:assetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+a
  mediaType:"image/png",byteSize:12,sha256:"a".repeat(64),state:"ready"};
 const job={owner_id:ownerId,project_id:projectId};
 const run={ownerId,projectId};
+const audioSubmission=(operation,model)=>({submissionState:"submitting",provider:"elevenlabs",operation,model,
+ requestHash:"a".repeat(64),reservationId:"reservation-1",quoteId:"quote-1"});
 
 test("evaluates prompt and text nodes without touching legacy SQLite",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
@@ -86,24 +88,34 @@ test("quarantines a private asset when verified bytes fail checksum validation",
 });
 
 test("runs governed speech generation and persists only a settled private asset reference",async()=>{
- const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(input){calls.push(input);return {provider:"elevenlabs",operation:"speech.generate",assetId,usage:{inputCharacters:11},settlement:{settled:true}};},
+ const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(input){calls.push(input);await input.onSubmitting(audioSubmission("speech.generate","eleven_multilingual_v2"));return {provider:"elevenlabs",operation:"speech.generate",assetId,usage:{inputCharacters:11},settlement:{settled:true}};},
   async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
  let checks=0;
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;}});
+ const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;},persistCheckpoint:async value=>{assert.equal(value.nodeId,"speech-1");assert.equal(value.submissionState,"submitting");}});
  assert.equal(calls.length,1);
  assert.equal(calls[0].ownerId,ownerId);
  assert.equal(calls[0].projectId,projectId);
  assert.equal(calls[0].text,"Hello world");
  assert.equal(calls[0].idempotencyKey,"workflow:run-1:speech-1");
  assert.deepEqual(output,{audio:assetId,assetId,audio:assetId,mediaType:"audio",provider:"elevenlabs",operation:"speech.generate",usage:{inputCharacters:11},settled:true});
- assert.equal(checks,2);
+ assert.equal(checks,3);
 });
 
 test("does not submit audio when no governed provider adapter is registered",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run}),
   error=>error.code==="WORKFLOW_AUDIO_ADAPTER_NOT_READY"&&error.blocked===true);
+});
+
+test("blocks audio before adapter invocation when no durable submission checkpoint writer exists",async()=>{
+ let calls=0;
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"speech-no-checkpoint",kind:"audio.speech.generate",
+  config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:0.02}}},job,run}),
+  error=>error.code==="WORKFLOW_CHECKPOINT_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,0);
 });
 
 test("rejects audio operations without an immutable cost estimate before invoking the provider",async()=>{
@@ -114,39 +126,50 @@ test("rejects audio operations without an immutable cost estimate before invokin
  assert.equal(calls,0);
 });
 
-test("rejects an audio provider result without private asset and actual-cost settlement",async()=>{
- const audioAdapter={provider:"elevenlabs",async generateSpeech(){return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+test("rejects a provider adapter that returns without invoking its pre-submission checkpoint",async()=>{
+ let calls=0;
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){calls++;return {provider:"elevenlabs",operation:"speech.generate",assetId,settlement:{settled:true}};},
+  async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run}),
+ await assert.rejects(()=>execute({node:{id:"speech-no-adapter-checkpoint",kind:"audio.speech.generate",
+  config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:0.02}}},job,run,persistCheckpoint:async()=>true}),
+  error=>error.code==="WORKFLOW_SUBMISSION_CHECKPOINT_REQUIRED"&&error.blocked===true);
+ assert.equal(calls,1);
+});
+
+test("rejects an audio provider result without private asset and actual-cost settlement",async()=>{
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(input){await input.onSubmitting(audioSubmission("speech.generate","eleven_multilingual_v2"));return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>true}),
   error=>error.code==="WORKFLOW_AUDIO_RESULT_UNVERIFIED"&&error.blocked===true);
 });
 
 test("dubbing nodes require a durably journaled provider task handle",async()=>{
  let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
-  async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};},async transcribeAudio(){},async alignAudio(){}};
+  async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);await input.onSubmitting(audioSubmission("dubbing.create","dubbing_v2"));return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};},async transcribeAudio(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run});
+ const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async()=>true});
  assert.deepEqual(output,{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId});
  assert.equal(calls,1);
 });
 
 test("transcription workflow nodes persist word-level diarized transcript only after governed settlement",async()=>{
  const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},
-  async transcribeAudio(input){calls.push(input);return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Hello world",languageCode:"en",words:[{text:"Hello",start:0,end:0.4,speakerId:"speaker_0"},{text:"world",start:0.5,end:0.9,speakerId:"speaker_0"}],usage:{audioSeconds:2},settlement:{settled:true}};},async alignAudio(){}};
+  async transcribeAudio(input){calls.push(input);await input.onSubmitting(audioSubmission("speech_to_text.transcribe","scribe_v3"));return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Hello world",languageCode:"en",words:[{text:"Hello",start:0,end:0.4,speakerId:"speaker_0"},{text:"world",start:0.5,end:0.9,speakerId:"speaker_0"}],usage:{audioSeconds:2},settlement:{settled:true}};},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:0.01}}},job,run,idempotencyKey:"workflow:run-1:transcribe-1"});
+ const output=await execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:0.01}}},job,run,idempotencyKey:"workflow:run-1:transcribe-1",persistCheckpoint:async()=>true});
  assert.equal(calls[0].ownerId,ownerId);assert.equal(calls[0].projectId,projectId);assert.equal(calls[0].sourceAssetId,assetId);
  assert.equal(output.transcript,"Hello world");assert.equal(output.words.length,2);assert.equal(output.segments.length,1);assert.equal(output.sourceAudio,assetId);assert.equal(output.language,"en");assert.equal(output.settled,true);
 });
 test("forced-alignment workflow nodes require a private source, transcript and settled word timings",async()=>{
  const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},
-  async alignAudio(input){calls.push(input);return {provider:"elevenlabs",operation:"forced_alignment.create",words:[{text:"Hello",start:0,end:0.4,loss:0.01}],loss:0.01,usage:{audioSeconds:2},settlement:{settled:true}};}};
+  async alignAudio(input){calls.push(input);await input.onSubmitting(audioSubmission("forced_alignment.create","forced-alignment"));return {provider:"elevenlabs",operation:"forced_alignment.create",words:[{text:"Hello",start:0,end:0.4,loss:0.01}],loss:0.01,usage:{audioSeconds:2},settlement:{settled:true}};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"align-1",kind:"audio.align",config:{sourceAssetId:assetId,text:"Hello",estimate:{maximumUsd:0.01}}},job,run});
+ const output=await execute({node:{id:"align-1",kind:"audio.align",config:{sourceAssetId:assetId,text:"Hello",estimate:{maximumUsd:0.01}}},job,run,persistCheckpoint:async()=>true});
  assert.equal(calls[0].text,"Hello");assert.equal(calls[0].sourceAssetId,assetId);assert.equal(output.words[0].text,"Hello");assert.equal(output.settled,true);
 });
 test("transcription is blocked when the provider result has no settlement receipt",async()=>{
- const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async alignAudio(){},async transcribeAudio(){return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Unsettled",words:[{text:"Unsettled",start:0,end:1}],settlement:{settled:false}};}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async alignAudio(){},async transcribeAudio(input){await input.onSubmitting(audioSubmission("speech_to_text.transcribe","scribe_v3"));return {provider:"elevenlabs",operation:"speech_to_text.transcribe",transcript:"Unsettled",words:[{text:"Unsettled",start:0,end:1}],settlement:{settled:false}};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- await assert.rejects(()=>execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:1}}},job,run}),error=>error.code==="WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
+ await assert.rejects(()=>execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>true}),error=>error.code==="WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
 });

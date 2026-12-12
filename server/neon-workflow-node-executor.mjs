@@ -30,6 +30,7 @@ function connectedValues(node,dependencies){
   return values;
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
 function workflowScope(job,run){
   const jobOwner=job?.owner_id,runOwner=run?.ownerId;
   const jobProject=job?.project_id,runProject=run?.projectId;
@@ -78,7 +79,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     typeof audioAdapter.createDubbing!=="function"||typeof audioAdapter.transcribeAudio!=="function"||typeof audioAdapter.alignAudio!=="function")){
     throw new TypeError("Neon workflow audio requires a complete governed ElevenLabs adapter.");
   }
-  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey}={}){
+  return async function executeNeonWorkflowNode({node,dependencies=[],signal,assertLease,job,run,idempotencyKey,persistCheckpoint}={}){
     if(signal?.aborted)throw blocked("Workflow execution was aborted before node evaluation.","WORKFLOW_CANCELLED");
     if(typeof assertLease==="function")await assertLease();
     if(!object(node)||typeof node.id!=="string"||!node.id.trim())throw blocked("Workflow node identity is invalid.","WORKFLOW_NODE_INVALID");
@@ -126,11 +127,27 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
+      if(typeof persistCheckpoint!=="function")throw blocked("Provider audio nodes require a durable pre-submission checkpoint writer.","WORKFLOW_CHECKPOINT_REQUIRED");
+      let submissionCheckpointSeen=false;
+      const onSubmitting=async detail=>{
+        if(submissionCheckpointSeen)throw blocked("Provider adapter attempted more than one initial submission checkpoint for this node.","WORKFLOW_SUBMISSION_CHECKPOINT_DUPLICATE");
+        if(!object(detail)||detail.submissionState!=="submitting"||detail.provider!=="elevenlabs"||
+          typeof detail.model!=="string"||!detail.model.trim()||typeof detail.operation!=="string"||!detail.operation.trim()||
+          !HASH.test(String(detail.requestHash||""))||typeof detail.reservationId!=="string"||!detail.reservationId.trim()||
+          typeof detail.quoteId!=="string"||!detail.quoteId.trim()){
+          throw blocked("Provider adapter did not supply a complete reservation-bound submission checkpoint.","WORKFLOW_SUBMISSION_CHECKPOINT_INVALID");
+        }
+        if(typeof assertLease==="function")await assertLease();
+        await persistCheckpoint({...detail,nodeId:node.id});
+        submissionCheckpointSeen=true;
+      };
+      const requireSubmissionCheckpoint=()=>{if(!submissionCheckpointSeen)throw blocked("Provider adapter returned without persisting its pre-submission checkpoint.","WORKFLOW_SUBMISSION_CHECKPOINT_REQUIRED");};
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
         const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
-          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey});
+          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,onSubmitting});
+        requireSubmissionCheckpoint();
         if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
           throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
@@ -138,7 +155,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",operation:result.operation,usage:result.usage,settled:true});
       }else if(node.kind==="audio.transcribe"||node.kind==="voice.transcribe"){
         const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
-        const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,diarize:config.diarize!==false,numSpeakers:config.numSpeakers,tagAudioEvents:config.tagAudioEvents!==false,estimate,signal,idempotencyKey});
+        const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,diarize:config.diarize!==false,numSpeakers:config.numSpeakers,tagAudioEvents:config.tagAudioEvents!==false,estimate,signal,idempotencyKey,onSubmitting});
+        requireSubmissionCheckpoint();
         if(!result||result.provider!=="elevenlabs"||result.operation!=="speech_to_text.transcribe"||result.settlement?.settled!==true||typeof result.transcript!=="string"||!Array.isArray(result.words)){
           throw blocked("Transcription was not verified and financially settled.","WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
         }
@@ -148,7 +166,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       }else if(node.kind==="audio.align"){
         const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const text=requiredText(config.text??values.text??values.transcript,"Alignment transcript",200000);
-        const result=await audioAdapter.alignAudio({ownerId,projectId,sourceAssetId,text,estimate,signal,idempotencyKey});
+        const result=await audioAdapter.alignAudio({ownerId,projectId,sourceAssetId,text,estimate,signal,idempotencyKey,onSubmitting});
+        requireSubmissionCheckpoint();
         if(!result||result.provider!=="elevenlabs"||result.operation!=="forced_alignment.create"||result.settlement?.settled!==true||!Array.isArray(result.words)||!result.words.length){
           throw blocked("Forced alignment was not verified and financially settled.","WORKFLOW_ALIGNMENT_RESULT_UNVERIFIED");
         }
@@ -158,7 +177,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
         const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
         const result=await audioAdapter.generateSoundEffect({ownerId,projectId,prompt,durationSeconds,
-          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey});
+          modelId:config.modelId,promptInfluence:config.promptInfluence,estimate,signal,idempotencyKey,onSubmitting});
+        requireSubmissionCheckpoint();
         if(!result||result.provider!=="elevenlabs"||typeof result.assetId!=="string"||!result.assetId||result.settlement?.settled!==true){
           throw blocked("Sound-effect output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
@@ -168,7 +188,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const sourceAssetId=requiredText(config.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
-          sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey});
+          sourceLanguage:config.sourceLanguage,estimate,signal,idempotencyKey,onSubmitting});
+        requireSubmissionCheckpoint();
         if(!result||result.provider!=="elevenlabs"||result.status!=="queued"||!result.projectId||!result.languageId){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
         }

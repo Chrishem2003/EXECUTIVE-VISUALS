@@ -164,6 +164,16 @@ export function createNeonWorkflowWorker({
         await assertLease();
         const checkpoint=checkpoints.get(node.id);
         if(checkpoint.status==="completed"||checkpoint.status==="skipped")continue;
+        if(object(checkpoint.output?.providerSubmission)&&checkpoint.output.providerSubmission.submissionState==="submitting"){
+          const error={code:"WORKFLOW_PROVIDER_SUBMISSION_RECONCILIATION_REQUIRED",
+            message:"A previous worker persisted a provider submission intent without a durable completion result. Reconcile the provider request before retrying this node."};
+          const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,input:checkpoint.input||null,output:checkpoint.output,error});
+          if(!changed)throw fail("Unresolved provider submission could not be fenced for reconciliation.","WORKFLOW_LEASE_LOST");
+          const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"blocked",error});
+          if(!finished)throw fail("Provider reconciliation block could not be finalized.","WORKFLOW_LEASE_LOST");
+          return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id,code:error.code});
+        }
         if(checkpoint.status==="awaiting_approval"){
           const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
           if(!paused)throw fail("Approval pause lost its lease fence.","WORKFLOW_LEASE_LOST");
@@ -197,12 +207,23 @@ export function createNeonWorkflowWorker({
             return Object.freeze({claimed:true,finished:true,status:"awaiting_approval",runId:execution.run.id,nodeId:node.id});
           }
         }
+        let submissionCheckpointOutput=null;
+        const persistCheckpoint=async detail=>{
+          if(!object(detail)||detail.nodeId!==node.id||detail.submissionState!=="submitting"||detail.provider!=="elevenlabs")
+            throw fail("Provider submission checkpoint payload is invalid.","WORKFLOW_SUBMISSION_CHECKPOINT_INVALID");
+          await assertLease();
+          submissionCheckpointOutput={providerSubmission:detail};
+          const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:"running",status:"running",attempt,input:nodeInput,output:submissionCheckpointOutput});
+          if(!saved)throw fail("Provider submission checkpoint could not be persisted under the active lease.","WORKFLOW_LEASE_LOST");
+          return true;
+        };
         try{
           const output=await executeNode({
             node,snapshot:execution.run.snapshot,run:execution.run,job,
             dependencies,outputs:Object.freeze(Object.fromEntries(outputs)),
             idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
-            signal:abortController.signal,assertLease
+            signal:abortController.signal,assertLease,persistCheckpoint
           });
           await assertLease();
           if(!object(output))throw fail("Workflow node executor must return a JSON object output.","WORKFLOW_NODE_OUTPUT_INVALID");
@@ -217,7 +238,7 @@ export function createNeonWorkflowWorker({
             message:String(error?.message||"Workflow node failed.").slice(0,500)};
           const status=error?.blocked===true?"blocked":"failed";
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:"running",status,attempt,input:nodeInput,error:detail});
+            expectedStatus:"running",status,attempt,input:nodeInput,output:submissionCheckpointOutput,error:detail});
           if(!saved)throw fail("Workflow node failure could not be checkpointed under the current lease.","WORKFLOW_LEASE_LOST");
           const finalStatus=status==="blocked"?"blocked":"failed";
           const finalized=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:finalStatus,error:detail});

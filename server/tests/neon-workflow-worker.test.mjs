@@ -120,6 +120,45 @@ test("retries a node left running by a crashed worker with the same stable idemp
  assert.equal(f.calls.nodeStates.find(x=>x.nodeId==="a"&&x.status==="running").attempt,2);
 });
 
+test("persists provider submission intent and blocks automatic replay until reconciliation",async()=>{
+ const audioGraph={nodes:[{id:"audio-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:0.02}}}],edges:[]};
+ const audioHash=createHash("sha256").update(stableJson(audioGraph)).digest("hex");
+ const f=fixture({checkpoints:[{nodeId:"audio-1",nodeIndex:0,status:"pending",attempt:0,output:null}]});
+ f.execution.run.snapshot=audioGraph;f.execution.run.snapshotHash=audioHash;f.job.input.snapshotHash=audioHash;
+ let providerAttempts=0;
+ const first=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:f.workerRepository||{
+  get:async()=>f.execution,
+  setRunState:async input=>{f.calls.runStates.push(input);f.execution.run.status=input.status;return true;},
+  setNodeState:async input=>{f.calls.nodeStates.push(input);const row=f.rows.find(x=>x.nodeId===input.nodeId);if(row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output!==null&&input.output!==undefined)row.output=input.output;if(input.error)row.error=input.error;return true;}
+ },authorizeJob:async()=>true,executeNode:async({persistCheckpoint})=>{
+  await persistCheckpoint({nodeId:"audio-1",submissionState:"submitting",provider:"elevenlabs",model:"eleven_multilingual_v2",
+   operation:"speech.generate",requestHash:"a".repeat(64),reservationId:"reservation-1",quoteId:"quote-1"});
+  providerAttempts++;
+  throw Object.assign(new Error("Worker lease lost after the provider submission intent was persisted"),{code:"WORKFLOW_LEASE_LOST"});
+ }});
+ const firstResult=await first.runCycle().catch(error=>error);
+ assert.equal(firstResult.code,"WORKFLOW_LEASE_LOST");
+ assert.equal(providerAttempts,1);
+ assert.equal(f.rows[0].status,"running");
+ assert.equal(f.rows[0].output.providerSubmission.requestHash,"a".repeat(64));
+ assert.equal(f.rows[0].output.providerSubmission.submissionState,"submitting");
+
+ const second=createNeonWorkflowWorker({workerId,queue:{
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+ },repository:f.workerRepository||{
+  get:async()=>f.execution,
+  setRunState:async input=>{f.calls.runStates.push(input);f.execution.run.status=input.status;return true;},
+  setNodeState:async input=>{f.calls.nodeStates.push(input);const row=f.rows.find(x=>x.nodeId===input.nodeId);if(row.status!==input.expectedStatus)return false;row.status=input.status;row.attempt=input.attempt;if(input.output!==null&&input.output!==undefined)row.output=input.output;if(input.error)row.error=input.error;return true;}
+ },authorizeJob:async()=>true,executeNode:async()=>{providerAttempts++;return {assetId:"should-not-run"};}});
+ const secondResult=await second.runCycle();
+ assert.equal(secondResult.status,"blocked");
+ assert.equal(secondResult.code,"WORKFLOW_PROVIDER_SUBMISSION_RECONCILIATION_REQUIRED");
+ assert.equal(providerAttempts,1);
+ assert.equal(f.rows[0].status,"blocked");
+});
+
 test("honors the immutable execution plan instead of executing excluded graph nodes",async()=>{
  const planned={...graph,runPlan:{executionOrder:["a"]}};
  const f=fixture({checkpoints:[{nodeId:"a",status:"pending",attempt:0}]});

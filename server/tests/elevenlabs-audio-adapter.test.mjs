@@ -58,6 +58,120 @@ test("ElevenLabs speech requires project consent, reserves before generation, in
  assert.equal(JSON.stringify(result).includes("test-elevenlabs-secret"),false);
 });
 
+test("ElevenLabs preserves reservations after ambiguous 5xx speech submission",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:false,status:503,headers:{get:()=>null},json:async()=>({error:"temporary upstream failure"})};
+ }});
+ await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,text:"Reconcile ambiguous speech",voiceId:"voice_123"}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.release.length,0,"a 5xx after POST may hide a completed billable operation");
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs preserves reservations after ambiguous 5xx transcription submission",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:false,status:502,headers:{get:()=>null},json:async()=>({error:"upstream failure"})};
+ }});
+ await assert.rejects(()=>adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source-1"}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.reserve.length,1);
+ assert.equal(calls.release.length,0);
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs preserves dubbing reservation after ambiguous 5xx project creation",async()=>{
+ const calls={provider:[],reserve:[],release:[],journal:[],persist:[]};
+ const rateCards={"dubbing.create":{"dubbing_v2":card("dubbing.create","dubbing_v2")}};
+ const {adapter}=harness({
+  rateCards,
+  recordDubbingSubmission:async input=>{calls.journal.push(input);return {created:true};},
+  persistDubbingTask:async input=>{calls.persist.push(input);},
+  fetchImpl:async(url,options={})=>{calls.provider.push({url,method:options.method});return {ok:false,status:503,headers:{get:()=>null},json:async()=>({})};},
+  authorizeAndReserve:async input=>{calls.reserve.push(input);return {approved:true,reservationId:"reservation-1",quoteId:"quote-1"};},
+  releaseReservation:async input=>{calls.release.push(input);}
+ });
+ await assert.rejects(()=>adapter.createDubbing({sourceAssetId:"private-source-1",targetLanguage:"es",ownerId,projectId}),
+  {code:"ELEVENLABS_SUBMISSION_UNKNOWN"});
+ assert.equal(calls.journal.length,1);
+ assert.equal(calls.provider.length,1);
+ assert.equal(calls.persist.length,0);
+ assert.equal(calls.release.length,0);
+});
+
+test("ElevenLabs invokes the durable speech submission checkpoint before the remote request",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {ok:true,status:200,headers:{get:()=>null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,json:async()=>({})};}});
+ const result=await adapter.generateSpeech({ownerId,projectId,text:"Checkpoint speech",voiceId:"voice_123",
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.submissionState,"submitting");assert.equal(detail.provider,"elevenlabs");assert.equal(detail.operation,"speech.generate");assert.equal(detail.model,"eleven_multilingual_v2");assert.match(detail.requestHash,/^[a-f0-9]{64}$/);}});
+ assert.equal(result.assetId,"private-asset-1");
+ assert.deepEqual(order,["checkpoint","provider"]);
+});
+
+test("ElevenLabs releases an unsubmitted reservation when the durable workflow checkpoint rejects speech",async()=>{
+ const {adapter,calls}=harness();
+ await assert.rejects(()=>adapter.generateSpeech({ownerId,projectId,text:"Blocked speech",voiceId:"voice_123",
+  onSubmitting:async()=>{throw Object.assign(new Error("checkpoint rejected"),{code:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"});}}),
+  {code:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"});
+ assert.equal(calls.provider.length,0);
+ assert.equal(calls.release.length,1);
+ assert.equal(calls.settle.length,0);
+});
+
+test("ElevenLabs invokes the durable sound-effect checkpoint before the remote request",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,headers:{get:name=>name==="character-cost"?"12":null},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};
+ }});
+ const result=await adapter.generateSoundEffect({ownerId,projectId,prompt:"A cinematic whoosh",durationSeconds:2,
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"sound_effect.generate");assert.equal(detail.model,"eleven_text_to_sound_v3");assert.equal(detail.submissionState,"submitting");}});
+ assert.equal(result.assetId,"private-asset-1");
+ assert.deepEqual(order,["checkpoint","provider"]);
+});
+
+test("ElevenLabs invokes the durable transcription checkpoint before the remote request",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,headers:{get:()=>null},json:async()=>({text:"Hello",language_code:"en",words:[{text:"Hello",start:0,end:1}]})};
+ }});
+ const result=await adapter.transcribeAudio({ownerId,projectId,sourceAssetId:"private-source-1",
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"speech_to_text.transcribe");assert.equal(detail.model,"scribe_v3");assert.equal(detail.submissionState,"submitting");}});
+ assert.equal(result.transcript,"Hello");
+ assert.deepEqual(order,["checkpoint","provider"]);
+});
+
+test("ElevenLabs invokes the durable forced-alignment checkpoint before the remote request",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});
+  return {ok:true,status:200,json:async()=>({words:[{text:"Hello",start:0,end:1}],loss:0.1})};
+ }});
+ const result=await adapter.alignAudio({ownerId,projectId,sourceAssetId:"private-source-1",text:"Hello",
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"forced_alignment.create");assert.equal(detail.model,"forced-alignment");assert.equal(detail.submissionState,"submitting");}});
+ assert.equal(result.words[0].text,"Hello");
+ assert.deepEqual(order,["checkpoint","provider"]);
+});
+
+test("ElevenLabs invokes the durable dubbing checkpoint before journal and provider submission",async()=>{
+ const order=[];
+ const {adapter,calls}=harness({
+  rateCards:{"dubbing.create":{"dubbing_v2":card("dubbing.create","dubbing_v2")}},
+  recordDubbingSubmission:async()=>{order.push("journal");return {created:true};},
+  persistDubbingTask:async()=>{},
+  fetchImpl:async(url,options={})=>{order.push("provider");calls.provider.push({url,method:options.method,headers:options.headers,body:options.body});return {ok:true,status:200,headers:{get:()=>null},json:async()=>({project_id:"project_123",language_ids:["language_123"]})};}
+ });
+ const result=await adapter.createDubbing({ownerId,projectId,sourceAssetId:"private-source-1",targetLanguage:"es",
+  onSubmitting:async detail=>{order.push("checkpoint");assert.equal(detail.operation,"dubbing.create");assert.equal(detail.model,"dubbing_v2");assert.equal(detail.submissionState,"submitting");}});
+ assert.equal(result.status,"queued");
+ assert.deepEqual(order,["checkpoint","journal","provider"]);
+});
+
 test("ElevenLabs refuses an audio operation without canonical owner/project scope before reserving or contacting provider",async()=>{
  const {adapter,calls}=harness();
  await assert.rejects(()=>adapter.generateSpeech({text:"No scope",voiceId:"voice_123"}),{code:"ELEVENLABS_SCOPE_REQUIRED"});
