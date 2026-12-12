@@ -135,3 +135,21 @@ Public checkout and paid generation stay off until all are evidenced on the cano
 ## 8. Decision rule
 
 The next release is commercially ready only when at least one repeatable customer workflow has been completed end-to-end, its direct costs are measured, the customer can pay and receive the deliverable, and the observed contribution margin is positive. Expand the catalogue only after that workflow is reliable.
+
+
+## 9. Competitor pricing snapshot — official Runway sources checked 12 December 2026
+
+Runway's official individual pricing page displays annual-billing monthly equivalents of Standard $12 (625 credits/month), Pro $28 (2,250 credits/month), and Max $76 (9,500 credits/month). Its official Team announcement lists $69 per seat monthly or $55 per seat billed annually for 2–9 seats, with 6,900 credits per seat added to one shared monthly pool. Treat these as dated benchmarks, not a direct price-matching target; confirm the current checkout price and tax treatment before any public comparison.
+
+Official references:
+- https://runway.com/pricing
+- https://runway.com/news/company-news/introducing-team-plan
+- https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work
+
+### Commercial implication
+
+Runway's public offer demonstrates that customers understand a transparent credit meter, top-ups, shared team balances, and tiered storage/collaboration. Executive Visuals should match the clarity—not copy its credit conversion. Price every supported model using the app's verified provider rate card, actual usage evidence, failure billing behavior, and fully loaded delivery cost. Display a preflight estimate and maximum spend before generation. Use a per-customer and per-model contribution-margin guardrail; do not cross-subsidize high-cost models with a single flat allowance.
+
+### Initial sales motion for Uganda and international agencies
+
+Start with founder-led outreach and paid fixed-scope pilots rather than broad paid advertising. Offer one tightly defined package (for example, a product launch creative pack with a fixed number of short-form deliverables, revisions, turnaround and usage rights). Quote in USD for international clients and show local-currency payment options only after Pesapal settlement, FX, fees and refund behavior have passed staging acceptance. For each pilot, record collected revenue, payment fees, provider charges, rendering/storage, labor, revisions, refunds and time-to-delivery. Only turn the package into a subscription when repeat demand and contribution margin are proven.
