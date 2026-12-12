@@ -3,10 +3,10 @@ set -euo pipefail
 
 # Immutable upstream release tag plus the release-published SHA-256 manifest.
 # Change the tag/version only after checking the upstream release and its manifest.
-release_tag="autobuild-2026-11-24-12-41"
-asset_name="ffmpeg-N-129267-g9ec5cf1aac-linux64-gpl.tar.xz"
+release_tag="autobuild-2026-12-10-15-30"
+asset_name="ffmpeg-N-129786-g3166f4523b-linux64-gpl.tar.xz"
 checksums_name="checksums.sha256"
-expected_version="N-129267-g9ec5cf1aac"
+expected_version="N-129786-g3166f4523b"
 
 archive="$RUNNER_TEMP/$asset_name"
 checksums="$RUNNER_TEMP/$checksums_name"
@@ -23,7 +23,7 @@ curl --fail --location --show-error \
   --connect-timeout 20 --max-time 120 \
   "$checksums_url" --output "$checksums"
 
-expected_sha256="$(awk -v asset="$asset_name" '$2 == asset { print $1 }' "$checksums")"
+expected_sha256="$(grep -F "  $asset_name" "$checksums" | cut -d ' ' -f1)"
 [[ "$expected_sha256" =~ ^[a-f0-9]{64}$ ]] || {
   echo "Pinned FFmpeg release checksum manifest did not contain one valid checksum for $asset_name" >&2
   exit 1
