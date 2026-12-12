@@ -627,3 +627,46 @@ test("HappyWan workflow contract fails closed on missing extend duration, invali
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,mode:"edit",referenceVideoAssetIds:["video-1"]}}}),/edit mode accepts image and audio/);
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,mode:"reference",durationSeconds:5,rightsConfirmed:false}}}),/Confirm rights/);
 });
+
+
+test("HappyWan immutable request binds the explicit media-rights attestation",()=>{
+ const happyWanNode={kind:"video.generate",config:{provider:"runway",model:"happywan",operation:"video-to-video",mode:"reference",durationSeconds:8,sourceDurationSeconds:8,aspectRatio:"16:9",resolution:"720p",rightsConfirmed:true}};
+ const request=createVideoWorkflowCloudRequest({
+  node:happyWanNode,projectId:"project-1",requestId:"happywan-rights-1",
+  values:{prompt:"Preserve the subject and transform the scene",sourceVideoAssetId:"source-video"}
+ });
+ assert.equal(request.operation,"video-to-video");
+ assert.equal(request.input.rightsConfirmed,true);
+ assert.equal(request.input.sourceVideoAssetId,"source-video");
+ assert.match(request.requestHash,/^[a-f0-9]{64}$/);
+});
+
+test("HappyWan rights attestation is part of the immutable request hash",()=>{
+ const nodeFor=(rightsConfirmed)=>({kind:"video.generate",config:{provider:"runway",model:"happywan",durationSeconds:8,aspectRatio:"16:9",resolution:"720p",rightsConfirmed}});
+ const create=rightsConfirmed=>createVideoWorkflowCloudRequest({
+  node:nodeFor(rightsConfirmed),projectId:"project-1",requestId:"happywan-rights-hash",
+  values:{prompt:"A cinematic product reveal"}
+ });
+ const notAttested=create(false),attested=create(true);
+ assert.equal(notAttested.input.rightsConfirmed,false);
+ assert.equal(attested.input.rightsConfirmed,true);
+ assert.notEqual(notAttested.requestHash,attested.requestHash);
+});
+
+test("HappyWan source-video modes cannot be selected without a source video",()=>{
+ for(const mode of ["reference","edit","extend"]){
+  assert.throws(()=>createVideoWorkflowCloudRequest({
+   node:{kind:"video.generate",config:{provider:"runway",model:"happywan",mode,durationSeconds:8}},
+   projectId:"project-1",requestId:"happywan-mode-"+mode,
+   values:{prompt:"A cinematic product reveal"}
+  }),error=>error.code==="VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
+ }
+});
+
+test("HappyWan media requests still require explicit rights confirmation",()=>{
+ assert.throws(()=>createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{provider:"runway",model:"happywan",durationSeconds:8}},
+  projectId:"project-1",requestId:"happywan-rights-required",
+  values:{prompt:"Transform this source",sourceVideoAssetId:"source-video"}
+ }),error=>error.code==="MEDIA_RIGHTS_REQUIRED");
+});
