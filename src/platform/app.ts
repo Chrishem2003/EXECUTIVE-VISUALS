@@ -2243,9 +2243,9 @@ document.addEventListener("change",e=>{const target=e.target as HTMLInputElement
  if(audio){audio.disabled=!audioSupported;if(audioSupported&&!audio.checked)audio.checked=true;}
   const referenceControls=form?.querySelector<HTMLElement>("[data-happywan-reference-controls]");
   if(referenceControls)referenceControls.hidden=!happyWan;
-}if(target.closest("#video-generate")&&(target.name==="model"||target.name==="operation"||target.name==="sourceVideoAssetId"||target.name==="mode")){
+}if(target.closest("#video-generate")&&(target.name==="model"||target.name==="operation"||target.name==="sourceVideoAssetId"||target.name==="mode"||target.name==="referenceAssetId"||target.name==="referenceAssetIds"||target.name==="referenceVideoAssetIds"||target.name==="referenceAudioAssetIds")){
  const form=target.closest<HTMLFormElement>("#video-generate"),model=form?.elements.namedItem("model") as HTMLSelectElement|null,operation=form?.elements.namedItem("operation") as HTMLSelectElement|null,source=form?.elements.namedItem("sourceVideoAssetId") as HTMLSelectElement|null,strength=form?.elements.namedItem("editStrength") as HTMLSelectElement|null,reference=form?.elements.namedItem("referenceAssetId") as HTMLSelectElement|null,duration=form?.elements.namedItem("duration") as HTMLSelectElement|null,resolution=form?.elements.namedItem("resolution") as HTMLSelectElement|null,mode=form?.elements.namedItem("mode") as HTMLSelectElement|null;
- const provider=model?.selectedOptions[0]?.dataset.provider||"",id=model?.value||"",luma=provider==="luma",runwayEdit=provider==="runway"&&getVideoWorkflowOperationOptions("runway",id).some(value=>value.id==="video-to-video");
+ const provider=model?.selectedOptions[0]?.dataset.provider||"",id=model?.value||"",luma=provider==="luma",happyWan=provider==="runway"&&["happywan","happywan_prime"].includes(id),runwayEdit=provider==="runway"&&getVideoWorkflowOperationOptions("runway",id).some(value=>value.id==="video-to-video");
  if(operation){
   const current=operation.value;
   const choices=luma?[["generate","Generate new video"],["edit","Edit existing video"],["reframe","Reframe existing video"]]:runwayEdit?[["generate","Generate new video"],["video-to-video","Edit private source video"]]:[["generate","Generate new video"]];
@@ -2258,7 +2258,7 @@ document.addEventListener("change",e=>{const target=e.target as HTMLInputElement
  if(strength)strength.disabled=!luma||op!=="edit";
  if(reference)reference.disabled=(luma&&op!=="generate")||(runwayEdit&&op==="video-to-video");
  const seedance=provider==="runway"&&id==="seedance2_5"&&op==="video-to-video";
- if(mode)mode.disabled=!seedance;
+ if(mode)mode.disabled=!(seedance||happyWan&&op==="video-to-video");
  if(seedance&&mode&&duration){
   const selectedDuration=duration.value;
   if(mode.value==="edit"){duration.innerHTML='<option value="auto">Auto · source duration</option>';duration.value="auto";duration.disabled=true;}
@@ -2267,7 +2267,19 @@ document.addEventListener("change",e=>{const target=e.target as HTMLInputElement
   if(resolution)resolution.disabled=mode.value!=="reference";
   const aspect=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;
   if(aspect)aspect.disabled=mode.value!=="reference";
- }else if(mode){mode.disabled=true;if(duration)duration.disabled=false;if(resolution)resolution.disabled=false;const aspect=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;if(aspect)aspect.disabled=false;}
+ }else if(happyWan&&mode&&duration){
+  const imageRefs=form?.elements.namedItem("referenceAssetIds") as HTMLSelectElement|null,videoRefs=form?.elements.namedItem("referenceVideoAssetIds") as HTMLSelectElement|null,audioRefs=form?.elements.namedItem("referenceAudioAssetIds") as HTMLSelectElement|null;
+  const singleFrame=Boolean(reference?.value),hasCollections=[imageRefs,videoRefs,audioRefs].some(select=>Boolean(select&&Array.from(select.selectedOptions).length));
+  const controls=form?.querySelector<HTMLElement>("[data-happywan-reference-controls]");if(controls)controls.hidden=false;
+  if(reference)reference.disabled=sourceEdit||hasCollections;
+  if(imageRefs)imageRefs.disabled=singleFrame||op==="video-to-video"&&mode.value==="extend";
+  if(videoRefs)videoRefs.disabled=singleFrame||op==="video-to-video"&&mode.value!=="reference";
+  if(audioRefs)audioRefs.disabled=singleFrame||op==="video-to-video"&&mode.value==="extend";
+  if(mode.value==="edit"&&op==="video-to-video"){duration.innerHTML='<option value="">Use probed source duration</option>';duration.value="";duration.disabled=true;}
+  else{const selected=duration.value;duration.innerHTML=Array.from({length:44},(_,index)=>index+2).map(value=>'<option value="'+value+'">'+value+' seconds</option>').join("");duration.disabled=false;duration.value=selected&&Number(selected)>=2&&Number(selected)<=45?selected:"5";}
+  if(resolution){const selected=resolution.value;resolution.innerHTML=['480p','720p','1080p'].map(value=>'<option value="'+value+'">'+value.toUpperCase()+'</option>').join("");resolution.value=['480p','720p','1080p'].includes(selected)?selected:"720p";resolution.disabled=false;}
+  const aspect=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;if(aspect)aspect.disabled=op==="video-to-video"&&mode.value!=="reference";
+}else if(mode){mode.disabled=true;if(duration)duration.disabled=false;if(resolution)resolution.disabled=false;const aspect=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;if(aspect)aspect.disabled=false;}
  if(provider==="runway"&&id==="kling_4"&&op==="video-to-video"){if(resolution)resolution.disabled=true;const aspect=form?.elements.namedItem("aspectRatio") as HTMLSelectElement|null;if(aspect)aspect.disabled=true;}
  if(duration&&luma&&op==="reframe"){duration.innerHTML=Array.from({length:9},(_,index)=>index+2).map(value=>'<option value="'+value+'">'+value+' seconds</option>').join("");if(!duration.value)duration.value="5";}
  else if(duration&&luma&&op==="edit"){duration.innerHTML='<option value="5">5 seconds</option><option value="10">10 seconds</option>';if(!["5","10"].includes(duration.value))duration.value="5";}
