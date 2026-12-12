@@ -580,3 +580,50 @@ test("Aleph 2.0 editing requires source rights and rejects unsupported clip leng
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,operation:"generate",rightsConfirmed:true}},requestId:"aleph2-no-generate",values:{prompt:"A cinematic product reveal"}}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,durationSeconds:31,rightsConfirmed:true}},requestId:"aleph2-too-long"}),error=>error.code==="VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
 });
+
+test("HappyWan workflow contract supports text and image generation with typed references",()=>{
+ const text=createVideoWorkflowCloudRequest({projectId:"423e4567-e89b-42d3-a456-426614174000",requestId:"happywan-text-1",
+  node:{kind:"video.generate",config:{provider:"runway",model:"happywan",durationSeconds:5,resolution:"720p",aspectRatio:"16:9",
+   referenceAssetIds:["image-1","image-2"],referenceVideoAssetIds:["video-1"],referenceAudioAssetIds:["audio-1"],rightsConfirmed:true}},
+  values:{prompt:"A cinematic landscape"}});
+ assert.equal(text.operation,"text-to-video");
+ assert.equal(text.input.referenceAssetIds.length,2);
+ assert.equal(text.input.referenceVideoAssetIds.length,1);
+ assert.equal(text.input.referenceAudioAssetIds.length,1);
+ assert.equal(text.input.audioMode,"reference");
+ const image=createVideoWorkflowCloudRequest({projectId:"423e4567-e89b-42d3-a456-426614174000",requestId:"happywan-image-1",
+  node:{kind:"video.generate",config:{provider:"runway",model:"happywan_prime",startFrameAssetId:"first-frame",durationSeconds:5,
+   resolution:"1080p",aspectRatio:"16:9",rightsConfirmed:true}},
+  values:{prompt:"Animate this product photograph"}});
+ assert.equal(image.operation,"image-to-video");
+ assert.equal(image.input.startFrameAssetId,"first-frame");
+});
+test("HappyWan workflow contract supports reference, edit and extend source-video modes without leaking edit duration",()=>{
+ const base={projectId:"423e4567-e89b-42d3-a456-426614174000",node:{kind:"video.generate",config:{
+  provider:"runway",model:"happywan",operation:"video-to-video",sourceVideoAssetId:"source-video",rightsConfirmed:true,
+  resolution:"720p",aspectRatio:"16:9"}},values:{prompt:"Transform the source video"}};
+ const reference=createVideoWorkflowCloudRequest({...base,requestId:"happywan-reference",node:{...base.node,config:{...base.node.config,mode:"reference",durationSeconds:5,
+  referenceAssetIds:["image-1"],referenceVideoAssetIds:["video-1"],referenceAudioAssetIds:["audio-1"]}}});
+ assert.equal(reference.input.mode,"reference");
+ assert.equal(reference.input.durationSeconds,5);
+ assert.equal(reference.input.sourceDurationSeconds,undefined);
+ assert.equal(reference.input.referenceVideoAssetIds.length,1);
+ const edit=createVideoWorkflowCloudRequest({...base,requestId:"happywan-edit",node:{...base.node,config:{...base.node.config,mode:"edit",durationSeconds:5,
+  referenceAssetIds:["image-1"],referenceAudioAssetIds:["audio-1"]}}});
+ assert.equal(edit.input.mode,"edit");
+ assert.equal(Object.hasOwn(edit.input,"durationSeconds"),false);
+ assert.equal(edit.input.sourceVideoAssetId,"source-video");
+ const extend=createVideoWorkflowCloudRequest({...base,requestId:"happywan-extend",node:{...base.node,config:{...base.node.config,mode:"extend",durationSeconds:10}}});
+ assert.equal(extend.input.mode,"extend");
+ assert.equal(extend.input.durationSeconds,10);
+});
+test("HappyWan workflow contract fails closed on missing extend duration, invalid mode and forbidden references",()=>{
+ const base={projectId:"423e4567-e89b-42d3-a456-426614174000",requestId:"happywan-invalid",
+  node:{kind:"video.generate",config:{provider:"runway",model:"happywan",operation:"video-to-video",sourceVideoAssetId:"source-video",
+   rightsConfirmed:true,mode:"extend"}},values:{prompt:"Continue"}};
+ assert.throws(()=>createVideoWorkflowCloudRequest(base),/explicit output duration/);
+ assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,mode:"magic",durationSeconds:5}}}),/mode must be/);
+ assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,mode:"extend",durationSeconds:5,referenceAssetIds:["image-1"]}}}),/extend mode accepts no additional references/);
+ assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,mode:"edit",referenceVideoAssetIds:["video-1"]}}}),/edit mode accepts image and audio/);
+ assert.throws(()=>createVideoWorkflowCloudRequest({...base,node:{...base.node,config:{...base.node.config,mode:"reference",durationSeconds:5,rightsConfirmed:false}}}),/Confirm rights/);
+});
