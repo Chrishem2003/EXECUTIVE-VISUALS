@@ -63,3 +63,26 @@ test("selected saved nodes show precise fail-closed runtime capability blockers"
  assert.match(source,/NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY/);
  assert.match(source,/state\.capabilityStatus==="unavailable"/);
 });
+
+test("workflow node creation fails closed until runtime capabilities are verified",()=>{
+ assert.match(source,/if\(state\.capabilityStatus!=="ready"\)/);
+ assert.match(source,/Runtime capability status is still loading/);
+ assert.match(source,/Runtime capability status is unavailable/);
+ assert.match(source,/disabled=!ready/);
+ assert.match(source,/aria-describedby=/);
+ assert.match(source,/WORKFLOW_CAPABILITY_STATUS_PENDING/);
+ assert.match(source,/WORKFLOW_CAPABILITY_STATUS_UNAVAILABLE/);
+});
+test("workflow palette explains unavailable durable adapters across media domains",()=>{
+ for(const code of [
+  "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_TRANSCRIPTION_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_EXPORT_ADAPTER_NOT_REGISTERED",
+  "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"
+ ]) assert.ok(source.includes(code),code+" should have actionable guidance");
+ assert.match(source,/function workflowCapabilityExplanation\(reasonCode:string\)/);
+});
