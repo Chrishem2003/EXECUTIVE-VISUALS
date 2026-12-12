@@ -109,7 +109,7 @@ test("validates the upload receipt before readback and cleans up every rejected 
    return {...result,...receipt,path:receipt.path==="PLACEHOLDER"?path:receipt.path,
     size:receipt.size===1?bytes.byteLength:receipt.size};
   };
-  await assert.rejects(runNeonStorageRoundTrip(f.storage),/upload returned a receipt that does not match/,{message:label});
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),/upload returned a receipt that does not match/,label);
   assert.deepEqual(f.calls.map(call=>call[0]),["readiness","upload","remove"],label);
   assert.equal(f.calls[1][1],f.calls[2][1],label);
  }
