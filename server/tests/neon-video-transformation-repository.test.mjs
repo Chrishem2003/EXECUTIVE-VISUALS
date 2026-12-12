@@ -57,6 +57,12 @@ test("plan reads require exact owner and project scope",async()=>{
  assert.equal(await hidden.get(plan,{ownerId:owner,projectId:project}),null);
 });
 
+test("supports owner-scoped plan reads before the project membership check",async()=>{
+ let values;const repository=createNeonVideoTransformationRepository({pool:{query:async(_sql,args)=>{values=args;return{rows:[{plan:approved}]};}}});
+ assert.deepEqual(await repository.get(plan,{ownerId:owner}),approved);
+ assert.deepEqual(values,[plan,owner,null]);
+});
+
 test("reserves one durable task against the active job lease and replays its persisted state",async()=>{
  const calls=[];const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
   calls.push({sql,values});
