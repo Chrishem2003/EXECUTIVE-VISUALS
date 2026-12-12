@@ -1,6 +1,7 @@
 import { getFalVideoCapabilities } from "./fal-video-gateway.mjs";
 import { getRunwayVideoCapabilities, listRunwayVideoModels } from "./runway-video-gateway.mjs";
 import { listGeminiImageModels } from "./gemini-image-gateway.mjs";
+import { listRunwayNanoBanana3PricingModels } from "./runway-image-pricing.mjs";
 import { parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
 const LOOPBACKS=new Set(["localhost","127.0.0.1","::1","[::1]"]);
 function gatewayState({enabled,configured,url,allowRemote,model,provider,capabilities,id=provider,reasonIfMissing="Set the server-side endpoint and model."}){
@@ -17,10 +18,23 @@ function gatewayState({enabled,configured,url,allowRemote,model,provider,capabil
 export function getProviderCatalog(env=process.env,media={ffmpeg:false,ffprobe:false,aiUpscale:null}){
  const text=gatewayState({enabled:env.AI_GATEWAY_ENABLED==="true",configured:Boolean(env.AI_GATEWAY_URL&&env.AI_GATEWAY_MODEL),url:env.AI_GATEWAY_URL,allowRemote:env.AI_GATEWAY_ALLOW_REMOTE==="true",model:env.AI_GATEWAY_MODEL,provider:"text",capabilities:["text.generate","text.rewrite","text.translate","text.summarize"]});
  const imageProvider=String(env.IMAGE_GATEWAY_PROVIDER||"openai-compatible").toLowerCase();
- const imageFal=imageProvider==="fal",imageGemini=imageProvider==="gemini";
+ const imageFal=imageProvider==="fal",imageGemini=imageProvider==="gemini",imageRunway=imageProvider==="runway";
  const image=gatewayState({enabled:env.IMAGE_GATEWAY_ENABLED==="true",configured:imageGemini?Boolean(env.GEMINI_API_KEY&&env.GEMINI_IMAGE_MODEL):imageFal?Boolean(env.FAL_KEY&&env.FAL_IMAGE_MODEL):Boolean(env.IMAGE_GATEWAY_URL&&env.IMAGE_GATEWAY_MODEL),url:imageGemini?"https://generativelanguage.googleapis.com":imageFal?"https://queue.fal.run":env.IMAGE_GATEWAY_URL,id:"image",allowRemote:env.IMAGE_GATEWAY_ALLOW_REMOTE==="true",model:imageGemini?env.GEMINI_IMAGE_MODEL:imageFal?env.FAL_IMAGE_MODEL:env.IMAGE_GATEWAY_MODEL,provider:imageGemini?"gemini":"image",capabilities:["image.generate"],reasonIfMissing:imageGemini?"Set GEMINI_API_KEY and GEMINI_IMAGE_MODEL on the server.":imageFal?"Set FAL_KEY and FAL_IMAGE_MODEL on the server.":"Set the server-side image gateway URL and model."});
- if(!imageFal&&!imageGemini&&imageProvider!=="openai-compatible"){image.status="needs_configuration";image.configured=false;image.reason="Choose a supported server-side image provider before enabling image generation.";}
- image.availableModels=imageGemini?listGeminiImageModels():[];
+ if(imageRunway){
+  image.provider="runway";
+  image.enabled=false;
+  image.configured=false;
+  image.remote=true;
+  image.model="nano_banana_3";
+  image.status="disabled";
+  image.reason="Nano Banana 3 pricing and capability metadata are verified, but its Runway image execution adapter, durable job lifecycle, private output ingestion and actual-cost settlement are not integrated. Provider execution remains disabled.";
+  image.capabilities=[];
+  image.credentialsConfigured=Boolean(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET);
+ }
+ if(!imageFal&&!imageGemini&&!imageRunway&&imageProvider!=="openai-compatible"){image.status="needs_configuration";image.configured=false;image.reason="Choose a supported server-side image provider before enabling image generation.";}
+ image.availableModels=imageRunway?listRunwayNanoBanana3PricingModels().map(model=>({
+  ...model,label:"Nano Banana 3",readiness:"adapter_required",available:false,executionVerified:false,reason:image.reason
+ })):imageGemini?listGeminiImageModels():[];
  const videoProvider=String(env.VIDEO_GATEWAY_PROVIDER||"fal").toLowerCase();
  const runwayAllowlist=String(env.RUNWAY_VIDEO_MODELS||env.RUNWAY_VIDEO_MODEL||"").split(",").map(value=>value.trim()).filter(Boolean);
  const runwayApiKeyConfigured=Boolean(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET);
