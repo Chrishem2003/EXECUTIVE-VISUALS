@@ -10,6 +10,7 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
+import { createWorkflowLifecycleRepository } from "./workflow-lifecycle-repository-contract.mjs";
 import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financial-quote-service.mjs";
 import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
@@ -204,6 +205,9 @@ export async function createNeonStagingRuntime({
     if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
     if (workflowProviderEvidenceResolver !== null && typeof quoteCustomerCredits !== "function") throw new Error("Provider-evidence settlement requires the shared server-side customer-credit policy.");
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
+    // One facade composes atomic run admission and the lease-fenced queue.
+    // API and worker coordinators share the same native adapter method contract.
+    const workflowLifecycle = createWorkflowLifecycleRepository({executionRepository:workflowExecutions,queue});
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const workflowProviderOperations = createNeonWorkflowProviderOperationRepository({ pool });
     if (createWorkflowMediaAdapter !== null && typeof createWorkflowMediaAdapter !== "function") throw new Error("Workflow media adapter factory must be a function.");
@@ -569,7 +573,7 @@ export async function createNeonStagingRuntime({
       : null);
     const workflowExecutionApplication = typeof workflowAuthorizeProjectWrite === "function"
       ? createNeonWorkflowExecutionApplication({
-          repository: workflowExecutions,
+          repository: workflowLifecycle,
           quoteWorkflow: resolvedWorkflowQuoteService,
           authorizeProjectWrite: workflowAuthorizeProjectWrite,
           authorizeProjectRead: workflowAuthorizeProjectRead || workflowAuthorizeProjectWrite,
@@ -615,7 +619,7 @@ export async function createNeonStagingRuntime({
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
-        env, queue, repository: workflowExecutions, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, qualityAdapter: resolvedWorkflowQualityAdapter, timelineAdapter: resolvedWorkflowTimelineAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
+        env, queue:workflowLifecycle, repository:workflowLifecycle, storage, audioAdapter: resolvedWorkflowAudioAdapter, mediaAdapter: resolvedWorkflowMediaAdapter, qualityAdapter: resolvedWorkflowQualityAdapter, timelineAdapter: resolvedWorkflowTimelineAdapter, videoAdapter: workflowVideoAdapter, translationAdapter: workflowTranslationAdapterReady ? resolvedWorkflowTranslationAdapter : null, imageAdapter: resolvedWorkflowImageAdapter,
         workerAdapters, workerId, quoteCustomerCredits, workflowWorkspaceContext:resolvedWorkflowWorkspaceContext,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
         videoApprovals, workflowAssets, workflowProviderOperations, workflowDubbingRepository,
@@ -629,7 +633,7 @@ export async function createNeonStagingRuntime({
     }
     const workflowWorker = workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor === "function"
       ? createNeonWorkflowWorker({
-          workerId, queue, repository: workflowExecutions, authorizeJob: workerAuthorizeJob,
+          workerId, queue:workflowLifecycle, repository:workflowLifecycle, authorizeJob: workerAuthorizeJob,
           executeNode: resolvedWorkflowNodeExecutor, resolveFinancialSettlement: resolvedWorkflowSettlementResolver,
           leaseSeconds: workflowWorkerProcessOptions.leaseSeconds || 90,
           heartbeatIntervalMs: workflowWorkerProcessOptions.heartbeatIntervalMs || 15000
@@ -854,6 +858,7 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       videoApprovals,
       workflowExecutions,
+      workflowLifecycle,
       workflowAssets,
       workflowAssetUploads,
       workflowDubbingRepository,
