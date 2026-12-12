@@ -60,12 +60,19 @@ const ratioFor=(model,ratio,resolution)=>{
   return maps[model]?.[ratio]||"";
 };
 export function listRunwayVideoModels(){
-  return Object.entries(MODEL_PROFILES).map(([id,profile])=>({
-    id,label:profile.label,minDurationSeconds:profile.minDurationSeconds,
-    maxDurationSeconds:profile.maxDurationSeconds,aspectRatios:[...profile.aspectRatios],
-    resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
-    readiness:"adapter-supported; credentials and remote opt-in required"
-  }));
+  return Object.entries(MODEL_PROFILES).map(([id,profile])=>{
+    const capabilities=getRunwayVideoCapabilities(id);
+    return {
+      id,label:profile.label,minDurationSeconds:profile.minDurationSeconds,
+      maxDurationSeconds:profile.maxDurationSeconds,aspectRatios:[...profile.aspectRatios],
+      resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
+      videoToVideo:capabilities.videoToVideo,referenceImages:capabilities.referenceImages,
+      referenceVideos:capabilities.referenceVideos,referenceAudio:capabilities.referenceAudio,
+      maxReferenceImages:capabilities.maxReferenceImages,maxReferenceVideos:capabilities.maxReferenceVideos,
+      maxReferenceAudio:capabilities.maxReferenceAudio,audioModes:[...capabilities.audioModes],
+      readiness:"adapter-supported; credentials and remote opt-in required"
+    };
+  });
 }
 export function getRunwayVideoCapabilities(model=process.env.RUNWAY_VIDEO_MODEL||""){
   const id=String(model||"").trim(),profile=MODEL_PROFILES[id],happyWan=["happywan","happywan_prime"].includes(id);
