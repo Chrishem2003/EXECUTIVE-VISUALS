@@ -51,7 +51,7 @@ function nodePosition(index:number){return {x:30+(index%3)*300,y:30+Math.floor(i
 function addNode(definition:keyof typeof palette){
  if(!state.graph)return;
  const spec=palette[definition],capability=state.nodeCapabilities?.[spec.kind];
- if(state.capabilityStatus==="ready"&&capability?.ready!==true){state.message=capability?.reasonCode||"This node is not currently executable by the durable Neon worker.";paint();return;}
+ if(state.capabilityStatus!=="ready"){state.message=state.capabilityStatus==="unavailable"?"Runtime capability status is unavailable. Refresh the workflow before adding nodes.":"Runtime capability status is still loading. Wait for readiness verification before adding nodes.";paint();return;}if(capability?.ready!==true){state.message=capability?.reasonCode||"This node is not currently executable by the durable Neon worker.";paint();return;}
  const id=crypto.randomUUID();
  const defaultConfig=definition==="video"?{provider:"runway",model:"model-router",durationSeconds:5,aspectRatio:"16:9"}:definition==="videoTranslate"?{provider:"heygen",model:"video-translation",mode:"speed",targetLanguages:[]}:definition==="audioSpeech"?{modelId:"eleven_multilingual_v2",outputFormat:"mp3_44100_128"}:definition==="audioSfx"?{modelId:"eleven_text_to_sound_v3",durationSeconds:5,promptInfluence:0.3,loop:false,outputFormat:"mp3_44100_128"}:definition==="audioDubbing"?{modelId:"dubbing_v2"}:definition==="audioClean"?{noiseFloor:-25,targetLufs:-16}:definition==="audioMaster"?{targetLufs:-16,targetLra:11,truePeakDbtp:-1.5}:definition==="replaceAudio"?{sourceRightsConfirmed:false}:{};
  const node:WorkflowNode={id,kind:spec.kind,label:spec.label,inputs:spec.inputs.map(x=>({...x})),outputs:spec.outputs.map(x=>({...x})),config:defaultConfig,position:nodePosition(state.graph.nodes.length)};
@@ -197,30 +197,58 @@ function renderVideoCostEstimate(){
  const breakdown=quote.breakdown||{video:0,audio:0,references:0,minimumApplied:0};
  return '<section class="wf-cost-estimate"><div class="wf-cost-heading"><b>Estimated generation cost</b><strong>'+esc(Number(quote.amount||0).toFixed(4))+' '+esc(quote.currency||"")+'</strong></div><p>'+esc(quote.provider||"")+' · '+esc(quote.model||"")+' · '+esc(String(quote.billableSeconds||0))+' billable seconds</p><dl><div><dt>Video</dt><dd>'+esc(breakdown.video.toFixed(4))+'</dd></div><div><dt>Audio</dt><dd>'+esc(breakdown.audio.toFixed(4))+'</dd></div><div><dt>References</dt><dd>'+esc(breakdown.references.toFixed(4))+'</dd></div><div><dt>Minimum applied</dt><dd>'+esc(breakdown.minimumApplied.toFixed(4))+'</dd></div></dl><small>Source: <a href="'+esc(quote.pricing?.sourceUrl||"#")+'" target="_blank" rel="noopener noreferrer">pricing schedule</a> · observed '+esc(quote.pricing?.observedAt||"")+' · expires '+esc(quote.pricing?.expiresAt||"")+'</small><p class="wf-cost-disclaimer">'+esc(quote.disclaimer||"Estimate only; the provider invoice is authoritative.")+'</p></section>';
 }
+function workflowCapabilityExplanation(reasonCode:string){
+ const guidance:Record<string,string>={
+  WORKFLOW_CAPABILITY_STATUS_PENDING:"Checking durable runtime readiness. Wait for verification before adding this node.",
+  WORKFLOW_CAPABILITY_STATUS_UNAVAILABLE:"Runtime readiness could not be verified. Refresh the workflow; node creation remains disabled.",
+  WORKFLOW_NODE_CAPABILITY_NOT_REGISTERED:"This node type is not registered for durable execution.",
+  WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED:"The audio execution adapter is not registered in the canonical runtime.",
+  WORKFLOW_AUDIO_ADAPTER_NOT_READY:"The governed audio adapter is not ready. No provider request was made.",
+  NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY:"The durable provider-operation journal is unavailable. Provider submission remains disabled.",
+  NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY:"The private asset registry is unavailable. Project-scoped media cannot be safely resolved.",
+  NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY:"Private object storage is not ready. Generated media cannot be safely published and verified.",
+  WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED:"The video execution adapter is not registered in the canonical runtime.",
+  WORKFLOW_VIDEO_ADAPTER_NOT_READY:"The governed video adapter is not ready. No provider request was made.",
+  WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED:"The video translation adapter is not registered in the canonical runtime.",
+  WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY:"The governed video translation adapter is not ready. No provider request was made.",
+  WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED:"The image execution adapter is not registered in the canonical runtime.",
+  WORKFLOW_IMAGE_ADAPTER_NOT_READY:"The governed image adapter is not ready. No provider request was made.",
+  WORKFLOW_LLM_ADAPTER_NOT_REGISTERED:"The language-model adapter is not registered for durable execution.",
+  WORKFLOW_TRANSCRIPTION_ADAPTER_NOT_REGISTERED:"The transcription adapter is not registered for durable execution.",
+  WORKFLOW_TRANSLATION_ADAPTER_NOT_REGISTERED:"The text translation adapter is not registered for durable execution.",
+  WORKFLOW_CAPTION_ADAPTER_NOT_REGISTERED:"The caption adapter is not registered for durable execution.",
+  WORKFLOW_FRAME_EXTRACTION_ADAPTER_NOT_REGISTERED:"The frame extraction adapter is not registered for durable execution.",
+  WORKFLOW_AUDIO_EXTRACTION_ADAPTER_NOT_REGISTERED:"The audio extraction adapter is not registered for durable execution.",
+  WORKFLOW_AUDIO_CLEANUP_ADAPTER_NOT_REGISTERED:"The audio cleanup adapter is not registered for durable execution.",
+  WORKFLOW_AUDIO_MASTERING_ADAPTER_NOT_REGISTERED:"The audio mastering adapter is not registered for durable execution.",
+  WORKFLOW_AUDIO_REPLACEMENT_ADAPTER_NOT_REGISTERED:"The audio replacement adapter is not registered for durable execution.",
+  WORKFLOW_TRANSCODE_ADAPTER_NOT_REGISTERED:"The media conversion adapter is not registered for durable execution.",
+  WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED:"The timeline rendering adapter is not registered for durable execution.",
+  WORKFLOW_UPSCALE_ADAPTER_NOT_REGISTERED:"The upscaling adapter is not registered for durable execution.",
+  WORKFLOW_QUALITY_GATE_ADAPTER_NOT_REGISTERED:"The quality-control adapter is not registered for durable execution.",
+  WORKFLOW_EXPORT_ADAPTER_NOT_REGISTERED:"The export adapter is not registered for durable execution.",
+  WORKFLOW_ASSET_ADAPTER_NOT_READY:"Private project asset resolution is not configured in this runtime.",
+  WORKFLOW_WORKSPACE_CONTEXT_NOT_READY:"Project workspace authorization context is not configured in this runtime."
+ };
+ return guidance[reasonCode]||"The durable runtime has not confirmed this node's dependencies. No execution job will be queued.";
+}
 function renderSelectedNodeCapability(selected:WorkflowNode|undefined){
  if(!selected)return "";
  if(state.capabilityStatus==="unavailable"){
-  return '<p class="wf-capability-note" role="status">Runtime capability status is unavailable. This node remains fail-closed; the server will reject unsupported work before queueing.</p>';
+  return '<p class="wf-capability-note" role="status">Runtime capability status is unavailable. This node remains fail-closed; refresh before adding or executing workflow nodes.</p>';
  }
- if(state.capabilityStatus!=="ready")return "";
+ if(state.capabilityStatus!=="ready")return '<p class="wf-capability-note" role="status">Checking durable runtime readiness. Node creation remains disabled until verification completes.</p>';
  const capability=state.nodeCapabilities?.[selected.kind];
  if(capability?.ready===true)return "";
  const reasonCode=String(capability?.reasonCode||"WORKFLOW_NODE_CAPABILITY_NOT_REGISTERED").slice(0,100);
- const guidance:Record<string,string>={
-  WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED:"The audio execution adapter is not registered in the canonical runtime.",
-  NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY:"The durable provider-operation journal is unavailable. Audio submission remains disabled until operation tracking is ready.",
-  NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY:"The private asset registry is unavailable. Project-scoped media cannot be safely resolved.",
-  NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY:"Private object storage is not ready. Generated media cannot be safely published and verified."
- };
- const explanation=guidance[reasonCode]||"The durable runtime has not confirmed this node's dependencies. No execution job will be queued.";
- return '<p class="wf-capability-note" role="status"><b>Execution blocked · '+esc(reasonCode)+'</b><br>'+esc(explanation)+'</p>';
+ return '<p class="wf-capability-note" role="status"><b>Execution blocked · '+esc(reasonCode)+'</b><br>'+esc(workflowCapabilityExplanation(reasonCode))+'</p>';
 }
 export function renderWorkflowWorkspace(){
  const nodes=state.graph?.nodes||[];
  const selected=nodes.find(n=>n.id===state.selectedNode)||nodes[0];
  return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
  (state.message?'<div class="notice">'+esc(state.message)+'</div>':'')+
- '<div class="wf-layout"><aside class="panel wf-palette"><div class="eyebrow">NODE PALETTE</div><h3>Build a workflow</h3><p>Drag nodes into the canvas, position them, then connect typed ports.</p>'+(state.capabilityStatus==="unavailable"?'<p class="wf-capability-note" role="status">Runtime capabilities could not be loaded. The server will still reject unsupported nodes before queueing.</p>':state.capabilityStatus==="ready"?'<p class="wf-capability-note">Only verified durable node types are enabled. Other adapters remain unavailable.</p>':"")+Object.entries(palette).map(([key,value])=>{const capability=state.nodeCapabilities?.[value.kind],disabled=state.capabilityStatus==="ready"&&capability?.ready!==true;return '<button data-wf-add="'+key+'" '+(disabled?'disabled aria-disabled="true" title="'+esc(capability?.reasonCode||"Not registered for durable execution")+'"':"")+'>＋ '+esc(value.label)+(disabled?' · NOT READY':"")+'</button>';}).join("")+'</aside>'+
+ '<div class="wf-layout"><aside class="panel wf-palette"><div class="eyebrow">NODE PALETTE</div><h3>Build a workflow</h3><p>Drag nodes into the canvas, position them, then connect typed ports.</p>'+(state.capabilityStatus==="unavailable"?'<p class="wf-capability-note" role="status">Runtime capabilities could not be loaded. The server will still reject unsupported nodes before queueing.</p>':state.capabilityStatus==="ready"?'<p class="wf-capability-note">Only verified durable node types are enabled. Other adapters remain unavailable.</p>':"")+Object.entries(palette).map(([key,value])=>{const capability=state.nodeCapabilities?.[value.kind],ready=state.capabilityStatus==="ready"&&capability?.ready===true,disabled=!ready,reasonCode=state.capabilityStatus==="unavailable"?"WORKFLOW_CAPABILITY_STATUS_UNAVAILABLE":state.capabilityStatus!=="ready"?"WORKFLOW_CAPABILITY_STATUS_PENDING":String(capability?.reasonCode||"WORKFLOW_NODE_CAPABILITY_NOT_REGISTERED").slice(0,100),descriptionId="wf-capability-"+key;return '<div class="wf-palette-node"><button data-wf-add="'+key+'" '+(disabled?'disabled aria-disabled="true" aria-describedby="'+esc(descriptionId)+'" title="'+esc(reasonCode)+'"':"")+'>＋ '+esc(value.label)+(disabled?' · NOT READY':"")+'</button>'+(disabled?'<small class="wf-capability-note" id="'+esc(descriptionId)+'" role="note">'+esc(workflowCapabilityExplanation(reasonCode))+"</small>":"")+"</div>";}).join("")+'</aside>'+
  '<section class="panel wf-main"><div class="wf-canvas-heading"><div><div class="eyebrow">VISUAL NODE GRAPH</div><h3>'+(state.graph?esc(state.graph.name||"Untitled workflow"):"Workflow")+'</h3></div><span>'+nodes.length+' nodes · '+(state.graph?.edges.length||0)+' connections</span></div>'+renderCanvas()+
  '<div class="wf-connection"><div class="eyebrow">CONNECT NODES</div><form id="wf-connect-form"><label>Source node</label><select name="sourceNode">'+options(nodes.map(n=>({id:n.id,label:n.label+" · "+n.id.slice(0,6)})))+'</select><label>Output port</label><select name="sourcePort">'+portOptions(nodes[0],"outputs")+'</select><label>Target node</label><select name="targetNode">'+options(nodes.map(n=>({id:n.id,label:n.label+" · "+n.id.slice(0,6)})))+'</select><label>Input port</label><select name="targetPort">'+portOptions(nodes[0],"inputs")+'</select><button class="secondary">＋ Connect ports</button></form><div class="wf-edge-list">'+renderEdges()+'</div></div></section>'+
  '<aside class="panel wf-inspector"><div class="eyebrow">NODE INSPECTOR</div><h3>Configuration</h3>'+renderSelectedNodeCapability(selected)+(selected?'<form id="wf-config-form"><input type="hidden" name="nodeId" value="'+esc(selected.id)+'"><label>Node label</label><input name="label" value="'+esc(selected.label)+'" maxlength="120">'+(selected.kind==="voice.translate"?'<label>Target language</label><input name="targetLanguage" maxlength="48" value="'+esc(selected.config.targetLanguage||"")+'" placeholder="e.g. Lango, English, Swahili" required>':"")+(selected.kind==="video.replace-audio"?'<label class="check-label"><input type="checkbox" name="sourceRightsConfirmed" '+(selected.config.sourceRightsConfirmed===true?'checked':'')+'> I confirm I have the necessary rights to use both media assets.</label>':"")+renderUploadAssetField(selected)+'<label>Node configuration (JSON)</label><textarea name="config" rows="9">'+esc(JSON.stringify(selected.config,null,2))+'</textarea>'+(selected.kind==="video.generate"?renderVideoWorkflowConfig(selected):selected.kind==="video.translate"?renderVideoTranslationConfig(selected):selected.kind==="audio.speech.generate"?renderElevenLabsSpeechConfig(selected):selected.kind==="audio.sound_effect.generate"?renderElevenLabsSoundEffectConfig(selected):selected.kind==="audio.dubbing.create"?renderElevenLabsDubbingConfig(selected):selected.kind==="image.generate"?'<p>Reference-conditioned image generation: optionally connect one private JPEG, PNG or WebP asset to Reference. Set FAL_IMAGE_REFERENCE_FIELD only to the exact field documented by the configured model. For saved shot continuity, add a shotId to node configuration.</p>':"")+'<button class="secondary">Apply configuration</button>'+(selected.kind==="video.generate"?'<button type="button" class="secondary" data-wf-action="estimate-cost">Estimate generation cost</button>':"")+'</form>'+(selected.kind==="video.generate"?renderVideoCostEstimate():""):'<div class="empty">Select a node to configure it.</div>')+
