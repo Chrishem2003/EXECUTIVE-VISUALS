@@ -138,3 +138,42 @@ test("bounded drain enforces its limit and stops after the configured claim budg
  assert.equal(result.claimed,1);assert.equal(result.limitReached,true);assert.equal(claims,1);
  await assert.rejects(()=>worker.drainPending({maxEvents:101}),/integer from 1 to 100/);
 });
+
+
+test("bounded drain stops immediately after a lost claim lease",async()=>{
+ const events=[claimed,{...claimed,id:"55555555-5555-4555-8555-555555555555"}];
+ const calls={claims:0,finishes:0};
+ const repository={
+  claimWebhook:async()=>{calls.claims++;return events.shift()||null;},
+  renewWebhook:async()=>false,
+  finishWebhook:async()=>{calls.finishes++;return true;}
+ };
+ const audioAdapter={provider:"elevenlabs",
+  completeDubbing:async input=>{input.onLease({providerProjectId:input.projectId,providerLanguageId:input.languageId,ownerId:input.ownerId,projectScopeId:input.projectScopeId,workerId:"worker-drain",claimToken,leaseSeconds:90});return new Promise(resolve=>setTimeout(()=>resolve({status:"completed",settled:true}),1100));},
+  renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-drain",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ const result=await worker.drainPending({maxEvents:5});
+ assert.equal(result.claimed,1);
+ assert.equal(result.results[0].status,"lease_lost");
+ assert.equal(calls.claims,1);
+ assert.equal(calls.finishes,0);
+ assert.equal(result.limitReached,false);
+});
+
+test("bounded drain records retry and reconciliation outcomes without treating them as idle",async()=>{
+ const events=[claimed,{...claimed,id:"55555555-5555-4555-8555-555555555555",claimToken:"66666666-6666-4666-8666-666666666666",attemptCount:6}];
+ const outcomes=[{status:"processing"},{status:"failed",financialState:"reconciliation_required"}];
+ const calls={claims:0,finishes:[]};
+ const repository={
+  claimWebhook:async()=>{calls.claims++;return events.shift()||null;},
+  renewWebhook:async()=>true,
+  finishWebhook:async input=>{calls.finishes.push(input);return true;}
+ };
+ const audioAdapter={provider:"elevenlabs",completeDubbing:async()=>outcomes.shift(),renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-drain",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ const result=await worker.drainPending({maxEvents:5});
+ assert.equal(result.claimed,2);
+ assert.deepEqual(result.results.map(item=>item.status),["queued","reconciliation_required"]);
+ assert.deepEqual(calls.finishes.map(item=>item.state),["queued","reconciliation_required"]);
+ assert.equal(result.limitReached,false);
+});
