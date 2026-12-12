@@ -218,3 +218,26 @@ test("bounded drain does not report its event budget as exhausted when the final
  assert.equal(calls.claims,1);
  assert.equal(calls.finishes,0);
 });
+test("worker reports a fenced inbox finalization rejection as lease loss",async()=>{
+ const calls={finish:0,claims:0};
+ const repository={
+  claimWebhook:async()=>{calls.claims++;return claimed;},
+  renewWebhook:async()=>true,
+  finishWebhook:async()=>{calls.finish++;throw Object.assign(new Error("Dubbing webhook inbox completion lost its claim lease."),{code:"WORKFLOW_DUBBING_WEBHOOK_LEASE_LOST"});}
+ };
+ const audioAdapter={provider:"elevenlabs",completeDubbing:async()=>({status:"completed",settled:true}),renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-1",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ const result=await worker.runCycle();
+ assert.equal(result.claimed,true);
+ assert.equal(result.finished,false);
+ assert.equal(result.status,"lease_lost");
+ assert.equal(calls.finish,1);
+ assert.equal(calls.claims,1);
+});
+
+test("worker still surfaces unexpected inbox finalization failures",async()=>{
+ const repository={claimWebhook:async()=>claimed,renewWebhook:async()=>true,finishWebhook:async()=>{throw Object.assign(new Error("database unavailable"),{code:"NEON_UNAVAILABLE"});}};
+ const audioAdapter={provider:"elevenlabs",completeDubbing:async()=>({status:"completed",settled:true}),renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-1",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ await assert.rejects(()=>worker.runCycle(),e=>e.code==="NEON_UNAVAILABLE");
+});
