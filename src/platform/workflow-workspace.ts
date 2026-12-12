@@ -492,6 +492,7 @@ document.addEventListener("submit",event=>{
    if(sourceVideoAssetId)throw new Error("Clear the source-video asset when generating from text or a first frame.");
    if(startFrameAssetId&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use the first-frame image before saving.");
    if(startFrameAssetId)config.startFrameAssetId=startFrameAssetId;else delete config.startFrameAssetId;
+   if(model==="happywan"||model==="happywan_prime")delete config.mode;
    delete config.sourceVideoAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
   }
   if(model==="seedance2_5"&&data.get("videoDraft")==="on"){
