@@ -284,7 +284,7 @@ test("dubbing completion privately ingests final audio and settles the exact add
  let registeredLease=null;
  const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-test",onLease:lease=>{registeredLease=lease;}});
  assert.equal(result.status,"completed");assert.equal(result.assetId,"private-asset-1");assert.equal(result.settled,true);
- assert.equal(calls.completionClaims.length,1);assert.equal(calls.completionClaims[0].workerId,"dubbing-worker-test");assert.equal(registeredLease.claimToken,"523e4567-e89b-42d3-a456-426614174000");assert.equal(calls.ingest[0].operation,"dubbing.complete");assert.match(calls.ingest[0].idempotencyKey,/^elevenlabs:dubbing:output:/);assert.equal(calls.checkpoints.length,1);assert.equal(calls.checkpoints[0].assetId,"private-asset-1");
+ assert.equal(calls.completionClaims.length,1);assert.equal(calls.completionClaims[0].workerId,"dubbing-worker-test");assert.equal(registeredLease.claimToken,"523e4567-e89b-42d3-a456-426614174000");assert.equal(calls.ingest[0].operation,"dubbing.complete");assert.equal(calls.ingest[0].ownerId,ownerId);assert.equal(calls.ingest[0].projectId,projectId);assert.equal(calls.ingest[0].mimeType,"audio/wav");assert.equal(calls.ingest[0].filename,"dubbed-fr.wav");assert.match(calls.ingest[0].idempotencyKey,/^elevenlabs:dubbing:output:/);assert.equal(calls.checkpoints.length,1);assert.equal(calls.checkpoints[0].assetId,"private-asset-1");
  assert.equal(calls.settle[0].operation,"dubbing.language.create");assert.equal(calls.states.at(-1).state,"completed");assert.equal(calls.states.at(-1).workerId,"dubbing-worker-test");assert.equal(calls.settle[0].idempotencyKey,"elevenlabs:dubbing:settlement:reservation-1");
 });
 
@@ -348,4 +348,45 @@ test("dubbing completion does not call ElevenLabs while another worker owns an u
  assert.equal(calls.provider.length,0);
  assert.equal(calls.ingest.length,0);
  assert.equal(calls.settle.length,0);
+});
+
+
+test("Dubbing v2 FLAC output is preserved as FLAC instead of being mislabeled WAV",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  if(String(url).includes("storage.googleapis.com"))return{ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};
+  if(String(url).includes("/language/"))return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"completed",target_language:"fr-CA",revision:3,output_revision:3,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.flac?signature=temporary"}})};
+  return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"ready"})};
+ }});
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-flac"});
+ assert.equal(result.status,"completed");
+ assert.equal(calls.ingest[0].mimeType,"audio/flac");
+ assert.equal(calls.ingest[0].filename,"dubbed-fr-CA.flac");
+ assert.equal(calls.ingest[0].metadata.targetLanguage,"fr-CA");
+});
+
+test("Dubbing completion refuses stale provider output revisions before downloading or ingesting",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  if(String(url).includes("/language/"))return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"completed",target_language:"fr",revision:4,output_revision:3,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/stale.flac"}})};
+  return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"ready"})};
+ }});
+ const result=await adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-stale"});
+ assert.equal(result.status,"stale");
+ assert.equal(result.revision,4);
+ assert.equal(result.outputRevision,3);
+ assert.equal(calls.provider.filter(call=>String(call.url).includes("storage.googleapis.com")).length,0);
+ assert.equal(calls.ingest.length,0);
+ assert.equal(calls.settle.length,0);
+});
+
+test("Dubbing completion rejects unsupported output extensions before private download",async()=>{
+ const {adapter,calls}=harness({fetchImpl:async(url,options={})=>{
+  calls.provider.push({url,method:options.method});
+  if(String(url).includes("/language/"))return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"completed",target_language:"fr",revision:1,output_revision:1,outputs:{lossless_audio:"https://storage.googleapis.com/dubbing/output.mp3"}})};
+  return{ok:true,status:200,headers:{get:()=>null},json:async()=>({status:"ready"})};
+ }});
+ await assert.rejects(adapter.completeDubbing({projectId:"proj_123456",languageId:"lang_123456",ownerId,projectScopeId:projectId,workerId:"dubbing-worker-unsupported"}),{code:"ELEVENLABS_OUTPUT_FORMAT_UNSUPPORTED"});
+ assert.equal(calls.provider.filter(call=>String(call.url).includes("storage.googleapis.com")).length,0);
+ assert.equal(calls.ingest.length,0);
 });
