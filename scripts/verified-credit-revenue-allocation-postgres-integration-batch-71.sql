@@ -98,8 +98,8 @@ begin
     v_pending_reservation,100,
     '{"provider":"runway","evidenceType":"provider_invoice","evidenceId":"batch71-pending-job-invoice"}'
   );
-  -- Pin the paid job's settlement and allocation to November so the report
-  -- is deterministic regardless of the CI execution date.
+  -- Pin the paid job's settlement and allocation to November so the November report
+  -- exercises a deterministic reporting period independent of CI execution date.
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-11-22T00:00:00Z' where id=v_paid_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
