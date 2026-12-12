@@ -6,6 +6,9 @@ const baseEnv = {
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
   NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  CLOUD_VIDEO_WORKER_ENABLED: "true",
+  VIDEO_GATEWAY_ENABLED: "true",
+  VIDEO_GATEWAY_ALLOW_REMOTE: "true",
   NEON_CUSTOMER_CREDITS_PER_USD: "100"
 };
 const provider = {
@@ -71,7 +74,7 @@ test("fails closed and closes the runtime when staging readiness is incomplete",
         async close() { closed++; }
       };
     }
-  }), /PostgreSQL, financial ledger, queue and private storage/);
+  }), /Neon video worker startup blocked/);
   assert.equal(closed, 1);
 });
 
@@ -84,4 +87,120 @@ test("validates worker polling and recovery limits before starting", async () =>
     async createRuntime() { runtimeCreated = true; return {}; }
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
+});
+
+test("starts a workflow-only worker with Supabase project authorization and workspace context",async()=>{
+ const proc=processStub();let received,workflowStarted=0,videoStarted=0,providerCalls=0,closed=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"workflow-worker-test",fetchImpl:async()=>{throw new Error("No project access request should occur during startup.");},
+  createProviderAdapters(){providerCalls++;throw new Error("Video adapters must not be created for a workflow-only worker.");},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){workflowStarted++;return{started:true};},
+   async startVideoWorker(){videoStarted++;return{started:true};},
+   async close(){closed++;}
+  };}
+ });
+ assert.equal(providerCalls,0);assert.equal(workflowStarted,1);assert.equal(videoStarted,0);
+ assert.equal(received.workerAdapters,null);assert.equal(received.workerId,"workflow-worker-test");
+ assert.equal(typeof received.workerAuthorizeJob,"function");
+ assert.equal(typeof received.workflowAuthorizeProjectWrite,"function");
+ assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
+ assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
+ assert.equal(typeof received.workflowWorkspaceContext,"function");
+ await worker.close();assert.equal(closed,1);
+});
+
+test("workflow-only worker forwards configured providers to durable workflow execution without starting legacy queue",async()=>{
+ const proc=processStub();let received,providerArgs,workflowStarted=0,videoStarted=0,dubbingWebhookStarted=0,closed=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  GOOGLE_VEO_VIDEO_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
+  CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",
+  SUPABASE_SECRET_KEY:"sb_secret_test",ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",
+  ELEVENLABS_API_KEY:"test-only-never-submitted",ELEVENLABS_DUBBING_WEBHOOK_SECRET:"test-webhook-secret-123456",
+  ELEVENLABS_DUBBING_WEBHOOK_IDS:"workspace-webhook-1"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"workflow-video-worker-test",
+  fetchImpl:async()=>{throw new Error("provider and project composition must not make network calls at startup");},
+  createProviderAdapters(args){providerArgs=args;return provider;},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,
+    privateStorageReady:true,assetRegistryReady:true,dispatchReady:true,dubbingLifecycleReady:true,dubbingWebhookWorkerEnabled:true}};},
+   async startWorkflowWorker(){workflowStarted++;return{started:true};},
+   async startDubbingWebhookWorker(){dubbingWebhookStarted++;return{started:true};},
+   async startVideoWorker(){videoStarted++;return{started:true};},
+   async close(){closed++;}
+  };}
+ });
+ assert.equal(providerArgs.workflowOnly,true);
+ assert.equal(received.workerAdapters,null);
+ assert.deepEqual(received.workflowVideoAdapters,provider.adapters);
+ assert.equal(received.storage,provider.storage);
+ assert.equal(typeof received.workflowVideoAuthorizeJob,"function");
+ assert.equal(typeof received.workflowAudioAdapterOptions,"function");
+ assert.equal(received.workflowDubbingWebhookWorkerEnabled,true);
+ assert.equal(received.workflowDubbingWebhookWorkerId,"workflow-video-worker-test-elevenlabs-dubbing");
+ assert.equal(workflowStarted,1);assert.equal(videoStarted,0);assert.equal(dubbingWebhookStarted,1);
+ await worker.close();assert.equal(closed,1);
+});
+
+test("workflow-only worker refuses to start without canonical Supabase workflow configuration",async()=>{
+ let runtimeCreated=false;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"false",AUTH_MODE:"supabase",
+  SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ await assert.rejects(startNeonStagingWorkerProcess({env,processRef:null,async createRuntime(){runtimeCreated=true;return{};}}),
+  /canonical workflow definitions/);
+ assert.equal(runtimeCreated,false);
+});
+
+test("workflow worker startup remains blocked until financial and dispatch readiness pass",async()=>{
+ let closed=0,started=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ await assert.rejects(startNeonStagingWorkerProcess({env,processRef:null,fetchImpl:async()=>{throw new Error("unexpected fetch");},
+  async createRuntime(){return{async checkReadiness(){return{workflowExecution:{runtimeReady:true,storageReady:true,assetRegistryReady:true,dispatchReady:false}};},
+   async startWorkflowWorker(){started++;return{started:true};},async close(){closed++;}};}}),
+  /quote admission and financial settlement/);
+ assert.equal(started,0);assert.equal(closed,1);
+});
+
+
+test("workflow-only worker refuses startup when private object storage is not ready",async()=>{
+ let closed=0,started=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ await assert.rejects(startNeonStagingWorkerProcess({env,processRef:null,
+  async createRuntime(){return{
+   async checkReadiness(){return{workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:false,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){started++;return{started:true};},async close(){closed++;}
+  };}}),/private asset registry and object storage/);
+ assert.equal(started,0);assert.equal(closed,1);
+});
+
+
+test("dedicated worker forwards Google workload identity and HeyGen consent resolvers to the provider registry",async()=>{
+ const proc=processStub();
+ const authorizeAvatar=async()=>({authorized:true,consentVerified:true});
+ const getGoogleAccessToken=async()=>"short-lived-token";
+ const resolveGcsOutputUrl=async({uri})=>"https://storage.googleapis.com/"+uri.slice(5)+"?signed=1";
+ let providerArgs;
+ const worker=await startNeonStagingWorkerProcess({
+  env:baseEnv,processRef:proc,workerId:"identity-worker-test",
+  authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl,
+  createProviderAdapters(args){providerArgs=args;return provider;},
+  async createRuntime(){return{
+   async checkReadiness(){return{workerReady:true,storage:{ready:true}};},
+   async startVideoWorker(){return{started:true};},async close(){}
+  };}
+ });
+ assert.equal(providerArgs.authorizeAvatar,authorizeAvatar);
+ assert.equal(providerArgs.getGoogleAccessToken,getGoogleAccessToken);
+ assert.equal(providerArgs.resolveGcsOutputUrl,resolveGcsOutputUrl);
+ await worker.close();
 });

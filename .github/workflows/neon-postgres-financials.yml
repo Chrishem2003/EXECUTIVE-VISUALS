@@ -18,6 +18,13 @@ on:
       - "server/neon-customer-credit-policy.mjs"
       - "server/neon-cloud-video-worker.mjs"
       - "server/neon-staging-runtime.mjs"
+      - "server/neon-workflow-*.mjs"
+      - "server/supabase-project-access.mjs"
+      - "server/supabase-workflow-repository.mjs"
+      - "server/supabase-neon-workflow-api.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/supabase-*.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
       - "server/neon-staging-worker-process.mjs"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-application-runtime.mjs"
@@ -169,6 +176,16 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0007_video_approval_bridge.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0008_retryable_submission_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0009_safe_queued_video_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0015_durable_workflow_execution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0016_durable_workflow_asset_registry.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0017_workflow_execution_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0018_workflow_financial_admission.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0019_workflow_financial_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0020_workflow_budget_approval_resolution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_deferred_video_polling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0023_workflow_asset_upload_reservations_and_flac.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0024_workflow_dubbing_settlement_evidence.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
       - name: Verify queued video cancellation and atomic verified-no-submission credit release
@@ -181,3 +198,7 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-enqueue-postgres.sql
       - name: Verify multi-shot approval bridge schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-bridge-postgres.sql
+      - name: Verify durable workflow admission, idempotency, immutable snapshots and checkpoint transitions
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
+      - name: Verify durable ElevenLabs dubbing tasks, signed webhook inbox, upload reservations and settlement evidence
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-dubbing-postgres-integration.sql

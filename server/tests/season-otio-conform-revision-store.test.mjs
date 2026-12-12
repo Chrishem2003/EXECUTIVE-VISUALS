@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { createCorePostgresProjectRepository, withCorePostgresActorTransaction } from "../core-postgres-project-repository.mjs";
+import { createSeasonOtioConformApprovalStore } from "../season-otio-conform-approval-store.mjs";
+import { createSeasonOtioConformRevisionStore } from "../season-otio-conform-revision-store.mjs";
+
+const connectionString=process.env.CORE_POSTGRES_TEST_URL;
+const makePlan=()=>({
+ schemaVersion:1,kind:"executive_visuals.season_otio_conform_plan",sourceRevisionMatches:true,
+ sourceRevisionVerified:true,actionCount:1,
+ actions:[{id:"restore_missing_shot:shot-1",kind:"restore_missing_shot",shotId:"shot-1",requiresHumanDecision:false,automaticallyApplicable:false}],
+ blockers:[],eligibleForApproval:true,approvalRequired:true,requiresHumanReview:true,executionMode:"preview_only",
+ applied:false,mediaImported:false,providerSubmitted:false,creditsReserved:false,publicationApproved:false
+});
+const timeline=(approvalId,actorId,sourceRevisionToken)=>({
+ OTIO_SCHEMA:"Timeline.1",name:"Season 1",tracks:{OTIO_SCHEMA:"Stack.1",name:"tracks",children:[]},
+ metadata:{executive_visuals:{lastConform:{approvalId,approvedBy:actorId,approvedAt:"2026-12-06T00:00:00.000Z",sourceRevisionToken,
+  actionIds:["restore_missing_shot:shot-1"],appliedInMemory:true,persisted:false}}}
+});
+
+test("revision store validates the OTIO envelope before acquiring a database connection",async()=>{
+ const store=createSeasonOtioConformRevisionStore({connect(){throw new Error("must not connect");}});
+ const invalid=[
+  {},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"invalid"}},
+ ];
+ for(const value of invalid){
+  await assert.rejects(store.persistApprovedConform({actorId:"actor",projectId:"project",approvalId:"approval",sourceRevisionToken:"source",
+   planFingerprint:"a".repeat(64),timeline:value,expectedParentRevisionId:null,idempotencyKey:"key"}),TypeError);
+ }
+});
+
+test("revision store requires a real OTIO snapshot and a 64-character plan fingerprint",async()=>{
+ const store=createSeasonOtioConformRevisionStore({connect(){throw new Error("must not connect");}});
+ await assert.rejects(store.persistApprovedConform({actorId:"actor",projectId:"project",approvalId:"approval",sourceRevisionToken:"source",
+  planFingerprint:"not-a-hash",timeline:timeline("approval","actor","source"),idempotencyKey:"key"}),/SHA-256/);
+});
+
+test("PostgreSQL conform persistence atomically consumes approval and appends immutable revision history",{skip:!connectionString},async()=>{
+ const pool=new Pool({connectionString,max:1,ssl:false});
+ const repository=createCorePostgresProjectRepository(pool);
+ const approvals=createSeasonOtioConformApprovalStore(pool);
+ const revisions=createSeasonOtioConformRevisionStore(pool);
+ const suffix=randomUUID(),owner="otio-revision-owner-"+suffix,project="otio-revision-project-"+suffix;
+ try{
+  await repository.ensureActorIdentity(owner,{email:owner+"@example.invalid",authSource:"supabase"});
+  await repository.createProject(owner,{id:project,name:"OTIO revision persistence",description:"Disposable integration fixture",settings:{}});
+  const sourceRevisionToken="season-source-"+suffix,plan=makePlan();
+  const approved=await approvals.create({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1",sourceRevisionToken,plan,idempotencyKey:"approval-"+suffix});
+  const snapshot=timeline(approved.approval.id,owner,sourceRevisionToken);
+  const fingerprint=approved.approval.planFingerprint;
+  const first=await revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
+   timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});
+  assert.equal(first.duplicate,false);
+  assert.equal(first.revision.revision,1);
+  assert.equal(first.revision.parentRevisionId,null);
+  assert.equal(first.revision.otioSnapshot.metadata.executive_visuals.lastConform.persisted,true);
+  assert.match(first.revision.checksum,/^[a-f0-9]{64}$/);
+  assert.equal((await approvals.get({actorId:owner,projectId:project,approvalId:approved.approval.id})).status,"consumed");
+  const replay=await revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
+   timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});
+  assert.equal(replay.duplicate,true);
+  assert.equal(replay.revision.id,first.revision.id);
+  assert.equal((await revisions.list({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1"})).length,1);
+  let mutationError=null,mutationRows=0;
+  try{
+   const mutation=await pool.query("UPDATE executive_visuals_core.season_otio_conform_revisions SET checksum=$1 WHERE id=$2 RETURNING id",["0".repeat(64),first.revision.id]);
+   mutationRows=mutation.rowCount;
+  }catch(error){mutationError=error;}
+  assert.ok(mutationRows===0||/immutable/i.test(String(mutationError?.message||"")),
+   "revision mutation must be blocked by RLS or the immutable database trigger");
+  await assert.rejects(revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
+   timeline:{...snapshot,name:"tampered"},expectedParentRevisionId:null,idempotencyKey:"apply-different-"+suffix}),error=>error.code==="OTIO_REVISION_IDEMPOTENCY_CONFLICT");
+  const audit=await withCorePostgresActorTransaction(pool,owner,client=>client.query("SELECT event_type FROM executive_visuals_core.audit_events WHERE project_id=$1 AND subject_type='season_otio_conform_revision'",[project]));
+  assert.equal(audit.rows.length,1);
+ }finally{await pool.end();}
+});
+
+test("PostgreSQL conform persistence rejects stale parent revisions and unauthorized approvers",{skip:!connectionString},async()=>{
+ const pool=new Pool({connectionString,max:1,ssl:false});
+ const repository=createCorePostgresProjectRepository(pool),approvals=createSeasonOtioConformApprovalStore(pool),revisions=createSeasonOtioConformRevisionStore(pool);
+ const suffix=randomUUID(),owner="otio-revision-owner-"+suffix,reviewer="otio-revision-reviewer-"+suffix,project="otio-revision-project-"+suffix;
+ try{
+  await repository.ensureActorIdentity(owner,{email:owner+"@example.invalid",authSource:"supabase"});
+  await repository.ensureActorIdentity(reviewer,{email:reviewer+"@example.invalid",authSource:"supabase"});
+  await repository.createProject(owner,{id:project,name:"OTIO stale parent",description:"Disposable integration fixture",settings:{}});
+  await repository.addProjectMember(owner,project,reviewer,"reviewer");
+  const sourceRevisionToken="source-"+suffix,plan=makePlan();
+  const approved=await approvals.create({actorId:owner,projectId:project,seriesId:"series",seasonId:"season",sourceRevisionToken,plan,idempotencyKey:"approval-"+suffix});
+  const snapshot=timeline(approved.approval.id,owner,sourceRevisionToken);
+  const args={projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:approved.approval.planFingerprint,timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix};
+  await assert.rejects(revisions.persistApprovedConform({actorId:reviewer,...args}),error=>error.code==="OTIO_APPROVAL_NOT_FOUND");
+  const first=await revisions.persistApprovedConform({actorId:owner,...args});
+  const nextApproval=await approvals.create({actorId:owner,projectId:project,seriesId:"series",seasonId:"season",sourceRevisionToken:"source-next-"+suffix,plan,idempotencyKey:"approval-next-"+suffix});
+  const nextSnapshot=timeline(nextApproval.approval.id,owner,"source-next-"+suffix);
+  await assert.rejects(revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:nextApproval.approval.id,sourceRevisionToken:"source-next-"+suffix,
+   planFingerprint:nextApproval.approval.planFingerprint,timeline:nextSnapshot,expectedParentRevisionId:null,idempotencyKey:"apply-next-"+suffix}),
+   error=>error.code==="OTIO_REVISION_PARENT_CONFLICT"&&error.currentRevisionId===first.revision.id);
+ }finally{await pool.end();}
+});

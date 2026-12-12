@@ -22,6 +22,11 @@ import { buildCampaignTrackingLinks, formatCampaignTrackingLinksCsv, type Campai
 import { auditCinematicShotDesign } from "../core/cinematic-shot-design";
 import { auditSeriesContinuity, type SeriesContinuityAudit } from "../core/series-continuity-audit";
 import { buildSeriesProductionPreflight } from "../core/series-production-preflight";
+import { buildSeriesSeasonProductionPack } from "../core/series-season-production-pack";
+import { buildSeasonEditAssembly } from "../core/season-edit-assembly";
+import { buildSeasonOpenTimelineIO } from "../core/season-open-timeline-io";
+import { reconcileSeasonOpenTimelineIO } from "../core/season-open-timeline-reconciliation";
+import { buildSeasonOtioConformPlan } from "../core/season-otio-conform-plan";
 import { auditStoryBibleReferenceAssets } from "../core/series-production";
 import { auditSeriesShotReadiness, type SeriesShotReadinessAudit } from "../core/series-shot-readiness-audit";
 import { createStoryboardTimeline } from "../core/storyboard-timeline";
@@ -34,10 +39,12 @@ type TimelineWorkspaceModule=typeof import("./timeline-workspace");
 type WorkflowWorkspaceModule=typeof import("./workflow-workspace");
 type KnowledgeWorkspaceModule=typeof import("./knowledge-workspace");
 type D1StagingWorkspaceModule=typeof import("./d1-staging-workspace");
+type VectorWorkspaceModule=typeof import("./vector-workspace");
 let timelineWorkspace:TimelineWorkspaceModule|null=null,timelineWorkspaceLoad:Promise<void>|null=null,timelineWorkspaceError="";
 let workflowWorkspace:WorkflowWorkspaceModule|null=null,workflowWorkspaceLoad:Promise<void>|null=null,workflowWorkspaceError="";
 let knowledgeWorkspace:KnowledgeWorkspaceModule|null=null,knowledgeWorkspaceLoad:Promise<void>|null=null,knowledgeWorkspaceError="";
 let d1StagingWorkspace:D1StagingWorkspaceModule|null=null,d1StagingWorkspaceLoad:Promise<void>|null=null,d1StagingWorkspaceError="";
+let vectorWorkspace:VectorWorkspaceModule|null=null,vectorWorkspaceLoad:Promise<void>|null=null,vectorWorkspaceError="";
 function ensureTimelineWorkspace():Promise<void>{
  if(timelineWorkspace)return Promise.resolve();
  if(!timelineWorkspaceLoad)timelineWorkspaceLoad=import("./timeline-workspace").then(module=>{timelineWorkspace=module;module.initTimelineWorkspace();}).catch(error=>{timelineWorkspaceError=error instanceof Error?error.message:"Timeline editor failed to load.";});
@@ -83,6 +90,16 @@ function ensureD1StagingWorkspace():Promise<void>{
  if(!d1StagingWorkspaceLoad)d1StagingWorkspaceLoad=import("./d1-staging-workspace").then(module=>{d1StagingWorkspace=module;module.initD1StagingWorkspace(render);}).catch(error=>{d1StagingWorkspaceError=error instanceof Error?error.message:"Cloud staging workspace failed to load.";});
  return d1StagingWorkspaceLoad;
 }
+function ensureVectorWorkspace():Promise<void>{
+ if(vectorWorkspace)return Promise.resolve();
+ if(!vectorWorkspaceLoad)vectorWorkspaceLoad=import("./vector-workspace").then(module=>{vectorWorkspace=module;module.initVectorWorkspace();}).catch(error=>{vectorWorkspaceError=error instanceof Error?error.message:"Vector Studio failed to load.";});
+ return vectorWorkspaceLoad;
+}
+function renderVectorWorkspacePanel():string{
+ if(vectorWorkspace)return vectorWorkspace.renderVectorWorkspace();
+ if(!vectorWorkspaceLoad)void ensureVectorWorkspace().then(()=>{if(state.tab==="vector")render();});
+ return vectorWorkspaceError?'<div class="notice error">Vector Studio unavailable: '+esc(vectorWorkspaceError)+'</div>':'<div class="panel loading-state" role="status">Loading Vector Studio…</div>';
+}
 function renderD1StagingWorkspacePanel():string{
  if(d1StagingWorkspace)return d1StagingWorkspace.renderD1StagingWorkspace();
  if(!d1StagingWorkspaceLoad)void ensureD1StagingWorkspace().then(()=>{if(state.tab==="cloud")render();});
@@ -105,7 +122,7 @@ async function loadAdminOperationsWorkspace():Promise<void>{
  if(!adminOperations)throw new Error(adminOperationsError||"Administrator workspace failed to load.");
  await adminOperations.loadAdminOperationsWorkspace();
 }
-type Tab="home"|"explore"|"cloud"|"knowledge"|"series"|"director"|"canvas"|"characters"|"cinema"|"images"|"video"|"voice"|"enhance"|"campaigns"|"library"|"engines"|"provenance"|"settings"|"capabilities"|"runtime"|"readiness"|"billing"|"finance"|"admin";
+type Tab="home"|"explore"|"cloud"|"knowledge"|"series"|"director"|"canvas"|"characters"|"cinema"|"images"|"vector"|"video"|"voice"|"enhance"|"campaigns"|"library"|"engines"|"provenance"|"settings"|"capabilities"|"runtime"|"readiness"|"billing"|"finance"|"admin";
 type Shot={id:string;scene:string;action:string;camera:string;lens:string;movement:string;lighting:string;duration:number;framing?:string;angle?:string;cameraBody?:string;focalLength?:string;aperture?:string;colorGrade?:string};
 type Character={id:string;name:string;description:string;voice:string;consent:{kind:"fictional"|"authorized"|"not-granted";scopes:string[];evidenceReference:string;expiresAt:string}};
 type Asset={id:string;name:string;type:string;size:number};
@@ -127,10 +144,10 @@ type TransformationReadiness={status:"ready"|"blocked";canSubmit:boolean;gates:A
 type TransformationDraft={id:string;projectId:string;sourceAssetId:string;sourceName:string;operation:string;targetDescription:string;prompt:string;durationSeconds:number;referenceAssetIds:string[];preserve:string[];rightsConfirmed:true;subjectConsentConfirmed:boolean;createdAt:string;status?:"draft"|"approved"|"queued"|"running"|"succeeded"|"failed"|"cancelled";execution:{mode:"draft";submitted:false;requiresApproval:true}};
 const KEY="executive-visuals:unified:v1";
 const tabs:{id:Tab;label:string;group:string;icon:string}[]=[
-{id:"home",label:"Overview",group:"Workspace",icon:"⌂"},{id:"explore",label:"Explore",group:"Explore",icon:"✧"},{id:"cloud",label:"Cloud projects",group:"Workspace",icon:"☁"},{id:"knowledge",label:"Research & knowledge",group:"Workspace",icon:"⌕"},{id:"series",label:"Series producer",group:"Plan & direct",icon:"▦"},{id:"director",label:"AI Director",group:"Plan & direct",icon:"✳"},{id:"canvas",label:"Workflow canvas",group:"Plan & direct",icon:"⌘"},{id:"characters",label:"Characters & voices",group:"Plan & direct",icon:"◉"},{id:"cinema",label:"Cinematic studio",group:"Create",icon:"▣"},{id:"images",label:"Image studio",group:"Create",icon:"▧"},{id:"video",label:"Video editor",group:"Create",icon:"▷"},{id:"voice",label:"Voice & localization",group:"Create",icon:"♫"},{id:"enhance",label:"Enhancement lab",group:"Refine",icon:"✧"},{id:"campaigns",label:"Campaign factory",group:"Refine",icon:"◇"},{id:"library",label:"Asset library",group:"Manage",icon:"▤"},{id:"engines",label:"Creative engines",group:"Manage",icon:"⛭"},{id:"settings",label:"Project settings",group:"Manage",icon:"⚙"},{id:"capabilities",label:"Capability atlas",group:"Manage",icon:"◈"},{id:"provenance",label:"Trust & provenance",group:"Manage",icon:"◇"},{id:"runtime",label:"Runtime console",group:"Manage",icon:"◉"},{id:"readiness",label:"Release readiness",group:"Manage",icon:"✓"},
+{id:"home",label:"Overview",group:"Workspace",icon:"⌂"},{id:"explore",label:"Explore",group:"Explore",icon:"✧"},{id:"cloud",label:"Cloud projects",group:"Workspace",icon:"☁"},{id:"knowledge",label:"Research & knowledge",group:"Workspace",icon:"⌕"},{id:"series",label:"Series producer",group:"Plan & direct",icon:"▦"},{id:"director",label:"AI Director",group:"Plan & direct",icon:"✳"},{id:"canvas",label:"Workflow canvas",group:"Plan & direct",icon:"⌘"},{id:"characters",label:"Characters & voices",group:"Plan & direct",icon:"◉"},{id:"cinema",label:"Cinematic studio",group:"Create",icon:"▣"},{id:"images",label:"Image studio",group:"Create",icon:"▧"},{id:"vector",label:"Vector Studio",group:"Create",icon:"◇"},{id:"video",label:"Video editor",group:"Create",icon:"▷"},{id:"voice",label:"Voice & localization",group:"Create",icon:"♫"},{id:"enhance",label:"Enhancement lab",group:"Refine",icon:"✧"},{id:"campaigns",label:"Campaign factory",group:"Refine",icon:"◇"},{id:"library",label:"Asset library",group:"Manage",icon:"▤"},{id:"engines",label:"Creative engines",group:"Manage",icon:"⛭"},{id:"settings",label:"Project settings",group:"Manage",icon:"⚙"},{id:"capabilities",label:"Capability atlas",group:"Manage",icon:"◈"},{id:"provenance",label:"Trust & provenance",group:"Manage",icon:"◇"},{id:"runtime",label:"Runtime console",group:"Manage",icon:"◉"},{id:"readiness",label:"Release readiness",group:"Manage",icon:"✓"},
 {id:"billing",label:"Billing & plan",group:"Manage",icon:"＄"},{id:"finance",label:"Financial command centre",group:"Manage",icon:"▥"},{id:"admin",label:"Administrator",group:"Manage",icon:"⚑"}];
 const baseGraph=["Creative brief","Character reference","Image generation","Video generation","Edit & captions","Enhancement","Export"];
-const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],campaignDeliveryPack:null as ReturnType<typeof buildCampaignDeliveryPack>|null,campaignPackRecord:null as CampaignDeliveryRevision|null,campaignPackHistory:[] as CampaignDeliveryRevision[],campaignPackHistoryProjectId:"",campaignPackHistoryLoading:false,campaignPackSaving:false,campaignPackMessage:"",brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
+const state={seriesPlans:[] as SeriesProductionPlan[],activeSeriesId:"",projects:[] as Project[],tasks:[] as Task[],shots:[] as Shot[],characters:[] as Character[],assets:[] as Asset[],graph:baseGraph.slice(),tab:"home" as Tab,activeProject:"",prompt:"",plan:"",script:"",variants:[] as string[],campaignDeliveryPack:null as ReturnType<typeof buildCampaignDeliveryPack>|null,campaignPackRecord:null as CampaignDeliveryRevision|null,campaignPackHistory:[] as CampaignDeliveryRevision[],campaignPackHistoryProjectId:"",campaignPackHistoryLoading:false,campaignPackSaving:false,campaignPackMessage:"",brandKit:{name:"",tagline:"",voice:"",visualStyle:"",colors:{primary:"#202124",secondary:"#5F6368",accent:"#7C5CFC",background:"#FFFFFF",text:"#202124"},typography:{heading:"",body:""},logoAssetIds:[],prohibitedTerms:[],legalFooter:"",updatedAt:""} as BrandKit,savedBrandKits:[] as SavedBrandKitPreset[],activeBrandKitPresetId:"",campaignTemplates:[{id:"tpl-vertical",name:"Vertical short-form",channel:"TikTok / Reels / Shorts",aspectRatio:"9:16",width:1080,height:1920,maxDurationSeconds:60,safeArea:{top:12,right:8,bottom:18,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-youtube",name:"YouTube landscape",channel:"YouTube",aspectRatio:"16:9",width:1920,height:1080,maxDurationSeconds:900,safeArea:{top:5,right:5,bottom:8,left:5},subtitleSafeArea:true,enabled:true},{id:"tpl-square",name:"Square social",channel:"Instagram / Facebook",aspectRatio:"1:1",width:1080,height:1080,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:12,left:8},subtitleSafeArea:true,enabled:true},{id:"tpl-feed",name:"Portrait feed",channel:"Instagram / Facebook",aspectRatio:"4:5",width:1080,height:1350,maxDurationSeconds:90,safeArea:{top:8,right:8,bottom:14,left:8},subtitleSafeArea:true,enabled:true}] as CampaignTemplate[],workflowPreview:"",apiProjectId:"",cloudProjects:[] as Array<{id:string;name:string;description?:string;revision:number;settings?:Record<string,unknown>&{creativeProduction?:CloudCreativeProduction}}>,cloudAssets:[] as Array<{id:string;name:string;mediaType:string;size:number;sha256:string;createdAt:string}>,cloudUploadItems:[] as CloudUploadItem<File>[],cloudStorageUsage:null as {usedBytes:number;assetCount:number;limitBytes:number;remainingBytes:number}|null,cloudTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,cloudProjectId:"",cloudProjectLinks:{} as Record<string,{id:string;revision:number}>,cloudMessage:"",cloudLoading:false,googleGeminiFilesEnabled:false,directorAiBusy:false,directorAiMessage:"",storyboardAiBusy:false,storyboardAiMessage:"",corePostgresPilotEnabled:false,corePostgresPilotProjects:[] as Array<{id:string;name:string;description:string;revision:number;updatedAt:string}>,corePostgresPilotMembers:[] as Array<{projectId:string;memberId:string;role:"editor"|"reviewer"|"viewer";invitedBy:string;createdAt:string}>,corePostgresPilotTimelines:[] as Array<{id:string;name:string;revision:number;updatedAt:string}>,corePostgresPilotSelectedId:"",corePostgresPilotDocument:undefined as unknown,corePostgresPilotRevision:0,corePostgresPilotMessage:"",corePostgresPilotBusy:false,corePostgresSeriesMessage:"",corePostgresSeriesSaving:false,cloudMediaReady:null as boolean|null,videoApproval:null as {id:string;projectId:string;localProjectId:string;status:string;backend?:"cloud"|"neon-postgres";submitted:boolean;jobCount:number;jobIds:string[];jobStatuses:Array<{jobId:string;shotIndex:number;status:string;progress:number}>;statusSummary:string;timelineCreated?:boolean;storyboardSource?:"creative"|"model";approvedModelStoryboard?:ModelStoryboard}|null,transformationDrafts:[] as TransformationDraft[],transformationReadiness:null as TransformationReadiness|null};
 
 let googleDriveConnection:{connected:boolean;email:string|null;grantedScopes:string[]}|null=null;
 let googleDriveStatusLoaded=false,googleDriveStatusLoading=false,googleDriveStatusError="",googleDriveStatusMessage="";
@@ -305,7 +322,7 @@ function header(k:string,t:string,d:string,a:string){return '<div class="page-he
 function panel(t:string,b:string){return '<section class="panel"><h3>'+t+'</h3>'+b+'</section>';}
 function options(a:string[]){return a.map(x=>'<option>'+x+'</option>').join("");}
 function list(items:Task[]){return items.length?'<div class="task-list">'+items.map(x=>'<div class="task"><div><b>'+esc(x.name)+'</b><small>'+esc(x.category)+' · '+new Date(x.created).toLocaleString()+'</small></div><span class="status">Engine required</span></div>').join("")+'</div>':'<div class="empty">No production tasks yet.</div>';}
-function moduleDesc(id:string){const d:Record<string,string>={explore:"Find a production workspace by task, review available tools and check what is ready to run.",cloud:"Create, organise and reopen projects with shared production records and media.",knowledge:"Collect research, source notes and references alongside the production they support.",series:"Organise multi-season productions, episode runtimes, scene plans and continuity bibles.",director:"Briefs, scripts, hooks, storyboards and shot plans.",canvas:"Connect steps into repeatable multi-engine workflows.",characters:"Reusable character bibles, voices and consent.",cinema:"Camera, lens, lighting, movement and continuity.",images:"Prompting, references, variations and image edits.",video:"Timeline, captions, audio, cutdowns and exports.",voice:"Narration, speech, transcription and dubbing.",enhance:"Upscale, restore, retouch, repair and cleanup.",campaigns:"Ads, UGC concepts, channel variants and batches.",library:"Source media, references and derived assets.",engines:"Provider-neutral adapters and capability readiness.",capabilities:"Search the complete capability registry, requirements and readiness.",provenance:"Inspect completed Content Credentials stages, test evidence and remaining release gates.",runtime:"Persistent projects, original media, local processing jobs and audit events.",readiness:"See what is merged, what is still in progress and which infrastructure gates block a complete release.",billing:"Manage subscription plans, mobile-money renewals, payment history and invoices.",finance:"Revenue intelligence, subscription economics, settlement reconciliation, risk queues and protected finance administration."};return d[id]||"Manage production.";}
+function moduleDesc(id:string){const d:Record<string,string>={explore:"Find a production workspace by task, review available tools and check what is ready to run.",cloud:"Create, organise and reopen projects with shared production records and media.",knowledge:"Collect research, source notes and references alongside the production they support.",series:"Organise multi-season productions, episode runtimes, scene plans and continuity bibles.",director:"Briefs, scripts, hooks, storyboards and shot plans.",canvas:"Connect steps into repeatable multi-engine workflows.",characters:"Reusable character bibles, voices and consent.",cinema:"Camera, lens, lighting, movement and continuity.",images:"Prompting, references, variations and image edits.",vector:"Editable vector graphics, brand artwork, layers and SVG/PNG exports.",video:"Timeline, captions, audio, cutdowns and exports.",voice:"Narration, speech, transcription and dubbing.",enhance:"Upscale, restore, retouch, repair and cleanup.",campaigns:"Ads, UGC concepts, channel variants and batches.",library:"Source media, references and derived assets.",engines:"Provider-neutral adapters and capability readiness.",capabilities:"Search the complete capability registry, requirements and readiness.",provenance:"Inspect completed Content Credentials stages, test evidence and remaining release gates.",runtime:"Persistent projects, original media, local processing jobs and audit events.",readiness:"See what is merged, what is still in progress and which infrastructure gates block a complete release.",billing:"Manage subscription plans, mobile-money renewals, payment history and invoices.",finance:"Revenue intelligence, subscription economics, settlement reconciliation, risk queues and protected finance administration."};return d[id]||"Manage production.";}
 
 function onboardingPanel(){
  const steps=[
@@ -386,12 +403,134 @@ function renderSeriesShotReadiness(plan:SeriesProductionPlan):string{
  const issue=(x:SeriesShotReadinessAudit["issues"][number])=>'<article class="shot-readiness-issue readiness-'+x.severity+'"><div><b>'+esc(x.title)+'</b><small>'+esc(x.code.replace(/_/g," "))+'</small></div><p>'+esc(x.detail)+'</p><small>'+esc(x.episodeTitle)+' · '+esc(x.sceneTitle)+(x.shotId?' · '+esc(x.shotId):'')+'</small></article>';
  return '<section class="panel series-shot-readiness"><div class="section-title"><div><div class="eyebrow">CINEMA INTELLIGENCE · PRE-GENERATION QUALITY</div><h3>Shot production readiness</h3><p class="muted">Checks creative direction and continuity references before a team commits to generation.</p></div><span class="status">'+audit.readinessPercent+'% ready</span></div><div class="shot-readiness-metrics"><div><b>'+audit.readyShotCount+'/'+audit.shotCount+'</b><small>READY SHOTS</small></div><div><b>'+audit.blockerCount+'</b><small>BLOCKERS</small></div><div><b>'+audit.warningCount+'</b><small>WARNINGS</small></div><div><b>'+audit.infoCount+'</b><small>IMPROVEMENTS</small></div></div><div class="continuity-audit-bar"><span style="width:'+audit.readinessPercent+'%"></span></div><div class="continuity-audit-episodes">'+audit.episodes.map(ep=>'<div><span>'+esc(ep.episodeTitle)+'</span><b>'+ep.readinessPercent+'%</b><small>'+ep.readyShotCount+'/'+ep.shotCount+' shots production-ready</small></div>').join('')+'</div><div class="continuity-audit-summary"><strong>'+(audit.productionReviewReady?'Ready for human production review':'Resolve blockers and strengthen shot direction')+'</strong></div>'+(audit.issues.length?'<div class="shot-readiness-issues">'+audit.issues.map(issue).join('')+'</div>':'<p class="muted">No shot-direction issues detected. Human creative and visual review is still required.</p>')+'<p class="muted">Planning preflight only · no provider calls, credits, rendering or publication. Exact provider limits are checked at execution.</p></section>';
 }
+let seriesExportMessage="";
+let seasonOtioReview: {
+ seriesId:string;
+ seasonId:string;
+ projectId:string;
+ fileName:string;
+ reviewedAt:string;
+ sourceRevisionToken:string;
+ report:ReturnType<typeof reconcileSeasonOpenTimelineIO>;
+ plan:ReturnType<typeof buildSeasonOtioConformPlan>;
+ importedTimeline:unknown;
+ approvalId?:string;
+ approvalIdempotencyKey?:string;
+ approvalStatus?:"approved"|"consumed"|"revoked";
+ applyIdempotencyKey?:string;
+ revision?:{id:string;revision:number;checksum:string};
+ appliedTimeline?:unknown;
+}|null=null;
+
+function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
+ const review=seasonOtioReview;
+ if(!active||!review||review.seriesId!==active.id)return "";
+ const report=review.report,plan=review.plan;
+ let currentSourceMatches=false;
+ try{
+  const selectedProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+  const currentAssembly=buildSeasonEditAssembly(active,review.seasonId,selectedProjectId||"");
+  currentSourceMatches=review.projectId===selectedProjectId&&currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
+ }catch{}
+ const approvalEligible=plan.eligibleForApproval&&currentSourceMatches;
+ const actionLabel=(action:typeof plan.actions[number])=>{
+  const subject=action.shotId?" · "+action.shotId:"";
+  const delta=action.frameDelta!==undefined?" · "+(action.frameDelta>0?"+":"")+action.frameDelta+" frames":"";
+  return action.kind.replaceAll("_"," ")+subject+delta;
+ };
+ const actions=plan.actions.length
+  ?'<ol class="season-otio-action-list">'+plan.actions.slice(0,40).map(action=>'<li>'+esc(actionLabel(action))+'</li>').join("")+'</ol>'
+  :'<p class="muted">No editorial changes were detected.</p>';
+ const blockers=plan.blockers.length
+  ?'<div class="notice error"><b>Approval blockers</b><ul>'+plan.blockers.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
+  :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
+ const approvalControls=!state.corePostgresPilotEnabled
+  ?'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>'
+  :review.revision
+   ?'<div class="notice"><b>Persisted revision '+review.revision.revision+'</b> · '+esc(review.revision.id)+' · SHA-256 '+esc(review.revision.checksum.slice(0,16))+'…</div><button type="button" class="secondary" data-series-otio-download-applied>Download persisted OTIO snapshot ↓</button>'
+   :review.approvalId
+    ?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?(approvalEligible?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':'<p class="muted">This approval cannot be applied because the source plan is stale or the current review is blocked.</p>')+'<button type="button" class="secondary" data-series-otio-revoke>Revoke approval</button>':review.approvalStatus==="revoked"?(approvalEligible?'<button type="button" class="primary" data-series-otio-approve>Request new approval</button>':'<p class="muted">Re-import the current source before requesting a replacement approval.</p>'):'')
+    :approvalEligible&&plan.actionCount>0
+     ?'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>'
+     :'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>';
+ return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+approvalControls+'<button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">The imported OTIO remains unchanged. Applying a conform persists an approved, checksummed revision only; it does not import media, submit provider jobs, reserve credits or publish.</p></section>';
+}
+let seasonOtioActionBusy=false;
+async function approveSeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){
+  seriesExportMessage="Select the same isolated PostgreSQL project used for this review before requesting approval.";render();return;
+ }
+ const series=state.seriesPlans.find(item=>item.id===review.seriesId);
+ if(!series){seriesExportMessage="The reviewed series is no longer available.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Rechecking the source revision and creating the durable approval…";render();
+ try{
+  const seriesPath="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId);
+  const authoritative=await apiRequest<{plan:SeriesProductionPlan|null}>(seriesPath);
+  if(!authoritative.plan)throw new Error("The authoritative series is no longer available in this PostgreSQL project.");
+  const assembly=buildSeasonEditAssembly(authoritative.plan,review.seasonId,review.projectId);
+  if(assembly.sourceRevisionToken!==review.sourceRevisionToken)throw new Error("The authoritative PostgreSQL series changed after review. Import the edited OTIO again and rebuild the conform plan.");
+  const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals";
+  const result=await apiRequest<{approval:{id:string;status:"approved"|"consumed"|"revoked"};duplicate:boolean}>(path,{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({seriesId:review.seriesId,seasonId:review.seasonId,sourceRevisionToken:review.sourceRevisionToken,plan:review.plan,idempotencyKey:review.approvalIdempotencyKey||(review.approvalIdempotencyKey="otio-approval-"+uid())})
+  });
+  review.approvalId=result.approval.id;review.approvalStatus=result.approval.status;
+  seriesExportMessage="Durable conform approval "+(result.duplicate?"reused":"created")+". Review the approved action set, then explicitly apply it to persist a revision.";
+ }catch(error){seriesExportMessage="Could not create conform approval: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+async function applySeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review?.approvalId||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){
+  seriesExportMessage="Select the same isolated PostgreSQL project used for this approval.";render();return;
+ }
+ if(review.approvalStatus!=="approved"){seriesExportMessage="This approval is no longer available for application.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Reloading revision history and applying the approved conform…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform";
+  const history=await apiRequest<{revisions:Array<{id:string}>}>(base+"/revisions");
+  const expectedParentRevisionId=history.revisions[0]?.id??null;
+  review.applyIdempotencyKey=review.applyIdempotencyKey||"otio-apply-"+uid();
+  const result=await apiRequest<{revision:{id:string;revision:number;checksum:string;otioSnapshot:unknown};duplicate:boolean}>(base+"/apply",{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({approvalId:review.approvalId,importedTimeline:review.importedTimeline,expectedParentRevisionId,idempotencyKey:review.applyIdempotencyKey})
+  });
+  review.revision={id:result.revision.id,revision:result.revision.revision,checksum:result.revision.checksum};
+  review.appliedTimeline=result.revision.otioSnapshot;review.approvalStatus="consumed";
+  seriesExportMessage="Approved conform persisted as revision "+result.revision.revision+". The original imported OTIO and authoritative series plan were not mutated; no media or provider jobs were submitted.";
+ }catch(error){seriesExportMessage="Conform was not applied: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+async function revokeSeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review?.approvalId||review.approvalStatus!=="approved"||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){seriesExportMessage="Select the same PostgreSQL project used for this approval.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Revoking the durable conform approval…";render();
+ try{
+  const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals/"+encodeURIComponent(review.approvalId)+"/revoke";
+  const result=await apiRequest<{approval:{id:string;status:"revoked"}}>(path,{method:"POST"});
+  review.approvalStatus=result.approval.status;review.approvalIdempotencyKey=undefined;
+  seriesExportMessage="Approval revoked. This conform can no longer be applied; create a fresh review and approval if changes are still required.";
+ }catch(error){seriesExportMessage="Could not revoke approval: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+function downloadAppliedSeasonOtio(){
+ const review=seasonOtioReview;
+ if(!review?.appliedTimeline||!review.revision)return;
+ const blob=new Blob([JSON.stringify(review.appliedTimeline,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+review.revision.revision+".otio";
+ link.click();URL.revokeObjectURL(url);
+}
 function series(){
  const active=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
  const cards=state.seriesPlans.map(item=>'<article class="project"><small>'+esc(item.format.toUpperCase())+' · '+item.seasons.length+' SEASON(S)</small><b>'+esc(item.title)+'</b><p>'+esc(item.premise)+'</p><span>'+item.seasons.reduce((n,s)=>n+s.episodes.length,0)+' episodes · '+item.defaults.episodeRuntimeSeconds+'s each</span><button class="secondary" data-series-open="'+esc(item.id)+'">Open production</button></article>').join("");
  return header("EPISODIC PRODUCTION SYSTEM","Series producer","Organise productions into seasons, episodes and shot-ready clips. Each episode can receive model-backed creative direction and a validated storyboard; individual generated clips remain within the 30-second production limit.",'<button class="secondary" data-action="export">Export production data</button>')+
  '<div class="two-col"><section class="panel"><div class="eyebrow">01 · SERIES BIBLE</div><h2>Create a series</h2><form id="series-create"><label>Series title</label><input name="title" maxlength="120" required placeholder="Future Makers"><label>Series premise</label><textarea name="premise" rows="3" maxlength="3000" required placeholder="What is this series about, who is it for, and why should viewers return?"></textarea><div class="form-grid"><div><label>Format</label><select name="format"><option value="documentary">Documentary</option><option value="docuseries">Docuseries</option><option value="education">Educational series</option><option value="fiction">Fiction / drama</option><option value="interview">Interview / talk show</option><option value="brand">Brand / campaign series</option><option value="children">Family / children</option><option value="shorts">Short-form episodic</option></select></div><div><label>Genre / subject</label><input name="genre" placeholder="Science, culture, business…"></div></div><div class="form-grid"><div><label>Seasons</label><select name="seasonCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div><div><label>Episodes per season</label><select name="episodesPerSeason"><option>3</option><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></div></div><div class="form-grid"><div><label>Episode runtime</label><select name="episodeRuntimeSeconds"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="90">1.5 minutes</option><option value="120">2 minutes</option><option value="180" selected>3 minutes</option><option value="240">4 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1200">20 minutes</option><option value="1800">30 minutes · maximum</option></select></div><div><label>Shot / clip target</label><select name="shotLengthSeconds"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>15</option><option>20</option><option>30</option></select></div></div><div class="form-grid"><div><label>Aspect ratio</label><select name="aspectRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>21:9</option></select></div><div><label>Frame rate</label><select name="frameRate"><option value="24">24 fps · cinematic</option><option value="25">25 fps · broadcast</option><option value="30" selected>30 fps · digital</option><option value="50">50 fps</option><option value="60">60 fps</option></select></div></div><div class="form-grid"><div><label>Master resolution</label><select name="resolution"><option>1080p</option><option selected>1440p</option><option>2160p · 4K</option></select></div><div><label>Visual direction</label><select name="visualStyle"><option>Cinematic realism</option><option>Documentary naturalism</option><option>Premium commercial</option><option>Stylised animation</option><option>Editorial / photoreal</option><option>Mixed-media</option></select></div></div><div class="form-grid"><div><label>Language</label><input name="language" value="English" maxlength="40"></div><div><label>Voice approach</label><select name="voiceMode"><option>Natural narration</option><option>Character dialogue</option><option>Presenter-led</option><option>Interview-led</option><option>No voice · visual storytelling</option></select></div></div><div class="form-grid"><div><label>Camera language</label><select name="cameraLanguage"><option>Mixed cinematic coverage</option><option>Locked-off / tripod</option><option>Handheld documentary</option><option>Gimbal / steadicam</option><option>Drone / aerial</option><option>Macro / detail</option><option>Dynamic motion</option></select></div><div><label>Shot composition</label><select name="shotComposition"><option>Mixed shot scale</option><option>Wide establishing</option><option>Medium coverage</option><option>Close-up / emotional</option><option>Vertical mobile-first</option><option>Symmetrical / graphic</option></select></div></div><div class="form-grid"><div><label>Story pacing</label><select name="pacing"><option>Cinematic dramatic</option><option>Measured documentary</option><option>Fast social-first</option><option>Conversational</option><option>High-energy montage</option></select></div><div><label>Color grade</label><select name="colorGrade"><option>Natural / true-to-life</option><option>Warm filmic</option><option>Cool / scientific</option><option>High contrast</option><option>Soft pastel</option><option>Neutral broadcast</option></select></div></div><div class="form-grid"><div><label>Captions</label><select name="captions"><option>Burned-in captions</option><option>Separate subtitle track</option><option>Both</option><option>None</option></select></div><div><label>Music direction</label><select name="music"><option>Adaptive cinematic score</option><option>Documentary atmospheric</option><option>Minimal / restrained</option><option>Energetic / upbeat</option><option>No music</option></select></div></div><label>Continuity / production notes</label><textarea name="continuity" rows="2" maxlength="2000" placeholder="Recurring presenter, wardrobe rules, locations, brand rules, tone…"></textarea><button class="primary wide">＋ Build series, seasons and episode plans</button></form></section><section class="panel"><div class="eyebrow">02 · SERIES LIBRARY</div><h2>Your productions</h2>'+(cards||'<div class="empty">No series yet. Create a series bible to organise your first season.</div>')+'</section></div>'+
- (active?'<section class="panel"><div class="eyebrow">ACTIVE PRODUCTION · '+esc(active.format.toUpperCase())+'</div><h2>'+esc(active.title)+'</h2><p>'+esc(active.premise)+'</p><p>'+active.defaults.episodeRuntimeSeconds+'s per episode · '+esc(active.defaults.aspectRatio)+' · '+active.defaults.frameRate+' fps · '+esc(active.defaults.resolution)+' · '+esc(active.defaults.visualStyle)+' · '+esc(active.defaults.cameraLanguage)+' · '+esc(active.defaults.pacing)+' · '+esc(active.defaults.colorGrade)+'</p><b>Continuity bible</b><p>'+esc(active.continuityNotes||"Add recurring character, wardrobe, location and visual rules before generation.")+'</p><form class="form-grid story-bible-global-rules" data-series-bible-global-rules><label>Global story-world rules<textarea name="globalRules" rows="3" maxlength="4000" placeholder="Rules every episode and shot must preserve: character identity, wardrobe, world geography, brand safety, tone…">'+esc(active.storyBible?.globalRules||"")+'</textarea></label><button class="secondary">Save global rules</button></form><div class="section-title"><div class="eyebrow">STORY-WORLD REGISTRY</div><h3>Characters, places, props and rules</h3></div><form id="series-bible-entry" class="form-grid"><select name="kind"><option value="character">Character / presenter</option><option value="location">Location</option><option value="prop">Prop</option><option value="wardrobe">Wardrobe</option><option value="voice">Voice identity</option><option value="brand-rule">Brand rule</option></select><input name="name" required maxlength="120" placeholder="Record name"><textarea name="description" required maxlength="2000" placeholder="Identity, role, appearance or purpose"></textarea><textarea name="visualRules" maxlength="2000" placeholder="Continuity rules: appearance, behaviour, camera or lighting constraints"></textarea><input name="tags" placeholder="Tags, separated by commas">'+renderStoryBibleReferencePicker()+'<button class="secondary">＋ Add to story bible</button></form><div class="project-grid">'+(active.storyBible?.entries||[]).map(entry=>'<article class="project"><small>'+esc(entry.kind.toUpperCase())+' · '+entry.referenceAssetIds.length+' REFERENCE(S)</small><b>'+esc(entry.name)+'</b><p>'+esc(entry.description)+'</p><span>'+esc(entry.visualRules||entry.tags.join(" · ")) +'</span><details class="story-bible-edit"><summary>Edit continuity record</summary><form class="form-grid" data-series-bible-edit="'+esc(entry.id)+'"><label>Type<select name="kind"><option value="character" '+(entry.kind==="character"?"selected":"")+'>Character / presenter</option><option value="location" '+(entry.kind==="location"?"selected":"")+'>Location</option><option value="prop" '+(entry.kind==="prop"?"selected":"")+'>Prop</option><option value="wardrobe" '+(entry.kind==="wardrobe"?"selected":"")+'>Wardrobe</option><option value="voice" '+(entry.kind==="voice"?"selected":"")+'>Voice identity</option><option value="brand-rule" '+(entry.kind==="brand-rule"?"selected":"")+'>Brand rule</option></select></label><label>Name<input name="name" required maxlength="120" value="'+esc(entry.name)+'"></label><label>Description<textarea name="description" required maxlength="2000" rows="3">'+esc(entry.description)+'</textarea></label><label>Visual rules<textarea name="visualRules" maxlength="2000" rows="3">'+esc(entry.visualRules)+'</textarea></label><label>Tags<input name="tags" value="'+esc(entry.tags.join(", "))+'"></label>'+renderStoryBibleReferencePicker(entry.referenceAssetIds)+'<button class="secondary">Save changes</button></form></details></article>').join("")+'</div>'+renderStoryBibleReferenceAudit(active)+renderSeriesProductionPreflight(active)+renderSeriesContinuityAudit(active)+renderSeriesShotReadiness(active)+active.seasons.map(season=>'<div class="section-title"><div class="eyebrow">SEASON '+season.number+'</div><h2>'+esc(season.title)+'</h2></div><div class="project-grid">'+season.episodes.map(ep=>'<article class="project"><small>EPISODE '+String(ep.number).padStart(2,"0")+' · '+ep.runtimeSeconds+' SEC · '+ep.scenes.length+' SCENES</small><b>'+esc(ep.title)+'</b><p>'+ep.scenes.map(scene=>'<div class="scene-binding"><span>'+esc(scene.title)+' ('+scene.durationSeconds+'s)</span><form class="form-grid" data-series-scene-bible="'+esc(ep.id)+'" data-scene-id="'+esc(scene.id)+'"><label>Continuity records for this scene<select name="entryIds" multiple size="3">'+(active.storyBible?.entries||[]).map(entry=>'<option value="'+esc(entry.id)+'" '+((scene.storyBibleEntryIds||[]).includes(entry.id)?'selected':'')+'>'+esc(entry.kind.toUpperCase()+' · '+entry.name)+'</option>').join('')+'</select></label><button class="secondary">Save scene references</button></form>'+'<details class="episode-shot-details"><summary>'+scene.shots.length+' shot direction & continuity controls</summary>'+scene.shots.map((shot,index)=>'<form class="form-grid shot-direction" data-series-shot-direction="'+esc(ep.id)+'" data-scene-id="'+esc(scene.id)+'" data-shot-id="'+esc(shot.id)+'"><small>SHOT DIRECTION · '+String(index+1).padStart(2,"0")+'</small><label>Action / prompt<textarea name="prompt" maxlength="2000" rows="2">'+esc(shot.prompt)+'</textarea></label><div class="form-grid"><label>Camera<input name="camera" maxlength="240" value="'+esc(shot.camera||"")+'" placeholder="e.g. slow dolly-in"></label><label>Framing<input name="framing" maxlength="160" value="'+esc(shot.framing||"")+'" placeholder="e.g. medium close-up"></label><label>Movement<input name="movement" maxlength="240" value="'+esc(shot.movement||"")+'" placeholder="e.g. subject crosses frame left to right"></label><label>Lens<input name="lens" maxlength="120" value="'+esc(shot.lens||"")+'" placeholder="e.g. 50mm natural perspective"></label></div><label>Negative prompt<textarea name="negativePrompt" maxlength="1200" rows="2">'+esc(shot.negativePrompt||"")+'</textarea></label><button class="secondary">Save shot direction</button></form><form class="form-grid shot-binding" data-series-shot-bible="'+esc(ep.id)+'" data-scene-id="'+esc(scene.id)+'" data-shot-id="'+esc(shot.id)+'"><small>SHOT '+String(index+1).padStart(2,"0")+' · '+shot.durationSeconds+' SEC</small><label>'+esc(shot.prompt)+'<select name="entryIds" multiple size="2">'+(active.storyBible?.entries||[]).map(entry=>'<option value="'+esc(entry.id)+'" '+((shot.storyBibleEntryIds||[]).includes(entry.id)?'selected':'')+'>'+esc(entry.kind.toUpperCase()+' · '+entry.name)+'</option>').join('')+'</select></label><button class="secondary">Save shot references</button></form>').join('')+'</details></div>').join('')+'</p><span>'+ep.scenes.reduce((n,scene)=>n+scene.shots.length,0)+' planned clips · '+ep.status+'</span><form class="form-grid" data-episode-overrides="'+esc(ep.id)+'"><label>Runtime<select name="episodeRuntimeSeconds"><option value="">Series default</option><option value="30">30 sec</option><option value="60">1 min</option><option value="90">1.5 min</option><option value="120">2 min</option><option value="180">3 min</option><option value="240">4 min</option><option value="300">5 min</option><option value="600">10 min</option><option value="900">15 min</option><option value="1200">20 min</option><option value="1800">30 min</option></select></label><label>Aspect ratio<select name="aspectRatio"><option value="">Series default</option><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label><label>Visual style<input name="visualStyle" maxlength="80" placeholder="Inherit series visual style"></label><label>Camera language<input name="cameraLanguage" maxlength="100" placeholder="Inherit series camera language"></label><button class="secondary">Save episode overrides</button><button type="button" class="secondary" data-series-reset-overrides="' + esc(ep.id) + '">Reset to series defaults</button></form>'+renderSeriesEpisodeAiButton(ep)+'<button class="secondary" data-series-shot-package="'+esc(ep.id)+'">Download shot package ↓</button><button class="secondary" data-series-timeline="'+esc(ep.id)+'">Create editing timeline ↗</button>'+renderSeriesEpisodeAi(ep)+'</article>').join("")+'</div>').join("")+'<p class="muted">These are editable planning scaffolds, not generated scripts or rendered media. Generation requires a compatible engine and approval.</p><button class="primary" data-action="publish-series-cloud">Save series to cloud project ↗</button></section>':'');
+ (active?'<section class="panel"><div class="eyebrow">ACTIVE PRODUCTION · '+esc(active.format.toUpperCase())+'</div><h2>'+esc(active.title)+'</h2><p>'+esc(active.premise)+'</p><p>'+active.defaults.episodeRuntimeSeconds+'s per episode · '+esc(active.defaults.aspectRatio)+' · '+active.defaults.frameRate+' fps · '+esc(active.defaults.resolution)+' · '+esc(active.defaults.visualStyle)+' · '+esc(active.defaults.cameraLanguage)+' · '+esc(active.defaults.pacing)+' · '+esc(active.defaults.colorGrade)+'</p><b>Continuity bible</b><p>'+esc(active.continuityNotes||"Add recurring character, wardrobe, location and visual rules before generation.")+'</p><form class="form-grid story-bible-global-rules" data-series-bible-global-rules><label>Global story-world rules<textarea name="globalRules" rows="3" maxlength="4000" placeholder="Rules every episode and shot must preserve: character identity, wardrobe, world geography, brand safety, tone…">'+esc(active.storyBible?.globalRules||"")+'</textarea></label><button class="secondary">Save global rules</button></form><div class="section-title"><div class="eyebrow">STORY-WORLD REGISTRY</div><h3>Characters, places, props and rules</h3></div><form id="series-bible-entry" class="form-grid"><select name="kind"><option value="character">Character / presenter</option><option value="location">Location</option><option value="prop">Prop</option><option value="wardrobe">Wardrobe</option><option value="voice">Voice identity</option><option value="brand-rule">Brand rule</option></select><input name="name" required maxlength="120" placeholder="Record name"><textarea name="description" required maxlength="2000" placeholder="Identity, role, appearance or purpose"></textarea><textarea name="visualRules" maxlength="2000" placeholder="Continuity rules: appearance, behaviour, camera or lighting constraints"></textarea><input name="tags" placeholder="Tags, separated by commas">'+renderStoryBibleReferencePicker()+'<button class="secondary">＋ Add to story bible</button></form><div class="project-grid">'+(active.storyBible?.entries||[]).map(entry=>'<article class="project"><small>'+esc(entry.kind.toUpperCase())+' · '+entry.referenceAssetIds.length+' REFERENCE(S)</small><b>'+esc(entry.name)+'</b><p>'+esc(entry.description)+'</p><span>'+esc(entry.visualRules||entry.tags.join(" · ")) +'</span><details class="story-bible-edit"><summary>Edit continuity record</summary><form class="form-grid" data-series-bible-edit="'+esc(entry.id)+'"><label>Type<select name="kind"><option value="character" '+(entry.kind==="character"?"selected":"")+'>Character / presenter</option><option value="location" '+(entry.kind==="location"?"selected":"")+'>Location</option><option value="prop" '+(entry.kind==="prop"?"selected":"")+'>Prop</option><option value="wardrobe" '+(entry.kind==="wardrobe"?"selected":"")+'>Wardrobe</option><option value="voice" '+(entry.kind==="voice"?"selected":"")+'>Voice identity</option><option value="brand-rule" '+(entry.kind==="brand-rule"?"selected":"")+'>Brand rule</option></select></label><label>Name<input name="name" required maxlength="120" value="'+esc(entry.name)+'"></label><label>Description<textarea name="description" required maxlength="2000" rows="3">'+esc(entry.description)+'</textarea></label><label>Visual rules<textarea name="visualRules" maxlength="2000" rows="3">'+esc(entry.visualRules)+'</textarea></label><label>Tags<input name="tags" value="'+esc(entry.tags.join(", "))+'"></label>'+renderStoryBibleReferencePicker(entry.referenceAssetIds)+'<button class="secondary">Save changes</button></form></details></article>').join("")+'</div>'+renderStoryBibleReferenceAudit(active)+renderSeriesProductionPreflight(active)+renderSeriesContinuityAudit(active)+renderSeriesShotReadiness(active)+active.seasons.map(season=>'<div class="section-title"><div><div class="eyebrow">SEASON '+season.number+'</div><h2>'+esc(season.title)+'</h2></div><button class="secondary" data-series-season-package="'+esc(season.id)+'">Export season production pack ↓</button><button class="secondary" data-series-season-assembly="'+esc(season.id)+'">Export season edit assembly ↗</button><button class="secondary" data-series-season-otio="'+esc(season.id)+'">Export latest OTIO (Clip.2) ↗</button><button class="secondary" data-series-season-otio-legacy="'+esc(season.id)+'">Export legacy OTIO (Clip.1) ↗</button><button class="secondary" data-series-season-otio-review="'+esc(season.id)+'">Review edited OTIO ↥</button><input type="file" accept=".otio,.json,application/json" hidden data-series-season-otio-import="'+esc(season.id)+'"></div><div class="project-grid">'+season.episodes.map(ep=>'<article class="project"><small>EPISODE '+String(ep.number).padStart(2,"0")+' · '+ep.runtimeSeconds+' SEC · '+ep.scenes.length+' SCENES</small><b>'+esc(ep.title)+'</b><p>'+ep.scenes.map(scene=>'<div class="scene-binding"><span>'+esc(scene.title)+' ('+scene.durationSeconds+'s)</span><form class="form-grid" data-series-scene-bible="'+esc(ep.id)+'" data-scene-id="'+esc(scene.id)+'"><label>Continuity records for this scene<select name="entryIds" multiple size="3">'+(active.storyBible?.entries||[]).map(entry=>'<option value="'+esc(entry.id)+'" '+((scene.storyBibleEntryIds||[]).includes(entry.id)?'selected':'')+'>'+esc(entry.kind.toUpperCase()+' · '+entry.name)+'</option>').join('')+'</select></label><button class="secondary">Save scene references</button></form>'+'<details class="episode-shot-details"><summary>'+scene.shots.length+' shot direction & continuity controls</summary>'+scene.shots.map((shot,index)=>'<form class="form-grid shot-direction" data-series-shot-direction="'+esc(ep.id)+'" data-scene-id="'+esc(scene.id)+'" data-shot-id="'+esc(shot.id)+'"><small>SHOT DIRECTION · '+String(index+1).padStart(2,"0")+'</small><label>Action / prompt<textarea name="prompt" maxlength="2000" rows="2">'+esc(shot.prompt)+'</textarea></label><div class="form-grid"><label>Camera<input name="camera" maxlength="240" value="'+esc(shot.camera||"")+'" placeholder="e.g. slow dolly-in"></label><label>Framing<input name="framing" maxlength="160" value="'+esc(shot.framing||"")+'" placeholder="e.g. medium close-up"></label><label>Movement<input name="movement" maxlength="240" value="'+esc(shot.movement||"")+'" placeholder="e.g. subject crosses frame left to right"></label><label>Lens<input name="lens" maxlength="120" value="'+esc(shot.lens||"")+'" placeholder="e.g. 50mm natural perspective"></label></div><label>Negative prompt<textarea name="negativePrompt" maxlength="1200" rows="2">'+esc(shot.negativePrompt||"")+'</textarea></label><button class="secondary">Save shot direction</button></form><form class="form-grid shot-binding" data-series-shot-bible="'+esc(ep.id)+'" data-scene-id="'+esc(scene.id)+'" data-shot-id="'+esc(shot.id)+'"><small>SHOT '+String(index+1).padStart(2,"0")+' · '+shot.durationSeconds+' SEC</small><label>'+esc(shot.prompt)+'<select name="entryIds" multiple size="2">'+(active.storyBible?.entries||[]).map(entry=>'<option value="'+esc(entry.id)+'" '+((shot.storyBibleEntryIds||[]).includes(entry.id)?'selected':'')+'>'+esc(entry.kind.toUpperCase()+' · '+entry.name)+'</option>').join('')+'</select></label><button class="secondary">Save shot references</button></form>').join('')+'</details></div>').join('')+'</p><span>'+ep.scenes.reduce((n,scene)=>n+scene.shots.length,0)+' planned clips · '+ep.status+'</span><form class="form-grid" data-episode-overrides="'+esc(ep.id)+'"><label>Runtime<select name="episodeRuntimeSeconds"><option value="">Series default</option><option value="30">30 sec</option><option value="60">1 min</option><option value="90">1.5 min</option><option value="120">2 min</option><option value="180">3 min</option><option value="240">4 min</option><option value="300">5 min</option><option value="600">10 min</option><option value="900">15 min</option><option value="1200">20 min</option><option value="1800">30 min</option></select></label><label>Aspect ratio<select name="aspectRatio"><option value="">Series default</option><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></label><label>Visual style<input name="visualStyle" maxlength="80" placeholder="Inherit series visual style"></label><label>Camera language<input name="cameraLanguage" maxlength="100" placeholder="Inherit series camera language"></label><button class="secondary">Save episode overrides</button><button type="button" class="secondary" data-series-reset-overrides="' + esc(ep.id) + '">Reset to series defaults</button></form>'+renderSeriesEpisodeAiButton(ep)+'<button class="secondary" data-series-shot-package="'+esc(ep.id)+'">Download shot package ↓</button><button class="secondary" data-series-timeline="'+esc(ep.id)+'">Create editing timeline ↗</button>'+renderSeriesEpisodeAi(ep)+'</article>').join("")+'</div>').join("")+'<p class="muted">These are editable planning scaffolds, not generated scripts or rendered media. Generation requires a compatible engine and approval.</p>'+(seriesExportMessage?'<div class="notice" role="status">'+esc(seriesExportMessage)+'</div>':'')+(state.corePostgresPilotEnabled?'<div class="notice" role="status"><b>PostgreSQL persistence enabled.</b> '+esc(state.corePostgresSeriesMessage||"Series plans save to the selected isolated PostgreSQL project with revision checks.")+'</div>':'')+renderSeasonOtioReview(active)+'<button class="primary" data-action="publish-series-cloud" '+(state.corePostgresSeriesSaving?'disabled':'')+'>'+(state.corePostgresPilotEnabled?'Save series to PostgreSQL ↗':'Save series to cloud project ↗')+'</button></section>':'');
 }
 
 function creativeArtifactHistoryPanel(type:"creative_direction"|"storyboard",project:Project|undefined){
@@ -437,13 +576,55 @@ function director(){return header("CREATIVE INTELLIGENCE","AI Director","Turn a 
 '<div class="two-col"><section class="panel"><div class="eyebrow">01 · CREATIVE DNA COMPILER</div><h2>What are we making—and why will it matter?</h2><p class="muted">A stronger brief produces a more recognizable production. Complete the direction fields; the deterministic compiler creates an editable plan without a model call; optional model-backed analysis is a separate, explicit request through the configured text gateway.</p><form id="director"><label>Project title</label><input name="name" maxlength="120" placeholder="The future of clean energy" required><label>Core idea / brief</label><textarea name="brief" rows="4" maxlength="5000" required placeholder="What is happening, who is involved, what changes, and why should anyone care?">'+esc(state.prompt)+'</textarea><div class="form-grid"><div><label>Audience</label><input name="audience" maxlength="180" placeholder="Who should care?"></div><div><label>Primary channel</label><select name="channel"><option>YouTube</option><option>TikTok</option><option>Instagram Reels</option><option>Website / landing page</option><option>Broadcast / cinema</option><option>Multi-channel campaign</option><option>Internal / presentation</option></select></div></div><div class="form-grid"><div><label>Creative style</label><select name="style">'+options(["Cinematic documentary","Premium commercial","Photoreal editorial","Bold social-first","Educational explainer","Stylized animation","Experimental / mixed media","Human-first reportage"])+'</select></div><div><label>Target duration</label><select name="duration">'+options(["15 seconds","30 seconds","60 seconds","90 seconds","3 minutes","5–10 minutes","10–30 minutes"])+'</select></div></div><label>Desired audience feeling</label><input name="desiredFeeling" maxlength="160" placeholder="Wonder, trust, urgency, hope, delight…"><label>What makes this different?</label><textarea name="differentiator" rows="2" maxlength="800" placeholder="The distinctive angle, mechanism, perspective or experience—not just the topic."></textarea><label>Proof, demonstration or source</label><textarea name="proof" rows="2" maxlength="800" placeholder="What can we show or verify that makes the promise credible?"></textarea><label>One audience action</label><input name="callToAction" maxlength="240" placeholder="What should viewers do, feel or understand next?"><div class="form-grid"><div><label>Visual signature</label><textarea name="visualSignature" rows="2" maxlength="500" placeholder="Color, framing, motif, movement or visual metaphor"></textarea></div><div><label>Sound signature</label><textarea name="soundSignature" rows="2" maxlength="500" placeholder="Music character, recurring cue, texture or silence"></textarea></div></div><label>Constraints and rights</label><textarea name="constraints" rows="2" maxlength="800" placeholder="Budget, deadlines, aspect ratios, brand rules, permissions, locations, accessibility…"></textarea><button class="primary wide">Compile Creative DNA →</button></form></section>'+panel("Creative blueprint",state.plan?'<div class="creative-plan-meta"><span class="status">Structured direction</span><span>'+esc(String(state.projects.find(project=>project.id===state.activeProject)?.creativeDNA?.completenessScore??"—"))+'% brief completeness</span></div><pre class="plan">'+esc(state.plan)+'</pre>':'<div class="empty">Your creative promise, hook angles, emotional journey, visual grammar, sound identity, story beats and preflight checks will appear here.</div>')+'</div>'+renderCreativeStoryboard(state.projects.find(project=>project.id===state.activeProject))+modelCreativeDirectionPanel()+modelStoryboardPanel()+'<div class="section-title"><div class="eyebrow">PROJECT RECORD</div><h2>Projects</h2></div>'+projects();}
 
 async function publishSeriesToCloud(){
- const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);if(!series){state.cloudMessage="Create or open a series first.";return;}
+ const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
+ if(!series){state.cloudMessage="Create or open a series first.";return false;}
+ if(state.corePostgresPilotEnabled){
+  state.corePostgresSeriesSaving=true;
+  state.corePostgresSeriesMessage="Saving the active series to the selected PostgreSQL project…";
+  render();
+  try{
+   let projectId=state.corePostgresPilotSelectedId;
+   if(!projectId||!state.corePostgresPilotProjects.some(item=>item.id===projectId)){
+    const created=await apiRequest<{project:{id:string;name:string;revision:number}}>("/api/core-postgres/projects",{
+     method:"POST",headers:{"content-type":"application/json"},
+     body:JSON.stringify({name:series.title,description:series.premise,settings:{purpose:"series_producer",schemaVersion:1}})
+    });
+    projectId=created.project.id;
+    state.corePostgresPilotSelectedId=projectId;
+    await loadCorePostgresPilotProjects();
+   }
+   const path="/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/series/"+encodeURIComponent(series.id);
+   const current=await apiRequest<{plan:SeriesProductionPlan|null;workspaceRevision:number}>(path);
+   const saved=await apiRequest<{plan:SeriesProductionPlan;workspaceRevision:number}>(path,{
+    method:"PUT",headers:{"content-type":"application/json"},
+    body:JSON.stringify({plan:series,expectedRevision:current.workspaceRevision})
+   });
+   state.corePostgresPilotRevision=saved.workspaceRevision;
+   await loadCorePostgresPilotWorkspace(projectId);
+   state.corePostgresSeriesMessage="Saved to isolated PostgreSQL project · workspace revision "+saved.workspaceRevision+".";
+   state.corePostgresPilotMessage="Series Producer plan saved in the authenticated PostgreSQL workspace.";
+   save();render();return true;
+  }catch(error){
+   state.corePostgresSeriesMessage=error instanceof Error?error.message:"Could not save the series to PostgreSQL.";
+   render();return false;
+  }finally{
+   state.corePostgresSeriesSaving=false;render();
+  }
+ }
  state.cloudMessage="Saving series bible, seasons and episode plans…";render();
- try{const existing=state.cloudProjects.find(item=>item.id===state.cloudProjectId);const settings={...(existing?.settings||{}),schemaVersion:2,creativeProduction:{...(existing?.settings?.creativeProduction||{}),version:2,seriesPlans:state.seriesPlans,activeSeriesId:series.id}};
- let saved:{id:string;name:string;revision:number};
- if(existing){const result=await apiRequest<{project:{id:string;name:string;revision:number}}>("/api/cloud/projects/"+existing.id,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({expectedRevision:existing.revision,name:existing.name,description:existing.description||series.premise,settings})});saved=result.project;}
- else{const result=await apiRequest<{project:{id:string;name:string;revision:number}}>("/api/cloud/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:series.title,description:series.premise,settings})});saved=result.project;}
- state.cloudProjectId=saved.id;state.cloudMessage="Series bible and episode plans saved to the private cloud project.";await loadCloudWorkspace();return true;
+ try{
+  const existing=state.cloudProjects.find(item=>item.id===state.cloudProjectId);
+  const settings={...(existing?.settings||{}),schemaVersion:2,creativeProduction:{...(existing?.settings?.creativeProduction||{}),version:2,seriesPlans:state.seriesPlans,activeSeriesId:series.id}};
+  let saved:{id:string;name:string;revision:number};
+  if(existing){
+   const result=await apiRequest<{project:{id:string;name:string;revision:number}}>("/api/cloud/projects/"+existing.id,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({expectedRevision:existing.revision,name:existing.name,description:existing.description||series.premise,settings})});
+   saved=result.project;
+  }else{
+   const result=await apiRequest<{project:{id:string;name:string;revision:number}}>("/api/cloud/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:series.title,description:series.premise,settings})});
+   saved=result.project;
+  }
+  state.cloudProjectId=saved.id;state.cloudMessage="Series bible and episode plans saved to the private cloud project.";
+  await loadCloudWorkspace();return true;
  }catch(error){state.cloudMessage=error instanceof Error?error.message:"Could not save the series.";render();return false;}
 }
 
@@ -452,6 +633,20 @@ async function createEpisodeTimeline(episodeId:string){
  if(!series||!episode){state.cloudMessage="Open a valid series episode first.";render();return;}
  if(!await publishSeriesToCloud())return;
  try{
+  if(state.corePostgresPilotEnabled){
+   const projectId=state.corePostgresPilotSelectedId;
+   if(!projectId)throw new Error("Select or create an isolated PostgreSQL project before saving an episode timeline.");
+   const timeline=buildEpisodeTimelineDocument(series,episode,projectId);
+   const path="/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/timelines/"+encodeURIComponent(timeline.id);
+   const current=await apiRequest<{timeline:typeof timeline|null;workspaceRevision:number}>(path);
+   const saved=await apiRequest<{timeline:typeof timeline;workspaceRevision:number}>(path,{
+    method:"PUT",headers:{"content-type":"application/json"},
+    body:JSON.stringify({timeline,expectedWorkspaceRevision:current.workspaceRevision})
+   });
+   await loadCorePostgresPilotWorkspace(projectId);
+   state.corePostgresPilotMessage="Episode timeline saved to PostgreSQL · timeline revision "+saved.timeline.revision+" · workspace revision "+saved.workspaceRevision+".";
+   state.cloudMessage=state.corePostgresPilotMessage;state.tab="cloud";render();return;
+  }
   const timeline=buildEpisodeTimelineDocument(series,episode,state.cloudProjectId);
   await apiRequest<{timeline:{id:string;name:string;revision:number}}>("/api/cloud/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId:state.cloudProjectId,name:timeline.name,timeline})});
   state.cloudMessage="Editing timeline created for "+episode.title+". "+timeline.markers.length+" scene and shot markers are ready; add approved media assets to populate tracks.";
@@ -482,7 +677,25 @@ async function loadTransformationReadiness(projectId:string){
 async function loadCloudWorkspace(){
  state.cloudLoading=true;state.cloudAssets=[];cloudAssetUrls.clear();state.cloudMessage="Checking private cloud storage readiness…";state.cloudMediaReady=null;render();
  try{
-  const health=await apiRequest<{cloudMedia?:{enabled:boolean;ready:boolean}}>("/api/health");
+  const health=await apiRequest<{cloudMedia?:{enabled:boolean;ready:boolean};corePostgresProjects?:{enabled:boolean}}>("/api/health");
+  state.corePostgresPilotEnabled=health.corePostgresProjects?.enabled===true;
+  if(state.corePostgresPilotEnabled){
+   try{await loadCorePostgresPilotProjects();}
+   catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"The isolated PostgreSQL pilot is unavailable.";}
+  }else{
+   state.corePostgresPilotProjects=[];state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=undefined;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
+  }
+  if(state.corePostgresPilotEnabled){
+   const document=state.corePostgresPilotDocument as {seriesProductionPlans?:Record<string,SeriesProductionPlan>;activeSeriesId?:string}|undefined;
+   const persistedPlans=Object.values(document?.seriesProductionPlans||{}).filter((item):item is SeriesProductionPlan=>Boolean(item&&typeof item==="object"&&typeof item.id==="string"));
+   if(persistedPlans.length){
+    const merged=new Map(state.seriesPlans.map(item=>[item.id,item]));
+    for(const item of persistedPlans)merged.set(item.id,item);
+    state.seriesPlans=[...merged.values()];
+    const selected=document?.activeSeriesId||persistedPlans[0].id;
+    if(persistedPlans.some(item=>item.id===selected))state.activeSeriesId=selected;
+   }
+  }
   state.cloudMediaReady=health.cloudMedia?.ready===true;
   if(!state.cloudMediaReady){
    state.cloudProjects=[];state.cloudAssets=[];state.cloudStorageUsage=null;state.cloudTimelines=[];state.transformationDrafts=[];state.transformationReadiness=null;state.googleGeminiFilesEnabled=false;
@@ -564,6 +777,44 @@ function uploadCloudAssetWithProgress(file:File,projectId:string,signal:AbortSig
 }
 
 let cloudUploadAbortController:AbortController|null=null;
+async function loadCorePostgresPilotWorkspace(projectId:string){
+ if(!state.corePostgresPilotEnabled||!projectId)return;
+ const result=await apiRequest<{workspace:{revision:number;document:unknown}|null}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace");
+ if(state.corePostgresPilotSelectedId!==projectId)return;
+ state.corePostgresPilotRevision=result.workspace?.revision??0;
+ state.corePostgresPilotDocument=result.workspace?.document??{};
+ const document=result.workspace?.document as {timelineDocuments?:Record<string,{id:string;name:string;revision:number;updatedAt:string}>}|undefined;
+ state.corePostgresPilotTimelines=Object.values(document?.timelineDocuments||{}).filter(item=>item&&typeof item.id==="string").sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+}
+async function loadCorePostgresPilotMembers(projectId:string){
+ if(!state.corePostgresPilotEnabled||!projectId)return;
+ const result=await apiRequest<{members:Array<{projectId:string;memberId:string;role:"editor"|"reviewer"|"viewer";invitedBy:string;createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members");
+ if(state.corePostgresPilotSelectedId===projectId)state.corePostgresPilotMembers=result.members||[];
+}
+async function loadCorePostgresPilotProjects(){
+ const result=await apiRequest<{projects:Array<{id:string;name:string;description:string;revision:number;updatedAt:string}>}>("/api/core-postgres/projects");
+ state.corePostgresPilotProjects=result.projects||[];
+ if(!state.corePostgresPilotProjects.some(item=>item.id===state.corePostgresPilotSelectedId))state.corePostgresPilotSelectedId=state.corePostgresPilotProjects[0]?.id||"";
+ if(state.corePostgresPilotSelectedId){
+  await loadCorePostgresPilotWorkspace(state.corePostgresPilotSelectedId);
+  await loadCorePostgresPilotMembers(state.corePostgresPilotSelectedId);
+ }else{state.corePostgresPilotDocument={};state.corePostgresPilotRevision=0;state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];}
+}
+function renderCorePostgresPilot():string{
+ if(!state.corePostgresPilotEnabled)return "";
+ const selected=state.corePostgresPilotProjects.find(item=>item.id===state.corePostgresPilotSelectedId);
+ const documentText=JSON.stringify(state.corePostgresPilotDocument??{},null,2);
+ return '<section class="panel core-postgres-pilot"><div class="core-postgres-pilot-heading"><div><div class="eyebrow">ISOLATED STAGING PILOT · POSTGRESQL</div><h2>Durable project workspace</h2><p>Exercises the new authenticated PostgreSQL project API independently of the existing SQLite production workspace.</p></div><span class="core-postgres-pilot-status">POSTGRESQL · FEATURE-GATED</span></div>'+
+ (state.corePostgresPilotMessage?'<div class="notice">'+esc(state.corePostgresPilotMessage)+'</div>':'')+
+ '<div class="core-postgres-pilot-warning"><b>Staging validation only.</b> These pilot records are separate from active production projects. Series plans and timeline documents now persist here with revision checks; media, campaigns and generation jobs remain separately gated.</div>'+
+ '<div class="core-postgres-pilot-timelines"><div class="section-title"><div><div class="eyebrow">PERSISTED EDITING STRUCTURE</div><h3>PostgreSQL timelines</h3></div><span class="muted">'+state.corePostgresPilotTimelines.length+' saved</span></div>'+(state.corePostgresPilotTimelines.length?'<div class="project-grid compact">'+state.corePostgresPilotTimelines.map(item=>'<article class="project"><small>REVISION '+item.revision+'</small><b>'+esc(item.name)+'</b><p>Updated '+esc(new Date(item.updatedAt).toLocaleString())+'</p><span>'+esc(item.id)+'</span></article>').join("")+'</div>':'<p class="muted">No PostgreSQL timelines yet. Create an episode timeline from Series Producer to save its editable structure here.</p>')+'</div>'+
+ '<div class="core-postgres-pilot-grid"><form id="core-postgres-project-create"><label>New isolated project</label><input name="name" required maxlength="180" placeholder="e.g. PostgreSQL acceptance project" '+(state.corePostgresPilotBusy?'disabled':'')+'><textarea name="description" rows="2" maxlength="4000" placeholder="Purpose for this staging test" '+(state.corePostgresPilotBusy?'disabled':'')+'></textarea><button class="primary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Create test project</button></form>'+
+ '<div><label class="field-label" for="core-postgres-project-select">Saved PostgreSQL projects</label><select id="core-postgres-project-select" '+(state.corePostgresPilotBusy||!state.corePostgresPilotProjects.length?'disabled':'')+'><option value="">Select a project</option>'+state.corePostgresPilotProjects.map(item=>'<option value="'+esc(item.id)+'" '+(item.id===state.corePostgresPilotSelectedId?'selected':'')+'>'+esc(item.name)+' · r'+item.revision+'</option>').join("")+'</select>'+
+ (selected?'<div class="core-postgres-pilot-meta"><b>'+esc(selected.name)+'</b><span>Revision '+state.corePostgresPilotRevision+' · '+esc(selected.id)+'</span></div>':'<p class="muted">Create a test project to begin checking durable workspace saves.</p>')+'</div></div>'+
+ (selected?'<form id="core-postgres-workspace-save"><label for="core-postgres-document">Workspace document · JSON</label><textarea id="core-postgres-document" name="document" rows="12" spellcheck="false" required '+(state.corePostgresPilotBusy?'disabled':'')+'>'+esc(documentText)+'</textarea><div class="core-postgres-pilot-actions"><button class="primary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Save revision '+(state.corePostgresPilotRevision+1)+'</button><button class="secondary" type="button" data-core-postgres-pilot-reload '+(state.corePostgresPilotBusy?'disabled':'')+'>Reload saved revision</button></div></form>':'')+
+ (selected?'<div class="core-postgres-pilot-members"><div class="section-title"><div><div class="eyebrow">TEAM ACCESS · PROJECT ROLES</div><h3>Workspace members</h3></div><span class="muted">'+state.corePostgresPilotMembers.length+' members</span></div><form id="core-postgres-member-add"><label>Existing account ID</label><input name="memberId" required maxlength="256" placeholder="Supabase account UUID"><select name="role"><option value="editor">Editor · can edit</option><option value="reviewer">Reviewer · can review</option><option value="viewer">Viewer · read only</option></select><button class="secondary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Add existing account</button><small>Staging pilot only. This does not send an email invitation or create an account.</small></form><div class="core-postgres-pilot-member-list">'+(state.corePostgresPilotMembers.length?state.corePostgresPilotMembers.map(member=>'<form class="core-postgres-member-row" data-core-postgres-member-update data-member-id="'+esc(member.memberId)+'"><div><b>'+esc(member.memberId)+'</b><small>Added by '+esc(member.invitedBy)+' · '+esc(member.createdAt)+'</small></div><select name="role" '+(state.corePostgresPilotBusy?'disabled':'')+'>'+["editor","reviewer","viewer"].map(role=>'<option value="'+role+'" '+(member.role===role?'selected':'')+'>'+role+'</option>').join("")+'</select><button class="secondary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Update role</button><button class="quiet" type="button" data-core-postgres-member-remove="'+esc(member.memberId)+'" '+(state.corePostgresPilotBusy?'disabled':'')+'>Remove</button></form>').join(""):'<p class="muted">No team members yet. Add an existing staging account to test project roles.</p>')+'</div></div>':'')+
+ '</section>';
+}
 function cloudWorkspace(){
  const cloudDisabled=state.cloudMediaReady!==true;
  const usage=state.cloudStorageUsage;
@@ -571,6 +822,7 @@ function cloudWorkspace(){
  const formatStorage=(bytes:number)=>bytes>=1024*1024*1024?(bytes/1024/1024/1024).toFixed(2)+" GB":(bytes/1024/1024).toFixed(1)+" MB";
  return header("SHARED PRODUCTION SPACE","Cloud projects & media",cloudDisabled?"Cloud media is not configured. Local projects and media remain available in the Studio runtime.":"Your private project hub: create productions, upload source media, and browse the same assets used by cloud timelines and workers.",'<button class="secondary" data-cloud-refresh>↻ Refresh</button>')+
  renderD1StagingWorkspacePanel()+
+ renderCorePostgresPilot()+
  (cloudDisabled?'<div class="notice">Cloud storage is safely gated. This deployment currently reports local SQLite and disk storage; no cloud project, bucket or upload operation is being attempted. A dedicated Supabase database with the reviewed Executive Visuals migrations and a private media bucket must be provisioned before enabling this workspace.</div>':'')+
  '<div class="two-col"><section class="panel"><div class="eyebrow">PROJECTS</div><h2>Start or select a production</h2><form id="cloud-project"><label>Project name</label><input name="name" required maxlength="160" placeholder="Campaign / film / production"'+(cloudDisabled?' disabled':'')+'><label>Description</label><textarea name="description" rows="3" maxlength="4000" placeholder="Purpose, audience and delivery goals"'+(cloudDisabled?' disabled':'')+'></textarea><button class="primary wide"'+(cloudDisabled?' disabled':'')+'>＋ Create cloud project</button></form><label class="field-label">Your projects</label><select id="cloud-project-select"'+(cloudDisabled?' disabled':'')+'><option value="" disabled>Select a project</option>'+state.cloudProjects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===state.cloudProjectId?'selected':'')+'>'+esc(p.name)+'</option>').join("")+'</select><div class="project-grid compact">'+state.cloudProjects.map(p=>'<article class="project"><small>REVISION '+p.revision+'</small><b>'+esc(p.name)+'</b><p>'+esc(p.description||"No description yet.")+'</p><span>'+esc([p.settings?.creativeProduction?.project?.audience,p.settings?.creativeProduction?.project?.style,p.settings?.creativeProduction?.project?.duration].filter(Boolean).join(" · ")||"Production workspace")+"</span></article>").join("")+'</div></section>'+
  '<section class="panel"><div class="eyebrow">PRIVATE MEDIA LIBRARY</div><h2>Bring source media into the production</h2><form id="cloud-upload"><label>Upload image, video, audio or reference files</label><input type="file" name="file" required multiple accept="image/*,video/*,audio/*,.pdf,.txt,.vtt,.json"'+(cloudDisabled?' disabled':'')+'><button class="primary wide"'+(cloudDisabled?' disabled':'')+'>Upload selected files (up to 50)</button></form><p class="muted">'+(cloudDisabled?'Uploads will become available after private cloud storage passes the server readiness check.':'Uploads are limited to 50 MiB per file on Supabase Free. When resumable B2 uploads are enabled, large files can transfer directly to private B2 up to the configured cloud limit. Uploads are signature-checked, checksummed and stored privately. Project uploads require editor access. Larger footage requires an explicitly enabled storage provider or a higher storage tier.')+'</p>'+(state.cloudUploadItems.length?'<div class="cloud-upload-queue" aria-live="polite"><div class="section-title"><b>Upload queue</b>'+(cloudUploadAbortController?'<button type="button" class="secondary" data-cloud-upload-cancel>Cancel remaining</button>':'')+'</div>'+state.cloudUploadItems.map(item=>'<div class="cloud-upload-row"><span>'+esc(item.file.name)+'</span><span class="status">'+esc(item.status)+'</span>'+'<div class="cloud-upload-progress" role="progressbar" aria-label="Upload progress for '+esc(item.file.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+(item.progress||0)+'"><span style="width:'+Math.max(0,Math.min(100,item.progress||0))+'%"></span></div><small class="cloud-upload-bytes">'+(item.status==="succeeded"?"Verified":item.status==="uploading"?Math.round(item.progress||0)+"% · "+formatStorage(item.uploadedBytes||0)+" / "+formatStorage(item.totalBytes||item.file.size):item.status==="queued"?"Waiting":item.status==="cancelled"?"Cancelled":"")+'</small>'+(item.error?'<small class="error-text">'+esc(item.error)+'</small>':'')+'</div>').join('')+'</div>':'')+'</section></div>'+
@@ -1480,7 +1732,7 @@ async function exportFinanceReport(kind:string){
  }catch(error){financeState.error=error instanceof Error?error.message:"Financial export failed.";}render();
 }
 function renderNav(){const groups=["Workspace","Explore","Plan & direct","Create","Refine","Manage"];$<HTMLElement>("#nav").innerHTML=groups.map(g=>'<div class="nav-group"><small>'+g+'</small>'+tabs.filter(t=>t.group===g&&(t.id!=="admin"||isAdminOperationsAllowed())).map(t=>'<button class="nav-item '+(state.tab===t.id?"active":"")+'" data-tab="'+t.id+'"><i>'+t.icon+'</i><span>'+t.label+'</span></button>').join("")+'</div>').join("");}
-function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
+function render(){renderNav();const views:Record<Tab,()=>string>={home,explore,cloud:cloudWorkspace,knowledge:renderKnowledgeWorkspacePanel,series,director,canvas,characters,cinema,images,vector:renderVectorWorkspacePanel,video,voice,enhance,campaigns,library,engines,settings,capabilities,provenance,runtime,readiness,billing:billingWorkspace,finance:financeWorkspace,admin:renderAdminOperationsWorkspacePanel};$<HTMLElement>("#view").innerHTML=views[state.tab]();$<HTMLElement>("#view").dataset.knowledgeView=state.tab==="knowledge"?"true":"false";$<HTMLElement>("#view").dataset.adminOperations=state.tab==="admin"?"true":"false";$<HTMLElement>("#view").dataset.vectorView=state.tab==="vector"?"true":"false";$<HTMLElement>("#crumb").textContent=tabs.find(t=>t.id===state.tab)?.label||"Workspace";}
 function exportData(){const blob=new Blob([JSON.stringify({product:"EXECUTIVE VISUALS",schemaVersion:2,projects:state.projects,tasks:state.tasks,shots:state.shots,characters:state.characters,seriesPlans:state.seriesPlans,brandKit:state.brandKit,brandKits:state.savedBrandKits,activeBrandKitPresetId:state.activeBrandKitPresetId,campaignTemplates:state.campaignTemplates,assets:state.assets,workflow:state.graph,transformationDrafts:state.transformationDrafts},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="executive-visuals-project.json";a.click();URL.revokeObjectURL(url);}
 async function publishBriefToCloud(){
  const project=state.projects.find(item=>item.id===state.activeProject);
@@ -2601,6 +2853,219 @@ document.addEventListener("click",async event=>{
  if(!campaignVariantMatrixExportText){if(status)status.textContent="Compile a matrix first.";return;}
  try{await navigator.clipboard.writeText(campaignVariantMatrixExportText);if(status)status.textContent="Creative matrix copied. It is ready to paste into your production brief.";}
  catch{if(status)status.textContent="Clipboard access is unavailable in this browser. Select and copy the matrix from the cards instead.";}
+});
+
+document.addEventListener("click",event=>{
+ const t=event.target as HTMLElement;
+ const seasonOtioApproveButton=t.closest<HTMLElement>("[data-series-otio-approve]");
+if(seasonOtioApproveButton){void approveSeasonOtioReview();return;}
+const seasonOtioApplyButton=t.closest<HTMLElement>("[data-series-otio-apply]");
+if(seasonOtioApplyButton){void applySeasonOtioReview();return;}
+const seasonOtioRevokeButton=t.closest<HTMLElement>("[data-series-otio-revoke]");
+if(seasonOtioRevokeButton){void revokeSeasonOtioReview();return;}
+const seasonOtioDownloadButton=t.closest<HTMLElement>("[data-series-otio-download-applied]");
+if(seasonOtioDownloadButton){downloadAppliedSeasonOtio();return;}
+const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
+if(seasonReviewExport&&seasonOtioReview){
+ const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan,approvalId:seasonOtioReview.approvalId,approvalStatus:seasonOtioReview.approvalStatus,revision:seasonOtioReview.revision};
+ const blob=new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download=(seasonOtioReview.fileName.replace(/\.otio$/i,"")||"season")+"-editorial-review.json";link.click();URL.revokeObjectURL(url);return;
+}
+
+ const seasonPackButton=t.closest<HTMLElement>("[data-series-season-package]");
+ if(seasonPackButton){
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonPackButton.dataset.seriesSeasonPackage);
+  try{
+   if(!series||!season)throw new Error("Open a valid series season first.");
+   const pack=buildSeriesSeasonProductionPack(series,season.id);
+   const blob=new Blob([JSON.stringify(pack,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+"-season-production-pack.json").replace(/[^a-z0-9._-]+/gi,"-");
+   link.click();URL.revokeObjectURL(url);
+   seriesExportMessage="Season production pack prepared: "+pack.summary.episodeCount+" episodes, "+pack.summary.sceneCount+" scenes, "+pack.summary.shotCount+" shots, "+pack.summary.totalRuntimeSeconds+" seconds. Planning only; no provider jobs, credits or media were created.";
+   render();
+  }catch(error){alert(error instanceof Error?error.message:"Could not prepare the season production pack.");}
+  return;
+ }
+ const seasonOtioReviewButton=t.closest<HTMLElement>("[data-series-season-otio-review]");
+ if(seasonOtioReviewButton){
+  const seasonId=seasonOtioReviewButton.dataset.seriesSeasonOtioReview;
+  const input=[...document.querySelectorAll<HTMLInputElement>("[data-series-season-otio-import]")].find(item=>item.dataset.seriesSeasonOtioImport===seasonId);
+  if(!input){alert("The season import control is unavailable. Refresh the Series Producer and try again.");return;}
+  input.click();return;
+ }
+ const seasonOtioButton=t.closest<HTMLElement>("[data-series-season-otio],[data-series-season-otio-legacy]");
+ if(seasonOtioButton){
+  const legacy=Boolean(seasonOtioButton.dataset.seriesSeasonOtioLegacy),seasonId=legacy?seasonOtioButton.dataset.seriesSeasonOtioLegacy:seasonOtioButton.dataset.seriesSeasonOtio;
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonId);
+  void (async()=>{
+   try{
+    if(!series||!season)throw new Error("Open a valid series season first.");
+    if(!await publishSeriesToCloud())return;
+    const projectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+    const assembly=buildSeasonEditAssembly(series,season.id,projectId),clipSchema=legacy?"Clip.1":"Clip.2";
+    const otio=buildSeasonOpenTimelineIO(assembly,{clipSchema});
+    const blob=new Blob([JSON.stringify(otio,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+(legacy?"-legacy":"")+".otio").replace(/[^a-z0-9._-]+/gi,"-");
+    link.click();URL.revokeObjectURL(url);
+    seriesExportMessage="OpenTimelineIO export prepared using "+clipSchema+": "+assembly.summary.episodeCount+" episodes and "+assembly.summary.totalShots+" offline shot placeholders. No source media was invented, rendered or sent to a provider.";
+    render();
+   }catch(error){alert(error instanceof Error?error.message:"Could not prepare the OpenTimelineIO export.");}
+  })();return;
+ }
+ const seasonAssemblyButton=t.closest<HTMLElement>("[data-series-season-assembly]");
+ if(seasonAssemblyButton){
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonAssemblyButton.dataset.seriesSeasonAssembly);
+  void (async()=>{
+   try{
+    if(!series||!season)throw new Error("Open a valid series season first.");
+    if(!await publishSeriesToCloud())return;
+    const projectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+    const assembly=buildSeasonEditAssembly(series,season.id,projectId);
+    const blob=new Blob([JSON.stringify(assembly,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+"-edit-assembly.json").replace(/[^a-z0-9._-]+/gi,"-");
+    link.click();URL.revokeObjectURL(url);
+    seriesExportMessage="Season edit assembly exported: "+assembly.summary.episodeCount+" episodes, "+assembly.summary.totalFrames+" master frames. No media was rendered or provider credits reserved.";
+    render();
+   }catch(error){alert(error instanceof Error?error.message:"Could not prepare the season edit assembly.");}
+  })();return;
+ }
+});
+document.addEventListener("change",event=>{
+ const input=event.target as HTMLInputElement;
+ if(!input.matches("[data-series-season-otio-import]"))return;
+ const file=input.files?.[0];
+ if(!file)return;
+ const seasonId=input.dataset.seriesSeasonOtioImport||"";
+ void (async()=>{
+  try{
+   seasonOtioReview=null;if(file.size>10*1024*1024)throw new Error("OTIO review files must be 10 MB or smaller.");
+   const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
+   const season=series?.seasons.find(item=>item.id===seasonId);
+   if(!series||!season)throw new Error("The selected series season is no longer available.");
+   if(state.corePostgresPilotEnabled&&!await publishSeriesToCloud())throw new Error("Save the authoritative series plan to PostgreSQL before importing an edited timeline.");
+   const reviewProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+   if(typeof reviewProjectId!=="string"||!reviewProjectId.trim())throw new Error(state.corePostgresPilotEnabled?"Select or create a PostgreSQL project before reviewing an edited timeline.":"Select a private cloud project before reviewing an edited timeline.");
+   const assembly=buildSeasonEditAssembly(series,season.id,reviewProjectId);
+   const parsed=JSON.parse(await file.text()) as unknown;
+   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("The imported OTIO document must be a JSON object.");
+   const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
+   const plan=buildSeasonOtioConformPlan(report);
+   seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:reviewProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan,importedTimeline:parsed};
+   let approvalRestoreWarning="";
+   if(state.corePostgresPilotEnabled){
+    try{
+     const approvals=await apiRequest<{approvals:Array<{id:string;seriesId:string;seasonId:string;sourceRevisionToken:string;status:"approved"|"consumed"|"revoked";createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/season-otio-approvals");
+     const prior=approvals.approvals.filter(item=>item.seriesId===series.id&&item.seasonId===season.id&&item.sourceRevisionToken===assembly.sourceRevisionToken).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+     if(prior){
+      seasonOtioReview.approvalId=prior.id;seasonOtioReview.approvalStatus=prior.status;
+      if(prior.status==="consumed"){
+       const base="/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/series/"+encodeURIComponent(series.id)+"/seasons/"+encodeURIComponent(season.id)+"/otio-conform";
+       const history=await apiRequest<{revisions:Array<{id:string;revision:number;checksum:string;approvalId:string;otioSnapshot:unknown}>}>(base+"/revisions");
+       const persisted=history.revisions.find(item=>item.approvalId===prior.id);
+       if(persisted){seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};seasonOtioReview.appliedTimeline=persisted.otioSnapshot;}
+      }
+     }
+    }catch(error){approvalRestoreWarning="The durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
+   }
+   const details=[
+    "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
+    "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
+    report.durationChanges.length+" duration change(s): "+report.durationChanges.slice(0,4).map(item=>item.shotId+" ("+(item.frameDelta>0?"+":"")+item.frameDelta+"f)").join(", ")+".",
+    report.reorderedShots.length+" moved position(s): "+report.reorderedShots.slice(0,4).map(item=>item.shotId).join(", ")+".",
+    report.missingShotIds.length+" missing shot(s): "+report.missingShotIds.slice(0,4).join(", ")+".",
+    report.unknownClipIds.length+" unknown clip(s).",
+    report.unmappedClipNames.length+" unmatched clip(s).",
+    report.disabledShotIds.length+" disabled shot(s).",
+    report.nameFallbackClipCount+" clip(s) matched from stable clip-name IDs.",
+    report.gaps.length+" timeline gap(s)."
+   ];
+   seriesExportMessage="OTIO editorial review "+(report.valid?"completed":"blocked")+" for "+season.title+". "+details.join(" ")+" "+(report.issues.join(" ")||report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; use the action plan to review the changes. Applying requires authenticated, durable approval. "+approvalRestoreWarning;
+   render();
+  }catch(error){
+   seasonOtioReview=null;seriesExportMessage="OTIO review could not be completed: "+(error instanceof Error?error.message:"The file is invalid.");
+   render();
+  }finally{input.value="";}
+ })();
+});
+
+document.addEventListener("submit",async event=>{
+ const form=event.target as HTMLFormElement;
+ if(form.id==="core-postgres-project-create"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const data=new FormData(form),name=String(data.get("name")||"").trim(),description=String(data.get("description")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Creating an isolated PostgreSQL project…";render();
+  try{
+   const result=await apiRequest<{project:{id:string;name:string}}>("/api/core-postgres/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,description})});
+   state.corePostgresPilotSelectedId=result.project.id;
+   await loadCorePostgresPilotProjects();
+   state.corePostgresPilotMessage="Project created and read back from PostgreSQL. This is isolated staging data.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"PostgreSQL project creation failed.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.id==="core-postgres-member-add"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,data=new FormData(form),memberId=String(data.get("memberId")||"").trim(),role=String(data.get("role")||"viewer");
+  if(!projectId)return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Adding existing account to the staging project…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({memberId,role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership added. The database enforces owner-only membership changes.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be added.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.matches("[data-core-postgres-member-update]")){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,memberId=form.dataset.memberId||"",role=String(new FormData(form).get("role")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Updating project member role…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project role updated.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project role could not be updated.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.id==="core-postgres-workspace-save"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId;
+  if(!projectId){state.corePostgresPilotMessage="Select a PostgreSQL project first.";render();return;}
+  let documentValue:unknown;
+  try{documentValue=JSON.parse(String(new FormData(form).get("document")||""));}catch{state.corePostgresPilotMessage="Workspace document must be valid JSON. No changes were saved.";render();return;}
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Saving a revision with optimistic concurrency protection…";render();
+  try{
+   const result=await apiRequest<{workspace:{revision:number;document:unknown}}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({document:documentValue,expectedRevision:state.corePostgresPilotRevision})});
+   state.corePostgresPilotRevision=result.workspace.revision;state.corePostgresPilotDocument=result.workspace.document;
+   await loadCorePostgresPilotProjects();
+   state.corePostgresPilotMessage="Revision "+result.workspace.revision+" saved and confirmed from PostgreSQL.";
+  }catch(error){
+   state.corePostgresPilotMessage=error instanceof ApiError&&error.status===409?"Another editor saved a newer revision. Reload the latest document before trying again.":error instanceof Error?error.message:"PostgreSQL workspace save failed.";
+  }finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+});
+document.addEventListener("change",event=>{
+ const target=event.target as HTMLSelectElement;
+ if(target.id!=="core-postgres-project-select")return;
+ state.corePostgresPilotSelectedId=target.value;state.corePostgresPilotMessage="Loading the selected PostgreSQL workspace…";render();
+ void Promise.all([loadCorePostgresPilotWorkspace(target.value),loadCorePostgresPilotMembers(target.value)]).then(()=>{state.corePostgresPilotMessage="Saved workspace revision and team access loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace or team access could not be loaded.";render();});
+});
+document.addEventListener("click",event=>{
+ const remove=(event.target as HTMLElement).closest<HTMLElement>("[data-core-postgres-member-remove]");
+ if(remove){
+  const projectId=state.corePostgresPilotSelectedId,memberId=remove.dataset.corePostgresMemberRemove||"";
+  if(!projectId||!memberId||state.corePostgresPilotBusy)return;
+  if(!confirm("Remove this existing account from the isolated staging project? Its user account and other projects will not be affected."))return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Removing project membership…";render();
+  void apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"DELETE"}).then(async()=>{
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership removed. The account itself was not deleted.";
+  }).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be removed.";}).finally(()=>{state.corePostgresPilotBusy=false;render();});
+  return;
+ }
+ if(!(event.target as HTMLElement).closest("[data-core-postgres-pilot-reload]"))return;
+ const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
+ state.corePostgresPilotMessage="Reloading the latest committed revision…";render();
+ void loadCorePostgresPilotWorkspace(projectId).then(()=>{state.corePostgresPilotMessage="Latest committed revision loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace reload failed.";render();});
 });
 
 render();initNavigation();window.addEventListener("ev:admin-operations-capability",()=>renderNav());void initializeAdminOperationsCapability();void initRuntime();

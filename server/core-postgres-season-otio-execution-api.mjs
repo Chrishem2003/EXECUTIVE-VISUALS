@@ -1,0 +1,56 @@
+const response=(status,body)=>({status,body});
+const errorResponse=(status,code,message)=>response(status,{error:{code,message}});
+const statuses={
+ OTIO_PROJECT_FORBIDDEN:403,OTIO_APPROVAL_NOT_FOUND:404,OTIO_AUTHORITATIVE_SEASON_NOT_FOUND:404,
+ OTIO_APPROVAL_ACTOR_MISMATCH:403,OTIO_APPROVAL_NOT_CONSUMABLE:409,OTIO_APPROVAL_SCOPE_MISMATCH:409,
+ OTIO_APPROVAL_STALE:409,OTIO_SOURCE_REVISION_MISMATCH:409,OTIO_CONFORM_PLAN_BLOCKED:409,
+ OTIO_APPROVAL_PLAN_MISMATCH:409,OTIO_APPROVED_ACTION_SET_MISMATCH:409,OTIO_REVISION_PARENT_CONFLICT:409
+};
+export function createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}={}){
+ return Object.freeze({
+  async handle({method,path,user,readJson}={}){
+   const applyMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/apply$/):null;
+   const revisionsMatch=typeof path==="string"?path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/series\/([^/]+)\/seasons\/([^/]+)\/otio-conform\/revisions$/):null;
+   if(!applyMatch&&!revisionsMatch)return null;
+   if(!service||!revisionStore||!repository)return errorResponse(503,"CORE_POSTGRES_OTIO_EXECUTION_DISABLED","Approved OTIO conform execution is not enabled.");
+   if(typeof user?.id!=="string"||!user.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to access season conform revisions.");
+   let projectId,seriesId,seasonId;
+   try{
+    const match=applyMatch||revisionsMatch;
+    projectId=decodeURIComponent(match[1]);seriesId=decodeURIComponent(match[2]);seasonId=decodeURIComponent(match[3]);
+    for(const [value,label] of [[projectId,"projectId"],[seriesId,"seriesId"],[seasonId,"seasonId"]]){
+     if(!value||value.length>256)throw new TypeError(label+" is invalid.");
+    }
+   }catch(error){return errorResponse(400,"OTIO_EXECUTION_PATH_INVALID",error.message||"Project, series or season identifier is invalid.");}
+   try{
+    await repository.ensureActorIdentity(user.id,{email:user.email||user.id+"@supabase.invalid",authSource:"supabase"});
+    const project=await repository.getProject(user.id,projectId);
+    if(!project)return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
+    if(revisionsMatch&&method==="GET"){
+     const revisions=await revisionStore.list({actorId:user.id,projectId,seriesId,seasonId,limit:50});
+     return response(200,{projectId,seriesId,seasonId,revisions,backend:"postgres"});
+    }
+    if(applyMatch&&method==="POST"){
+     const body=await readJson();
+     if(!body||typeof body!=="object"||Array.isArray(body))return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID","An approved conform application request is required.");
+     if(body.expectedParentRevisionId!==undefined&&body.expectedParentRevisionId!==null
+       &&(typeof body.expectedParentRevisionId!=="string"||!body.expectedParentRevisionId.trim()||body.expectedParentRevisionId.length>256)){
+      return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID","expectedParentRevisionId must be a revision ID or null.");
+     }
+     const result=await service.apply({
+      actorId:user.id,projectId,seriesId,seasonId,approvalId:body.approvalId,
+      importedTimeline:body.importedTimeline,expectedParentRevisionId:body.expectedParentRevisionId??null,
+      idempotencyKey:body.idempotencyKey
+     });
+     return response(result.duplicate?200:201,{...result,backend:"postgres"});
+    }
+    return errorResponse(405,"METHOD_NOT_ALLOWED",revisionsMatch?"Use GET to list conform revisions.":"Use POST to apply an approved conform.");
+   }catch(error){
+    if(error?.code==="42501")return errorResponse(403,"PROJECT_PERMISSION_DENIED","Your project role does not permit this operation.");
+    if(error instanceof TypeError)return errorResponse(400,"OTIO_EXECUTION_INPUT_INVALID",error.message);
+    if(statuses[error?.code])return errorResponse(statuses[error.code],error.code,error.message);
+    return errorResponse(503,"CORE_POSTGRES_UNAVAILABLE","The PostgreSQL conform service is temporarily unavailable.");
+   }
+  }
+ });
+}

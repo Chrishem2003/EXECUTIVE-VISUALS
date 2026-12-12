@@ -1,3 +1,4 @@
+import { createNeonVeoReferenceImageResolver } from "./neon-veo-reference-image-resolver.mjs";
 import { createCloudAssetAuthorizer } from "./cloud-asset-auth.mjs";
 import { createCloudAssetService } from "./cloud-asset-service.mjs";
 import { createFfprobeVideoOutputValidator, createPrivateVideoOutputIngestor } from "./private-video-output-ingestion.mjs";
@@ -5,6 +6,32 @@ import { createFalVideoProviderAdapter } from "./fal-video-provider-registration
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
+import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
+import { createGoogleCloudWorkloadIdentity } from "./google-cloud-workload-identity.mjs";
+import { createHeyGenAvatarVideoAdapter } from "./heygen-avatar-video-adapter.mjs";
+import { createReplicateCloudVideoAdapter } from "./replicate-cloud-video-adapter.mjs";
+import { createNeonWorkflowProviderActualCostResolver } from "./neon-workflow-provider-cost-estimator.mjs";
+
+/**
+ * Pure, non-network readiness probe for the Runway workflow capability. The
+ * authenticated API may use this boolean without constructing provider
+ * adapters or retaining provider/storage credentials; the dedicated worker
+ * still constructs and validates the actual adapter registry.
+ */
+export function isNeonStagingRunwayWorkflowAdapterConfigured({env=process.env}={}){
+ if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||env.NEON_STAGING_BRANCH_NAME!=="executive-visuals-staging"||
+  env.CLOUD_VIDEO_WORKER_ENABLED!=="true"||env.VIDEO_GATEWAY_ENABLED!=="true"||
+  env.VIDEO_GATEWAY_ALLOW_REMOTE!=="true"||env.RUNWAY_MODEL_ROUTER_ENABLED!=="true"||
+  env.RUNWAY_VIDEO_ALLOW_REMOTE!=="true"||String(env.CLOUD_MEDIA_STORAGE_PROVIDER||"").toLowerCase()!=="neon"||
+  !env.SUPABASE_URL||!(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY)||
+  !env.NEON_STORAGE_ENDPOINT||!env.NEON_STORAGE_REGION||!env.NEON_STORAGE_ACCESS_KEY_ID||
+  !env.NEON_STORAGE_SECRET_ACCESS_KEY||env.NEON_STORAGE_BUCKET!=="executive-visuals-media"||!String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()||
+  !Number.isSafeInteger(Number(env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION))||Number(env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION)<=0||
+  !String(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET||"").trim())return false;
+ if(!/^[a-z][a-z0-9_-]{0,63}$/.test(String(env.RUNWAY_VIDEO_ROUTER_CONFIG||"").trim()))return false;
+ const hosts=String(env.RUNWAY_OUTPUT_HOSTS||"").split(",").map(value=>value.trim()).filter(Boolean);
+ return hosts.length>0&&hosts.length<=100&&hosts.every(host=>/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host));
+}
 
 /**
  * Build the production-shaped Neon staging provider registry.
@@ -17,22 +44,31 @@ import { createNeonObjectStorage } from "./neon-object-storage.mjs";
  */
 export function createNeonStagingProviderAdapters({
   env = process.env,
+  workflowOnly = false,
   fetchImpl = globalThis.fetch,
   storage = null,
   ffprobePath = env.FFPROBE_PATH || "ffprobe",
   allowedOutputHosts = ["fal.media", "*.fal.media"],
   maxBytesPerOutput = 250 * 1024 * 1024,
   maxTotalBytes = 500 * 1024 * 1024,
-  timeoutMs = 30000
+  timeoutMs = 30000,
+  authorizeAvatar = null,
+  getGoogleAccessToken = null,
+  resolveGcsOutputUrl = null
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true" ||
       env.NEON_STAGING_BRANCH_NAME !== "executive-visuals-staging") {
     throw new Error("Neon staging provider adapters require the explicitly enabled executive-visuals-staging runtime.");
   }
-  if (env.CLOUD_VIDEO_WORKER_ENABLED !== "true" ||
+  if (workflowOnly !== true && workflowOnly !== false) {
+    throw new Error("Neon provider workflowOnly mode must be an explicit boolean.");
+  }
+  if ((workflowOnly !== true && env.CLOUD_VIDEO_WORKER_ENABLED !== "true") ||
       env.VIDEO_GATEWAY_ENABLED !== "true" ||
       env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true") {
-    throw new Error("Neon video execution requires explicit worker, gateway and remote-execution gates.");
+    throw new Error(workflowOnly
+      ? "Neon workflow video providers require explicit gateway and remote-execution gates."
+      : "Neon video execution requires explicit worker, gateway and remote-execution gates.");
   }
   if (String(env.CLOUD_MEDIA_STORAGE_PROVIDER || "").toLowerCase() !== "neon") {
     throw new Error("Neon staging provider adapters require CLOUD_MEDIA_STORAGE_PROVIDER=neon.");
@@ -49,9 +85,14 @@ export function createNeonStagingProviderAdapters({
   }
   const falRequested = Boolean(String(env.FAL_VIDEO_MODEL || "").trim() || env.FAL_KEY || env.FAL_BILLING_KEY);
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
+  const veoRequested = env.GOOGLE_VEO_VIDEO_ENABLED === "true";
+  const heygenRequested = env.HEYGEN_VIDEO_ENABLED === "true";
+  const replicateRequested = env.REPLICATE_VIDEO_ENABLED === "true";
+  const resolveProviderActualCost=createNeonWorkflowProviderActualCostResolver();
   let runwayOutputHosts = [];
   if (runwayRouterRequested) {
     if (env.RUNWAY_VIDEO_ALLOW_REMOTE !== "true" || !String(env.RUNWAY_VIDEO_ROUTER_CONFIG || "").trim() ||
+        !Number.isSafeInteger(Number(env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION)) || Number(env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION) <= 0 ||
         !String(env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET || "").trim()) {
       throw new Error("Runway Model Router requires its explicit remote gate, router configuration ID and server-side API key.");
     }
@@ -59,6 +100,56 @@ export function createNeonStagingProviderAdapters({
     if (runwayOutputHosts.length < 1 || runwayOutputHosts.length > 100 ||
         runwayOutputHosts.some(host => !/^(?:\*\.)?[a-z0-9.-]{1,253}$/i.test(host))) {
       throw new Error("Runway output ingestion requires an explicit bounded RUNWAY_OUTPUT_HOSTS allowlist.");
+    }
+  }
+  let googleAccessTokenResolver = getGoogleAccessToken;
+  let gcsOutputUrlResolver = resolveGcsOutputUrl;
+  if (veoRequested) {
+    if (env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE !== "true") {
+      throw new Error("Google Veo requires its explicit remote-execution gate.");
+    }
+    if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
+      if (env.GOOGLE_CLOUD_WORKLOAD_IDENTITY_ENABLED !== "true") {
+        throw new Error("Google Veo requires injected workload identity and private GCS signed-output resolvers, or the explicit metadata-server workload identity gate.");
+      }
+      const identity = createGoogleCloudWorkloadIdentity({
+        outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI,
+        serviceAccountEmail: env.GOOGLE_CLOUD_SERVICE_ACCOUNT_EMAIL || "",
+        expectedProjectId: env.GOOGLE_CLOUD_PROJECT_ID || "",
+        expectedLocation: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+        expectedModel: env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001",
+        fetchImpl, timeoutMs: Math.min(timeoutMs, 15000)
+      });
+      googleAccessTokenResolver = identity.getAccessToken;
+      gcsOutputUrlResolver = identity.resolveGcsOutputUrl;
+    }
+    if (typeof googleAccessTokenResolver !== "function" || typeof gcsOutputUrlResolver !== "function") {
+      throw new Error("Google Veo workload identity and private GCS signed-output resolvers are required.");
+    }
+  }
+  if (heygenRequested && (env.HEYGEN_VIDEO_ALLOW_REMOTE !== "true" || typeof authorizeAvatar !== "function")) {
+    throw new Error("HeyGen requires its explicit remote gate and a project-scoped likeness/voice-consent authorizer.");
+  }
+  let veoOutputHosts = [];
+  if (veoRequested) {
+    veoOutputHosts = String(env.GOOGLE_VEO_OUTPUT_HOSTS || "storage.googleapis.com").split(",").map(value => value.trim()).filter(Boolean);
+    if (!veoOutputHosts.length || veoOutputHosts.length > 100 || veoOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("Google Veo private output ingestion requires a bounded HTTPS host allowlist.");
+    }
+  }
+  let heygenOutputHosts = [];
+  let replicateOutputHosts = [];
+  if (replicateRequested) {
+    if (env.REPLICATE_VIDEO_ALLOW_REMOTE !== "true") throw new Error("Replicate requires its explicit remote-execution gate.");
+    replicateOutputHosts = String(env.REPLICATE_OUTPUT_HOSTS || "replicate.delivery").split(",").map(value => value.trim()).filter(Boolean);
+    if (!replicateOutputHosts.length || replicateOutputHosts.length > 100 || replicateOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("Replicate private output ingestion requires a bounded HTTPS host allowlist.");
+    }
+  }
+  if (heygenRequested) {
+    heygenOutputHosts = String(env.HEYGEN_OUTPUT_HOSTS || "").split(",").map(value => value.trim()).filter(Boolean);
+    if (!heygenOutputHosts.length || heygenOutputHosts.length > 100 || heygenOutputHosts.some(host => !/^[a-z0-9.-]{1,253}$/i.test(host))) {
+      throw new Error("HeyGen private output ingestion requires a bounded HTTPS host allowlist.");
     }
   }
   const neonStorage = storage || createNeonObjectStorage({
@@ -98,18 +189,62 @@ export function createNeonStagingProviderAdapters({
   });
   const outputIngestor = createPrivateVideoOutputIngestor({
     assets: privateAssets.assets,
-    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts])],
+    allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts, ...veoOutputHosts, ...heygenOutputHosts, ...replicateOutputHosts])],
     validateMedia,
     timeoutMs,
     maxBytesPerOutput,
     maxTotalBytes
   });
   const ingestOutputs = args => outputIngestor.ingest(args);
+  const resolveVeoReferenceImageDataUrl = veoRequested ? createNeonVeoReferenceImageResolver({
+    assets: privateAssets.assets, fetchImpl, storageHost: new URL(env.NEON_STORAGE_ENDPOINT).hostname,
+    maxBytes: 10 * 1024 * 1024, timeoutMs: Math.min(timeoutMs, 10000)
+  }) : null;
   const adapters = [];
   if (falRequested) {
     adapters.push(createFalVideoProviderAdapter({
       env, fetchImpl, ingestOutputs
     }));
+  }
+  if (replicateRequested) {
+    adapters.push(createReplicateCloudVideoAdapter({
+      model: env.REPLICATE_VIDEO_MODEL,
+      version: env.REPLICATE_VIDEO_VERSION,
+      apiToken: env.REPLICATE_API_TOKEN,
+      enabled: true,
+      allowRemote: true,
+      webhookUrl: env.REPLICATE_WEBHOOK_URL || "",
+      outputHosts: replicateOutputHosts,
+      fetchImpl,
+      ingestOutputs,
+      resolveActualCost: resolveProviderActualCost,
+      timeoutMs
+    }));
+  }
+  if (veoRequested) {
+    const model = env.GOOGLE_VEO_MODEL || "veo-3.1-generate-001";
+    const cost = resolveProviderActualCost;
+    adapters.push(createGoogleVeoCloudVideoAdapter({
+      projectId: env.GOOGLE_CLOUD_PROJECT_ID, location: env.GOOGLE_CLOUD_LOCATION || "us-central1",
+      model, outputStorageUri: env.GOOGLE_VEO_OUTPUT_GCS_URI, enabled: true, allowRemote: true,
+      getAccessToken: googleAccessTokenResolver, resolveGcsOutputUrl: gcsOutputUrlResolver,
+      resolveActualCost: cost, ingestOutputs, resolveReferenceImageDataUrl: resolveVeoReferenceImageDataUrl, fetchImpl, outputHosts: veoOutputHosts, timeoutMs
+    }));
+  }
+  if (heygenRequested) {
+    const models = [...new Set(String(env.HEYGEN_VIDEO_MODELS || env.HEYGEN_VIDEO_MODEL || "avatar-iv")
+      .split(",").map(value => value.trim()).filter(Boolean))];
+    if (models.length < 1 || models.length > 3 || models.some(model => !["avatar-v3","avatar-iv","avatar-v"].includes(model))) {
+      throw new Error("HeyGen model configuration must select supported avatar-v3, avatar-iv and/or avatar-v models.");
+    }
+    const cost = resolveProviderActualCost;
+    for (const model of models) {
+      adapters.push(createHeyGenAvatarVideoAdapter({
+        apiKey: env.HEYGEN_API_KEY, model, enabled: true, allowRemote: true,
+        fetchImpl, ingestOutputs, resolveActualCost: cost, authorizeAvatar,
+        outputHosts: heygenOutputHosts, timeoutMs
+      }));
+    }
   }
   if (runwayRouterRequested) {
     const sourceResolver = createRunwaySourceAssetResolver({
@@ -121,6 +256,7 @@ export function createNeonStagingProviderAdapters({
       configId: env.RUNWAY_VIDEO_ROUTER_CONFIG,
       apiKey: env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET,
       enabled: true, allowRemote: true, fetchImpl,
+      expectedPriceCeilingCredits: env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION,
       prepareInput: sourceResolver.prepare,
       ingestOutputs, timeoutMs: Math.min(timeoutMs, 30000)
     }));
@@ -149,12 +285,20 @@ export function createNeonStagingProviderAdapters({
       model: adapters.length === 1 ? adapters[0].model : null,
       providers: Object.freeze(adapters.map(adapter => Object.freeze({
         provider: adapter.provider, model: adapter.model,
-        billing: adapter.provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost"
+        billing: adapter.provider === "fal" ? "fal-task-usage" :
+          adapter.provider === "runway" ? "runway-model-router-task-cost" :
+          adapter.provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
+          adapter.provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
+          adapter.provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost"
       }))),
       storage: "neon-private",
       metadata: "supabase",
       billing: adapters.length === 1
-        ? (adapters[0].provider === "fal" ? "fal-task-usage" : "runway-model-router-task-cost")
+        ? (adapters[0].provider === "fal" ? "fal-task-usage" :
+          adapters[0].provider === "runway" ? "runway-model-router-task-cost" :
+          adapters[0].provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
+          adapters[0].provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
+          adapters[0].provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost")
         : "provider-specific-task-cost"
     })
   });

@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createCorePostgresRuntimeApi } from "../core-postgres-runtime-api.mjs";
+
+const user={id:"actor-1",email:"actor@example.invalid"};
+function fakeRepository(overrides={}){
+ const calls=[];
+ return {calls,async ensureActorIdentity(...args){calls.push(["identity",...args]);},async getProject(actor,id){calls.push(["project",actor,id]);return {id,ownerId:actor};},async listWorkflows(actor,id){calls.push(["list",actor,id]);return [{id:"wf-1"}];},async createWorkflow(actor,input){calls.push(["create",actor,input]);return input;},async getWorkflow(actor,id){calls.push(["getWorkflow",actor,id]);return {id,projectId:"p1"};},async enqueueWorkflowRun(actor,input){calls.push(["enqueue",actor,input]);return {job:{id:"j1"},run:{id:"r1",status:"queued"},replayed:false};},async getWorkflowRun(actor,id){calls.push(["getRun",actor,id]);return {id,status:"queued"};},...overrides};
+}
+test("runtime API lists and creates project workflows with verified actor",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated"});
+ const listed=await api.handle({method:"GET",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({})});
+ assert.equal(listed.status,200);assert.equal(listed.body.workflows.length,1);
+ const created=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"Campaign",graph:{nodes:[]}})});
+ assert.equal(created.status,201);assert.equal(created.body.workflow.id,"generated");
+});
+test("runtime API fails closed before enqueue when the durable worker is not enabled",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated"});
+ const response=await api.handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({idempotencyKey:"request-1"})});
+ assert.equal(response.status,503);assert.equal(response.body.error.code,"CORE_POSTGRES_WORKER_NOT_READY");
+ assert.equal(repo.calls.some(x=>x[0]==="enqueue"),false);
+});
+test("runtime API queues an idempotent run without claiming worker execution",async()=>{
+ const repo=fakeRepository(),api=createCorePostgresRuntimeApi({repository:repo,idFactory:()=>"generated",workflowExecutionEnabled:true});
+ const queued=await api.handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({idempotencyKey:"request-1"})});
+ assert.equal(queued.status,202);assert.equal(queued.body.execution,"queued_worker_cutover_pending");
+ assert.equal(repo.calls.find(x=>x[0]==="enqueue")[2].idempotencyKey,"request-1");
+});
+test("runtime API refuses missing project, unauthenticated and malformed run requests",async()=>{
+ const repo=fakeRepository({async getProject(){return null;}});
+ const api=createCorePostgresRuntimeApi({repository:repo});
+ const missing=await api.handle({method:"POST",path:"/api/core-postgres/projects/p1/workflows",user,readJson:async()=>({name:"x",graph:{}})});
+ assert.equal(missing.status,404);
+ const unauth=await api.handle({method:"GET",path:"/api/core-postgres/projects/p1/workflows",user:null,readJson:async()=>({})});
+ assert.equal(unauth.status,401);
+ const bad=await createCorePostgresRuntimeApi({repository:fakeRepository(),workflowExecutionEnabled:true}).handle({method:"POST",path:"/api/core-postgres/workflows/wf-1/runs",user,readJson:async()=>({})});
+ assert.equal(bad.status,400);
+});

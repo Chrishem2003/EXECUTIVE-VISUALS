@@ -93,3 +93,15 @@ test("main Video Studio uses the shared operation policy for source-video edits"
   assert.match(app, /getVideoWorkflowOperationOptions\("runway",id\)\.some\(value=>value\.id==="video-to-video"\)/);
   assert.match(app, /if\(runwayVideoEdit&&!sourceVideoAssetId\)throw new Error\("Choose a private project source video for this edit operation\."\)/);
 });
+
+
+test("workflow editor exposes Veo and HeyGen controls and persists their provider-specific inputs",()=>{
+ const ui=readFileSync(new URL("../../src/platform/workflow-workspace.ts",import.meta.url),"utf8");
+ assert.match(ui,/value="google-veo"/);
+ assert.match(ui,/value="heygen"/);
+ assert.match(ui,/name="heygenImageAssetId"/);
+ assert.match(ui,/name="heygenVoiceId"/);
+ assert.match(ui,/name="videoGenerateAudio"/);
+ assert.match(ui,/config\.imageAssetId=imageAssetId;config\.voiceId=voiceId/);
+ assert.match(ui,/provider==="google-veo"\?"veo-3\.1-generate-001"/);
+});

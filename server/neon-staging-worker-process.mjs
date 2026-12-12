@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNeonStagingRuntime } from "./neon-staging-runtime.mjs";
+import { createNeonWorkflowElevenLabsRuntimeOptionsFactory } from "./neon-workflow-elevenlabs-runtime-options.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
+import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
+import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
@@ -26,7 +29,10 @@ export async function startNeonStagingWorkerProcess({
   processRef = process,
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
-  createRuntime = createNeonStagingRuntime
+  createRuntime = createNeonStagingRuntime,
+  authorizeAvatar = null,
+  getGoogleAccessToken = null,
+  resolveGcsOutputUrl = null
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
     throw new Error("Neon staging background worker is disabled; set NEON_STAGING_WORKER_PROCESS_ENABLED=true only on the isolated staging worker service.");
@@ -36,22 +42,78 @@ export async function startNeonStagingWorkerProcess({
     throw new Error("Neon staging worker requires the explicitly enabled executive-visuals-staging runtime.");
   }
 
-  const provider = createProviderAdapters({ env, fetchImpl });
-  if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
-      !provider.storage || typeof provider.authorizeJob !== "function") {
+  const videoWorkerRequested=env.CLOUD_VIDEO_WORKER_ENABLED==="true"&&
+    env.VIDEO_GATEWAY_ENABLED==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true";
+  const workflowWorkerRequested=env.NEON_WORKFLOW_WORKER_ENABLED==="true";
+  const workflowVideoProviderRequested=workflowWorkerRequested&&
+    env.VIDEO_GATEWAY_ENABLED==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&
+    (env.GOOGLE_VEO_VIDEO_ENABLED==="true"||env.HEYGEN_VIDEO_ENABLED==="true"||
+     Boolean(String(env.FAL_VIDEO_MODEL||"").trim()||env.FAL_KEY||env.FAL_BILLING_KEY)||
+     env.RUNWAY_MODEL_ROUTER_ENABLED==="true");
+  const workflowAudioAdapterOptions=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
+    env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())
+    ?createNeonWorkflowElevenLabsRuntimeOptionsFactory({env,fetchImpl}):null;
+  const elevenLabsWebhookIds=String(env.ELEVENLABS_DUBBING_WEBHOOK_IDS||"").split(",").map(value=>value.trim()).filter(Boolean);
+  const workflowDubbingWebhookWorkerRequested=workflowWorkerRequested&&env.ELEVENLABS_ENABLED==="true"&&
+    env.ELEVENLABS_ALLOW_REMOTE==="true"&&Boolean(String(env.ELEVENLABS_API_KEY||"").trim())&&
+    String(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"").length>=16&&
+    elevenLabsWebhookIds.length>=1&&elevenLabsWebhookIds.length<=3&&
+    elevenLabsWebhookIds.every(value=>/^[A-Za-z0-9_-]{1,120}$/.test(value));
+  if(!videoWorkerRequested&&!workflowWorkerRequested){
+    throw new Error("Neon staging worker has no enabled video or durable workflow worker.");
+  }
+  const supabaseServerKey=resolveSupabaseServerKey(env);
+  if(workflowWorkerRequested&&(env.AUTH_MODE!=="supabase"||!env.SUPABASE_URL||!supabaseServerKey||env.CLOUD_WORKFLOWS_POSTGRES_ENABLED!=="true")){
+    throw new Error("Neon workflow worker requires Supabase authentication, canonical workflow definitions and server-side project access credentials.");
+  }
+  const projectAccess=workflowWorkerRequested?createSupabaseProjectAccessRepository({
+    url:env.SUPABASE_URL,serviceRoleKey:supabaseServerKey,fetchImpl
+  }):null;
+  const providerRequested=videoWorkerRequested||workflowVideoProviderRequested;
+  const provider=providerRequested?createProviderAdapters({
+    env,fetchImpl,authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl,
+    workflowOnly:!videoWorkerRequested
+  }):null;
+  if(providerRequested&&(!provider||!Array.isArray(provider.adapters)||provider.adapters.length<1||
+    !provider.storage||typeof provider.authorizeJob!=="function")){
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
   }
+  const authorizeProjectWrite=projectAccess
+    ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
+    :null;
+  const authorizeProjectRead=projectAccess
+    ?async({actorId,projectId})=>projectAccess.authorize({actorId,projectId,action:"read"})
+    :null;
+  const authorizeProjectApproval=projectAccess
+    ?async({actorId,projectId})=>projectAccess.authorize({actorId,projectId,action:"approval"})
+    :null;
+  const workerAuthorizeJob=projectAccess
+    ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
+    :provider?.authorizeJob;
   let runtime = null;
   let closed = false;
   let shutdownPromise = null;
   const listeners = [];
   try {
     runtime = await createRuntime({
-      env, Pool, storage: provider.storage, includeStorage: true,
+      env, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
+      workflowAudioAdapterOptions,
+      workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
+      workflowDubbingWebhookWorkerId:workflowDubbingWebhookWorkerRequested?workerId+"-elevenlabs-dubbing":null,
       quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
-      workerAdapters: provider.adapters,
-      workerAuthorizeJob: provider.authorizeJob,
+      workerAdapters: videoWorkerRequested ? provider?.adapters||null : null,
+      workflowVideoAdapters: workflowWorkerRequested ? provider?.adapters||null : null,
+      workflowVideoAuthorizeJob: workflowWorkerRequested && projectAccess
+        ? async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
+        : null,
+      workerAuthorizeJob,
       workerId,
+      workflowAuthorizeProjectWrite:authorizeProjectWrite,
+      workflowAuthorizeProjectRead:authorizeProjectRead,
+      workflowAuthorizeProjectApproval:authorizeProjectApproval,
+      workflowWorkspaceContext:projectAccess
+        ?async({ownerId,projectId})=>projectAccess.getWorkspaceDocument({actorId:ownerId,projectId})
+        :null,
       workerProcessOptions: {
         idlePollMs: boundedInteger(env.NEON_WORKER_IDLE_POLL_MS, 1500, 10, 60000, "NEON_WORKER_IDLE_POLL_MS"),
         activePollMs: boundedInteger(env.NEON_WORKER_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_WORKER_ACTIVE_POLL_MS"),
@@ -60,12 +122,26 @@ export async function startNeonStagingWorkerProcess({
       }
     });
     const readiness = await runtime.checkReadiness();
-    if (readiness?.workerReady !== true || readiness?.storage?.ready !== true) {
-      throw new Error("Neon staging worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
+    if(videoWorkerRequested&&(readiness?.workerReady!==true||readiness?.storage?.ready!==true)){
+      throw new Error("Neon video worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
     }
-    const started = await runtime.startVideoWorker();
-    if (started?.started !== true && started?.reason !== "already_running") {
-      throw new Error("Neon staging worker process did not confirm startup.");
+    if(workflowWorkerRequested&&(readiness?.workflowExecution?.runtimeReady!==true||
+      readiness?.workflowExecution?.storageReady!==true||readiness?.workflowExecution?.assetRegistryReady!==true||
+      readiness?.workflowExecution?.privateStorageReady!==true||readiness?.workflowExecution?.dispatchReady!==true)){
+      throw new Error("Neon workflow worker startup blocked: canonical Supabase definitions, project authorization, private asset registry and object storage, quote admission and financial settlement must all be ready.");
+    }
+    const starts=[];
+    if(videoWorkerRequested)starts.push(["video",await runtime.startVideoWorker()]);
+    if(workflowWorkerRequested)starts.push(["workflow",await runtime.startWorkflowWorker()]);
+    if(workflowDubbingWebhookWorkerRequested){
+      if(readiness?.workflowExecution?.dubbingLifecycleReady!==true||readiness?.workflowExecution?.dubbingWebhookWorkerEnabled!==true)
+        throw new Error("ElevenLabs dubbing webhook worker startup blocked: dubbing journal, quote evidence, private assets, storage and webhook configuration must all be ready.");
+      starts.push(["elevenlabs-dubbing-webhook",await runtime.startDubbingWebhookWorker()]);
+    }
+    for(const [kind,result] of starts){
+      if(result?.started!==true&&result?.reason!=="already_running"){
+        throw new Error("Neon staging "+kind+" worker process did not confirm startup.");
+      }
     }
 
     const close = () => {
@@ -90,7 +166,7 @@ export async function startNeonStagingWorkerProcess({
       }
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
-      workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model)
+      workerId, branch: readiness.branch, videoWorkerStarted:videoWorkerRequested, workflowWorkerStarted:workflowWorkerRequested, adapters: provider?.adapters?.map(adapter => adapter.provider + ":" + adapter.model)||[]
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {

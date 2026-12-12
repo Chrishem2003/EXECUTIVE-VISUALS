@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createCorePostgresSeasonOtioConformExecutionApi } from "../core-postgres-season-otio-execution-api.mjs";
+
+const ACTOR="actor-1",PROJECT="project-1",SERIES="series-1",SEASON="season-1";
+const applyPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/apply`;
+const revisionsPath=`/api/core-postgres/projects/${PROJECT}/series/${SERIES}/seasons/${SEASON}/otio-conform/revisions`;
+function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate:false},error=null}={}){
+ const calls=[];
+ const repository={
+  async ensureActorIdentity(actor,options){calls.push(["identity",actor,options.authSource]);},
+  async getProject(actor,id){calls.push(["project",actor,id]);return project?{id}:null;}
+ };
+ const service={async apply(input){calls.push(["apply",input]);if(error)throw error;return applyResult;}};
+ const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1"}];}};
+ return {api:createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}),calls};
+}
+const req=(method,path,body)=>({method,path,user:{id:ACTOR,email:"actor@example.test"},readJson:async()=>body});
+
+test("approved conform application uses authenticated actor and exact route scope",async()=>{
+ const {api,calls}=fixture();
+ const body={approvalId:"approval-1",importedTimeline:{OTIO_SCHEMA:"Timeline.1"},expectedParentRevisionId:null,idempotencyKey:"apply-1"};
+ const result=await api.handle(req("POST",applyPath,body));
+ assert.equal(result.status,201);assert.equal(result.body.backend,"postgres");
+ const call=calls.find(item=>item[0]==="apply")[1];
+ assert.deepEqual(call,{actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,...body});
+});
+
+test("exact replay returns 200 and revision history is project-scoped",async()=>{
+ const replay=fixture({applyResult:{revision:{id:"revision-1"},duplicate:true}});
+ const result=await replay.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-1"}));
+ assert.equal(result.status,200);assert.equal(result.body.duplicate,true);
+ const history=await replay.api.handle(req("GET",revisionsPath));
+ assert.equal(history.status,200);assert.deepEqual(history.body.revisions,[{id:"revision-1"}]);
+ assert.deepEqual(replay.calls.find(item=>item[0]==="list")[1],{actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,limit:50});
+});
+
+test("missing projects and unauthenticated actors are rejected before execution",async()=>{
+ const missing=fixture({project:false});
+ const result=await missing.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-2"}));
+ assert.equal(result.status,404);assert.equal(missing.calls.some(item=>item[0]==="apply"),false);
+ const unauth=await missing.api.handle({method:"GET",path:revisionsPath});
+ assert.equal(unauth.status,401);
+});
+
+test("service errors map to safe HTTP statuses and malformed inputs fail closed",async()=>{
+ const stale=fixture({error:Object.assign(new Error("Stale source"),{code:"OTIO_APPROVAL_STALE"})});
+ const conflict=await stale.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-3"}));
+ assert.equal(conflict.status,409);assert.equal(conflict.body.error.code,"OTIO_APPROVAL_STALE");
+ const bad=fixture();
+ const invalid=await bad.api.handle(req("POST",applyPath,{approvalId:"approval-1",importedTimeline:{},idempotencyKey:"apply-4",expectedParentRevisionId:42}));
+ assert.equal(invalid.status,400);assert.equal(bad.calls.some(item=>item[0]==="apply"),false);
+});
+
+test("unrelated paths are ignored and unsupported methods are rejected",async()=>{
+ const {api}=fixture();
+ assert.equal(await api.handle(req("GET","/api/other")),null);
+ const result=await api.handle(req("DELETE",applyPath,{}));
+ assert.equal(result.status,405);
+});

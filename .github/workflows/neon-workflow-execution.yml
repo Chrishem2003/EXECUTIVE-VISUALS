@@ -1,0 +1,98 @@
+name: Neon workflow execution integration
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/neon-workflow-execution.yml"
+      - "database/neon/migrations/**"
+      - "scripts/neon-workflow-*-postgres-integration.sql"
+      - "server/neon-workflow-*.mjs"
+      - "server/neon-staging-*.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/neon-staging-*.test.mjs"
+      - "package.json"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: neon-workflow-execution-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  workflow-execution:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: neon_ci
+          POSTGRES_PASSWORD: neon_ci_only
+          POSTGRES_DB: executive_visuals_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U neon_ci -d executive_visuals_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://neon_ci:neon_ci_only@localhost:5432/executive_visuals_ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Verify Supabase workflow access, immutable Neon execution, financial controls and worker lifecycle
+        run: npm run verify:neon-workflow-execution
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Wait for disposable PostgreSQL
+        run: |
+          for attempt in $(seq 1 30); do
+            pg_isready -d "$DATABASE_URL" && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Apply the existing Neon queue, submission and financial migrations
+        run: |
+          set -euo pipefail
+          for migration in \
+            0001_worker_queue.sql \
+            0002_video_submission_ledger.sql \
+            0003_video_financial_controls.sql \
+            0004_queue_admission_and_recovery.sql \
+            0005_pre_ingestion_credit_settlement.sql \
+            0006_atomic_video_enqueue.sql \
+            0007_video_approval_bridge.sql \
+            0008_retryable_submission_recovery.sql \
+            0009_safe_queued_video_cancellation.sql; do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "database/neon/migrations/$migration"
+          done
+      - name: Apply durable workflow execution, asset, cancellation and financial migrations
+        run: |
+          set -euo pipefail
+          for migration in \
+            0015_durable_workflow_execution.sql \
+            0016_durable_workflow_asset_registry.sql \
+            0017_workflow_execution_cancellation.sql \
+            0018_workflow_financial_admission.sql \
+            0019_workflow_financial_settlement.sql \
+            0020_workflow_budget_approval_resolution.sql \
+            0021_workflow_deferred_video_polling.sql \
+            0022_workflow_elevenlabs_dubbing_tasks.sql \
+            0023_workflow_asset_upload_reservations_and_flac.sql \
+            0024_workflow_dubbing_settlement_evidence.sql \
+            0025_workflow_heygen_video_translation_tasks.sql \
+            0026_workflow_provider_operation_journal.sql \
+            0027_workflow_dubbing_financial_evidence.sql \
+            0028_workflow_provider_operation_rate_card_snapshot.sql \
+            0029_workflow_provider_operation_reconciliation.sql; do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "database/neon/migrations/$migration"
+          done
+      - name: Verify real PostgreSQL workflow admission, idempotency, checkpoints, lease fencing and approval pause
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
+      - name: Verify durable ElevenLabs dubbing tasks, signed webhook inbox, upload reservations and settlement evidence
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-dubbing-postgres-integration.sql
+      - name: Verify HeyGen translation migration and durable provider-operation journal
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-provider-operation-postgres-integration.sql

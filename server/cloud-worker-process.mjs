@@ -80,11 +80,18 @@ export function readCloudWorkerConfig(env=process.env){
   pollMs:integer(env.CLOUD_WORKER_POLL_MS,1000,500,10000,"Cloud worker poll interval"),
   leaseSeconds,heartbeatIntervalMs,
   cleanupIntervalMs:integer(env.CLOUD_STORAGE_CLEANUP_INTERVAL_MS,300000,60000,3600000,"Cloud storage cleanup interval"),
+  storageCleanupBatchLimit:integer(env.CLOUD_STORAGE_CLEANUP_BATCH_LIMIT,100,1,100,"Cloud storage cleanup batch limit"),
   b2MultipartCleanupLimit:integer(env.B2_MULTIPART_CLEANUP_BATCH_LIMIT,25,1,100,"B2 multipart cleanup batch limit"),
   b2MultipartCleanupLeaseMs:integer(env.B2_MULTIPART_CLEANUP_LEASE_MS,300000,30000,3600000,"B2 multipart cleanup lease"),
   maxBytes:integer(env.CLOUD_WORKER_MAX_BYTES,250*1024*1024,1024,1024*1024*1024,"Cloud worker media limit"),
   tempRoot:resolve(env.CLOUD_WORKER_TEMP_ROOT||tmpdir())
  });
+}
+
+export function createCloudStorageCleanupMaintenanceTask({assetRepository,limit=100}={}){
+ if(typeof assetRepository?.reconcilePendingStorageCleanup!=="function")throw new Error("Cloud storage cleanup maintenance requires a durable asset repository.");
+ const boundedLimit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:100));
+ return ()=>assetRepository.reconcilePendingStorageCleanup({limit:boundedLimit});
 }
 
 export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],maintenanceIntervalMs=300000,leaseSeconds=90,heartbeatIntervalMs=15000,pollMs=1000,recoveryIntervalMs=60000,onLog=()=>{},onError=()=>{}}={}){
@@ -231,7 +238,7 @@ export async function startCloudWorkerProcess(env=process.env){
  }
  const storage=createCloudStorage({...cloudCredentials,maxBytes:config.maxBytes});
  const assetRepository=createCloudAssetRepository({...cloudCredentials,storage,authorize:async()=>false});
- const maintenanceTasks=[async()=>assetRepository.reconcilePendingStorageCleanup({limit:100})];
+ const maintenanceTasks=[createCloudStorageCleanupMaintenanceTask({assetRepository,limit:config.storageCleanupBatchLimit})];
  if(config.b2MultipartCleanup){
   const b2Store=createB2MultipartUploadStore({
    ...cloudCredentials,

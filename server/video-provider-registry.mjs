@@ -977,6 +977,49 @@ export const VIDEO_PROVIDER_CATALOG = freeze([
     ]
   },
   {
+    id: "replicate",
+    name: "Replicate",
+    adapterState: "implemented_disabled",
+    availability: "disabled",
+    remote: true,
+    models: [
+      {
+        id: "configured-model",
+        name: "Configured Replicate model",
+        executionAdapter: "replicate-cloud-video-adapter",
+        availability: "disabled",
+        capabilities: {
+          textToVideo: true,
+          imageToVideo: false,
+          videoToVideo: false,
+          videoEdit: false,
+          videoExtend: false,
+          nativeAudio: false,
+          negativePrompt: false,
+          seed: false,
+          referenceImages: false,
+          referenceVideos: false,
+          referenceAudio: false,
+          resolutions: ["provider_default"],
+          minDurationSeconds: 1,
+          maxDurationSeconds: 1800
+        },
+        constraints: {
+          modelSlugConfiguredServerSide: true,
+          pinnedVersionHashRequired: true,
+          billingUnit: "render_second",
+          pricingMode: "verified-immutable-rate-card",
+          outputHostAllowlistRequired: true,
+          privateOutputIngestionRequired: true,
+          minimumPollIntervalMs: 5000,
+          maximumEstimatedRuntimeSeconds: 1800,
+          referenceMedia: "disabled-until-owner-scoped-resolver-is-integrated",
+          pricingSource: "https://replicate.com/pricing"
+        }
+      }
+    ]
+  },
+  {
     id: "openai",
     name: "OpenAI",
     adapterState: "retired_api",

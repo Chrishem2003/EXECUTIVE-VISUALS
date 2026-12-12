@@ -420,11 +420,17 @@ export function createCloudAssetRepository({
     async reconcilePendingStorageCleanup({limit=20,now=new Date()}={}) {
       limit=Math.max(1,Math.min(100,Number.isInteger(limit)?limit:20));
       const instant=now instanceof Date?now.toISOString():new Date(now).toISOString();
-      const rows=await request("asset_storage_cleanup?select=id,storage_bucket,object_path,attempts&completed_at=is.null&next_attempt_at=lte."+encodeURIComponent(instant)+"&order=next_attempt_at.asc&limit="+limit);
+      const rows=await request("asset_storage_cleanup?select=id,storage_bucket,object_path,attempts&completed_at=is.null&dead_lettered_at=is.null&next_attempt_at=lte."+encodeURIComponent(instant)+"&order=next_attempt_at.asc&limit="+limit);
       const results=[];
       for(const row of Array.isArray(rows)?rows:[]) {
         if(row.storage_bucket!=="executive-visuals-media"||!validCleanupPath(row.object_path)) {
-          results.push({id:row.id,removed:false,permanentError:"unsafe_cleanup_record"});
+          // Poison records must not be retried forever. Quarantine the ledger
+          // row without marking the storage deletion complete or touching the object.
+          const quarantined=await request("asset_storage_cleanup?id=eq."+encodeURIComponent(row.id)+"&completed_at=is.null&dead_lettered_at=is.null",{
+            method:"PATCH",prefer:"return=representation",
+            body:{dead_lettered_at:instant,last_error:"unsafe_cleanup_record"}
+          });
+          results.push({id:row.id,removed:false,permanentError:"unsafe_cleanup_record",deadLettered:Array.isArray(quarantined)&&quarantined.length===1});
           continue;
         }
         try {

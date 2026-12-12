@@ -1,7 +1,27 @@
+import {createHash} from "node:crypto";
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail = (message, code) => Object.assign(new Error(message), { code });
+
+const WORKFLOW_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function workflowUsageTags(input,context){
+  const jobInput=context?.job?.input;
+  const runId=String(jobInput?.workflowRunId||"");
+  const nodeId=String(jobInput?.workflowNodeId||"");
+  const requestId=String(input?.requestId||"");
+  if(!runId&&!nodeId)return null;
+  if(!WORKFLOW_UUID.test(runId)||!nodeId||nodeId.length>256||!/^workflow-[a-f0-9]{48}$/i.test(requestId)){
+    throw fail("Runway workflow usage attribution requires the immutable run, node and request identities.","RUNWAY_USAGE_TAG_SCOPE_INVALID");
+  }
+  const nodeHash=createHash("sha256").update(nodeId).digest("hex").slice(0,16);
+  const requestHash=createHash("sha256").update(requestId).digest("hex").slice(0,40);
+  const tags=["product:executive-visuals","workflow:"+runId,"node:"+nodeHash,"request:"+requestHash];
+  if(tags.length>10||tags.some(tag=>tag.length>64||!/^[a-zA-Z0-9_.\-/:]{3,64}$/.test(tag))){
+    throw fail("Runway workflow usage tags violate the provider tag contract.","RUNWAY_USAGE_TAG_SCOPE_INVALID");
+  }
+  return tags;
+}
 
 function routerSlug(value) {
   const slug = String(value || "").trim();
@@ -117,10 +137,15 @@ export function createRunwayModelRouterVideoAdapter({
   fetchImpl = globalThis.fetch,
   prepareInput,
   ingestOutputs,
+  expectedPriceCeilingCredits = process.env.RUNWAY_VIDEO_ROUTER_MAX_CREDITS_PER_GENERATION,
   timeoutMs = 30000
 } = {}) {
   const slug = routerSlug(configId);
   const key = String(apiKey || "").trim();
+  const expectedPriceCeiling = expectedPriceCeilingCredits===undefined||expectedPriceCeilingCredits===""?null:Number(expectedPriceCeilingCredits);
+  if(expectedPriceCeiling!==null&&(!Number.isSafeInteger(expectedPriceCeiling)||expectedPriceCeiling<=0)){
+    throw fail("Runway expected video credit ceiling must be a positive integer.","RUNWAY_ROUTER_PRICE_CEILING_CONFIG_INVALID");
+  }
   if (typeof fetchImpl !== "function") throw new Error("Runway Model Router requires fetch.");
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway Model Router timeout is invalid.");
   if (typeof ingestOutputs !== "function") {
@@ -140,7 +165,7 @@ export function createRunwayModelRouterVideoAdapter({
     }
   };
 
-  async function request(path, { method = "GET", body, submission = false } = {}) {
+  async function request(path, { method = "GET", body, submission = false, tags = null } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -151,6 +176,7 @@ export function createRunwayModelRouterVideoAdapter({
           headers: {
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
+            ...(Array.isArray(tags)&&tags.length?{"X-Runway-Tags":tags.join(",")} : {}),
             accept: "application/json",
             ...(body === undefined ? {} : { "content-type": "application/json" })
           },
@@ -199,12 +225,13 @@ export function createRunwayModelRouterVideoAdapter({
       routedInput(merged);
       return merged;
     },
-    async preflight(input) {
+    async preflight(input, context = {}) {
       // Dry-run quotes are explicitly non-billable and may be offered before
       // paid execution is enabled. The submit path still requires both flags.
       assertConfigured();
+      const tags=workflowUsageTags(input,context);
       const response = await request("/generate/video", {
-        method: "POST",
+        method: "POST", tags,
         body: { configId: slug, dryRun: true, input: routedInput(input) }
       });
       if (typeof response.id === "string" && response.id.trim()) {
@@ -212,9 +239,16 @@ export function createRunwayModelRouterVideoAdapter({
       }
       const routing = boundedObject(response.routing, "dry-run routing metadata");
       const credits = routing.estimatedCost?.credits;
+      const priceCeilingCredits=routing.resolvedSettings?.priceCeiling;
+      const priceCeilingUsd=Number.isSafeInteger(priceCeilingCredits)&&priceCeilingCredits>0
+        ?Math.round(priceCeilingCredits*0.01*1000000)/1000000:NaN;
+      const reservedAmount=Number(context?.job?.input?.estimated_cost?.amount);
       if (routing.configId !== slug || typeof routing.model !== "string" || !routing.model.trim() ||
           typeof routing.provider !== "string" || !routing.provider.trim() ||
-          !Number.isSafeInteger(credits) || credits <= 0) {
+          !Number.isSafeInteger(credits) || credits <= 0 || !Number.isSafeInteger(priceCeilingCredits) ||
+          priceCeilingCredits<=0 || !Number.isFinite(priceCeilingUsd) || credits>priceCeilingCredits ||
+          (expectedPriceCeiling!==null&&priceCeilingCredits!==expectedPriceCeiling) ||
+          (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)) {
         throw fail("Runway dry-run omitted a valid model, route or estimated credit ceiling.", "RUNWAY_ROUTER_DRY_RUN_INVALID");
       }
       return Object.freeze({
@@ -224,20 +258,33 @@ export function createRunwayModelRouterVideoAdapter({
         provider: routing.provider,
         estimatedCredits: credits,
         estimatedUsd: Math.round(credits * 0.01 * 10000) / 10000,
+        priceCeilingCredits,priceCeilingUsd,
         currency: "USD",
         routing
       });
     },
-    async submit(input) {
+    async submit(input, context = {}) {
       assertEnabled();
       const body = { configId: slug, input: routedInput(input) };
-      const response = await request("/generate/video", { method: "POST", body, submission: true });
+      const tags=workflowUsageTags(input,context);
+      const response = await request("/generate/video", { method: "POST", body, submission: true, tags });
       if (typeof response.id !== "string" || !TASK_ID.test(response.id)) {
         throw fail("Runway routed generation omitted a valid task ID; reconcile before retrying.", "RUNWAY_SUBMISSION_UNKNOWN");
       }
       const routing = boundedObject(response.routing, "routing metadata");
+      const priceCeilingCredits=routing.resolvedSettings?.priceCeiling;
+      const priceCeilingUsd=Number.isSafeInteger(priceCeilingCredits)&&priceCeilingCredits>0
+        ?Math.round(priceCeilingCredits*0.01*1000000)/1000000:NaN;
+      const reservedAmount=Number(context?.job?.input?.estimated_cost?.amount);
+      const preflightCeiling=Number(context?.preflightQuote?.priceCeilingCredits);
       if (routing.configId !== slug || typeof routing.model !== "string" || !routing.model.trim() ||
-          typeof routing.provider !== "string" || !routing.provider.trim()) {
+          typeof routing.provider !== "string" || !routing.provider.trim() ||
+          !Number.isSafeInteger(priceCeilingCredits)||priceCeilingCredits<=0||!Number.isFinite(priceCeilingUsd)||
+          (expectedPriceCeiling!==null&&priceCeilingCredits!==expectedPriceCeiling)||
+          (routing.estimatedCost?.credits!==undefined&&(!Number.isSafeInteger(routing.estimatedCost.credits)||
+            routing.estimatedCost.credits<=0||routing.estimatedCost.credits>priceCeilingCredits))||
+          (Number.isFinite(reservedAmount)&&reservedAmount>0&&priceCeilingUsd>reservedAmount+0.000001)||
+          (Number.isFinite(preflightCeiling)&&preflightCeiling>0&&preflightCeiling!==priceCeilingCredits)) {
         throw fail("Runway routed generation returned mismatched routing metadata.", "RUNWAY_ROUTER_RESPONSE_INVALID");
       }
       return {
@@ -247,15 +294,19 @@ export function createRunwayModelRouterVideoAdapter({
           routeType: "runway-model-router",
           configId: slug,
           routing,
+          usageTags: tags||[],
+          priceCeilingCredits,priceCeilingUsd,
           estimatedCredits: Number.isFinite(input.estimatedProviderCredits)&&input.estimatedProviderCredits>0
             ? input.estimatedProviderCredits : routing.estimatedCost?.credits,
           estimatedAmount: Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
             ? input.estimatedCostMicros/1000000 : Number(input.estimated_cost?.amount||0)||
               Number(routing.estimatedCost?.credits||0)*0.01,
           approvedMaxAmount: Number.isFinite(input.approvedMaxAmount)&&input.approvedMaxAmount>0
-            ? input.approvedMaxAmount : Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
-              ? input.estimatedCostMicros/1000000 : Number(input.estimated_cost?.amount||0)||
-                Number(routing.estimatedCost?.credits||0)*0.01
+            ? input.approvedMaxAmount : Number.isFinite(Number(context?.job?.input?.estimated_cost?.amount))&&
+              Number(context.job.input.estimated_cost.amount)>0 ? Number(context.job.input.estimated_cost.amount) :
+              Number.isSafeInteger(input.estimatedCostMicros)&&input.estimatedCostMicros>0
+                ? input.estimatedCostMicros/1000000 : Number(input.estimated_cost?.amount||0)||
+                  Number(routing.estimatedCost?.credits||0)*0.01
         }
       };
     },
@@ -302,12 +353,24 @@ export function createRunwayModelRouterVideoAdapter({
           task.taskId !== args.providerTaskId) {
         throw fail("Durable Runway route and completed task evidence are required; budget remains reserved.", "VIDEO_BUDGET_COST_UNRESOLVED");
       }
+      const expectedUsageTags=workflowUsageTags(args.input,{job:args.job});
+      if(expectedUsageTags&&(!Array.isArray(metadata.usageTags)||
+        JSON.stringify(metadata.usageTags)!==JSON.stringify(expectedUsageTags))){
+        throw fail("Persisted Runway usage tags do not match the immutable workflow identity; budget remains reserved.","VIDEO_BUDGET_COST_UNRESOLVED");
+      }
+      const usageTagHash=Array.isArray(metadata.usageTags)&&metadata.usageTags.length
+        ?createHash("sha256").update(metadata.usageTags.join(",")).digest("hex").slice(0,32):null;
       const credits = task.cost?.credits;
+      const priceCeilingCredits=metadata.priceCeilingCredits;
+      const priceCeilingUsd=metadata.priceCeilingUsd;
       const estimatedCredits = Number.isFinite(metadata.estimatedCredits)
         ? metadata.estimatedCredits : Number(metadata.routing.estimatedCost?.credits);
       const approvedMaxAmount = Number(metadata.approvedMaxAmount||metadata.estimatedAmount||0);
       const actualAmount = Number(credits)*0.01;
       if (typeof credits !== "number" || !Number.isFinite(credits) || credits < 0 ||
+          !Number.isSafeInteger(priceCeilingCredits)||priceCeilingCredits<=0||
+          !Number.isFinite(priceCeilingUsd)||Math.abs(priceCeilingUsd-priceCeilingCredits*0.01)>0.000001||
+          priceCeilingUsd>approvedMaxAmount+0.000001||credits>priceCeilingCredits||
           !Number.isFinite(estimatedCredits) || estimatedCredits < 0 ||
           !Number.isFinite(approvedMaxAmount) || approvedMaxAmount <= 0 ||
           !Number.isFinite(actualAmount) || actualAmount > approvedMaxAmount + 0.000001) {
@@ -325,7 +388,8 @@ export function createRunwayModelRouterVideoAdapter({
         // submission routing metadata and is repeated in the cost evidence.
         model,
         evidenceReference: "runway:model-router:" + slug + ":" + args.providerTaskId +
-          ":actual-model:" + encodeURIComponent(modelUsed) + ":task-cost-credits:" + credits
+          ":actual-model:" + encodeURIComponent(modelUsed) + ":task-cost-credits:" + credits +
+          (usageTagHash?":usage-tags:"+usageTagHash:"")
       };
     }
   });

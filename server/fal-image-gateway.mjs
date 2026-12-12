@@ -27,7 +27,7 @@ async function fetchJson(url, options, timeoutMs) {
     try { return JSON.parse(raw); } catch { throw Object.assign(new Error("Image provider returned invalid JSON."), { code: "IMAGE_GATEWAY_INVALID_RESPONSE" }); }
   } finally { clearTimeout(timer); }
 }
-export async function generateFalImage({ prompt, size = "1024x1024", quality = "medium", referenceImageDataUrl = "" } = {}) {
+export async function generateFalImage({ prompt, size = "1024x1024", quality = "medium", referenceImageDataUrl = "", resumeRequestId = null, onSubmitted = null } = {}) {
   const referenceField = String(process.env.FAL_IMAGE_REFERENCE_FIELD || "").trim();
   const allowedReferenceFields = new Set(["image_url", "image_urls", "reference_image_url", "reference_image_urls"]);
   if (referenceField && !allowedReferenceFields.has(referenceField)) {
@@ -52,11 +52,18 @@ export async function generateFalImage({ prompt, size = "1024x1024", quality = "
   const sizes = { "512x512": "square", "1024x1024": "square_hd", "1536x1024": "landscape_4_3", "1024x1536": "portrait_4_3" };
   const requestPayload = { prompt: text, image_size: sizes[size] || "square_hd", num_images: 1 };
   if (reference) requestPayload[referenceField] = reference;
-  const submitted = await fetchJson(base, { method: "POST", headers, body: JSON.stringify(requestPayload) }, Math.min(timeoutMs, 30000));
-  const requestId = String(submitted.request_id || "");
+  let submitted = null;
+  if (resumeRequestId === null || resumeRequestId === undefined) {
+    submitted = await fetchJson(base, { method: "POST", headers, body: JSON.stringify(requestPayload) }, Math.min(timeoutMs, 30000));
+  }
+  const requestId = String(resumeRequestId || submitted?.request_id || "");
   if (!/^[a-zA-Z0-9_-]{1,200}$/.test(requestId)) throw Object.assign(new Error("Image provider did not return a valid request identifier."), { code: "IMAGE_GATEWAY_INVALID_RESPONSE" });
-  const statusUrl = allowedQueueUrl(submitted.status_url || ("https://queue.fal.run/" + model + "/requests/" + requestId + "/status"));
-  const resultUrl = allowedQueueUrl(submitted.response_url || ("https://queue.fal.run/" + model + "/requests/" + requestId));
+  const statusUrl = allowedQueueUrl(submitted?.status_url || (base + "/requests/" + encodeURIComponent(requestId) + "/status"));
+  const resultUrl = allowedQueueUrl(submitted?.response_url || (base + "/requests/" + encodeURIComponent(requestId)));
+  const submittedAt = new Date().toISOString();
+  if (submitted && typeof onSubmitted === "function") {
+    await onSubmitted({ providerTaskId: requestId, model, submittedAt });
+  }
   const deadline = Date.now() + timeoutMs;
   let result;
   while (Date.now() < deadline) {
@@ -106,6 +113,6 @@ export async function generateFalImage({ prompt, size = "1024x1024", quality = "
       bytes = Buffer.from(await response.arrayBuffer());
     }
     if (!bytes.length || bytes.length > MAX_OUTPUT_BYTES) throw Object.assign(new Error("Generated image is empty or exceeds the 50 MiB limit."), { code: "IMAGE_GATEWAY_INVALID_RESPONSE" });
-    return { buffer: bytes, model, usage: null, provider: "fal", requestId };
+    return { buffer: bytes, model, usage: null, provider: "fal", requestId, submittedAt };
   } finally { clearTimeout(timer); }
 }

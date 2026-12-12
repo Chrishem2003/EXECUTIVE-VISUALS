@@ -7,6 +7,20 @@ import {
   listVideoProviders,
 } from "../video-provider-registry.mjs";
 
+test("Replicate is catalogued as an implemented but disabled server-configured model",()=>{
+ const model=getVideoProviderModel("replicate","configured-model");
+ assert.ok(model);
+ assert.equal(model.availability,"disabled");
+ assert.equal(model.executionAdapter,"replicate-cloud-video-adapter");
+ assert.equal(model.capabilities.textToVideo,true);
+ assert.equal(model.capabilities.imageToVideo,false);
+ assert.equal(model.constraints.modelSlugConfiguredServerSide,true);
+ assert.equal(model.constraints.pinnedVersionHashRequired,true);
+ assert.equal(model.constraints.billingUnit,"render_second");
+ assert.equal(model.constraints.referenceMedia,"disabled-until-owner-scoped-resolver-is-integrated");
+ assert.equal(listSelectableVideoProviderModels().length,0);
+});
+
 test("provider catalog is evidence-backed metadata and all remote providers remain disabled", () => {
   assert.deepEqual(
     VIDEO_PROVIDER_CATALOG.map(provider => [provider.id, provider.availability]),
@@ -15,6 +29,7 @@ test("provider catalog is evidence-backed metadata and all remote providers rema
       ["luma", "disabled"],
       ["kling", "disabled"],
       ["google", "disabled"],
+      ["replicate", "disabled"],
       ["openai", "unavailable"]
     ]
   );

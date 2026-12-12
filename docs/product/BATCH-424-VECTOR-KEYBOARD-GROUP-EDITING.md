@@ -1,0 +1,5 @@
+# Batch 424 — Vector Studio keyboard and group editing
+
+Keyboard editing now respects the complete current selection. Arrow keys nudge one selected layer or the selected group by one document unit; Shift+Arrow nudges by ten. Group nudges use the same validated immutable movement operation as pointer dragging, preserving relative offsets and rejecting invalid document geometry atomically. Delete/Backspace removes the current selection. Escape clears selection without changing the document. Undo/redo remain unchanged, and shortcuts are ignored while focus is inside inputs, textareas, selects or contenteditable controls.
+
+No provider calls, migrations, billing changes, production deployments, paid infrastructure or customer data are involved. The batch is stacked on Batch 423 and requires exact-head CI and review before merge.

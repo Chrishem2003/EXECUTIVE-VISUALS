@@ -47,6 +47,7 @@ try{
  const legacy=db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts) VALUES('legacy','u1','media.probe','running','{}',1,2)").run();
  assert.equal(recoverExpiredJobs(db,now),1,"legacy running rows without leases must be recovered");
  assert.equal(db.prepare("SELECT status FROM jobs WHERE id='legacy'").get().status,"queued");
+ db.prepare("UPDATE jobs SET status='succeeded' WHERE id='legacy'").run();
 
  db.prepare("INSERT INTO workflows(id,owner_id,name,graph_json,graph_hash) VALUES('wf-blocked','u1','Blocked workflow','{}','hash')").run();
  db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts,lease_expires_at) VALUES('workflow-blocked','u1','workflow.execute','running','{}',1,2,'2026-10-31T11:59:00.000Z')").run();
@@ -58,5 +59,21 @@ try{
  assert.equal(blockedJob.completed_at,now,"blocked queue jobs must become terminal");
  assert.equal(JSON.parse(blockedJob.error_json).code,"WORKFLOW_BLOCKED");
  assert.equal(db.prepare("SELECT event_type FROM job_events WHERE job_id='workflow-blocked' ORDER BY id DESC LIMIT 1").get().event_type,"job.blocked");
+ // A canonical PostgreSQL workflow worker must not compete with the legacy SQLite queue.
+ db.prepare("INSERT INTO workflows(id,owner_id,name,graph_json,graph_hash) VALUES('wf-cutover','u1','Cutover workflow','{}','hash')").run();
+ db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts,available_at) VALUES('workflow-cutover','u1','workflow.execute','queued','{}',0,2,?)").run(null);
+ db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts,available_at) VALUES('media-cutover','u1','media.probe','queued','{}',0,2,?)").run(null);
+ db.prepare("INSERT INTO workflow_runs(id,workflow_id,owner_id,workflow_revision,snapshot_hash,snapshot_json,status,job_id) VALUES('run-cutover','wf-cutover','u1',1,'hash','{}','running','workflow-cutover')").run();
+ const isolated=claimNextJob(db,"sqlite-worker",90000,now,{excludeJobTypes:["workflow.execute"]});
+ assert.equal(isolated.id,"media-cutover","legacy worker must continue processing media jobs");
+ assert.equal(db.prepare("SELECT status FROM jobs WHERE id='workflow-cutover'").get().status,"queued","legacy worker must not claim durable workflow jobs");
+ assert.equal(claimNextJob(db,"sqlite-worker-2",90000,now,{excludeJobTypes:["workflow.execute"]}),null,"legacy worker must return idle when only canonical workflow jobs remain");
+ db.prepare("UPDATE jobs SET status='running',lease_expires_at=? WHERE id='workflow-cutover'").run("2026-10-31T11:59:00.000Z");
+ assert.equal(recoverExpiredJobs(db,now,{excludeJobTypes:["workflow.execute"]}),0,"legacy worker recovery must not mutate canonical workflow jobs");
+ assert.equal(db.prepare("SELECT status FROM jobs WHERE id='workflow-cutover'").get().status,"running");
+ assert.equal(recoverExpiredJobs(db,now),1,"the durable workflow recovery owner may still recover its queue record");
+ assert.equal(db.prepare("SELECT status FROM jobs WHERE id='workflow-cutover'").get().status,"queued");
+ assert.throws(()=>claimNextJob(db,"sqlite-worker",90000,now,{excludeJobTypes:["workflow.execute","workflow.execute"]}),/unique/);
+ assert.throws(()=>recoverExpiredJobs(db,now,{excludeJobTypes:[""]}),/unique non-empty/);
  console.log("Queue lease checks passed: exclusive claims, owner-only heartbeats, stale-worker recovery, bounded retries, delayed scheduling and blocked-workflow reconciliation.");
 }finally{db.close();await rm(root,{recursive:true,force:true});}

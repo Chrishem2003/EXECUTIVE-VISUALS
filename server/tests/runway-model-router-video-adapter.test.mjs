@@ -7,7 +7,7 @@ const routing = {
   configId: "production-video",
   model: "gen4.5",
   provider: "runway",
-  resolvedSettings: { optimizeFor: "cost", priceCeiling: 100 },
+  resolvedSettings: { optimizeFor: "cost", priceCeiling: 50 },
   estimatedCost: { credits: 50 }
 };
 const base = {
@@ -27,7 +27,7 @@ test("preflights a quote without creating a task or charging credits", async () 
       return new Response(JSON.stringify({
         routing: {
           configId: "production-video", model: "gen4.5", provider: "runway",
-          resolvedSettings: { optimizeFor: "cost", priceCeiling: 100 },
+          resolvedSettings: { optimizeFor: "cost", priceCeiling: 50 },
           estimatedCost: { credits: 50 }
         }
       }), { status: 200 });
@@ -41,7 +41,94 @@ test("preflights a quote without creating a task or charging credits", async () 
   assert.equal(quote.billable, false);
   assert.equal(quote.estimatedCredits, 50);
   assert.equal(quote.estimatedUsd, 0.5);
+  assert.equal(quote.priceCeilingCredits,50);
+  assert.equal(quote.priceCeilingUsd,0.5);
   assert.equal(quote.model, "gen4.5");
+});
+
+test("attributes dry-run and live workflow requests with the same bounded non-PII tags",async()=>{
+ const requests=[];
+ const runId="323e4567-e89b-42d3-a456-426614174000";
+ const nodeId="video-main";
+ const requestId="workflow-"+ "a".repeat(48);
+ const context={job:{input:{workflowRunId:runId,workflowNodeId:nodeId}}};
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,
+  fetchImpl:async(_url,options)=>{
+   requests.push(options);
+   return new Response(JSON.stringify(requests.length===1?{routing}:{id,routing}));
+  }
+ });
+ await adapter.preflight({prompt:"A cinematic sunrise",requestId},context);
+ const submitted=await adapter.submit({provider:"runway",model:"model-router",prompt:"A cinematic sunrise",requestId},context);
+ const dryRunTags=requests[0].headers["X-Runway-Tags"];
+ const submitTags=requests[1].headers["X-Runway-Tags"];
+ assert.equal(dryRunTags,submitTags);
+ const tags=dryRunTags.split(",");
+ assert.equal(tags.length,4);
+ assert.ok(tags.includes("product:executive-visuals"));
+ assert.ok(tags.includes("workflow:"+runId));
+ assert.ok(tags.every(tag=>tag.length<=64&&/^[a-zA-Z0-9_./:-]{3,64}$/.test(tag)));
+ assert.deepEqual(submitted.metadata.usageTags,tags);
+ assert.equal(tags.some(tag=>tag.includes(nodeId)),false,"arbitrary workflow node labels must not leak into provider usage tags");
+ const cost=await adapter.resolveActualCost({job:context.job,input:{requestId},submissionMetadata:submitted.metadata,
+  providerTaskId:id,task:{taskId:id,status:"succeeded",cost:{credits:48}}});
+ assert.match(cost.evidenceReference,/usage-tags:[a-f0-9]{32}$/);
+ const tampered={...submitted.metadata,usageTags:[...tags,"customer:private-name"]};
+ await assert.rejects(()=>adapter.resolveActualCost({job:context.job,input:{requestId},submissionMetadata:tampered,
+  providerTaskId:id,task:{taskId:id,status:"succeeded",cost:{credits:48}}}),
+  error=>error.code==="VIDEO_BUDGET_COST_UNRESOLVED");
+
+});
+
+test("does not require workflow tag context for standalone video jobs with a request ID",async()=>{
+ let headers;
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async(_url,options)=>{headers=options.headers;return new Response(JSON.stringify({routing}));}
+ });
+ await adapter.preflight({prompt:"A standalone generation",requestId:"standalone-request-123"});
+ assert.equal(headers["X-Runway-Tags"],undefined);
+});
+
+test("does not interpret ordinary request IDs as workflow usage attribution",async()=>{
+ let headers;
+ const adapter=createRunwayModelRouterVideoAdapter({...base,fetchImpl:async(_url,options)=>{
+  headers=options.headers;
+  return new Response(JSON.stringify({routing}),{status:200});
+ }});
+ await adapter.preflight({prompt:"Ordinary video request",requestId:"client-request-123"},{job:{input:{}}});
+ assert.equal(headers["X-Runway-Tags"],undefined);
+});
+
+test("rejects an unbounded router or a hard provider ceiling above the workflow reservation",async()=>{
+ const unbounded=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async()=>new Response(JSON.stringify({routing:{...routing,resolvedSettings:{optimizeFor:"cost"},estimatedCost:{credits:50}}}))
+ });
+ await assert.rejects(()=>unbounded.preflight({prompt:"A cinematic sunrise"}),
+  error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+ const capped=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async()=>new Response(JSON.stringify({routing:{...routing,resolvedSettings:{...routing.resolvedSettings,priceCeiling:100}}}))
+ });
+ await assert.rejects(()=>capped.preflight({prompt:"A cinematic sunrise"},{job:{input:{estimated_cost:{amount:0.75}}}}),
+  error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+ const estimateOverCap=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async()=>new Response(JSON.stringify({routing:{...routing,resolvedSettings:{...routing.resolvedSettings,priceCeiling:40}}}))
+ });
+ await assert.rejects(()=>estimateOverCap.preflight({prompt:"A cinematic sunrise"}),
+  error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+
+});
+
+test("matches the live Runway router ceiling to the admin-pinned expected value",async()=>{
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,expectedPriceCeilingCredits:40,
+  fetchImpl:async()=>new Response(JSON.stringify({routing}))
+ });
+ await assert.rejects(()=>adapter.preflight({prompt:"A cinematic sunrise"}),
+  error=>error.code==="RUNWAY_ROUTER_DRY_RUN_INVALID");
+ assert.throws(()=>createRunwayModelRouterVideoAdapter({
+  ...base,expectedPriceCeilingCredits:"0"
+ }),error=>error.code==="RUNWAY_ROUTER_PRICE_CEILING_CONFIG_INVALID");
 });
 
 test("rejects a dry-run response that unexpectedly creates a task", async () => {
@@ -76,7 +163,8 @@ test("submits a live routed task and durably returns the complete routing decisi
   });
   assert.equal(result.taskId, id);
   assert.deepEqual(result.metadata, {
-    routeType: "runway-model-router", configId: "production-video", routing,
+    routeType: "runway-model-router", configId: "production-video", routing, usageTags: [],
+    priceCeilingCredits:50,priceCeilingUsd:0.5,
     estimatedCredits: 50, estimatedAmount: 0.5, approvedMaxAmount: 0.5
   });
 });
@@ -129,6 +217,16 @@ test("rejects mismatched router config and missing task identity", async () => {
     adapter.submit({ provider: "runway", model: "model-router", prompt: "Test" }),
     error => error.code === "RUNWAY_ROUTER_RESPONSE_INVALID"
   );
+});
+
+test("refuses a live router whose hard cap changed after the non-billable preflight",async()=>{
+ const changedRouting={...routing,resolvedSettings:{...routing.resolvedSettings,priceCeiling:75}};
+ const adapter=createRunwayModelRouterVideoAdapter({
+  ...base,fetchImpl:async()=>new Response(JSON.stringify({id,routing:changedRouting}))
+ });
+ await assert.rejects(()=>adapter.submit({provider:"runway",model:"model-router",prompt:"Test"},
+  {job:{input:{estimated_cost:{amount:0.75}}},preflightQuote:{priceCeilingCredits:50,priceCeilingUsd:0.5}}),
+  error=>error.code==="RUNWAY_ROUTER_RESPONSE_INVALID");
 });
 
 test("is disabled by default and requires private output ingestion", async () => {
@@ -251,14 +349,20 @@ test("keeps model-router budget identity while preserving routed Seedance and Kl
 
 
 test("settles realized router cost above estimate when it remains within the user's approved USD ceiling",async()=>{
+ const cappedRouting={...routing,resolvedSettings:{...routing.resolvedSettings,priceCeiling:75}};
  const adapter=createRunwayModelRouterVideoAdapter({
   ...base,
-  fetchImpl:async()=>new Response(JSON.stringify({id,routing}))
+  fetchImpl:async()=>new Response(JSON.stringify({id,routing:cappedRouting}))
  });
  const submitted=await adapter.submit({
   provider:"runway",model:"model-router",prompt:"A cinematic sunrise",
-  estimatedProviderCredits:50,estimatedCostMicros:500000,approvedMaxAmount:0.75
- });
+  estimatedProviderCredits:50,estimatedCostMicros:500000
+ },{job:{input:{estimated_cost:{amount:1.00,currency:"USD"}}},
+   preflightQuote:{priceCeilingCredits:75,priceCeilingUsd:0.75}});
+ assert.equal(submitted.metadata.estimatedAmount,0.5);
+ assert.equal(submitted.metadata.approvedMaxAmount,1.00);
+ assert.equal(submitted.metadata.priceCeilingCredits,75);
+ assert.equal(submitted.metadata.priceCeilingUsd,0.75);
  const cost=await adapter.resolveActualCost({
   submissionMetadata:submitted.metadata,providerTaskId:id,
   task:{taskId:id,status:"succeeded",estimatedCost:{credits:50},cost:{credits:60}}

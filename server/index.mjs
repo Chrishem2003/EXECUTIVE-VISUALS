@@ -1,4 +1,18 @@
 import { createServer } from "node:http";
+import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
+import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
+import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
+import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
+import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
+import { createCorePostgresTimelineApi } from "./core-postgres-timeline-api.mjs";
+import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
+import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
+import { createSeasonOtioConformRevisionStore } from "./season-otio-conform-revision-store.mjs";
+import { createSeasonOtioConformExecutionService } from "./season-otio-conform-execution-service.mjs";
+import { createCorePostgresSeasonOtioDependencies } from "./core-postgres-season-otio-dependencies.mjs";
+import { createCorePostgresSeasonOtioConformExecutionApi } from "./core-postgres-season-otio-execution-api.mjs";
+import { getLegacyQueueExcludedJobTypes, shouldBlockLegacyWorkflowLifecycle } from "./core-postgres-workflow-cutover-gate.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -40,9 +54,17 @@ import { resolveCloudMediaMaxUploadBytes } from "./cloud-upload-limits.mjs";
 import { buildCloudMediaHealth } from "./cloud-media-health.mjs";
 import { createCloudAssetAuthorizer } from "./cloud-asset-auth.mjs";
 import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mjs";
+import { createCloudStorageCleanupAdminApi } from "./cloud-storage-cleanup-admin-api.mjs";
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { isNeonStagingRunwayWorkflowAdapterConfigured } from "./neon-staging-provider-adapters.mjs";
+import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
+import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
+import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
+import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
+import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
+import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -103,7 +125,7 @@ const SESSION_DAYS = 30;
 const ALLOWED_MEDIA = new Set([
   "image/jpeg","image/png","image/webp","image/gif",
   "video/mp4","video/webm","video/quicktime","video/x-matroska",
-  "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg",
+  "audio/mpeg","audio/wav","audio/x-wav","audio/mp4","audio/ogg","audio/flac",
   "application/pdf","text/plain","text/vtt","application/json"
 ]);
 const EXTENSIONS = {
@@ -115,9 +137,43 @@ const EXTENSIONS = {
 const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","media.ai-upscale","media.video-ai-upscale","timeline.render"]);
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
+const supabaseWorkflowDefinitionsEnabled=process.env.CLOUD_WORKFLOWS_POSTGRES_ENABLED==="true";
+const supabaseProjectAccessRepository=AUTH_MODE==="supabase"&&process.env.SUPABASE_URL&&SUPABASE_SERVER_KEY
+ ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch})
+ :null;
+const supabaseWorkflowRepository=supabaseProjectAccessRepository
+ ?createSupabaseWorkflowRepository({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,projectAccess:supabaseProjectAccessRepository})
+ :null;
+if(supabaseWorkflowDefinitionsEnabled&&!supabaseWorkflowRepository)throw new Error("CLOUD_WORKFLOWS_POSTGRES_ENABLED requires verified Supabase authentication and the server-side workflow repository.");
 const db = openDatabase(DB_FILE);
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
+const corePostgresProjectsEnabled=process.env.CORE_POSTGRES_PROJECTS_ENABLED==="true";
+if(corePostgresProjectsEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore)){
+ throw new Error("Core PostgreSQL project routes require verified Supabase browser sessions and SUPABASE_SESSION_ENCRYPTION_KEY.");
+}
+const corePostgresPool=corePostgresProjectsEnabled?await createNeonPostgresPool({applicationName:"executive-visuals-core-projects"}):null;
+const corePostgresProjectRepository=corePostgresPool?createCorePostgresProjectRepository(corePostgresPool):null;
+const corePostgresRuntimeRepository=corePostgresPool?createCorePostgresRuntimeRepository(corePostgresPool):null;
+const corePostgresSeriesProductionApi=createCorePostgresSeriesProductionApi({repository:corePostgresProjectRepository});
+const corePostgresTimelineApi=createCorePostgresTimelineApi({repository:corePostgresProjectRepository});
+
+const corePostgresSeasonOtioApprovalStore=corePostgresPool?createSeasonOtioConformApprovalStore(corePostgresPool):null;
+const corePostgresSeasonOtioApprovalApi=createCorePostgresSeasonOtioApprovalApi({
+ store:corePostgresSeasonOtioApprovalStore,repository:corePostgresProjectRepository
+});
+const corePostgresSeasonOtioRevisionStore=corePostgresPool?createSeasonOtioConformRevisionStore(corePostgresPool):null;
+const corePostgresSeasonOtioExecutionDependencies=corePostgresProjectRepository
+ ?createCorePostgresSeasonOtioDependencies({repository:corePostgresProjectRepository}):null;
+const corePostgresSeasonOtioExecutionService=corePostgresSeasonOtioRevisionStore&&corePostgresSeasonOtioExecutionDependencies
+ ?createSeasonOtioConformExecutionService({
+  approvalStore:corePostgresSeasonOtioApprovalStore,revisionStore:corePostgresSeasonOtioRevisionStore,
+  ...corePostgresSeasonOtioExecutionDependencies
+ }):null;
+const corePostgresSeasonOtioExecutionApi=createCorePostgresSeasonOtioConformExecutionApi({
+ service:corePostgresSeasonOtioExecutionService,revisionStore:corePostgresSeasonOtioRevisionStore,
+ repository:corePostgresProjectRepository
+});
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
 if(googleGeminiFilesEnabled&&(AUTH_MODE!=="supabase"||!supabaseSessionStore||!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY)){
  throw new Error("Gemini Files uploads require verified Supabase sessions and server-side Supabase credentials.");
@@ -331,6 +387,13 @@ if(cloudPublicationAuditApiEnabled&&AUTH_MODE!=="supabase")throw new Error("Clou
 const cloudPublicationAuditAuthorize=cloudPublicationAuditApiEnabled?createCloudAssetAuthorizer():null;
 const cloudPublicationAuditApi=cloudPublicationAuditApiEnabled?createCloudPublicationAuditApi({authorize:cloudPublicationAuditAuthorize}):null;
 if(cloudPublicationAuditApi)await cloudPublicationAuditApi.checkReadiness();
+const cloudStorageCleanupAdminApiEnabled=process.env.CLOUD_STORAGE_CLEANUP_ADMIN_API_ENABLED==="true";
+if(cloudStorageCleanupAdminApiEnabled&&AUTH_MODE!=="supabase")throw new Error("Cloud storage cleanup admin API requires verified Supabase authentication.");
+const cloudStorageCleanupAdminApi=cloudStorageCleanupAdminApiEnabled?createCloudStorageCleanupAdminApi({
+ serviceRoleKey:resolveSupabaseServerKey(process.env),
+ adminEmails:process.env.CLOUD_STORAGE_CLEANUP_ADMIN_EMAILS||""
+}):null;
+if(cloudStorageCleanupAdminApi)await cloudStorageCleanupAdminApi.checkReadiness();
 const cloudVideoGenerationDispatchEnabled=process.env.CLOUD_VIDEO_GENERATION_DISPATCH_ENABLED==="true";
 if(cloudVideoGenerationDispatchEnabled&&!cloudTimelineApiEnabled)throw new Error("Cloud video generation dispatch requires CLOUD_TIMELINE_API_ENABLED=true for authenticated job progress and asset access.");
 if(cloudVideoGenerationDispatchEnabled&&AUTH_MODE!=="supabase")throw new Error("Cloud video generation dispatch requires verified Supabase authentication.");
@@ -339,11 +402,34 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
  db,queue:createCloudQueue(),repositories:createCloudVideoGenerationRepositories(),canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
  audit:(ownerId,...args)=>audit(db,ownerId,...args)
 }):null;
+const workflowAuthorizeProjectWrite=supabaseProjectAccessRepository
+ ?async({ownerId,projectId})=>supabaseProjectAccessRepository.authorize({actorId:ownerId,projectId,action:"write"})
+ :null;
+const workflowAuthorizeProjectRead=supabaseProjectAccessRepository
+ ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"read"})
+ :null;
+const workflowAuthorizeProjectApproval=supabaseProjectAccessRepository
+ ?async({actorId,projectId})=>supabaseProjectAccessRepository.authorize({actorId,projectId,action:"approval"})
+ :null;
+const neonWebRuntimeEnv={...process.env,NEON_WORKFLOW_WORKER_ENABLED:"false"};
+const neonWorkflowVideoCapabilityReady=
+ neonWebRuntimeEnv.NEON_WORKFLOW_VIDEO_ADAPTER_RELEASE_READY==="true"&&
+ neonWebRuntimeEnv.NEON_WORKFLOW_WORKER_RELEASE_READY==="true"&&
+ isNeonStagingRunwayWorkflowAdapterConfigured({env:neonWebRuntimeEnv});
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
- env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
+ env:neonWebRuntimeEnv,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
+ authorizeProjectWrite:workflowAuthorizeProjectWrite,authorizeProjectRead:workflowAuthorizeProjectRead,
+ authorizeProjectApproval:workflowAuthorizeProjectApproval,
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
+  workflowVideoCapabilityReady:neonWorkflowVideoCapabilityReady,
+  workerAuthorizeJob:workflowAuthorizeProjectWrite
+   ?async({ownerId,projectId})=>workflowAuthorizeProjectWrite({ownerId,projectId})
+   :null,
+  workflowWorkspaceContext:supabaseProjectAccessRepository
+   ?async({ownerId,projectId})=>supabaseProjectAccessRepository.getWorkspaceDocument({actorId:ownerId,projectId})
+   :null,
   storageOptions:{
    endpoint:process.env.NEON_STORAGE_ENDPOINT,
    region:process.env.NEON_STORAGE_REGION,
@@ -353,6 +439,26 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkflowRepository&&supabaseProjectAccessRepository
+ ?createSupabaseNeonWorkflowApi({
+   workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseProjectAccessRepository,
+   assetRepository:neonStagingApprovalRuntime.runtime?.workflowAssets||null,
+   executionApplication:neonStagingApprovalRuntime.dispatch?.workflowExecutions||null,
+   getExecutionCapabilities:async()=>{
+    const readiness=await neonStagingApprovalRuntime.runtime?.checkReadiness?.();
+    const workflow=readiness?.workflowExecution||{};
+    const blockers=Array.isArray(workflow.blockers)?workflow.blockers:[];
+    return getNeonWorkflowNodeCapabilities({
+     assetRegistryReady:workflow.assetRegistryReady===true,
+     privateStorageReady:workflow.privateStorageReady===true,
+     workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
+     audioExecutionReady:workflow.audioExecutionReady===true,
+     videoExecutionReady:workflow.videoExecutionReady===true,
+     videoExecutionBlocker:workflow.videoExecutionBlocker
+    });
+   }
+  })
+ :null;
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
@@ -374,6 +480,7 @@ if(neonWorkflowBridgeEnabled){
 const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
  ?neonStagingApprovalRuntime.dispatch
  :cloudVideoGenerationDispatch;
+const sqliteWorkflowDispatchExcludedJobTypes=[...new Set([...getLegacyQueueExcludedJobTypes({corePostgresProjectsEnabled}),...(supabaseWorkflowDefinitionsEnabled?["workflow.execute"]:[])])];
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
@@ -438,6 +545,13 @@ function createSupabaseBrowserSession(session){
  db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(session.user.id,session.user.email||session.user.id+"@supabase.invalid");
  return supabaseSessionStore.create({userId:session.user.id,accessToken:session.accessToken,refreshToken:session.refreshToken,expiresIn:session.expiresIn});
 }
+function authenticatedSupabaseAccessToken(req){
+ if(AUTH_MODE!=="supabase"||!supabaseSessionStore)return null;
+ const browserToken=cookieValue(req,"ev_supabase_session");
+ if(!browserToken)return null;
+ const stored=supabaseSessionStore.get(browserToken);
+ return typeof stored?.accessToken==="string"&&stored.accessToken.trim()?stored.accessToken:null;
+}
 async function authenticate(req,res) {
  if (AUTH_MODE === "supabase") {
   if(!supabaseSessionStore)throw Object.assign(new Error("Supabase browser sessions are not configured. Set SUPABASE_SESSION_ENCRYPTION_KEY."),{code:"SUPABASE_SESSION_ENCRYPTION_NOT_CONFIGURED",status:503});
@@ -455,7 +569,7 @@ async function authenticate(req,res) {
   }
   if(!user||user.id!==stored.userId)return null;
   db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(user.id,user.email||user.id+"@supabase.invalid");
-  return {id:user.id,email:user.email||""};
+  return {id:user.id,email:user.email||"",emailVerified:user.emailVerified===true};
  }
  const token=cookieValue(req,"ev_session");
  if(!token)return null;
@@ -593,8 +707,8 @@ function evidencePersistenceGuard(res,cors) {
   return false;
 }
 async function processNextJob() {
-  recoverExpiredJobs(db);
-  const current=claimNextJob(db,WORKER_ID);
+  recoverExpiredJobs(db,now(),{excludeJobTypes:sqliteWorkflowDispatchExcludedJobTypes});
+  const current=claimNextJob(db,WORKER_ID,90000,now(),{excludeJobTypes:sqliteWorkflowDispatchExcludedJobTypes});
   if(!current)return;
   const job=current;
   addJobEvent(db,job.id,job.owner_id,"job.started",{attempt:current.attempt_count,workerLease:true});
@@ -693,7 +807,14 @@ export function createAppServer() {
     if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-methods":"GET,POST,PUT,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization,x-file-name,x-project-id,idempotency-key","access-control-max-age":"600",...cors});res.end();return;}
     const url=new URL(req.url||"/","http://localhost");
     const path=url.pathname;
-    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"){
+    if(path==="/api/webhooks/elevenlabs/dubbing"){
+      const result=await handleNeonWorkflowElevenLabsWebhookHttp({
+        method:req.method,path,headers:req.headers,readRawBody:limit=>readRawBody(req,limit),
+        receiver:neonStagingApprovalRuntime.runtime?.workflowDubbingWebhookReceiver
+      });
+      if(result){send(res,result.status,result.body,cors);return;}
+    }
+    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"&&path!=="/api/webhooks/elevenlabs/dubbing"){
       const forwardedProto=String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim();
       const scheme=forwardedProto==="https"||req.socket.encrypted?"https":"http";
       try{
@@ -701,8 +822,8 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
-    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
+    const ratePath=path.startsWith("/api/core-postgres/")?"/core-postgres-projects":path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/admin/storage-cleanup/quarantine"?"/storage-cleanup-quarantine":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/publication-audit"?60:ratePath==="/storage-cleanup-quarantine"?60:ratePath==="/core-postgres-projects"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
         const decoded=decodeURIComponent(path);
@@ -832,7 +953,51 @@ export function createAppServer() {
         }
       }
       const user=await authenticate(req,res);
+      const supabaseAccessToken=user?authenticatedSupabaseAccessToken(req):null;
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
+      const corePostgresApiResponse=await createCorePostgresProjectApi({repository:corePostgresProjectRepository}).handle({
+        method:req.method,
+        path,
+        user,
+        readJson:()=>readJson(req)
+      });
+      if(corePostgresApiResponse){
+        send(res,corePostgresApiResponse.status,corePostgresApiResponse.body,cors);return;
+      }
+      const corePostgresRuntimeResponse=await createCorePostgresRuntimeApi({repository:corePostgresRuntimeRepository,workflowExecutionEnabled:false}).handle({
+        method:req.method,
+        path,
+        user,
+        readJson:()=>readJson(req)
+      });
+      if(corePostgresRuntimeResponse){
+        send(res,corePostgresRuntimeResponse.status,corePostgresRuntimeResponse.body,cors);return;
+      }
+      const corePostgresTimelineResponse=await corePostgresTimelineApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresTimelineResponse){
+        send(res,corePostgresTimelineResponse.status,corePostgresTimelineResponse.body,cors);return;
+      }
+      const corePostgresSeriesResponse=await corePostgresSeriesProductionApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresSeriesResponse){
+        send(res,corePostgresSeriesResponse.status,corePostgresSeriesResponse.body,cors);return;
+      }
+
+      const corePostgresOtioExecutionResponse=await corePostgresSeasonOtioExecutionApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresOtioExecutionResponse){
+        send(res,corePostgresOtioExecutionResponse.status,corePostgresOtioExecutionResponse.body,cors);return;
+      }
+      const corePostgresOtioApprovalResponse=await corePostgresSeasonOtioApprovalApi.handle({
+        method:req.method,path,user,readJson:()=>readJson(req)
+      });
+      if(corePostgresOtioApprovalResponse){
+        send(res,corePostgresOtioApprovalResponse.status,corePostgresOtioApprovalResponse.body,cors);return;
+      }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
         if(!googleDriveOAuth||!googleDriveConnectionStore){fail(res,503,"GOOGLE_DRIVE_OAUTH_NOT_CONFIGURED","Google Drive connection is not enabled.");return;}
         try{const connection=await googleDriveConnectionStore.get(user.id);send(res,200,{connected:Boolean(connection),email:connection?.email||null,grantedScopes:connection?.grantedScopes||[]},cors);return;}
@@ -1105,6 +1270,13 @@ export function createAppServer() {
           query:Object.fromEntries(url.searchParams.entries())
         });
         if(auditResult){send(res,auditResult.status,auditResult.body,cors);return;}
+      }
+      if(cloudStorageCleanupAdminApi&&path==="/api/admin/storage-cleanup/quarantine"){
+        const result=await cloudStorageCleanupAdminApi.handle({
+          method:req.method,path,user,
+          query:Object.fromEntries(url.searchParams.entries())
+        });
+        if(result){send(res,result.status,result.body,cors);return;}
       }
       if(path==="/api/cloud/uploads/status"&&req.method==="GET"){
         send(res,200,{enabled:Boolean(b2MultipartUploadApi),maxBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,minimumMultipartBytes:5000000,partSize:Number(process.env.B2_MULTIPART_PART_BYTES||64*1024*1024)},cors);return;
@@ -1715,6 +1887,10 @@ export function createAppServer() {
         }
       }
 
+      if(shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled})){
+        fail(res,503,"CORE_POSTGRES_WORKFLOW_EXECUTOR_NOT_READY","The legacy SQLite workflow API is disabled while the PostgreSQL runtime is enabled. Durable executor and UI integration must pass staging acceptance before this route can be enabled.");
+        return;
+      }
       if(path==="/api/workflows"&&req.method==="GET"){
         const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
         send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
@@ -1790,6 +1966,35 @@ export function createAppServer() {
           audit(db,user.id,"timeline.archived","timeline",record.id,{},record.project_id);
           send(res,200,{ok:true},cors);return;
         }
+      }
+      if(supabaseWorkflowDefinitionsEnabled){
+        const assetUploadBody=path.startsWith("/api/workflow-assets/")&&req.method!=="GET"?await readJson(req,1024*1024):undefined;
+        const assetUploadResponse=await handleNeonWorkflowAssetUploadHttp({
+          service:neonStagingApprovalRuntime.runtime?.workflowAssetUploads||null,
+          method:req.method,path,actorId:user?.id,body:assetUploadBody,
+          query:Object.fromEntries(url.searchParams.entries())
+        });
+        if(assetUploadResponse){send(res,assetUploadResponse.status,assetUploadResponse.body,cors);return;}
+      }
+      const durableWorkflowRoute=/^\/api\/(?:workflows(?:\/|$)|workflow-runs(?:\/|$))/.test(path);
+      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
+        if(!supabaseNeonWorkflowApi){
+          fail(res,503,"DURABLE_WORKFLOW_API_NOT_READY","Canonical Supabase workflow definitions are enabled, but the authenticated Supabase/Neon API composition is not ready. SQLite workflow fallback is disabled.");
+          return;
+        }
+        const durableWorkflowResponse=await supabaseNeonWorkflowApi.handle({
+          method:req.method,path,user,searchParams:url.searchParams,headers:req.headers,accessToken:supabaseAccessToken,
+          readJson:()=>readJson(req,4*1024*1024)
+        });
+        if(!durableWorkflowResponse){
+          fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","This workflow route is not implemented by the canonical Supabase/Neon API. SQLite workflow fallback is disabled.");
+          return;
+        }
+        send(res,durableWorkflowResponse.status,durableWorkflowResponse.body,cors);return;
+      }
+      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
+        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable Neon execution requires the Supabase workflow-definition and project-membership repositories. No SQLite workflow fallback was attempted.");
+        return;
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
@@ -2286,6 +2491,6 @@ if (process.env.NODE_ENV!=="test") {
   const server=createAppServer();
   server.listen(PORT,HOST,()=>process.stdout.write(`Executive Visuals API listening on http://${HOST}:${PORT}\n`));
   let shuttingDown=false;
-  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
+  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}if(corePostgresPool){try{await corePostgresPool.end();}catch(error){process.stderr.write("Core PostgreSQL shutdown failed: "+String(error?.message||error)+"\\n");}}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
   process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
 }

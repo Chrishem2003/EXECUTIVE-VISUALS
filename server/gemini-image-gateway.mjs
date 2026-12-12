@@ -55,6 +55,6 @@ export async function generateGeminiImage({prompt,size="1024x1024",quality="medi
   const buffer=Buffer.from(encoded,"base64");
   if(!buffer.length||buffer.length>MAX_IMAGE_BYTES||buffer.toString("base64").replace(/=+$/,"")!==encoded.replace(/=+$/,""))throw fail("Generated image failed binary validation or exceeds the 50 MiB limit.","IMAGE_GATEWAY_INVALID_RESPONSE");
   const usage=payload.usageMetadata?{inputTokens:Number(payload.usageMetadata.promptTokenCount)||0,outputTokens:Number(payload.usageMetadata.candidatesTokenCount)||0,totalTokens:Number(payload.usageMetadata.totalTokenCount)||0}:null;
-  return {buffer,model:selected,usage};
+  return {buffer,model:selected,usage,responseId:typeof payload.responseId==="string"?payload.responseId:null};
  }finally{clearTimeout(timer);}
 }

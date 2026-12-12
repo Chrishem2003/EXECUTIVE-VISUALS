@@ -26,7 +26,14 @@ test("composes Neon queue, submission and financial adapters without network act
     },
     async end() { ended++; }
   };
-  const runtime = await createNeonStagingRuntime({ env, pool });
+  const runtime = await createNeonStagingRuntime({ env, pool, workflowGoogleVeoAdapterOptions: {
+    env: { ...env, GOOGLE_CLOUD_PROJECT_ID: "executive-visuals-staging",
+      GOOGLE_VEO_OUTPUT_GCS_URI: "gs://ev-staging-bucket/veo-output/" },
+    identity: { identityMode: "test-workload-identity", getAccessToken: async () => "token",
+      resolveGcsOutputUrl: async () => "https://storage.googleapis.com/ev-staging-bucket/veo-output/result.mp4?signature=test" },
+    resolveActualCost: async () => ({ available: false }),
+    ingestOutputs: async () => ({ assets: [] })
+  } });
   assert.equal(runtime.backend, "neon-postgres");
   assert.equal(runtime.branch, "executive-visuals-staging");
   assert.equal(typeof runtime.queue.claim, "function");
@@ -34,6 +41,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(typeof runtime.financials.reserve, "function");
   assert.equal(typeof runtime.customerCredits.settleJob, "function");
   assert.equal(typeof runtime.videoEnqueue.enqueueVideoGenerationJob, "function");
+  assert.equal(typeof runtime.workflowProviderOperations.beginOperation, "function");
   assert.equal(calls.length, 0, "composition must not perform I/O");
 
   const status = await runtime.checkReadiness();
@@ -41,7 +49,16 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 6, "legacy adapters plus durable workflow, asset and provider-operation readiness probes");
+  assert.equal(status.workflowExecution.dispatchReady, false, "workflow dispatch must remain fail-closed before all gates pass");
+  assert.equal(status.workflowExecution.audioExecutionReady, false);
+  assert.equal(status.workflowExecution.providerOperationJournalReady, false);
+  assert.equal(status.workflowExecution.providerOperationJournalBlocker, "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY");
+  assert.equal(status.workflowExecution.imageExecutionReady, false);
+  assert.equal(status.workflowExecution.imageExecutionBlocker, "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED");
+  assert.equal(status.workflowExecution.videoExecutionReady, false, "video stays unavailable without a verified Runway workflow adapter, quote and settlement path");
+  assert.equal(status.workflowExecution.videoTranslationExecutionReady, false, "HeyGen translation stays unavailable until its durable completion worker is registered");
+  assert.equal(status.workflowExecution.audioExecutionBlocker, "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
 
   await runtime.close();
   await runtime.close();
@@ -64,6 +81,11 @@ test("readiness includes private storage when an adapter is explicitly supplied"
   const status = await runtime.checkReadiness();
   assert.equal(status.ready, false);
   assert.equal(status.storage.ready, false);
+  assert.equal(status.workflowExecution.privateStorageReady, false);
+  assert.ok(status.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"),
+    "workflow readiness must report private object storage independently of database schema readiness");
+  assert.equal(status.workflowExecution.videoExecutionReady, false,
+    "video capability must remain unavailable when durable schema, asset registry or private storage readiness is unverified");
   await runtime.close();
 });
 
@@ -230,4 +252,207 @@ test("Neon staging runtime rejects an injected noncanonical object bucket", asyn
     env, pool, includeStorage: true,
     storage: { bucket: "custom-media", async checkReadiness() { return { ready: true }; } }
   }), /canonical executive-visuals-media bucket/);
+});
+
+
+test("composes durable workflow application with independent project read, write and approval policies",async()=>{
+ const calls=[];
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true"},
+  pool,
+  workflowQuoteService:async()=>({quote:{},providerReservations:[]}),
+  workflowAuthorizeProjectWrite:async input=>{calls.push(["write",input]);return false;},
+  workflowAuthorizeProjectRead:async input=>{calls.push(["read",input]);return true;},
+  workflowAuthorizeProjectApproval:async input=>{calls.push(["approval",input]);return true;},
+  workflowAudit:async(...args)=>calls.push(["audit",...args])
+ });
+ assert.equal(typeof runtime.workflowExecutions.create,"function");
+ assert.equal(typeof runtime.workflowExecutionApplication.create,"function");
+ const result=await runtime.workflowExecutionApplication.create({
+  runId:"523e4567-e89b-42d3-a456-426614174000",
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000",
+  revision:1,snapshotHash:"a".repeat(64),snapshot:{nodes:[],edges:[]},nodes:[]
+ });
+ assert.equal(result.status,404);
+ assert.deepEqual(calls,[["write",{actorId:"123e4567-e89b-42d3-a456-426614174000",projectId:"223e4567-e89b-42d3-a456-426614174000"}]]);
+ await runtime.close();
+});
+
+test("composes workflow worker independently from legacy video worker adapters and keeps dispatch gated",async()=>{
+ const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){}};
+ const runtime=await createNeonStagingRuntime({
+  env:workerEnv,pool,workerId:"workflow-worker-test",workerAuthorizeJob:async()=>true,workflowAudioAdapter:audioAdapter,
+  createWorkflowNodeExecutor:async context=>{
+   assert.equal(typeof context.queue.claim,"function");
+   assert.equal(typeof context.repository.setNodeState,"function");
+   assert.equal(typeof context.workflowAssets.get,"function");
+   assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");
+   assert.equal(typeof context.workflowDubbingRepository.getDubbingTaskByNode,"function");
+   assert.equal(typeof context.authorizeJob,"function");
+   assert.equal(context.audioAdapter,audioAdapter,"the governed audio adapter must be passed into the node-executor factory");
+   return async()=>({ok:true});
+  }
+ });
+ assert.equal(typeof runtime.workflowWorker.runCycle,"function");
+ const readiness=await runtime.checkReadiness();
+ assert.equal(readiness.workflowExecution.runtimeReady,true);
+ assert.equal(readiness.workflowExecution.audioExecutionReady,false);
+ assert.equal(readiness.workflowExecution.audioExecutionBlocker,"NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY");
+ assert.equal(readiness.workflowExecution.providerOperationJournalReady,false);
+ assert.equal(readiness.workflowExecution.dispatchReady,false);
+ await runtime.close();
+});
+
+
+test("exposes owner-scoped durable workflow history before quote configuration while keeping creation unavailable",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,workflowAuthorizeProjectWrite:async()=>true});
+ assert.equal(typeof runtime.workflowExecutionApplication.list,"function");
+ assert.equal(typeof runtime.workflowExecutionApplication.get,"function");
+ const listed=await runtime.workflowExecutionApplication.list({
+  workflowId:"423e4567-e89b-42d3-a456-426614174000",
+  actorId:"123e4567-e89b-42d3-a456-426614174000",
+  projectId:"223e4567-e89b-42d3-a456-426614174000"
+ });
+ assert.equal(listed.status,200);
+ assert.deepEqual(listed.body.runs,[]);
+ await runtime.close();
+});
+
+
+test("composes ElevenLabs speech with the durable provider-operation journal before any provider submission",async()=>{
+ const runId="11111111-1111-4111-8111-111111111111",jobId="22222222-2222-4222-8222-222222222222";
+ const ownerId="33333333-3333-4333-8333-333333333333",projectId="44444444-4444-4444-8444-444444444444";
+ const operationId="55555555-5555-4555-8555-555555555555",assetId="66666666-6666-4666-8666-666666666666";
+ const requestHash="a".repeat(64),queries=[];
+ const pool={async query(sql,values=[]){
+  queries.push({sql,values});
+  if(sql.includes("begin_workflow_provider_operation_v1"))return{rows:[{operation_id:operationId,state:"new",result:null,replayed:false}]};
+  if(sql.includes("mark_workflow_provider_operation_submitting_v1"))return{rows:[{recorded:true}]};
+  if(sql.includes("record_workflow_provider_operation_submission_v1"))return{rows:[{recorded:true}]};
+  if(sql.includes("complete_workflow_provider_operation_v1"))return{rows:[{completed:true}]};
+  if(sql.includes("get_workflow_provider_operation_v1"))return{rows:[{operation:{
+   id:operationId,runId,jobId,ownerId,projectId,nodeId:"speech-1",provider:"elevenlabs",
+   model:"eleven_multilingual_v2",operation:"speech",providerRequestId:"elevenlabs-request-1",state:"submitted",
+   rateCardSnapshot:{provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"speech-v1",
+    billingUnit:"character_block",sourceType:"admin_verified",verificationStatus:"admin_attested",
+    sourceReference:"test-only reviewed rate card",sourceUrl:"https://elevenlabs.io/pricing/api",
+    sourceCheckedAt:"2026-12-07T00:00:00.000Z",sourceFingerprint:requestHash,
+    effectiveFrom:"2026-01-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-07T00:00:00.000Z",
+    sourceFreshnessMaxDays:365,rates:{characterBlockMinor:8}}
+  }}]};
+  if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
+  if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
+  if(sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
+  return{rows:[]};
+ },async end(){}};
+ let audioAdapter;
+ const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",
+  ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"};
+ const runtime=await createNeonStagingRuntime({env:workerEnv,pool,workerId:"audio-journal-test",workerAuthorizeJob:async()=>true,
+  workflowAudioAdapterOptions:async runtimeContext=>{
+   assert.equal(typeof runtimeContext.workflowProviderOperations.beginOperation,"function");
+   assert.equal(typeof runtimeContext.workflowAssets.register,"function");
+   assert.equal(typeof runtimeContext.workflowExecutions.getFinancialSettlementContext,"function");
+   assert.equal(typeof runtimeContext.workflowDubbingRepository.getDubbingFinancialEvidence,"function");
+   return {gateway:{generateSpeech:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",characterCost:12,requestId:"elevenlabs-request-1"}),
+    generateSoundEffect:async()=>({buffer:Buffer.from("ID3audio"),mediaType:"audio/mpeg",extension:"mp3",requestId:"elevenlabs-request-2"}),
+    createDubbing:async()=>({projectId:"dubbing-project-1",languageId:"es",targetLanguage:"es",status:"queued"}),
+    getDubbingProject:async()=>({status:"completed"}),getDubbingLanguage:async()=>({status:"completed",outputs:{}}),
+    downloadDubbingOutput:async()=>({buffer:Buffer.from("ID3audio"),text:"",mediaType:"audio/mpeg",extension:"mp3"})},
+   authorizeJob:async()=>true,
+   verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:0.12,requestHash,rateCardSnapshot:{
+    provider:"elevenlabs",model:"eleven_multilingual_v2",currency:"USD",version:"speech-v1",billingUnit:"character_block",
+    sourceType:"admin_verified",verificationStatus:"admin_attested",sourceReference:"test-only reviewed rate card",
+    sourceUrl:"https://elevenlabs.io/pricing/api",sourceCheckedAt:"2026-12-07T00:00:00.000Z",
+    sourceFingerprint:requestHash,effectiveFrom:"2026-01-01T00:00:00.000Z",effectiveTo:null,
+    verifiedAt:"2026-12-07T00:00:00.000Z",sourceFreshnessMaxDays:365,rates:{characterBlockMinor:8}
+   }}),
+   beginOperation:async()=>({state:"new"}),
+   markSubmitting:async()=>({recorded:true}),
+   recordSubmission:async()=>({recorded:true}),
+   publishAudioAsset:async()=>({assetId}),
+   resolveActualCost:async()=>({amount:0.12,currency:"USD",evidenceId:"elevenlabs-request-1",evidenceReference:"elevenlabs:tts:request-1"}),
+   settleOperation:async()=>({settled:true}),
+   resolveSourceAsset:async()=>({buffer:Buffer.from("source"),filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4})
+   };
+  },
+  createWorkflowNodeExecutor:async context=>{audioAdapter=context.audioAdapter;assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");return async()=>({ok:true});}
+ });
+ assert.equal(typeof audioAdapter.generateSpeech,"function");
+ const result=await audioAdapter.generateSpeech({ownerId,projectId,job:{id:jobId},run:{id:runId},
+  node:{id:"speech-1",kind:"audio.speech.generate"},text:"Hello world",voiceId:"voice-1",
+  estimate:{},idempotencyKey:"workflow:"+runId+":speech-1"});
+ assert.equal(result.submissionState,"completed");
+ assert.equal(result.evidenceType,"provider_task_receipt");
+ assert.deepEqual(result.usage,{characterCount:12});
+ assert.equal(result.assetId,assetId);
+ assert.equal(queries.filter(x=>x.sql.includes("begin_workflow_provider_operation_v1")).length,1);
+ assert.equal(queries.filter(x=>x.sql.includes("mark_workflow_provider_operation_submitting_v1")).length,1);
+ assert.equal(queries.filter(x=>x.sql.includes("record_workflow_provider_operation_submission_v1")).length,1);
+ assert.equal(queries.filter(x=>x.sql.includes("complete_workflow_provider_operation_v1")).length,1);
+ await runtime.close();
+});
+
+test("workflow worker cannot start until the private object storage readiness probe passes",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ const storage={async checkReadiness(){return{ready:false,provider:"private-test-storage"};}};
+ const runtime=await createNeonStagingRuntime({
+  env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
+  pool,storage,includeStorage:true,workerId:"workflow-storage-gate-test",workerAuthorizeJob:async()=>true,
+  createWorkflowNodeExecutor:async()=>async()=>({ok:true})
+ });
+ const readiness=await runtime.checkReadiness();
+ assert.equal(readiness.workflowExecution.runtimeReady,true);
+ assert.equal(readiness.workflowExecution.privateStorageReady,false);
+ assert.ok(readiness.workflowExecution.blockers.includes("NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"));
+ await assert.rejects(runtime.startWorkflowWorker(),/private object storage/);
+ await runtime.close();
+});
+
+
+test("rejects incomplete ElevenLabs workflow adapters before worker composition",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ await assert.rejects(createNeonStagingRuntime({
+  env,pool,workflowAudioAdapter:{provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){}}
+ }),/complete governed ElevenLabs adapter/);
+});
+
+test("injected image providers require explicit remote image opt-in",async()=>{
+ const pool={async query(){return{rows:[]};},async end(){}};
+ await assert.rejects(createNeonStagingRuntime({env,pool,workflowImageAdapters:[{provider:"fal",model:"fal-ai/nano-banana-2"}]}),
+  /IMAGE_GATEWAY_ENABLED and IMAGE_GATEWAY_ALLOW_REMOTE/);
+});
+
+test("dubbing webhook worker requires explicit opt-in and a complete lease-fenced adapter",async()=>{
+ const pool={async query(){throw new Error("composition must not query PostgreSQL");},async end(){}};
+ const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){}};
+ await assert.rejects(()=>createNeonStagingRuntime({env,pool,workflowAudioAdapter:audioAdapter,workflowDubbingWebhookWorkerEnabled:true,workerId:"dubbing-worker"}),/complete governed audio adapter and worker identity/);
+});
+
+test("Neon runtime rejects a HeyGen translation adapter without its full completion lifecycle",async()=>{
+ const pool={async query(){throw new Error("composition must not query the database");},async end(){}};
+ await assert.rejects(()=>createNeonStagingRuntime({env,pool,
+  createWorkflowTranslationAdapter:async({repository})=>{
+   assert.equal(typeof repository.registerTask,"function");
+   assert.equal(typeof repository.claimNextCompletion,"function");
+   return{provider:"heygen",supported:true,createTranslation:async()=>({}),completeTranslation:async()=>{},renewTranslationCompletion:async()=>{}};
+  }}),/submission adapter and lease-fenced completion lifecycle together/);
+});
+
+test("Neon runtime requires independent HeyGen translation and worker gates before enabling its completion worker",async()=>{
+ const pool={async query(){throw new Error("gates must fail before readiness I/O");},async end(){}};
+ const complete=async()=>({status:"completed"});
+ const renew=async()=>true;
+ const adapter={provider:"heygen",supported:true,createTranslation:async()=>({}),
+  completeTranslation:complete,completeClaimedTranslation:complete,renewTranslationCompletion:renew};
+ await assert.rejects(()=>createNeonStagingRuntime({env:{...env,HEYGEN_TRANSLATION_ENABLED:"true",HEYGEN_TRANSLATION_ALLOW_REMOTE:"true"},pool,workflowTranslationAdapter:adapter,
+  workflowTranslationWorkerEnabled:true,workflowTranslationWorkerId:"heygen-worker",
+  workflowTranslationRepository:{registerTask:async()=>{},getTasksByNode:async()=>[],claimNextCompletion:async()=>null,
+   finishCompletion:async()=>{},finishNodeSettlement:async()=>true,checkReadiness:async()=>({ready:true})}}),/explicit worker gate/);
 });

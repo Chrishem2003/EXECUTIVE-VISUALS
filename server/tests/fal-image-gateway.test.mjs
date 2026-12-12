@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateImage } from "../image-gateway.mjs";
+import { generateFalImage } from "../fal-image-gateway.mjs";
 
 const keys = ["IMAGE_GATEWAY_ENABLED", "IMAGE_GATEWAY_ALLOW_REMOTE", "IMAGE_GATEWAY_PROVIDER", "IMAGE_GATEWAY_TIMEOUT_MS", "FAL_KEY", "FAL_IMAGE_MODEL", "FAL_IMAGE_REFERENCE_FIELD"];
 const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -116,4 +117,30 @@ test("image gateway rejects unknown provider names instead of silently falling b
     globalThis.fetch = originalFetch;
     restore();
   }
+});
+
+test("fal queue submission receipt is persisted before polling and can resume without resubmitting",async()=>{
+ const originalFetch=globalThis.fetch,events=[];
+ process.env.IMAGE_GATEWAY_ENABLED="true";process.env.IMAGE_GATEWAY_ALLOW_REMOTE="true";
+ process.env.FAL_KEY="test-key";process.env.FAL_IMAGE_MODEL="fal-ai/nano-banana-2";
+ process.env.IMAGE_GATEWAY_TIMEOUT_MS="10000";
+ globalThis.fetch=async(url,options={})=>{
+  const parsed=new URL(url);events.push("fetch:"+String(options.method||"GET")+":"+parsed.pathname);
+  if(options.method==="POST")return response(200,{request_id:"durable_req_1"});
+  if(parsed.pathname.endsWith("/status"))return response(200,{status:"COMPLETED"});
+  if(parsed.pathname.endsWith("/requests/durable_req_1"))return response(200,{images:[{url:"https://v3.fal.media/files/durable.png"}]});
+  if(parsed.hostname==="v3.fal.media")return response(200,Buffer.from([137,80,78,71,13,10,26,10,1]),{"content-length":"9"});
+  throw new Error("Unexpected request "+parsed.toString());
+ };
+ try{
+  const first=await generateFalImage({prompt:"Durable request",onSubmitted:async receipt=>{events.push("persist:"+receipt.providerTaskId);}});
+  assert.equal(first.requestId,"durable_req_1");
+  assert.ok(events.indexOf("persist:durable_req_1")>events.findIndex(event=>event.startsWith("fetch:POST:")));
+  assert.ok(events.indexOf("persist:durable_req_1")<events.findIndex(event=>event.includes("/status")));
+  events.length=0;
+  const resumed=await generateFalImage({prompt:"Durable request",resumeRequestId:"durable_req_1"});
+  assert.equal(resumed.requestId,"durable_req_1");
+  assert.equal(events.some(event=>event.startsWith("fetch:POST:")),false,"recovery must never submit a duplicate generation request");
+  assert.ok(events.some(event=>event.includes("/status")));
+ }finally{globalThis.fetch=originalFetch;restore();}
 });

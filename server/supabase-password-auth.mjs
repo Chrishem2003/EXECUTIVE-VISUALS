@@ -36,7 +36,7 @@ async function request({supabaseUrl,publishableKey,path,method="GET",body,access
 function sessionFrom(payload){
  if(!payload||typeof payload.access_token!=="string"||typeof payload.refresh_token!=="string"||!payload.user?.id)
   throw fail("Identity provider did not return a complete authenticated session.","SUPABASE_AUTH_INVALID_RESPONSE",502);
- return {accessToken:payload.access_token,refreshToken:payload.refresh_token,expiresIn:Math.max(60,Number(payload.expires_in)||3600),user:{id:String(payload.user.id),email:String(payload.user.email||"")}};
+ return {accessToken:payload.access_token,refreshToken:payload.refresh_token,expiresIn:Math.max(60,Number(payload.expires_in)||3600),user:{id:String(payload.user.id),email:String(payload.user.email||""),emailVerified:Boolean(payload.user.email_confirmed_at)}};
 }
 export async function signInWithSupabasePassword({supabaseUrl,publishableKey,email,password,fetchImpl=fetch}){
  const normalizedEmail=String(email||"").trim().toLowerCase(),secret=String(password||"");
@@ -65,7 +65,7 @@ export async function getSupabaseUser({supabaseUrl,publishableKey,accessToken,fe
  if(!accessToken)return null;
  try{
   const payload=await request({supabaseUrl,publishableKey,path:"/auth/v1/user",accessToken,fetchImpl});
-  return payload?.id?{id:String(payload.id),email:String(payload.email||"")}:null;
+  return payload?.id?{id:String(payload.id),email:String(payload.email||""),emailVerified:Boolean(payload.email_confirmed_at)}:null;
  }catch(error){if(error?.status===401)return null;throw error;}
 }
 export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
