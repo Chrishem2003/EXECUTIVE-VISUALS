@@ -62,7 +62,7 @@ import { isNeonStagingRunwayWorkflowAdapterConfigured } from "./neon-staging-pro
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
-import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
+import { buildNeonWorkflowCapabilityManifest } from "./neon-workflow-capability-manifest.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
 import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
@@ -446,16 +446,7 @@ const supabaseNeonWorkflowApi=supabaseWorkflowDefinitionsEnabled&&supabaseWorkfl
    executionApplication:neonStagingApprovalRuntime.dispatch?.workflowExecutions||null,
    getExecutionCapabilities:async()=>{
     const readiness=await neonStagingApprovalRuntime.runtime?.checkReadiness?.();
-    const workflow=readiness?.workflowExecution||{};
-    const blockers=Array.isArray(workflow.blockers)?workflow.blockers:[];
-    return getNeonWorkflowNodeCapabilities({
-     assetRegistryReady:workflow.assetRegistryReady===true,
-     privateStorageReady:workflow.privateStorageReady===true,
-     workspaceContextReady:Boolean(readiness)&&!blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
-     audioExecutionReady:workflow.audioExecutionReady===true,
-     videoExecutionReady:workflow.videoExecutionReady===true,
-     videoExecutionBlocker:workflow.videoExecutionBlocker
-    });
+    return buildNeonWorkflowCapabilityManifest(readiness);
    }
   })
  :null;
