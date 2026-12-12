@@ -3,9 +3,9 @@ set -euo pipefail
 
 # Pinned FFmpeg-Builds release asset. The immutable SHA-256 digest prevents a
 # mutable "latest" tag from silently changing the executable used in CI.
-release_tag="latest"
-asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
-expected_sha256="8699237c0b287a4ad7218b7e76acff88d27354b0558b5e42694e0d4acf1be25a"
+release_tag="autobuild-2026-12-10-15-30"
+asset_name="ffmpeg-N-129786-g3166f4523b-linux64-gpl.tar.xz"
+expected_sha256="4bd90c592de2086bc3f4181c56980654fae69b003904c944acae4eb04662e5e8"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
