@@ -645,10 +645,13 @@ test("HappyWan rejects non-numeric and stale quoted source/reference duration ev
   storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+id+"/original"
  }]));
  const cases=[
+  ["sourceDurationSeconds",undefined],
   ["sourceDurationSeconds","not-a-number"],
   ["sourceDurationSeconds",39.8],
+  ["referenceVideoSeconds",undefined],
   ["referenceVideoSeconds","not-a-number"],
   ["referenceVideoSeconds",39.8],
+  ["referenceAudioSeconds",undefined],
   ["referenceAudioSeconds","not-a-number"],
   ["referenceAudioSeconds",19.8]
  ];
