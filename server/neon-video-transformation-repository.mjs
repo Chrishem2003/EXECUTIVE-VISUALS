@@ -80,20 +80,28 @@ export function createNeonVideoTransformationRepository({pool}={}){
      [lease.jobId,lease.workerId,lease.leaseToken,planId,ownerId,projectId,requestHash.toLowerCase()]);
     const row=result.rows?.[0];
     if(!row||!UUID.test(String(row.task_id||""))||typeof row.state!=="string")throw fail("Neon transformation task reservation returned an invalid receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
-    taskContext.set(row.task_id,{jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId});
-    return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,outputAssetId:row.output_asset_id||null});
+    const context={jobId:lease.jobId,workerId:lease.workerId,leaseToken:lease.leaseToken,ownerId,projectId};
+    taskContext.set(row.task_id,context);
+    const persisted=await getTask(row.task_id,context);
+    if(!persisted||persisted.id!==row.task_id||persisted.state!==row.state)
+     throw fail("Neon transformation task reservation could not be reconciled with its durable task record.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+    if(["succeeded","failed","cancelled"].includes(row.state))taskContext.delete(row.task_id);
+    return Object.freeze({id:row.task_id,state:row.state,providerTaskId:row.provider_task_id||null,
+     outputAssetId:row.output_asset_id||null,actualCostMicros:persisted.actualCostMicros??null,
+     currency:persisted.currency??null,costEvidenceId:persisted.costEvidenceId??null,
+     qaEvidenceId:persisted.qaEvidenceId??null,provider:persisted.provider??null,model:persisted.model??null});
    },
    markSubmitting:(taskId,lease)=>transition(taskId,lease,"submitting"),
    markSubmitted:(taskId,details,lease)=>transition(taskId,lease,"submitted",details),
-   markSubmissionUnknown:(taskId,details,lease)=>transition(taskId,lease,"submission_unknown",details),
+   async markSubmissionUnknown(taskId,details,lease){const changed=await transition(taskId,lease,"submission_unknown",details);if(changed)taskContext.delete(taskId);return changed;},
    markProcessing:(taskId,details,lease)=>transition(taskId,lease,"processing",details),
-   markFailed:(taskId,details,lease)=>transition(taskId,lease,"failed",details),
+   async markFailed(taskId,details,lease){const changed=await transition(taskId,lease,"failed",details);if(changed)taskContext.delete(taskId);return changed;},
    async markSucceeded(taskId,details,lease){
     id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
     if(!context||context.jobId!==lease?.jobId||context.workerId!==lease?.workerId||context.leaseToken!==lease?.leaseToken)throw fail("Transformation success is not bound to the active worker lease.","NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
     const result=await query("select executive_visuals.succeed_video_transformation_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::bigint,$7,$8,$9) as changed",
      [taskId,context.jobId,context.workerId,context.leaseToken,details.outputAssetId,details.actualCostMicros,details.currency,details.costEvidenceId,details.qaEvidenceId]);
-    return result.rows?.[0]?.changed===true;
+    const changed=result.rows?.[0]?.changed===true;if(changed)taskContext.delete(taskId);return changed;
    },
    async get(taskId){
     id(taskId,"Transformation task ID");const context=taskContext.get(taskId);
