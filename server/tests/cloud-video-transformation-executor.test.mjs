@@ -52,6 +52,9 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  const result=await execute({job});
  assert.equal(result.outputAsset.id,"88888888-8888-4888-8888-888888888888");
  assert.equal(result.actualCostMicros,125);
+ assert.equal(result.provider,"test-provider");
+ assert.equal(result.model,"test-model");
+ assert.equal(result.costEvidenceId,"cost-evidence-1");
  assert.equal(result.qaEvidenceId,"qa-evidence-1");
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);

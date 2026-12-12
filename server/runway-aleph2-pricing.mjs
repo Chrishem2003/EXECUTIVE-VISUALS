@@ -26,6 +26,9 @@ export function quoteRunwayAleph2({
       width !== null && (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)) {
     throw fail("Aleph 2.0 quote dimensions must be supplied as a valid width/height pair.");
   }
+  if (outputFormat === "sdr_rec709_10bit" && width === null) {
+    throw fail("Aleph 2.0 10-bit SDR pricing requires verified source dimensions to select the correct 4 MP surcharge.");
+  }
   const billableSeconds = Math.ceil(durationSeconds);
   const baseCredits = Math.max(56, billableSeconds * 28);
   const surchargeRate = outputFormat === "sdr_rec709_10bit" && width !== null && width * height > 4_000_000
@@ -41,6 +44,8 @@ export function quoteRunwayAleph2({
     billableSeconds,
     baseCredits,
     surchargeCredits: billableSeconds * surchargeRate,
+    width,
+    height,
     credits,
     currency: "USD",
     amountMicros: credits * 10_000
@@ -75,7 +80,8 @@ export function createRunwayAleph2PreflightQuote({
     currency: quote.currency,
     requestHash: requestHash.toLowerCase(),
     expiresAt: new Date(issuedAt + ttlSeconds * 1000).toISOString(),
-    evidenceId: pricingVersion + ":" + outputFormat + ":" + quote.billableSeconds + "s",
+    evidenceId: pricingVersion + ":" + outputFormat + ":" + quote.billableSeconds + "s" +
+      (quote.width === null ? "" : ":" + quote.width + "x" + quote.height),
     pricing: quote
   });
 }

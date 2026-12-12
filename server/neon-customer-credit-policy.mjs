@@ -17,14 +17,14 @@ function parseCreditRate(value) {
 export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) {
   const rate = parseCreditRate(env.NEON_CUSTOMER_CREDITS_PER_USD);
   const quote = ({ currency, amountMicros } = {}) => {
-    if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 1) {
+    if (currency !== "USD" || !Number.isSafeInteger(amountMicros) || amountMicros < 0) {
       const error = new Error("Neon staging customer-credit policy currently requires a verified USD quote.");
       error.code = "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID";
       throw error;
     }
     const amount = BigInt(amountMicros);
-    const credits = (amount * rate + 999_999n) / 1_000_000n;
-    if (credits < 1n || credits > 100_000_000n) {
+    const credits = amount === 0n ? 0n : (amount * rate + 999_999n) / 1_000_000n;
+    if (credits < 0n || credits > 100_000_000n) {
       const error = new Error("The production charge exceeds the configured customer-credit bounds.");
       error.code = "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID";
       throw error;

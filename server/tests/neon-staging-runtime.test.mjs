@@ -464,8 +464,8 @@ test("composes a separately gated Neon transformation worker and dispatches only
  const planId="33333333-3333-4333-8333-333333333333";
  const ownerId="11111111-1111-4111-8111-111111111111";
  const projectId="22222222-2222-4222-8222-222222222222";
- const plan={id:planId,ownerId,projectId,status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
-  adapterId:"runway-aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD"}};
+ const plan={id:planId,ownerId,projectId,sourceAssetId:"88888888-8888-4888-8888-888888888888",status:"approved",requestHash:"a".repeat(64),approval:{approvedAt:"2026-12-01T00:00:00Z",
+  adapterId:"runway:aleph2",estimatedCostMicros:100,approvedBudgetMicros:150,currency:"USD"}};
  const calls=[];
  const pool={async query(sql,values){
   calls.push({sql,values});
@@ -474,7 +474,12 @@ test("composes a separately gated Neon transformation worker and dispatches only
   if(sql.includes("workflow_runs"))return{rows:[{role_name:"executive_visuals_api_login",runs_ready:true,nodes_ready:true,create_ready:true,
    read_ready:true,list_ready:true,resume_ready:true,run_state_ready:true,node_state_ready:true,api_create_allowed:true,
    api_read_allowed:true,api_list_allowed:true,api_resume_allowed:true,worker_run_allowed:false,worker_node_allowed:false}]};
+  if(sql.includes("get_workflow_asset_v1"))return{rows:[{asset:{id:"88888888-8888-4888-8888-888888888888",ownerId,projectId,
+   objectPath:ownerId+"/"+projectId+"/88888888-8888-4888-8888-888888888888/source.mp4",sha256:"a".repeat(64),
+   byteSize:1024,mediaType:"video/mp4",state:"ready",metadata:{width:1920,height:1080}}}]};
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
+  if(sql.includes("get_video_transformation_financial_readiness_v1"))return{rows:[{reservation_table_ready:true,cost_ledger_ready:true,
+   settlement_receipt_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,
    cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("atomic_video_enqueue")||sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};
@@ -483,28 +488,32 @@ test("composes a separately gated Neon transformation worker and dispatches only
   if(sql.includes("to_regclass"))return{rows:[{database_name:"neondb",jobs_ready:true,events_ready:true}]};
   throw new Error("Unexpected query: "+sql);
  },async end(){}};
- const adapter={id:"runway-aleph2",provider:"runway",model:"aleph2",capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
+ const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
   async submit(){throw new Error("Provider execution must not occur during dispatch.");},
   async poll(){throw new Error("Provider execution must not occur during dispatch.");},
   async download(){throw new Error("Provider execution must not occur during dispatch.");}};
  const storage={async checkReadiness(){return{ready:true};}};
  const enabledEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
   VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true"};
+ const quoteCustomerCredits=({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros*100/1_000_000):0;
+ Object.defineProperties(quoteCustomerCredits,{creditsPerUsd:{value:100},policyVersion:{value:"neon-customer-credit-v1"}});
  const runtime=await createNeonStagingRuntime({env:enabledEnv,pool,storage,includeStorage:true,enableBatch178Persistence:false,
+  quoteCustomerCredits,
   transformationAdapters:[adapter],transformationMediaIO:{async prepareInput(){},async publish(){}},
   transformationVisualQa:{async inspect(){}},resolveTransformationActualCost:async()=>({}),
-  settleTransformationCustomerCredits:async()=>({settled:true,ledgerEntryId:"ledger"}),
   authorizeTransformationJob:async()=>true,authorizeTransformationSubmit:async()=>true,
-  transformationWorkerId:"worker-transform",preflightTransformation:async()=>({verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})});
+  transformationWorkerId:"worker-transform",preflightTransformation:async(args)=>({verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence",pricing:{model:"test-model",outputFormat:"mp4",billableSeconds:8,baseCredits:224,surchargeCredits:0,width:1920,height:1080,credits:224,currency:"USD",amountMicros:2240000}})});
  const status=await runtime.checkReadiness();
  assert.equal(status.videoTransformations.workerConfigured,true);
  assert.equal(status.videoTransformations.workerReady,true);
- assert.deepEqual(status.videoTransformations.supportedAdapters,["runway-aleph2"]);
+ assert.deepEqual(status.videoTransformations.supportedAdapters,["runway:aleph2"]);
  const queued=await runtime.submitApprovedTransformation({planId,ownerId,projectId});
  assert.equal(queued.jobId,"44444444-4444-4444-8444-444444444444");
  const enqueue=calls.find(x=>x.sql.includes("enqueue_job_v1"));
  assert.equal(enqueue.values[2],"video.transform");
- assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway-aleph2",preflightQuote:{verified:true,adapterId:"runway-aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"}});
+ assert.deepEqual(JSON.parse(enqueue.values[3]),{planId,adapterId:"runway:aleph2",
+  preflightQuote:{verified:true,adapterId:"runway:aleph2",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence",pricing:{model:"test-model",outputFormat:"mp4",billableSeconds:8,baseCredits:224,surchargeCredits:0,width:1920,height:1080,credits:224,currency:"USD",amountMicros:2240000}},
+  customerCreditQuote:{credits:1,creditsPerUsd:100,policyVersion:"neon-customer-credit-v1"}});
  assert.equal(enqueue.values[4],"video-transformation:"+planId);
  await runtime.close();
 });

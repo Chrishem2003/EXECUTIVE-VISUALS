@@ -99,20 +99,36 @@ test("submits one Gen-4.5 text-to-video task using the pinned API version", asyn
   });
 });
 
-test("maps queued, running and succeeded task states and exposes only HTTPS output URLs", async () => {
+test("maps queued, running and terminal task states with exact final cost receipts", async () => {
   let current = { id, status: "PENDING" };
   const adapter = createRunwayCloudVideoAdapter({ ...base, fetchImpl: async () => new Response(JSON.stringify(current)) });
   assert.equal((await adapter.getStatus(id)).status, "queued");
   current = { id, status: "RUNNING" };
   assert.equal((await adapter.getStatus(id)).status, "running");
-  current = { id, status: "SUCCEEDED", output: [output] };
+  current = { id, status: "SUCCEEDED", output: [output], cost: { credits: 62 }, createdAt: "2026-12-01T10:00:00.000Z" };
   assert.deepEqual(await adapter.getStatus(id), {
-    status: "succeeded", taskId: id, outputUrls: [output], provider: "runway", model: "gen4.5"
+    id, taskId: id, cost: { credits: 62 }, createdAt: "2026-12-01T10:00:00.000Z",
+    status: "succeeded", outputUrls: [output], provider: "runway", model: "gen4.5"
   });
+  current = { id, status: "FAILED", cost: { credits: 0 }, createdAt: "2026-12-01T10:00:00.000Z" };
+  assert.deepEqual(await adapter.getStatus(id), {
+    id, taskId: id, cost: { credits: 0 }, createdAt: "2026-12-01T10:00:00.000Z",
+    provider: "runway", model: "gen4.5", status: "failed",
+    failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED"
+  });
+  current = { id, status: "CANCELLED", cost: { credits: 12 }, createdAt: "2026-12-01T10:00:00.000Z" };
+  assert.equal((await adapter.getStatus(id)).cost.credits, 12);
 });
 
 
-test("exposes linked-workspace per-task billing readiness for governed transformation preflight", async () => {
+test("refuses terminal Runway responses without final cost and creation-time evidence", async () => {
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base, fetchImpl: async () => new Response(JSON.stringify({ id, status: "SUCCEEDED", output: [output] }))
+  });
+  await assert.rejects(() => adapter.getStatus(id), error => error.code === "VIDEO_PROVIDER_POLL_DEFERRED");
+});
+
+test("exposes terminal task-cost readiness for governed transformation preflight", async () => {
   let checks = 0;
   const adapter = createRunwayCloudVideoAdapter({
     ...base,
@@ -143,20 +159,21 @@ test("rejects unsupported duration, unresolved references and remote calls witho
   assert.equal(calls.length, 0);
 });
 
-test("does not mistake Runway's estimated credits for actual billing", async () => {
+test("passes the final task cost rather than estimated credits to the billing resolver", async () => {
   let actualResolverCalls = 0;
   const adapter = createRunwayCloudVideoAdapter({
     ...base,
     resolveActualCost: async args => {
       actualResolverCalls += 1;
       assert.equal(args.providerTaskId, id);
-      return { amount: 11, currency: "USD", evidenceReference: "runway:verified-task-ledger" };
+      assert.equal(args.task.cost.credits, 62);
+      return { amount: 0.62, currency: "USD", evidenceReference: "runway:verified-task-ledger" };
     },
-    fetchImpl: async () => new Response(JSON.stringify({ id, status: "SUCCEEDED", output: [output], estimatedCost: { credits: 60 } }))
+    fetchImpl: async () => new Response(JSON.stringify({ id, status: "SUCCEEDED", output: [output], cost: { credits: 62 }, estimatedCost: { credits: 60 }, createdAt: "2026-12-01T10:00:00.000Z" }))
   });
   const task = await adapter.getStatus(id);
   const cost = await adapter.resolveActualCost({ providerTaskId: id, task });
-  assert.equal(cost.amount, 11);
+  assert.equal(cost.amount, 0.62);
   assert.equal(actualResolverCalls, 1);
 });
 
