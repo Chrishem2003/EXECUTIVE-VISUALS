@@ -7,6 +7,7 @@ The HappyWan private source resolver compared probed source/video/audio duration
 ## Changes
 
 - Centralize quoted-duration evidence validation.
+- Require quoted duration evidence whenever a source or reference asset is present.
 - Require a finite, non-negative numeric value.
 - Require the quote to match private FFprobe evidence within the existing 50 ms tolerance.
 - Apply the same check to source video duration, aggregate reference-video duration and aggregate reference-audio duration.
