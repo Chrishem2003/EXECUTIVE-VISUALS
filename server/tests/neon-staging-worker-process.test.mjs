@@ -124,7 +124,14 @@ test("uses the built-in fail-closed Neon node adapter when no custom provider ad
  const worker=await startNeonStagingWorkerProcess({
   env:{...baseEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},processRef:null,
   createProviderAdapters(){return provider;},
-  async createRuntime(args){received=args;return runtime;}
+  async createRuntime(args){
+   received=args;
+   const dependencies=await args.createTransformationDependencies({
+    pool:{},storage:transformationOnlyProvider.storage,queue:{},plans:{},tasks:{},workflowAssets:{},financials:{}
+   });
+   assert.equal(dependencies,transformationDependencies);
+   return runtime;
+  }
  });
  assert.equal(typeof received.createWorkflowNodeExecutor,"function");
  const execute=await received.createWorkflowNodeExecutor({env:baseEnv,provider});
