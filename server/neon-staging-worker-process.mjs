@@ -13,6 +13,30 @@ import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapt
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 
+export function createSafeWorkerEventLogger(writeLine) {
+  if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
+  return event => {
+    if (!event || typeof event !== "object" || Array.isArray(event) ||
+        typeof event.type !== "string" || event.type.length > 128 ||
+        !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(event.type)) return;
+    const record = { type: event.type };
+    if (typeof event.at === "string" && Number.isFinite(Date.parse(event.at))) {
+      record.at = new Date(event.at).toISOString();
+    }
+    for (const key of ["code", "status"]) {
+      if (key === "code" && typeof event[key] === "string" && /^[A-Z0-9_.-]{1,80}$/.test(event[key])) record[key] = event[key];
+      if (key === "status" && typeof event[key] === "string" && /^[a-z0-9_-]{1,80}$/.test(event[key])) record[key] = event[key];
+    }
+    for (const key of ["recovered", "failures", "cycles"]) {
+      if (Number.isSafeInteger(event[key]) && event[key] >= 0) record[key] = event[key];
+    }
+    for (const key of ["claimed", "finished", "stopRequested"]) {
+      if (typeof event[key] === "boolean") record[key] = event[key];
+    }
+    try { writeLine(JSON.stringify(record)); } catch {}
+  };
+}
+
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
@@ -145,7 +169,10 @@ export async function startNeonStagingWorkerProcess({
         idlePollMs: boundedInteger(env.NEON_WORKER_IDLE_POLL_MS, 1500, 10, 60000, "NEON_WORKER_IDLE_POLL_MS"),
         activePollMs: boundedInteger(env.NEON_WORKER_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_WORKER_ACTIVE_POLL_MS"),
         recoveryIntervalMs: boundedInteger(env.NEON_WORKER_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_WORKER_RECOVERY_INTERVAL_MS"),
-        recoveryLimit: boundedInteger(env.NEON_WORKER_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKER_RECOVERY_LIMIT")
+        recoveryLimit: boundedInteger(env.NEON_WORKER_RECOVERY_LIMIT, 100, 1, 1000, "NEON_WORKER_RECOVERY_LIMIT"),
+        onEvent: createSafeWorkerEventLogger(line => {
+          try { processRef?.stdout?.write?.("Neon staging worker event: " + line + "\n"); } catch {}
+        })
       }
     });
     const readiness = await runtime.checkReadiness();

@@ -175,7 +175,7 @@ export async function createNeonStagingRuntime({
         ...workflowTranslationWorkerProcessOptions})
       : null;
     const workflowTranslationWorkerProcess = workflowTranslationWorker
-      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,worker:workflowTranslationWorker})
+      ? createCloudVideoWorkerProcess({...workerProcessOptions,...workflowTranslationWorkerProcessOptions,eventPrefix:"workflow.translation.worker",worker:workflowTranslationWorker})
       : null;
     if (workflowQuoteService !== null && typeof workflowQuoteService !== "function") throw new Error("Workflow quote service must be a function.");
     if (workflowQuoteNode !== null && typeof workflowQuoteNode !== "function") throw new Error("Workflow quote node estimator must be a function.");
@@ -376,7 +376,7 @@ export async function createNeonStagingRuntime({
       ? createNeonWorkflowElevenLabsWebhookWorker({ workerId: resolvedDubbingWebhookWorkerId, repository: workflowDubbingRepository, audioAdapter: resolvedWorkflowAudioAdapter, ...workflowDubbingWebhookProcessOptions })
       : null;
     workflowDubbingWebhookProcess = workflowDubbingWebhookWorker
-      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, worker: workflowDubbingWebhookWorker })
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowDubbingWebhookProcessOptions, eventPrefix: "workflow.dubbing-webhook.worker", worker: workflowDubbingWebhookWorker })
       : null;
 
     const imageNodeAuthorize = typeof workflowImageAuthorizeJob === "function" ? workflowImageAuthorizeJob : workerAuthorizeJob;
@@ -626,7 +626,7 @@ export async function createNeonStagingRuntime({
         })
       : null;
     const workflowWorkerProcess = workflowWorker
-      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, eventPrefix: "workflow.worker", worker: workflowWorker })
       : null;
     let closed = false;
     async function checkReadiness() {
