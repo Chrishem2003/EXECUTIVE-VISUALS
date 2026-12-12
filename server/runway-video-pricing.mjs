@@ -50,6 +50,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(durationAuto&&model!=="gemini_omni_flash_1.2")throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(durationAuto&&durationSeconds!==undefined)throw fail("Provide either durationSeconds or durationAuto, not both.","RUNWAY_PRICE_INVALID_INPUT");
   const duration=durationAuto?15:finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
+  if(model==="seedance2_5"&&!durationAuto&&duration<4)throw fail("Seedance 2.5 durationSeconds must be between 4 and 30, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
   const inputVideoLimit=model==="enhance_frame_rate"?300:30;
   const inputVideo=finiteDuration(requestedInputVideoSeconds??(model==="enhance_frame_rate"?durationSeconds:0),"inputVideoSeconds",{allowZero:true,max:inputVideoLimit});
   if(model==="gen4.5"&&(duration<2||duration>10))throw fail("durationSeconds must be between 2 and 10 for Gen-4.5.","RUNWAY_PRICE_INVALID_INPUT");
