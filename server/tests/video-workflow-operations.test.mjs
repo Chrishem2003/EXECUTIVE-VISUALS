@@ -137,3 +137,9 @@ test("HappyWan Studio rejects conflicting source, first-frame and typed-referenc
   assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video",sourceVideoAssetId:"source"}), /private source video/);
   assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",sourceVideoAssetId:"source"}), /requires the video-to-video operation/);
 });
+
+test("main Video Studio runs the shared HappyWan reference validator before queueing", () => {
+  const app = readFileSync(new URL("../../src/platform/app.ts", import.meta.url), "utf8");
+  assert.match(app, /validateHappyWanReferenceSelection\(\{operation,mode,sourceVideoAssetId:/);
+  assert.match(app, /if\(happyWan\)\{try\{validateHappyWanReferenceSelection/);
+});
