@@ -37,7 +37,7 @@ function fixture(){
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
  const storage={bucket:"executive-visuals-media",
-  async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);},
+  async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);return{bucket:this.bucket,path,size:payload.length,contentType:type};},
   async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return{
    bucket:this.bucket,path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType
   };}};
@@ -212,5 +212,45 @@ test("private output publication rejects every mismatched structured storage ver
     qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
    error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID");
   assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false);
+ }
+});
+
+
+test("private output publication rejects mismatched upload receipts before readback or workflow registration",async()=>{
+ const invalidReceipts=[
+  {bucket:"production-media",path:"PATH",size:bytes.length,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"wrong/path",size:bytes.length,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length+1,contentType:"video/mp4"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,contentType:"application/octet-stream"},
+  true,
+  null
+ ];
+ for(const invalid of invalidReceipts){
+  const f=fixture();
+  f.storage.upload=async(path,payload,type)=>{
+   f.calls.push(["storage.upload",path,payload.length,type]);
+   if(invalid===true||invalid===null)return invalid;
+   return {...invalid,path:invalid.path==="PATH"?path:invalid.path};
+  };
+  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+  const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const jobId="99999999-9999-4999-8999-999999999999";
+  const planId="88888888-8888-4888-8888-888888888888";
+  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+   sha256:sha,originalName:"generated.mp4",private:true}]};
+  const qaEvidence={passed:true,evidenceId:"aleph2-qa:verified",evidence:{
+   ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
+   outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"review"}
+  }};
+  const costEvidenceId="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+  await assert.rejects(deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+   metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
+    qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
+   error=>error.code==="VIDEO_TRANSFORM_PUBLICATION_INVALID");
+  assert.equal(f.calls.some(x=>x[0]==="storage.verify"),false,"unverified upload receipt must stop before readback");
+  assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,"unverified upload must never register a ready asset");
  }
 });
