@@ -18,10 +18,10 @@ begin
     (estimated_customer_credits is null and approved_customer_credits is null
      and customer_credit_policy_version is null and customer_credits_per_usd is null)
     or
-    (estimated_customer_credits between 1 and 100000000
-     and approved_customer_credits between estimated_customer_credits and 100000000
-     and char_length(customer_credit_policy_version) between 1 and 80
-     and customer_credits_per_usd between 1 and 1000000)
+    (estimated_customer_credits is not null and estimated_customer_credits between 1 and 100000000
+     and approved_customer_credits is not null and approved_customer_credits between estimated_customer_credits and 100000000
+     and customer_credit_policy_version is not null and char_length(customer_credit_policy_version) between 1 and 80
+     and customer_credits_per_usd is not null and customer_credits_per_usd between 1 and 1000000)
    );
  end if;
 end $$;
@@ -129,11 +129,11 @@ begin
   or p.customer_credits_per_usd is null
   or new.reserved_credits<>p.approved_customer_credits
   or new.reserved_amount_micros<>p.approved_budget_micros
-  or new.quote_evidence->>'policyVersion'<>p.customer_credit_policy_version
-  or new.quote_evidence->>'creditsPerUsd'<>p.customer_credits_per_usd::text
-  or new.quote_evidence->>'reservedCustomerCredits'<>p.approved_customer_credits::text
-  or new.quote_evidence->>'providerCostBudgetMicros'<>p.approved_budget_micros::text
-  or new.quote_evidence->>'currency'<>p.currency then
+  or new.quote_evidence->>'policyVersion' is distinct from p.customer_credit_policy_version
+  or new.quote_evidence->>'creditsPerUsd' is distinct from p.customer_credits_per_usd::text
+  or new.quote_evidence->>'reservedCustomerCredits' is distinct from p.approved_customer_credits::text
+  or new.quote_evidence->>'providerCostBudgetMicros' is distinct from p.approved_budget_micros::text
+  or new.quote_evidence->>'currency' is distinct from p.currency then
   raise exception 'VIDEO_TRANSFORMATION_CUSTOMER_CREDIT_APPROVAL_SNAPSHOT_MISMATCH' using errcode='23514';
  end if;
  return new;
