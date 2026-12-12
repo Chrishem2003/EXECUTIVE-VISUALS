@@ -10,7 +10,7 @@ The contract also accepted a source-video mode setting without a source video, l
 
 - Persist `rightsConfirmed` in the immutable HappyWan request input before hashing.
 - Ensure changing the attestation changes the request hash.
-- Reject reference, edit or extend mode selection unless a source video is connected.
+- Reject edit or extend mode selection unless a source video is connected; preserve the UI's default reference-mode value for generation without a source.
 - Preserve the existing server-side requirement for explicit rights confirmation whenever media is selected.
 - Add regression coverage for attestation persistence, hash binding, invalid mode-only requests and missing confirmation.
 
