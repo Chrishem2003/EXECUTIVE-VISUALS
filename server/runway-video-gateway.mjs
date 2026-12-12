@@ -86,7 +86,7 @@ export function getRunwayVideoCapabilities(model=process.env.RUNWAY_VIDEO_MODEL|
     maxReferenceImages:happyWan?50:id==="seedance2_5"?30:0,
     maxReferenceVideos:id==="seedance2_5"||happyWan?10:0,
     maxReferenceAudio:id==="seedance2_5"||happyWan?10:0,
-    audioModes:Object.freeze(["seedance2_5","happywan","happywan_prime","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(id)?["generated","none","reference"]:["kling_4","kling_4_flash"].includes(id)?["generated"]:[]),
+    audioModes:Object.freeze(["seedance2_5","happywan","happywan_prime"].includes(id)?["generated","none","reference"]:["kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(id)?["generated","none"]:["kling_4","kling_4_flash"].includes(id)?["generated"]:[]),
     aspectRatios:Object.freeze([...profile.aspectRatios]),
     resolutions:Object.freeze([...profile.resolutions]),
     minDurationSeconds:profile.minDurationSeconds,maxDurationSeconds:profile.maxDurationSeconds
@@ -104,15 +104,16 @@ function validateKlingMultiPrompt(model,multiPrompt,shotType,promptText){
  if(shotType==="intelligence"&&(String(promptText||"").trim().length<2||String(promptText||"").length>2500))throw fail("Kling intelligence shot type requires a 2–2,500 character promptText.","VIDEO_GATEWAY_INVALID_INPUT");
  return Object.freeze(segments.map(item=>Object.freeze(item)));
 }
-export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRatio="16:9",resolution="provider_default",multiPrompt,shotType="customize",draft=false,references=[],referenceVideos=[],referenceAudio=[],audio=true}={}){
+export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRatio="16:9",resolution="provider_default",multiPrompt,shotType="customize",draft=false,references=[],referenceVideos=[],referenceAudio=[],audio}={}){
   const id=String(model||"").trim(),profile=MODEL_PROFILES[id],happyWan=["happywan","happywan_prime"].includes(id);
   if(!profile)throw fail("Select a Runway video model with a verified text-to-video adapter.","VIDEO_GATEWAY_UNSUPPORTED_MODEL");
   const text=typeof prompt==="string"?prompt.trim():"";
   if(typeof draft!=="boolean")throw fail("Draft mode must be a boolean.","VIDEO_GATEWAY_INVALID_INPUT");
   if(draft&&id!=="seedance2_5")throw fail("Draft previews are supported only by Seedance 2.5.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   if(draft&&resolution!=="480p")throw fail("Seedance 2.5 draft previews are fixed at 480p.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
-  if(happyWan&&typeof audio!=="boolean")throw fail("HappyWan audio must be a boolean.","VIDEO_GATEWAY_INVALID_INPUT");
-  if(!happyWan&&audio!==true)throw fail("The audio toggle is not supported by this model adapter.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+  const audioToggle=["seedance2_5","happywan","happywan_prime","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(id);
+  if(audio!==undefined&&typeof audio!=="boolean")throw fail("Audio must be a boolean when supplied.","VIDEO_GATEWAY_INVALID_INPUT");
+  if(audio!==undefined&&!audioToggle)throw fail("The audio toggle is not supported by this model adapter.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   const kling3=id.startsWith("kling3.0_");
   const maxPrompt=happyWan?25000:id==="seedance2_5"?15000:["kling_4","kling_4_flash"].includes(id)?26000:id==="gemini_omni_flash_1.2"?4000:kling3?2500:1000;
   const segments=validateKlingMultiPrompt(id,multiPrompt,shotType,text);
@@ -136,7 +137,7 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   const ratio=ratioFor(id,aspectRatio,draft?"720p":effectiveResolution);
   if(!ratio)throw fail("No verified output ratio mapping exists for this model and aspect ratio.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   const payload={model:id,ratio,...(text?{promptText:text}:{}),...(segments?{providerSettings:{multiPrompt:segments,shotType}}:{duration:durationSeconds}),
-    ...(happyWan?{audio}:{}),
+    ...(audioToggle&&audio!==undefined?{audio}:{}),
     ...(references.length?{references:references.map(item=>({uri:item.uri}))}:{}),
     ...(referenceVideos.length?{referenceVideos:referenceVideos.map(item=>happyWan?{type:"video",uri:item.uri}:{uri:item.uri})}:{}),
     ...(referenceAudio.length?{referenceAudio:referenceAudio.map(item=>happyWan?{type:"audio",uri:item.uri}:{uri:item.uri})}:{}),
@@ -144,15 +145,16 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   if(id==="seedance2_5"&&segments)throw fail("Seedance multi-shot requests require the dedicated recipe adapter and are not enabled in this worker.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   return Object.freeze(payload);
 }
-export function buildRunwayImageToVideoPayload({model,prompt,promptImage,durationSeconds=5,aspectRatio="16:9",resolution="provider_default",multiPrompt,shotType="customize",draft=false,referenceVideos=[],referenceAudio=[],audio=true}={}){
+export function buildRunwayImageToVideoPayload({model,prompt,promptImage,durationSeconds=5,aspectRatio="16:9",resolution="provider_default",multiPrompt,shotType="customize",draft=false,referenceVideos=[],referenceAudio=[],audio}={}){
  const id=String(model||"").trim(),profile=MODEL_PROFILES[id],happyWan=["happywan","happywan_prime"].includes(id);
  if(!profile)throw fail("Select a Runway model with a verified image-to-video adapter.","VIDEO_GATEWAY_UNSUPPORTED_MODEL");
  const text=typeof prompt==="string"?prompt.trim():"";
  if(typeof draft!=="boolean")throw fail("Draft mode must be a boolean.","VIDEO_GATEWAY_INVALID_INPUT");
  if(draft&&id!=="seedance2_5")throw fail("Draft previews are supported only by Seedance 2.5.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
  if(draft&&resolution!=="480p")throw fail("Seedance 2.5 draft previews are fixed at 480p.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
- if(happyWan&&typeof audio!=="boolean")throw fail("HappyWan audio must be a boolean.","VIDEO_GATEWAY_INVALID_INPUT");
- if(!happyWan&&audio!==true)throw fail("The audio toggle is not supported by this model adapter.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ const audioToggle=["seedance2_5","happywan","happywan_prime","kling3.0_standard","kling3.0_pro","kling3.0_4k"].includes(id);
+ if(audio!==undefined&&typeof audio!=="boolean")throw fail("Audio must be a boolean when supplied.","VIDEO_GATEWAY_INVALID_INPUT");
+ if(audio!==undefined&&!audioToggle)throw fail("The audio toggle is not supported by this model adapter.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
  const kling3=id.startsWith("kling3.0_");
  const maxPrompt=happyWan?25000:id==="seedance2_5"?15000:["kling_4","kling_4_flash"].includes(id)?26000:id==="gemini_omni_flash_1.2"?4000:kling3?2500:1000;
  const segments=validateKlingMultiPrompt(id,multiPrompt,shotType,text);
@@ -189,7 +191,7 @@ export function buildRunwayImageToVideoPayload({model,prompt,promptImage,duratio
  if(happyWanFirstFrame&&promptImage.startsWith("data:")&&Buffer.byteLength(promptImage)>5*1024*1024)throw fail("HappyWan first-frame data URIs cannot exceed 5 MiB.","VIDEO_GATEWAY_INVALID_INPUT");
  if(!segments&&(!Number.isInteger(durationSeconds)||durationSeconds<profile.minDurationSeconds||durationSeconds>profile.maxDurationSeconds))throw fail("Duration is outside the selected model documented range.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
  if(!profile.aspectRatios.includes(aspectRatio))throw fail("Aspect ratio is not supported by the selected Runway model.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
- const payload={model:id,...(text?{promptText:text}:{}),promptImage,...(happyWan?{audio}:{}),
+ const payload={model:id,...(text?{promptText:text}:{}),promptImage,...(audioToggle&&audio!==undefined?{audio}:{}),
   ...(referenceVideos.length?{referenceVideos:referenceVideos.map(item=>happyWan?{type:"video",uri:item.uri}:{uri:item.uri})}:{}),
   ...(referenceAudio.length?{referenceAudio:referenceAudio.map(item=>happyWan?{type:"audio",uri:item.uri}:{uri:item.uri})}:{}),
   ...(segments?{providerSettings:{multiPrompt:segments,shotType}}:{duration:durationSeconds}),...(draft?{draft:true}:{})};
