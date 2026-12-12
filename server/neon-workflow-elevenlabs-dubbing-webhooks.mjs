@@ -83,7 +83,10 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
   try{
    try{
     result=await audioAdapter.completeDubbing({projectId:event.providerProjectId,languageId:event.providerLanguageId,ownerId:event.ownerId,projectScopeId:event.projectScopeId,workerId,leaseSeconds,signal:controller.signal,onLease:lease=>{taskLease=lease;}});
-    if(result?.status==="completed")state="processed";
+    if(result?.status==="completed"){
+     if(result.settled===true)state="processed";
+     else{state="reconciliation_required";errorCode="ELEVENLABS_DUBBING_COMPLETION_UNSETTLED";}
+    }
     else if(result?.status==="failed"||result?.status==="stale"||result?.financialState==="reconciliation_required"){state="reconciliation_required";errorCode="ELEVENLABS_DUBBING_FINANCIAL_RECONCILIATION_REQUIRED";}
     else{state=event.attemptCount>=maxAttempts?"reconciliation_required":"queued";errorCode="ELEVENLABS_DUBBING_NOT_TERMINAL";retrySeconds=Math.min(900,30*2**Math.max(0,event.attemptCount-1));}
    }catch(error){
