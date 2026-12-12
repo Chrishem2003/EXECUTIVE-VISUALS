@@ -204,10 +204,12 @@ export function createNeonVideoTransformationWorker({
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
     let creditRelease={released:false};
     try{
-     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_verified_customer_credits"})===true){
+     if(code==="PROVIDER_TASK_ABSENCE_CONFIRMED"){
+      creditRelease={released:error?.customerCreditsReleased===true,releaseId:error?.customerCreditReleaseId||null};
+     }else if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_verified_customer_credits"})===true){
       creditRelease=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
-      if(creditRelease?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:creditRelease.releaseId||null});
      }
+     if(creditRelease?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:creditRelease.releaseId||null});
     }catch{
      const deferred=await queue.defer(job.id,workerId,job.lease_token,deferSeconds,{code:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED",message:"Customer-credit release could not be confirmed; retrying safely."});
      if(deferred===true)return {claimed:true,finished:true,status:"queued",jobId:job.id,reason:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED"};

@@ -144,3 +144,20 @@ test("executes a new approved transformation through authorized private media, p
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });
+
+
+test("finishes an approved-absence attempt without running a second generic credit release",async()=>{
+ const {worker,calls,deps}=fixture();
+ let genericReleaseCalls=0;
+ deps.tasks.reserveSubmission=async()=>({
+  id:taskId,state:"failed",errorCode:"PROVIDER_TASK_ABSENCE_CONFIRMED",
+  customerCreditsReleased:true,customerCreditReleaseId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+ });
+ deps.releaseCustomerCredits=async()=>{genericReleaseCalls++;return{released:false};};
+ const result=await worker.runCycle();
+ assert.equal(result.status,"failed");
+ assert.equal(result.error.code,"PROVIDER_TASK_ABSENCE_CONFIRMED");
+ assert.equal(genericReleaseCalls,0);
+ assert.equal(calls.some(x=>x[0]==="finish"&&x[3]==="failed"),true);
+ assert.equal(calls.some(x=>x[0]==="quarantine"||x[0]==="defer"),false);
+});

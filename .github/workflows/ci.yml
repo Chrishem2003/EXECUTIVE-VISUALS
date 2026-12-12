@@ -34,6 +34,8 @@ jobs:
           fc-match "DejaVu Sans"
       - name: Install JavaScript dependencies and official CAI prebuilt native binary
         run: npm ci
+      - name: Verify durable video transformation lifecycle, approved recovery and credit release
+        run: npm run verify:transformations
       - name: Verify official CAI native binary installation
         shell: bash
         run: |
