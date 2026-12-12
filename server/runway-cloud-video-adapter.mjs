@@ -366,7 +366,7 @@ export function createRunwayCloudVideoAdapter({
         if (!isRunwayUri(uri) || !Number.isFinite(frame?.at) || frame.at < 0 || frame.at > 30) {
           throw fail("Video-to-video keyframes must be authorized Runway uploads with valid timestamps.", "RUNWAY_INPUT_INVALID");
         }
-        keyframes.push({ uri, at: frame.at });
+        keyframes.push({ uri, seconds: frame.at });
       }
       if (selectedModel === "aleph2") return { ...input, videoUri, keyframes };
       const metadata = prepared.sourceMetadata;
