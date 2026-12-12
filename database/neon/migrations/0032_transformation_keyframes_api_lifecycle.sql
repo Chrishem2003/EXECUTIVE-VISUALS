@@ -131,37 +131,7 @@ begin
  return query select existing.id,(inserted=0);
 end $$;
 
-create or replace function executive_visuals.approve_video_transformation_plan_v1(
- p_plan_id uuid,p_owner_id uuid,p_estimated_cost_micros bigint,p_approved_budget_micros bigint,
- p_currency text,p_adapter_id text,p_capability text
-) returns jsonb language plpgsql security definer set search_path=pg_catalog,executive_visuals as $$
-declare p executive_visuals.video_transformation_plans%rowtype; approval uuid;
-begin
- if p_estimated_cost_micros is null or p_estimated_cost_micros<0
-  or p_approved_budget_micros is null or p_approved_budget_micros<p_estimated_cost_micros
-  or p_currency is null or p_currency !~ '^[A-Z]{3}$'
-  or p_adapter_id is null or char_length(btrim(p_adapter_id)) not between 1 and 80
-  or p_capability is null or char_length(btrim(p_capability)) not between 1 and 120 then
-  raise exception 'VIDEO_TRANSFORMATION_APPROVAL_INVALID' using errcode='22023';
- end if;
- select * into p from executive_visuals.video_transformation_plans
-  where id=p_plan_id and owner_id=p_owner_id for update;
- if not found or p.status<>'draft' then
-  raise exception 'VIDEO_TRANSFORMATION_PLAN_NOT_APPROVABLE' using errcode='40001';
- end if;
- approval:=gen_random_uuid();
- update executive_visuals.video_transformation_plans set status='approved',approval_id=approval,
-  estimated_cost_micros=p_estimated_cost_micros,approved_budget_micros=p_approved_budget_micros,
-  currency=p_currency,adapter_id=p_adapter_id,capability=p_capability,approved_at=clock_timestamp(),updated_at=clock_timestamp()
- where id=p_plan_id;
- return jsonb_build_object('id',p_plan_id,'ownerId',p_owner_id,'projectId',p.project_id,'sourceAssetId',p.source_asset_id,
-  'operation',p.operation,'prompt',p.prompt,'durationSeconds',p.duration_seconds,'referenceAssetIds',p.reference_asset_ids,
-  'keyframes',p.keyframes,'preservation',p.preservation,'status','approved','rightsConfirmed',p.rights_confirmed,
-  'subjectConsentConfirmed',p.subject_consent_confirmed,'requestHash',p.request_hash,
-  'approval',jsonb_build_object('id',approval,'estimatedCostMicros',p_estimated_cost_micros,
-   'approvedBudgetMicros',p_approved_budget_micros,'currency',p_currency,'adapterId',p_adapter_id,
-   'capability',p_capability,'approvedAt',clock_timestamp()));
-end $$;
+-- Keep the v1 approval function from migration 0031; this migration only adds keyframe-aware plan creation and reads.
 
 create or replace function executive_visuals.get_video_transformation_plan_v1(
  p_plan_id uuid,p_owner_id uuid,p_project_id uuid
