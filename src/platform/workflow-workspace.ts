@@ -8,7 +8,7 @@ import { getLatestWorkflowRunId, normalizeWorkflowRunHistory } from "../core/wor
 
 type SavedWorkflow={id:string;projectId?:string|null;name:string;revision:number;graph?:WorkflowGraph;graphHash?:string};
 type WorkflowRunSummary={id:string;status:string;created_at?:string;updated_at?:string};
-type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null};
+type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null;durationSeconds?:number;metadata?:Record<string,unknown>};
 type WorkflowRunNode={node_id:string;status:string;error?:{code?:string;message?:string}|null;output?:{videoQuote?:{quoteId:string;requestId:string;requestHash:string;provider?:string;model?:string;operation?:string;routedProvider?:string;routedModel:string;configId?:string;estimatedCredits?:number;estimatedAmount:number;currency:string;pricingSource?:string;pricingUrl?:string;expiresAt:string;paidExecutionEnabled:boolean;cloudNode:WorkflowNode;cloudValues:Record<string,unknown>};cloudJobId?:string;status?:string;quoteId?:string;approvedMaxAmount?:number;actualAmount?:number;currency?:string;assetId?:string;asset?:string;video?:string;assetIds?:string[];provider?:string;model?:string;mimeType?:string;cloudAssetIds?:string[];assetProvenance?:Array<{assetId:string;status:string;present:boolean|null;valid:boolean;trusted:boolean;validationState:string|null;findings:string[]}>;durationSeconds?:number;transcript?:string;segments?:Array<{start:number;end:number;text:string}>;words?:Array<{start:number;end:number;word:string}>;wordCount?:number;wordLevel?:boolean;language?:string;duration?:number;subtitleAssetId?:string;cueCount?:number;sha256?:string}|null};
 type VideoCostEstimate={available:boolean;estimated:boolean;reason?:string;provider?:string;model?:string;currency?:string;amount?:number;billableSeconds?:number;breakdown?:{video:number;audio:number;references:number;minimumApplied:number};pricing?:{sourceUrl:string;observedAt:string;expiresAt:string};disclaimer?:string};
 const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[]}={
@@ -594,8 +594,8 @@ document.addEventListener("change",event=>{
   if(referenceImages)referenceImages.disabled=!happyWan||operation==="video-to-video"&&currentMode==="extend";
   if(referenceVideos)referenceVideos.disabled=!happyWan||operation==="video-to-video"&&["edit","extend"].includes(currentMode);
   if(referenceAudio)referenceAudio.disabled=!happyWan||operation==="video-to-video"&&currentMode==="extend";
-  const happyWanAudio=form?.querySelector<HTMLInputElement>('[name="happyWanAudio"]');
-  if(happyWanAudio)happyWanAudio.disabled=!happyWan;
+  const happyWanAudioToggle=form?.querySelector<HTMLInputElement>('[name="happyWanAudio"]');
+  if(happyWanAudioToggle)happyWanAudioToggle.disabled=!happyWan;
   const operationValues=modelBlocked?[{id:"generate",label:"Generate new video"}]:getVideoWorkflowOperationOptions(provider,modelValue);
   const directVideoEdit=directRunway&&operationValues.some(value=>value.id==="video-to-video");
   if(operationSelect){
