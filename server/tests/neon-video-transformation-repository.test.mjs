@@ -160,7 +160,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
 
 test("migration pins tenant scoping, lease fencing, private assets, cost caps and least-privilege grants",async()=>{
  const sql=await readFile(new URL("../../database/neon/migrations/0019_durable_video_transformations.sql",import.meta.url),"utf8");
- const timestampMigration=await readFile(new URL("../../database/neon/migrations/0021_transformation_provider_submission_timestamp.sql",import.meta.url),"utf8");
+ const timestampMigration=await readFile(new URL("../../database/neon/migrations/0022_transformation_provider_submission_timestamp.sql",import.meta.url),"utf8");
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_plans"));
  assert.ok(sql.toLowerCase().includes("create table executive_visuals.video_transformation_tasks"));
  assert.match(sql,/lease_token=p_lease_token and lease_expires_at>clock_timestamp\(\)/i);
