@@ -7,8 +7,10 @@ DECLARE
   v_project uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   v_run uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   v_other_run uuid := 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  v_bad_run uuid := 'abababab-abab-4bab-8bab-abababababac';
   v_job uuid;
   v_other_job uuid;
+  v_approval_job uuid;
   v_scope jsonb;
   v_project_execution jsonb;
   v_project_runs jsonb;
@@ -20,7 +22,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_receipt FROM executive_visuals.create_workflow_execution_v1(
     v_run,v_workflow,v_owner,v_project,3,repeat('a',64),
-    '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
+    '{"nodes":[{"id":"excluded","kind":"prompt"},{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"includedNodeIds":["prompt","approval"],"executionOrder":["prompt","approval"]}}'::jsonb,
     '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,3
   );
   IF v_receipt.run_id<>v_run OR v_receipt.status<>'queued' OR v_receipt.replayed THEN
@@ -32,7 +34,7 @@ BEGIN
   -- Project history must include both owners without granting either direct table access.
   SELECT * INTO v_receipt FROM executive_visuals.create_workflow_execution_v1(
     v_other_run,v_workflow,v_other_owner,v_project,3,repeat('b',64),
-    '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
+    '{"nodes":[{"id":"excluded","kind":"prompt"},{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"includedNodeIds":["prompt","approval"],"executionOrder":["prompt","approval"]}}'::jsonb,
     '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,3
   );
   IF v_receipt.run_id<>v_other_run OR v_receipt.status<>'queued' OR v_receipt.replayed THEN
@@ -42,7 +44,7 @@ BEGIN
 
   SELECT * INTO v_receipt FROM executive_visuals.create_workflow_execution_v1(
     v_run,v_workflow,v_owner,v_project,3,repeat('a',64),
-    '{"nodes":[{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"executionOrder":["prompt","approval"]}}'::jsonb,
+    '{"nodes":[{"id":"excluded","kind":"prompt"},{"id":"prompt","kind":"prompt"},{"id":"approval","kind":"approval"}],"edges":[],"runPlan":{"includedNodeIds":["prompt","approval"],"executionOrder":["prompt","approval"]}}'::jsonb,
     '[{"nodeId":"prompt"},{"nodeId":"approval"}]'::jsonb,3
   );
   IF v_receipt.job_id<>v_job OR NOT v_receipt.replayed THEN RAISE EXCEPTION 'workflow execution replay was not idempotent'; END IF;
@@ -103,6 +105,55 @@ BEGIN
     OR (SELECT lease_token FROM executive_visuals.jobs WHERE id=v_job) IS NOT NULL THEN
     RAISE EXCEPTION 'approval wait did not atomically block and release the queue lease';
   END IF;
+
+  -- Partial runs persist indexes in includedNodeIds order. The approval node
+  -- is graph index 2 but checkpoint index 1 because "excluded" is not run.
+  PERFORM set_config('role','executive_visuals_api_login',true);
+  SELECT * INTO v_receipt FROM executive_visuals.resume_workflow_after_approval_v1(
+    v_run,v_owner,'approval',v_owner,'approval-request-0001',
+    jsonb_build_object('approved',true,'approvedBy',v_owner::text,'approvedAt',clock_timestamp()::text),3
+  );
+  IF v_receipt.job_id IS NULL OR v_receipt.status<>'queued' OR v_receipt.replayed THEN
+    RAISE EXCEPTION 'partial-run approval did not resume using included-node checkpoint order';
+  END IF;
+  v_approval_job:=v_receipt.job_id;
+  SELECT * INTO v_receipt FROM executive_visuals.resume_workflow_after_approval_v1(
+    v_run,v_owner,'approval',v_owner,'approval-request-0001',
+    jsonb_build_object('approved',true,'approvedBy',v_owner::text,'approvedAt',clock_timestamp()::text),3
+  );
+  IF v_receipt.job_id<>v_approval_job OR NOT v_receipt.replayed THEN
+    RAISE EXCEPTION 'same-approver approval replay did not return the original resume receipt';
+  END IF;
+  BEGIN
+    PERFORM * FROM executive_visuals.resume_workflow_after_approval_v1(
+      v_run,v_owner,'approval',v_other_owner,'approval-request-0001',
+      jsonb_build_object('approved',true,'approvedBy',v_other_owner::text,'approvedAt',clock_timestamp()::text),3
+    );
+    RAISE EXCEPTION 'approval replay accepted a different approver';
+  EXCEPTION WHEN SQLSTATE '40001' THEN
+    NULL;
+  END;
+  PERFORM set_config('role','none',true);
+
+  -- The database RPC independently rejects a non-approval graph node.
+  SELECT * INTO v_receipt FROM executive_visuals.create_workflow_execution_v1(
+    v_bad_run,v_workflow,v_owner,v_project,3,repeat('c',64),
+    '{"nodes":[{"id":"media","kind":"image.generate"}],"edges":[],"runPlan":{"includedNodeIds":["media"],"executionOrder":["media"]}}'::jsonb,
+    '[{"nodeId":"media"}]'::jsonb,3
+  );
+  UPDATE executive_visuals.workflow_runs SET status='awaiting_approval' WHERE id=v_bad_run;
+  UPDATE executive_visuals.workflow_node_runs SET status='awaiting_approval' WHERE run_id=v_bad_run AND node_id='media';
+  PERFORM set_config('role','executive_visuals_api_login',true);
+  BEGIN
+    PERFORM * FROM executive_visuals.resume_workflow_after_approval_v1(
+      v_bad_run,v_owner,'media',v_owner,'invalid-approval-0001',
+      jsonb_build_object('approved',true,'approvedBy',v_owner::text,'approvedAt',clock_timestamp()::text),3
+    );
+    RAISE EXCEPTION 'database approval RPC accepted a non-approval graph node';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    IF SQLERRM<>'WORKFLOW_APPROVAL_NODE_KIND_INVALID' THEN RAISE; END IF;
+  END;
+  PERFORM set_config('role','none',true);
 
   -- The API can create/read, but cannot mutate worker state.
   IF has_function_privilege('executive_visuals_api_login',

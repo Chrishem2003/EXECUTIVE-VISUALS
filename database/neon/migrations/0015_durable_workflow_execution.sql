@@ -341,6 +341,7 @@ DECLARE
   v_enqueue record;
   v_input jsonb;
   v_key text;
+  v_expected_index integer;
 BEGIN
   IF p_run_id IS NULL OR p_owner_id IS NULL OR p_approver_id IS NULL
     OR p_node_id IS NULL OR char_length(btrim(p_node_id)) NOT BETWEEN 1 AND 256
@@ -361,9 +362,61 @@ BEGIN
   WHERE run_id=p_run_id AND node_id=p_node_id FOR UPDATE;
   IF NOT FOUND THEN RETURN; END IF;
 
-  -- A lost HTTP response can safely replay the same approval request.
+  -- Repeat the API's immutable-snapshot checks inside the database boundary.
+  -- Direct RPC access cannot turn an arbitrary node into an approval gate or
+  -- use full-graph indexes for a partial run.
+  IF jsonb_typeof(v_run.snapshot->'nodes') IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_SNAPSHOT_INVALID' USING ERRCODE='22023';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_run.snapshot->'nodes') graph_node(value)
+    WHERE graph_node.value->>'id'=p_node_id AND graph_node.value->>'kind'='approval'
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_NODE_KIND_INVALID' USING ERRCODE='22023';
+  END IF;
+  v_expected_index:=NULL;
+  IF v_run.snapshot ? 'runPlan'
+    AND jsonb_typeof(v_run.snapshot->'runPlan') IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_RUN_PLAN_INVALID' USING ERRCODE='22023';
+  END IF;
+  IF jsonb_typeof(v_run.snapshot->'runPlan')='object'
+    AND (v_run.snapshot->'runPlan' ? 'includedNodeIds') THEN
+    IF jsonb_typeof(v_run.snapshot->'runPlan'->'includedNodeIds') IS DISTINCT FROM 'array'
+      OR jsonb_array_length(v_run.snapshot->'runPlan'->'includedNodeIds') NOT BETWEEN 1 AND 500
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_run.snapshot->'runPlan'->'includedNodeIds') item(value)
+        WHERE jsonb_typeof(item.value) IS DISTINCT FROM 'string'
+      )
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(v_run.snapshot->'runPlan'->'includedNodeIds') item(value)
+        GROUP BY item.value HAVING count(*)>1
+      )
+      OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(v_run.snapshot->'runPlan'->'includedNodeIds') item(value)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(v_run.snapshot->'nodes') graph_node(value)
+          WHERE graph_node.value->>'id'=item.value
+        )
+      ) THEN
+      RAISE EXCEPTION 'WORKFLOW_APPROVAL_RUN_PLAN_INVALID' USING ERRCODE='22023';
+    END IF;
+    SELECT (item.ordinality-1)::integer INTO v_expected_index
+    FROM jsonb_array_elements_text(v_run.snapshot->'runPlan'->'includedNodeIds')
+      WITH ORDINALITY item(value,ordinality)
+    WHERE item.value=p_node_id;
+  ELSE
+    SELECT (item.ordinality-1)::integer INTO v_expected_index
+    FROM jsonb_array_elements(v_run.snapshot->'nodes') WITH ORDINALITY item(value,ordinality)
+    WHERE item.value->>'id'=p_node_id;
+  END IF;
+  IF v_expected_index IS NULL OR v_node.node_index<>v_expected_index THEN
+    RAISE EXCEPTION 'WORKFLOW_APPROVAL_CHECKPOINT_INVALID' USING ERRCODE='40001';
+  END IF;
+
+  -- A lost response may replay only for the same approver and checkpoint.
   IF v_run.status='queued' AND v_node.status='completed'
-    AND v_node.output->>'approvalKey'=p_approval_key THEN
+    AND v_node.output->>'approvalKey'=p_approval_key
+    AND v_node.output->>'approvedBy'=p_approver_id::text THEN
     RETURN QUERY SELECT v_run.job_id,v_run.status,true;
     RETURN;
   END IF;

@@ -10,7 +10,8 @@ export function getNeonWorkflowExpectedNodeIds(snapshot){
  }
  if(snapshot.runPlan!==undefined&&snapshot.runPlan!==null&&(!object(snapshot.runPlan)||
   (Object.hasOwn(snapshot.runPlan,"includedNodeIds")&&!Array.isArray(snapshot.runPlan.includedNodeIds))))return null;
- const included=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:snapshot.nodes.map(node=>node.id);
+ const included=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:
+  Array.isArray(snapshot.runPlan?.executionOrder)?snapshot.runPlan.executionOrder:snapshot.nodes.map(node=>node.id);
  if(included.length<1||included.length>500||new Set(included).size!==included.length||
   included.some(id=>typeof id!=="string"||!graphIds.has(id)))return null;
  return included;

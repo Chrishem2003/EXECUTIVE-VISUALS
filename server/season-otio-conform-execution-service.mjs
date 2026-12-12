@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canonicalJson } from "./canonical-json.mjs";
 import { buildSeasonEditAssembly } from "../src/core/season-edit-assembly.ts";
 import { buildSeasonOpenTimelineIO } from "../src/core/season-open-timeline-io.ts";
 import { reconcileSeasonOpenTimelineIO } from "../src/core/season-open-timeline-reconciliation.ts";
@@ -10,7 +11,7 @@ const text=(value,label,max=256)=>{
  if(typeof value!=="string"||!value.trim()||value.length>max)throw new TypeError(label+" must be a non-empty string of at most "+max+" characters.");
  return value.trim();
 };
-const fingerprint=plan=>createHash("sha256").update(JSON.stringify(plan),"utf8").digest("hex");
+const fingerprint=plan=>createHash("sha256").update(canonicalJson(plan),"utf8").digest("hex");
 
 /**
  * Server-only orchestration for an explicitly approved season conform.

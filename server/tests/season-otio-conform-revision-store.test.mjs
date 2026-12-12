@@ -68,6 +68,9 @@ test("PostgreSQL conform persistence atomically consumes approval and appends im
    timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-"+suffix});
   assert.equal(replay.duplicate,true);
   assert.equal(replay.revision.id,first.revision.id);
+  await assert.rejects(revisions.persistApprovedConform({actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,planFingerprint:fingerprint,
+   timeline:snapshot,expectedParentRevisionId:null,idempotencyKey:"apply-alternate-"+suffix}),error=>error.code==="OTIO_REVISION_IDEMPOTENCY_CONFLICT",
+   "replaying one approval with a different idempotency key must conflict rather than silently alias a different request");
   assert.equal((await revisions.list({actorId:owner,projectId:project,seriesId:"series-1",seasonId:"season-1"})).length,1);
   let mutationError=null,mutationRows=0;
   try{
@@ -105,3 +108,72 @@ test("PostgreSQL conform persistence rejects stale parent revisions and unauthor
    error=>error.code==="OTIO_REVISION_PARENT_CONFLICT"&&error.currentRevisionId===first.revision.id);
  }finally{await pool.end();}
 });
+
+test("PostgreSQL conform apply serializes competing approvals against the same parent revision",{skip:!connectionString},async()=>{
+ const pool=new Pool({connectionString,max:4,ssl:false});
+ const repository=createCorePostgresProjectRepository(pool);
+ const approvals=createSeasonOtioConformApprovalStore(pool);
+ const revisions=createSeasonOtioConformRevisionStore(pool);
+ const suffix=randomUUID(),owner="otio-race-owner-"+suffix,project="otio-race-project-"+suffix;
+ try{
+  await repository.ensureActorIdentity(owner,{email:owner+"@example.invalid",authSource:"supabase"});
+  await repository.createProject(owner,{id:project,name:"OTIO concurrent apply",description:"Disposable concurrency fixture",settings:{}});
+  const sourceRevisionToken="shared-source-"+suffix,plan=makePlan();
+  const [left,right]=await Promise.all([
+   approvals.create({actorId:owner,projectId:project,seriesId:"series-race",seasonId:"season-race",sourceRevisionToken,plan,idempotencyKey:"approval-left-"+suffix}),
+   approvals.create({actorId:owner,projectId:project,seriesId:"series-race",seasonId:"season-race",sourceRevisionToken,plan,idempotencyKey:"approval-right-"+suffix})
+  ]);
+  const apply=(approval,idempotencyKey)=>revisions.persistApprovedConform({
+   actorId:owner,projectId:project,approvalId:approval.id,sourceRevisionToken,
+   planFingerprint:approval.planFingerprint,timeline:timeline(approval.id,owner,sourceRevisionToken),
+   expectedParentRevisionId:null,idempotencyKey:idempotencyKey+"-"+suffix
+  });
+  const outcomes=await Promise.allSettled([
+   apply(left.approval,"apply-left"),
+   apply(right.approval,"apply-right")
+  ]);
+  const fulfilled=outcomes.filter(x=>x.status==="fulfilled");
+  const rejected=outcomes.filter(x=>x.status==="rejected");
+  assert.equal(fulfilled.length,1,"exactly one competing conform may append from the empty parent");
+  assert.equal(rejected.length,1,"the stale competing conform must conflict");
+  assert.equal(rejected[0].reason?.code,"OTIO_REVISION_PARENT_CONFLICT");
+  const history=await revisions.list({actorId:owner,projectId:project,seriesId:"series-race",seasonId:"season-race"});
+  assert.equal(history.length,1,"a competing apply must never create a fork");
+  assert.equal(history[0].revision,1);
+  const statuses=await Promise.all([
+   approvals.get({actorId:owner,projectId:project,approvalId:left.approval.id}),
+   approvals.get({actorId:owner,projectId:project,approvalId:right.approval.id})
+  ]);
+  assert.deepEqual(statuses.map(x=>x.status).sort(),["approved","consumed"],
+   "the losing approval must remain available and must not be consumed");
+ }finally{await pool.end();}
+});
+
+test("PostgreSQL conform apply treats concurrent duplicate delivery as one idempotent revision",{skip:!connectionString},async()=>{
+ const pool=new Pool({connectionString,max:4,ssl:false});
+ const repository=createCorePostgresProjectRepository(pool);
+ const approvals=createSeasonOtioConformApprovalStore(pool);
+ const revisions=createSeasonOtioConformRevisionStore(pool);
+ const suffix=randomUUID(),owner="otio-replay-race-owner-"+suffix,project="otio-replay-race-project-"+suffix;
+ try{
+  await repository.ensureActorIdentity(owner,{email:owner+"@example.invalid",authSource:"supabase"});
+  await repository.createProject(owner,{id:project,name:"OTIO duplicate delivery",description:"Disposable concurrency fixture",settings:{}});
+  const sourceRevisionToken="replay-source-"+suffix,plan=makePlan();
+  const approved=await approvals.create({actorId:owner,projectId:project,seriesId:"series-replay",seasonId:"season-replay",sourceRevisionToken,plan,idempotencyKey:"approval-replay-"+suffix});
+  const args={actorId:owner,projectId:project,approvalId:approved.approval.id,sourceRevisionToken,
+   planFingerprint:approved.approval.planFingerprint,timeline:timeline(approved.approval.id,owner,sourceRevisionToken),
+   expectedParentRevisionId:null,idempotencyKey:"apply-replay-"+suffix};
+  const outcomes=await Promise.all([
+   revisions.persistApprovedConform(args),
+   revisions.persistApprovedConform(args)
+  ]);
+  assert.equal(outcomes.filter(x=>x.duplicate===false).length,1,"one delivery creates the revision");
+  assert.equal(outcomes.filter(x=>x.duplicate===true).length,1,"the concurrent retry resolves to the same revision");
+  assert.equal(outcomes[0].revision.id,outcomes[1].revision.id);
+  assert.equal(outcomes[0].revision.checksum,outcomes[1].revision.checksum);
+  const history=await revisions.list({actorId:owner,projectId:project,seriesId:"series-replay",seasonId:"season-replay"});
+  assert.equal(history.length,1,"duplicate delivery must not append a second revision");
+  assert.equal((await approvals.get({actorId:owner,projectId:project,approvalId:approved.approval.id})).status,"consumed");
+ }finally{await pool.end();}
+});
+
