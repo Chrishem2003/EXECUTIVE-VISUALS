@@ -1339,9 +1339,66 @@ test("resolves and uploads HappyWan text-to-video references with explicit media
   referenceAudio:[{type:"audio",uri:"runway://ephemeral/happywan-text-3"}]});
 });
 
-test("keeps HappyWan video-to-video edit and extend disabled until the durable source lineage adapter is implemented",async()=>{
- let calls=0;
- const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",fetchImpl:async()=>{calls++;return new Response(JSON.stringify({id}),{status:200});}});
- await assert.rejects(()=>adapter.submit({provider:"runway",model:"happywan",operation:"video-to-video",prompt:"Edit the source",videoUri:"runway://ephemeral/source"}),error=>error.code==="RUNWAY_INPUT_INVALID");
- assert.equal(calls,0);
+
+
+test("HappyWan preflight returns non-billable estimates for text, image and video modes",async()=>{
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan"});
+ const text=await adapter.preflight({operation:"text-to-video",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-12"});
+ assert.equal(text.estimatedCredits,50); assert.equal(text.estimatedUsd,0.5); assert.equal(text.billable,false);
+ const image=await adapter.preflight({operation:"image-to-video",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-12"});
+ assert.equal(image.estimatedCredits,100);
+ const edit=await adapter.preflight({operation:"video-to-video",mode:"edit",sourceDurationSeconds:8,resolution:"720p",pricingDate:"2026-12-12"});
+ assert.equal(edit.estimatedCredits,160);
+ const extend=await adapter.preflight({operation:"video-to-video",mode:"extend",sourceDurationSeconds:8,durationSeconds:10,resolution:"720p",pricingDate:"2026-12-12"});
+ assert.equal(extend.estimatedCredits,180);
+ const reference=await adapter.preflight({operation:"video-to-video",mode:"reference",sourceDurationSeconds:8,durationSeconds:5,resolution:"720p",
+  referenceVideos:[{durationSeconds:4}],referenceAudio:[{durationSeconds:3}],pricingDate:"2026-12-12"});
+ assert.equal(reference.estimatedCredits,170); assert.equal(reference.billable,false);
+});
+test("HappyWan preflight fails closed when reference duration evidence is missing or extend has references",async()=>{
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan"});
+ await assert.rejects(()=>adapter.preflight({operation:"text-to-video",durationSeconds:5,resolution:"720p",referenceAudioAssetIds:["audio-1"],pricingDate:"2026-12-12"}),
+  error=>error.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ await assert.rejects(()=>adapter.preflight({operation:"video-to-video",mode:"extend",sourceDurationSeconds:8,durationSeconds:5,
+  referenceImages:[{uri:"runway://ephemeral/i.png"}],pricingDate:"2026-12-12"}),error=>error.code==="RUNWAY_INPUT_INVALID");
+});
+test("HappyWan durable video-to-video supports reference, edit and extend with private source uploads",async()=>{
+ const cases=[
+  {mode:"reference",durationSeconds:5,resolution:"1080p",refs:{referenceImages:[{buffer:Buffer.alloc(512),filename:"style.png",mimeType:"image/png"}],
+    referenceVideos:[{buffer:Buffer.alloc(512),filename:"guide.mp4",mimeType:"video/mp4",durationSeconds:4}],
+    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg",durationSeconds:3}]},
+    expected:{mode:"reference",duration:5,ratio:"1920:1080",references:[{uri:"runway://ephemeral/asset-2"}],
+     referenceVideos:[{type:"video",uri:"runway://ephemeral/asset-3"}],referenceAudio:[{type:"audio",uri:"runway://ephemeral/asset-4"}]}},
+  {mode:"edit",resolution:"720p",refs:{referenceImages:[{buffer:Buffer.alloc(512),filename:"edit.png",mimeType:"image/png"}],
+    referenceAudio:[{buffer:Buffer.alloc(512),filename:"edit.mp3",mimeType:"audio/mpeg",durationSeconds:3}]},
+    expected:{mode:"edit",ratio:"auto_720p",references:[{uri:"runway://ephemeral/asset-2"}],
+     referenceAudio:[{type:"audio",uri:"runway://ephemeral/asset-3"}]}},
+  {mode:"extend",durationSeconds:10,resolution:"480p",refs:{},expected:{mode:"extend",duration:10,ratio:"auto_480p"}}
+ ];
+ for(const entry of cases){
+  let upload=0,body;
+  const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",
+   prepareInput:async()=>({sourceVideo:{buffer:Buffer.alloc(512),filename:"source.mp4",mimeType:"video/mp4"},
+    sourceMetadata:{durationSeconds:8,width:1920,height:1080,frameRate:30},...entry.refs}),
+   fetchImpl:async(url,options={})=>{
+    const target=String(url);
+    if(target.endsWith("/uploads")){upload++;return new Response(JSON.stringify({uploadUrl:"https://uploads.runway.example/batch258-"+upload,
+     fields:{key:"batch258-"+upload},runwayUri:"runway://ephemeral/asset-"+upload}),{status:200});}
+    if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+    if(target.endsWith("/video_to_video")){body=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+    throw new Error("unexpected URL "+target);
+   }
+  });
+  const input={provider:"runway",model:"happywan",operation:"video-to-video",sourceVideoAssetId:"source-1",
+   prompt:"Transform the source clip into a cinematic product story",mode:entry.mode,durationSeconds:entry.durationSeconds,
+   resolution:entry.resolution,aspectRatio:"16:9"};
+  const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+  assert.equal(prepared.sourceDurationSeconds,8);
+  assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+  assert.equal(body.model,"happywan"); assert.equal(body.promptVideo,"runway://ephemeral/asset-1");
+  assert.equal(body.promptText,input.prompt);
+  for(const [key,value] of Object.entries(entry.expected))assert.deepEqual(body[key],value);
+  assert.equal(Object.hasOwn(body,"videoUri"),false);
+  assert.equal(upload,1+Object.values(entry.refs).reduce((n,v)=>n+v.length,0));
+ }
 });
