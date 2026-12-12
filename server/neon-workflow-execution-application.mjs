@@ -18,8 +18,17 @@ function validateSnapshot({snapshot,snapshotHash,nodes}={}){
   if(!Array.isArray(nodes)||nodes.length<1||nodes.length>500){
     throw fail("Workflow execution requires 1–500 initial node checkpoints.","WORKFLOW_NODES_INVALID");
   }
-  const expectedIds=Array.isArray(snapshot.runPlan?.includedNodeIds)?snapshot.runPlan.includedNodeIds:snapshot.nodes.map(node=>node?.id);
-  const graphIds=new Set(expectedIds.filter(id=>typeof id==="string"));
+  const expectedIds=getNeonWorkflowExpectedNodeIds(snapshot);
+  if(!expectedIds){
+    throw fail("Workflow snapshot node identities or included execution plan are invalid.","WORKFLOW_NODES_INVALID");
+  }
+  const executionOrder=snapshot.runPlan?.executionOrder;
+  if(executionOrder!==undefined&&(!Array.isArray(executionOrder)||executionOrder.length>500||
+    new Set(executionOrder).size!==executionOrder.length||
+    executionOrder.some(id=>typeof id!=="string"||!expectedIds.includes(id)))){
+    throw fail("Workflow execution order must contain unique node identities from the included immutable snapshot.","WORKFLOW_NODES_INVALID");
+  }
+  const graphIds=new Set(expectedIds);
   const nodeIds=new Set();
   for(const node of nodes){
     if(!object(node)||typeof node.nodeId!=="string"||!graphIds.has(node.nodeId)||nodeIds.has(node.nodeId)){
@@ -71,6 +80,9 @@ export function createNeonWorkflowExecutionApplication({
     try{validateSnapshot({snapshot,snapshotHash,nodes});}
     catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
     if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
+    if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10){
+      return {status:422,body:{error:{code:"WORKFLOW_MAX_ATTEMPTS_INVALID",message:"Maximum workflow attempts must be an integer between 1 and 10."}}};
+    }
     try{
       const financial=await quoteWorkflow({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes});
       if(!financial||!financial.quote||!Array.isArray(financial.providerReservations)){
