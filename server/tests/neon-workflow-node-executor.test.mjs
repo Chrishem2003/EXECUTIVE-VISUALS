@@ -618,3 +618,23 @@ test("identity scope declarations must be arrays and are rejected for non-identi
   error=>error.code==="IDENTITY_SCOPE_NOT_APPLICABLE"&&error.blocked===true);
  assert.equal(calls,0);
 });
+
+
+test("rejects conflicting configured and connected identity profiles before workspace access or provider execution",async()=>{
+ let workspaceCalls=0,providerCalls=0;
+ const imageAdapter={supported:true,async execute(){providerCalls++;return{
+  provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
+  evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter,workspaceContext:async()=>{
+  workspaceCalls++;return{document:{characters:[
+   {id:"character-a",consent:{kind:"fictional"}},
+   {id:"character-b",consent:{kind:"fictional"}}
+  ]}};
+ }});
+ await assert.rejects(()=>execute({node:{id:"image-conflicting-identity",kind:"image.generate",
+  config:{identityProfileId:"character-a"}},dependencies:[{edge:{targetPortId:"identityProfileId",sourcePortId:"identity"},
+   output:{identity:"character-b"}}],job,run}),
+  error=>error.code==="IDENTITY_PROFILE_CONFLICT"&&error.blocked===true);
+ assert.equal(workspaceCalls,0);
+ assert.equal(providerCalls,0);
+});
