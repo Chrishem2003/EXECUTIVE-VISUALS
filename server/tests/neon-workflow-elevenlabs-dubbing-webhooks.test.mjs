@@ -87,3 +87,23 @@ test("HTTP adapter returns 405, 503 and bounded-body errors without attempting v
  assert.equal(oversized.status,413);
  assert.equal(await handleNeonWorkflowElevenLabsWebhookHttp({method:"POST",path:"/api/other",receiver:{handle:async()=>({})}}),null);
 });
+
+
+test("webhook verifier fails closed when the server clock is invalid",()=>{
+ for(const now of [Number.NaN,Number.POSITIVE_INFINITY,0,-1,"1765000000000",new Date(1765000000000)]){
+  assert.throws(()=>verifyNeonWorkflowElevenLabsWebhook({rawBody,signature,secret,now}),e=>e.code==="ELEVENLABS_WEBHOOK_CLOCK_INVALID"&&e.status===503);
+ }
+});
+test("webhook verifier rejects unsafe signature tolerance configuration",()=>{
+ for(const toleranceSeconds of [0,-1,Number.NaN,1.5,3601,Infinity]){
+  assert.throws(()=>verifyNeonWorkflowElevenLabsWebhook({rawBody,signature,secret,now:1765000000000,toleranceSeconds}),e=>e.code==="ELEVENLABS_WEBHOOK_TOLERANCE_INVALID"&&e.status===503);
+ }
+});
+test("invalid verifier clock never reaches the durable webhook inbox",async()=>{
+ let calls=0;
+ const receiver=createNeonWorkflowElevenLabsWebhookReceiver({secret,repository:{async ingest(){calls++;return{accepted:true};}},now:()=>Number.NaN});
+ const result=await receiver.handle({rawBody,signature});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"ELEVENLABS_WEBHOOK_CLOCK_INVALID");
+ assert.equal(calls,0);
+});
