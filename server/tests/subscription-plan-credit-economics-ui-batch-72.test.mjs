@@ -26,6 +26,26 @@ test("plan simulator displays draft plan allowances, model coverage, provider co
  assert.match(app,/pricingPolicy\?\.supportReserveBps/);
 });
 
+test("mixed workload results render fee-aware contribution, margin target and credit-fit status",()=>{
+ assert.match(app,/Mixed monthly workload margin checks/);
+ assert.match(app,/estimatedProviderCostMinor/);
+ assert.match(app,/estimatedPaymentFeeMinor/);
+ assert.match(app,/estimatedSupportReserveMinor/);
+ assert.match(app,/estimatedContributionAfterProviderPaymentAndSupportUsd/);
+ assert.match(app,/estimatedContributionMarginBps/);
+ assert.match(app,/marginAssessment/);
+ assert.match(app,/credit shortfall/);
+ assert.match(app,/not net profit/);
+});
+
+test("model-specific invoice-backed actual costs render with coverage and verification state",()=>{
+ assert.match(app,/Invoice-backed model and operation actual costs/);
+ assert.match(app,/modelActualCostEvidence/);
+ assert.match(app,/invoiceCoverage/);
+ assert.match(app,/Verified actual cost/);
+ assert.match(app,/partial groups show coverage without extrapolating missing costs/);
+});
+
 test("plan simulator is a scenario-only control and does not activate plans or grant credits",()=>{
  const start=app.indexOf("Plan credit allowance simulator");
  const end=app.indexOf("REVENUE ASSURANCE · ADMIN ONLY",start);
@@ -34,4 +54,13 @@ test("plan simulator is a scenario-only control and does not activate plans or g
  assert.match(panel,/never activates plans or grants credits/);
  assert.doesNotMatch(panel,/\/api\/billing\/subscription/);
  assert.doesNotMatch(panel,/grant_generation_credits|reserve_generation_credits|checkout/);
+});
+
+test("Financial Command Centre renders prepaid credit-pack profitability and currency blocks",()=>{
+ assert.match(app,/Prepaid credit-pack overage profitability/);
+ assert.match(app,/creditPackEconomics/);
+ assert.match(app,/String\(item.status\|\|item.marginAssessment/);
+ assert.match(app,/approved processor-settlement or bank-statement evidence explicitly linked to the invoice reporting month/);
+ assert.match(app,/official tax\/reference rates are not accepted for settlement costing/);
+ assert.match(app,/Inactive products remain draft-only/);
 });
