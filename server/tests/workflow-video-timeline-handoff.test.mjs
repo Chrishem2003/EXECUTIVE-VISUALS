@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGeneratedVideoClip, validateTimeline, createTimeline, addTrack, addClip, insertWorkflowCaptionAsset } from "../../src/core/timeline.ts";
+import { createGeneratedVideoClip, createWorkflowVideoExtensionClips, validateTimeline, createTimeline, addTrack, addClip, insertWorkflowCaptionAsset } from "../../src/core/timeline.ts";
 
 test("workflow-generated video clip preserves source duration, frame rate and provenance",()=>{
  const timeline=createTimeline("project-1","timeline-1","Generated sequence",{numerator:24,denominator:1});
@@ -67,4 +67,41 @@ test("workflow WebVTT caption insertion rejects unsafe formats, missing identity
  assert.throws(()=>insertWorkflowCaptionAsset(base,{...common,id:""}),/clip ID/i);
  assert.throws(()=>insertWorkflowCaptionAsset(base,{...common,durationSeconds:0}),/duration/i);
  assert.throws(()=>insertWorkflowCaptionAsset(base,{...common,startSeconds:-1}),/timeline start/i);
+});
+
+
+test("HappyWan extend handoff inserts immutable source and generated segment contiguously",()=>{
+ const timeline=createTimeline("project-1","timeline-extend","HappyWan extension",{numerator:24,denominator:1});
+ const withTrack=addTrack(timeline,{id:"video-track",name:"Video 1",kind:"video",enabled:true,locked:false,clips:[]});
+ const pair=createWorkflowVideoExtensionClips({
+  sourceClipId:"source-clip",sourceAssetId:"source-asset",sourceName:"approved-source.mp4",sourceDurationSeconds:12.5,
+  extensionClipId:"extension-clip",extensionAssetId:"extension-asset",extensionName:"happywan-extension.mp4",extensionDurationSeconds:8,
+  frameRate:withTrack.frameRate,startFrame:48,metadata:{workflowRunId:"run-extend-1",provider:"runway",model:"happywan"}
+ });
+ const next=addClip(addClip(withTrack,"video-track",pair.sourceClip),"video-track",pair.extensionClip);
+ const clips=next.tracks[0].clips;
+ assert.equal(clips.length,2);
+ assert.equal(clips[0].assetId,"source-asset");
+ assert.equal(clips[1].assetId,"extension-asset");
+ assert.equal(clips[0].timelineStart.value,48);
+ assert.equal(clips[0].duration.value,300);
+ assert.equal(clips[1].timelineStart.value,348);
+ assert.equal(clips[1].duration.value,192);
+ assert.equal(clips[0].metadata.sourceIsImmutable,true);
+ assert.equal(clips[0].metadata.generated,false);
+ assert.equal(clips[1].metadata.segmentRole,"extension");
+ assert.equal(clips[1].metadata.outputSegmentOnly,true);
+ assert.equal(clips[1].metadata.joinSourceRequired,true);
+ assert.equal(clips[1].metadata.sourceVideoAssetId,"source-asset");
+ assert.equal(validateTimeline(next).valid,true);
+});
+
+test("HappyWan extend handoff rejects missing identity, invalid durations and overlong source/output pairs",()=>{
+ const base={sourceClipId:"source-clip",sourceAssetId:"source-asset",sourceName:"source.mp4",sourceDurationSeconds:40,
+  extensionClipId:"extension-clip",extensionAssetId:"extension-asset",extensionName:"extension.mp4",extensionDurationSeconds:10,
+  frameRate:{numerator:24,denominator:1}};
+ assert.throws(()=>createWorkflowVideoExtensionClips({...base,sourceDurationSeconds:46}),/2–45 seconds/);
+ assert.throws(()=>createWorkflowVideoExtensionClips({...base,sourceDurationSeconds:45,extensionDurationSeconds:46}),/2–45 seconds/);
+ assert.throws(()=>createWorkflowVideoExtensionClips({...base,sourceDurationSeconds:45,extensionDurationSeconds:45.1}),/2–45 seconds/);
+ assert.throws(()=>createWorkflowVideoExtensionClips({...base,sourceAssetId:"extension-asset"}),/distinct source and extension/);
 });
