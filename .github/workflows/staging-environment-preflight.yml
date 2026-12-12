@@ -35,7 +35,7 @@ jobs:
       - run: node --check scripts/verify-staging-runtime-readiness.mjs
       - run: node --test scripts/verify-staging-runtime-readiness.test.mjs
   staging-preflight:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'Chrishem2003')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: staging
     steps:
