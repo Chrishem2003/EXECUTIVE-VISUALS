@@ -89,10 +89,12 @@ export function createNeonWorkflowExecutionApplication({
        (projectId!==undefined&&projectId!==null&&!UUID.test(String(projectId)))){
       return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow and account identifiers are required."}}};
     }
+    if(!UUID.test(String(projectId||"")))return {status:422,body:{error:{code:"WORKFLOW_PROJECT_REQUIRED",message:"Project-scoped workflow history requires a valid project identity."}}};
     if(!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
     try{
-      const runs=await repository.list({workflowId,ownerId:actorId});
-      if(runs.some(run=>projectId&&run.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
+      if(typeof repository.listForProject!=="function")return {status:503,body:{error:{code:"NEON_PROJECT_HISTORY_NOT_READY",message:"Project-scoped durable workflow history is not available. No owner-only fallback was attempted."}}};
+      const runs=await repository.listForProject({workflowId,projectId});
+      if(runs.some(run=>run.projectId!==projectId||run.workflowId!==workflowId))return {status:404,body:{error:{code:"WORKFLOW_NOT_FOUND",message:"Workflow not found."}}};
       return {status:200,body:{runs,backend:"neon-postgres"}};
     }catch{
       return {status:503,body:{error:{code:"NEON_WORKFLOW_LIST_FAILED",message:"Durable workflow history could not be verified."}}};
@@ -103,11 +105,13 @@ export function createNeonWorkflowExecutionApplication({
     if(!UUID.test(String(runId||""))||!UUID.test(String(actorId||""))||(projectId!==undefined&&projectId!==null&&!UUID.test(String(projectId)))){
       return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid run and account identifiers are required."}}};
     }
-    if(projectId&&!await allowed(authorizeProjectRead,{actorId,projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
     try{
-      const execution=await repository.get({runId,ownerId:actorId});
-      if(!execution||!UUID.test(String(execution.run.projectId||""))||(projectId&&execution.run.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
-      if(!projectId&&!await allowed(authorizeProjectRead,{actorId,projectId:execution.run.projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      if(typeof repository.getScope!=="function"||typeof repository.getForProject!=="function")return {status:503,body:{error:{code:"NEON_PROJECT_READ_NOT_READY",message:"Project-scoped durable workflow reads are not available. No owner-only fallback was attempted."}}};
+      const scope=await repository.getScope({runId});
+      if(!scope||!UUID.test(String(scope.projectId||""))||(projectId&&scope.projectId!==projectId))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      if(!await allowed(authorizeProjectRead,{actorId,projectId:scope.projectId}))return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
+      const execution=await repository.getForProject({runId,projectId:scope.projectId});
+      if(!execution||execution.run.ownerId!==scope.ownerId||execution.run.projectId!==scope.projectId)return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       return {status:200,body:{...execution,backend:"neon-postgres"}};
     }catch{
       return {status:503,body:{error:{code:"NEON_WORKFLOW_READ_FAILED",message:"The durable workflow state could not be verified."}}};
@@ -149,15 +153,16 @@ export function createNeonWorkflowExecutionApplication({
       return {status:400,body:{error:{code:"WORKFLOW_CANCELLATION_INPUT_INVALID",message:"A valid workflow run, authenticated actor and idempotency key are required."}}};
     }
     try{
-      const execution=await repository.get({runId,ownerId:actorId});
-      if(!execution||!UUID.test(String(execution.run.projectId||""))){
+      if(typeof repository.getScope!=="function")return {status:503,body:{error:{code:"NEON_PROJECT_READ_NOT_READY",message:"Project-scoped durable workflow reads are not available. Cancellation was not attempted."}}};
+      const scope=await repository.getScope({runId});
+      if(!scope||!UUID.test(String(scope.projectId||""))){
         return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       }
-      const projectId=execution.run.projectId;
+      const projectId=scope.projectId;
       if(!await allowed(authorizeProjectWrite,{actorId,projectId})){
         return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       }
-      const receipt=await repository.cancel({runId,ownerId:actorId,projectId,actorId,cancellationKey});
+      const receipt=await repository.cancel({runId,ownerId:scope.ownerId,projectId,actorId,cancellationKey});
       if(!receipt||receipt.reason==="not_found"){
         return {status:404,body:{error:{code:"WORKFLOW_RUN_NOT_FOUND",message:"Workflow run not found."}}};
       }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getLatestWorkflowRunId, normalizeWorkflowRunHistory } from "../../src/core/workflow-run-selection.mjs";
+import { filterWorkflowRunHistory, getLatestWorkflowRunId, normalizeWorkflowRunHistory, summarizeWorkflowRunHistory } from "../../src/core/workflow-run-selection.mjs";
 
 test("selects the newest valid workflow run from a newest-first API response", () => {
   assert.equal(getLatestWorkflowRunId([
@@ -47,4 +47,67 @@ test("normalizes malformed history rows without inventing identifiers", () => {
     { id: "valid-run", status: "unknown" },
     { id: "next-run", status: "unknown" }
   ]);
+});
+
+
+test("summarizes active, review, completed, failed and cancelled workflow runs", () => {
+  const summary = summarizeWorkflowRunHistory([
+    { id: "queued", status: "queued" },
+    { id: "running", status: "running" },
+    { id: "approval", status: "awaiting_approval" },
+    { id: "blocked", status: "blocked" },
+    { id: "completed", status: "completed" },
+    { id: "succeeded", status: "succeeded" },
+    { id: "failed", status: "failed" },
+    { id: "cancelled", status: "cancelled" },
+    { id: "unknown", status: "future_state" }
+  ]);
+  assert.deepEqual(summary, {
+    all: 9, active: 2, review: 2, completed: 2, failed: 1, cancelled: 1, other: 1
+  });
+});
+
+test("filters preserve newest-first ordering and never mutate source history", () => {
+  const runs = [
+    { id: "failed-newest", status: "failed" },
+    { id: "completed", status: "completed" },
+    { id: "queued", status: "queued" },
+    { id: "approval", status: "awaiting_approval" },
+    { id: "failed-older", status: "error" }
+  ];
+  const original = structuredClone(runs);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "failed").map(run => run.id), ["failed-newest", "failed-older"]);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "review").map(run => run.id), ["approval"]);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "active").map(run => run.id), ["queued"]);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "completed").map(run => run.id), ["completed"]);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "other").map(run => run.id), []);
+  assert.deepEqual(filterWorkflowRunHistory(runs, "all").map(run => run.id), runs.map(run => run.id));
+  assert.deepEqual(runs, original);
+});
+
+test("unknown filters fail open to the complete normalized history", () => {
+  assert.deepEqual(
+    filterWorkflowRunHistory([{ id: "one", status: "queued" }], "not-a-filter"),
+    [{ id: "one", status: "queued" }]
+  );
+});
+
+test("history summaries and filters honor the same 50-run normalization boundary", () => {
+  const runs = Array.from({ length: 55 }, (_, index) => ({
+    id: "run-" + index,
+    status: index % 2 === 0 ? "completed" : "failed"
+  }));
+  const summary = summarizeWorkflowRunHistory(runs);
+  assert.equal(summary.all, 50);
+  assert.equal(summary.completed, 25);
+  assert.equal(summary.failed, 25);
+  assert.equal(filterWorkflowRunHistory(runs, "completed").length, 25);
+});
+
+test("groups unknown future run states into the explicit Other filter", () => {
+  const runs = [
+    { id: "future", status: "future_worker_state" },
+    { id: "known", status: "running" }
+  ];
+  assert.deepEqual(filterWorkflowRunHistory(runs, "other").map(run => run.id), ["future"]);
 });

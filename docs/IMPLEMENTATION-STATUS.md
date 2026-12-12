@@ -731,3 +731,31 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Corrected the new approval-resume readiness test to pass its required valid workflow UUID, so the test reaches the readiness-probe failure path rather than stopping at request validation.
 - This preserves the intended assertion: a thrown readiness probe returns structured 503 and causes no repository mutation or audit event.
 - Exact-head CI is required.
+
+
+## Batch 497 — customer-facing workflow run history filters
+
+- Added bounded, normalized run-history summaries for All, Active, Needs review, Completed, Failed, Cancelled and Other states.
+- Added customer-facing filter controls to the existing Video Studio workflow history panel. Filtering reuses the existing workflow run list and detail APIs; it does not introduce a parallel history store or endpoint.
+- Selecting a filter preserves the currently selected run when it matches; otherwise the UI loads the newest run in the selected category. Empty categories remain disabled, and an empty result is explicitly distinguished from a workflow with no execution history.
+- Added tests for status categorization, ordering, malformed entries, non-mutating filtering and the existing 50-run API normalization boundary. Added the tests to the product verification batch.
+- No database migration, queue change, provider call, billing mutation, staging restart, deployment or production change. Exact-head CI and browser acceptance are pending.
+
+
+### Batch 497 CI correction
+
+- The first exact-head build caught a missing TypeScript declaration export for the new history helper functions and a missing delegated click-listener binding for the filter buttons.
+- Added the helper declarations and wired the filter controls to the existing workspace event delegation.
+- Corrected head: `47a546a909b813dbd7fb6ac36c542a21853c27c4`. Fresh exact-head CI is pending.
+- The Cloudflare deployment workflow's production deployment and explanation steps were skipped in the initial PR run; the build step failed before deployment credentials were evaluated. No production deployment occurred.
+
+
+## Batch 498 — project-scoped durable workflow history
+
+- Added additive Neon migration `0031_project_scoped_workflow_execution_reads.sql` with three restricted API-only functions: run ownership/project scope lookup, project-bound run plus node-history read, and bounded newest-first workflow history across all run creators in the authorized project.
+- Added repository methods that validate every project/workflow/run identity and reject malformed or cross-project database receipts.
+- Updated the Neon execution application so it first resolves minimal run scope, authorizes the requesting actor against the Supabase project-membership repository, and only then loads node history. Listing now uses the authorized project scope rather than filtering to the requesting member's owner ID.
+- Updated cancellation to retain the original run owner identity while recording the authenticated requesting actor; reviewer approval continues to use the distinct approver identity and run owner identity.
+- Added application/repository/API tests for multi-member run history, project-bound reads, reviewer approval and cancellation identity.
+- Extended the disposable PostgreSQL 17 workflow integration job to apply migration 0031 and verify two different owners' runs appear in one project history, wrong-project reads return no data, and only the API role can call the read RPCs without direct table access.
+- This is source-controlled code and disposable CI only. Migration 0031 has not been applied to hosted Neon; no staging restart, production deployment, data migration, provider call, billing mutation or paid resource was performed. Exact-head CI and browser acceptance are pending.
