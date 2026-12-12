@@ -43,7 +43,7 @@ import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dis
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
-import { resolveCustomerCreditPolicy, quoteCustomerCredits, parseVideoModelQualityEvidence, compareCommercialProductionCandidates } from "./customer-credit-economics.mjs";
+import { resolveCustomerCreditPolicy, quoteCustomerCredits as quoteCustomerCreditsFromEstimate, parseVideoModelQualityEvidence, compareCommercialProductionCandidates } from "./customer-credit-economics.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -1253,7 +1253,7 @@ export function createAppServer() {
         const body=await readJson(req,16*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
         const providerQuote=estimateVideoGenerationCost(body,pricing);
-        const customerCreditQuote=quoteCustomerCredits(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
+        const customerCreditQuote=quoteCustomerCreditsFromEstimate(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
         send(res,200,{...providerQuote,customerCreditQuote},cors);return;
       }
       if(path==="/api/video-production-quote"&&req.method==="POST"){
@@ -1261,7 +1261,7 @@ export function createAppServer() {
         const body=await readJson(req,32*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
         const providerQuote=estimateVideoProductionCost(body,pricing);
-        const customerCreditQuote=quoteCustomerCredits(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
+        const customerCreditQuote=quoteCustomerCreditsFromEstimate(providerQuote,resolveCustomerCreditPolicy(process.env).policy);
         send(res,200,{...providerQuote,customerCreditQuote},cors);return;
       }
       if(path==="/api/video-model-recommendations"&&req.method==="POST"){
@@ -1276,7 +1276,7 @@ export function createAppServer() {
             const providerQuote=estimateVideoGenerationCost({...body,provider:record.provider,model:record.model},pricing);
             return {
               id:record.provider+":"+record.model,provider:record.provider,model:record.model,
-              creditQuote:quoteCustomerCredits(providerQuote,policy),
+              creditQuote:quoteCustomerCreditsFromEstimate(providerQuote,policy),
               qualityEvidence:record
             };
           });
