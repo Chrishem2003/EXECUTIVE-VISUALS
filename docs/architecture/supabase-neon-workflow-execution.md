@@ -69,3 +69,8 @@ Run:
 npm run verify:neon-workflow-execution
 npm run verify:neon-postgres
 ```
+
+
+### OTIO conform approval consumption
+
+An approval is not consumed through the standalone approval endpoint. The only valid consumption boundary is the same PostgreSQL transaction that appends the immutable conform revision, records the audit event, and binds the approved action set to the saved OTIO checksum. The legacy `/consume` route returns `409 OTIO_APPROVAL_REQUIRES_ATOMIC_APPLY`; unused approvals may still be revoked. A replay is successful only when the matching revision already exists with the same approval, plan fingerprint, idempotency key and checksum. The revision store rejects reuse of an approval under a different idempotency key, even when the OTIO snapshot is byte-identical. Plan fingerprints use canonical JSON with recursively sorted object keys, so equivalent plans do not conflict merely because their serialization key order differs. Approval idempotency is also bound to the original series and season scope; the same key cannot be replayed against a different production scope.

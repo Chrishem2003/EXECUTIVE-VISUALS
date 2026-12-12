@@ -58,12 +58,19 @@ test("approval API validates and creates a complete conform approval",async()=>{
  assert.equal((await api.handle(request("POST","/api/core-postgres/projects/project-1/season-otio-approvals",null))).status,400);
 });
 
-test("approval API exposes single-use consume and revoke transitions",async()=>{
+test("approval API prevents standalone consumption so approval and saved conform revision remain atomic",async()=>{
  const {api,calls}=fixture();
- assert.equal((await api.handle(request("POST","/api/core-postgres/projects/project-1/season-otio-approvals/approval-1/consume"))).status,200);
+ const result=await api.handle(request("POST","/api/core-postgres/projects/project-1/season-otio-approvals/approval-1/consume"));
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"OTIO_APPROVAL_REQUIRES_ATOMIC_APPLY");
+ assert.equal(calls.some(call=>call[0]==="consume"),false);
+});
+
+test("approval API permits revocation but keeps conform consumption inside revision persistence",async()=>{
+ const {api,calls}=fixture();
  assert.equal((await api.handle(request("POST","/api/core-postgres/projects/project-1/season-otio-approvals/approval-1/revoke"))).status,200);
- assert.ok(calls.some(call=>call[0]==="consume"));
  assert.ok(calls.some(call=>call[0]==="revoke"));
+ assert.equal(calls.some(call=>call[0]==="consume"),false);
 });
 
 test("approval API maps permissions, stale idempotency and unavailable storage safely",async()=>{

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { withCorePostgresActorTransaction } from "./core-postgres-project-repository.mjs";
+import { canonicalJson } from "./canonical-json.mjs";
 
 const textValue=(value,label,max=256)=>{
   if(typeof value!=="string"||!value.trim()||value.length>max)throw new TypeError(label+" must be a non-empty string of at most "+max+" characters.");
@@ -30,7 +31,7 @@ function validatePlan(plan){
   if(plan.actions.some(action=>!["restore_missing_shot","conform_shot_timing"].includes(action.kind))){
     throw new TypeError("Plans containing manual-reconstruction actions cannot be approved.");
   }
-  const serialized=JSON.stringify(plan);
+  const serialized=canonicalJson(plan);
   if(typeof serialized!=="string"||Buffer.byteLength(serialized,"utf8")>1024*1024){
     throw new TypeError("The conform plan must be JSON serializable and no larger than 1 MiB.");
   }
@@ -77,7 +78,8 @@ export function createSeasonOtioConformApprovalStore(pool,{idFactory=randomUUID,
           [project,actor,key]
         );
         if(!existing.rows[0])throw new Error("The approval could not be created under the current project permissions.");
-        if(existing.rows[0].plan_fingerprint!==fingerprint||existing.rows[0].source_revision_token!==source){
+        if(existing.rows[0].series_id!==series||existing.rows[0].season_id!==season
+          ||existing.rows[0].plan_fingerprint!==fingerprint||existing.rows[0].source_revision_token!==source){
           const error=new Error("This idempotency key was already used for a different conform plan.");
           error.code="OTIO_APPROVAL_IDEMPOTENCY_CONFLICT";
           throw error;
@@ -108,23 +110,6 @@ export function createSeasonOtioConformApprovalStore(pool,{idFactory=randomUUID,
           [project,seasonId===undefined?null:textValue(seasonId,"seasonId"),safeLimit]
         );
         return result.rows.map(mapApproval);
-      });
-    },
-
-    async consume({actorId,projectId,approvalId}={}){
-      const actor=textValue(actorId,"actorId"),project=textValue(projectId,"projectId"),id=textValue(approvalId,"approvalId");
-      return withCorePostgresActorTransaction(pool,actor,async client=>{
-        const timestamp=new Date(now()).toISOString();
-        const result=await client.query(
-          `UPDATE executive_visuals_core.season_otio_conform_approvals
-           SET status='consumed',consumed_at=$4
-           WHERE project_id=$1 AND id=$2 AND approved_by=$3 AND status='approved'
-           RETURNING *`,
-          [project,id,actor,timestamp]
-        );
-        if(!result.rows[0])return null;
-        await audit(client,actor,project,"season.otio.conform.consumed",id,{consumedAt:timestamp});
-        return mapApproval(result.rows[0]);
       });
     },
 

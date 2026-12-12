@@ -52,6 +52,49 @@ CREATE POLICY season_otio_revisions_editor_insert
     AND executive_visuals_core.project_can_edit(project_id)
   );
 
+-- Approval consumption is valid only when the matching immutable conform
+-- revision has already been inserted in this same transaction.
+CREATE OR REPLACE FUNCTION executive_visuals_core.guard_season_otio_approval_transition()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, executive_visuals_core
+AS $$
+BEGIN
+  IF OLD.project_id IS DISTINCT FROM NEW.project_id
+    OR OLD.series_id IS DISTINCT FROM NEW.series_id
+    OR OLD.season_id IS DISTINCT FROM NEW.season_id
+    OR OLD.source_revision_token IS DISTINCT FROM NEW.source_revision_token
+    OR OLD.plan_fingerprint IS DISTINCT FROM NEW.plan_fingerprint
+    OR OLD.plan_snapshot IS DISTINCT FROM NEW.plan_snapshot
+    OR OLD.approved_action_ids IS DISTINCT FROM NEW.approved_action_ids
+    OR OLD.approved_by IS DISTINCT FROM NEW.approved_by
+    OR OLD.idempotency_key IS DISTINCT FROM NEW.idempotency_key
+    OR OLD.created_at IS DISTINCT FROM NEW.created_at THEN
+    RAISE EXCEPTION 'SEASON_OTIO_APPROVAL_IMMUTABLE' USING ERRCODE = '42501';
+  END IF;
+  IF OLD.status <> 'approved' OR NEW.status NOT IN ('consumed','revoked') THEN
+    RAISE EXCEPTION 'SEASON_OTIO_APPROVAL_TRANSITION_INVALID' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status = 'consumed' THEN
+    IF NEW.consumed_at IS NULL OR NEW.revoked_at IS NOT NULL THEN
+      RAISE EXCEPTION 'SEASON_OTIO_APPROVAL_CONSUMPTION_INVALID' USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM executive_visuals_core.season_otio_conform_revisions revision
+      WHERE revision.project_id = NEW.project_id
+        AND revision.approval_id = NEW.id
+        AND revision.applied_by = NEW.approved_by
+    ) THEN
+      RAISE EXCEPTION 'SEASON_OTIO_APPROVAL_REQUIRES_PERSISTED_REVISION' USING ERRCODE = '23514';
+    END IF;
+  END IF;
+  IF NEW.status = 'revoked' AND (NEW.revoked_at IS NULL OR NEW.consumed_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'SEASON_OTIO_APPROVAL_REVOCATION_INVALID' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION executive_visuals_core.prevent_season_otio_revision_mutation()
 RETURNS TRIGGER
 LANGUAGE plpgsql
