@@ -88,6 +88,27 @@ test("validates worker polling and recovery limits before starting", async () =>
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
 });
+test("worker process recovery limit matches the worker's maximum bounded batch",async()=>{
+ let runtimeCreated=false;
+ await assert.rejects(startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKER_RECOVERY_LIMIT:"101"},processRef:null,
+  createProviderAdapters(){return provider;},
+  async createRuntime(){runtimeCreated=true;return{};}
+ }),/NEON_WORKER_RECOVERY_LIMIT/);
+ assert.equal(runtimeCreated,false);
+ let received;
+ const worker=await startNeonStagingWorkerProcess({
+  env:{...baseEnv,NEON_WORKER_RECOVERY_LIMIT:"100"},processRef:null,
+  createProviderAdapters(){return provider;},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{workerReady:true,storage:{ready:true},branch:"executive-visuals-staging"};},
+   async startVideoWorker(){return{started:true};},async close(){}
+  };}
+ });
+ assert.equal(received.workerProcessOptions.recoveryLimit,100);
+ await worker.close();
+});
+
 
 test("starts a workflow-only worker with Supabase project authorization and workspace context",async()=>{
  const proc=processStub();let received,workflowStarted=0,videoStarted=0,providerCalls=0,closed=0;

@@ -25,7 +25,7 @@ export function createCloudVideoWorkerProcess({
     ["idlePollMs", idlePollMs, 10, 60_000],
     ["activePollMs", activePollMs, 10, 10_000],
     ["recoveryIntervalMs", recoveryIntervalMs, 1000, 86_400_000],
-    ["recoveryLimit", recoveryLimit, 1, 1000],
+    ["recoveryLimit", recoveryLimit, 1, 100],
     ["initialErrorBackoffMs", initialErrorBackoffMs, 10, 60_000],
     ["maxErrorBackoffMs", maxErrorBackoffMs, initialErrorBackoffMs, 300_000]
   ]) {

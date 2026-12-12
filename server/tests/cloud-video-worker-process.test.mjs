@@ -90,7 +90,8 @@ test("worker process backs off after a cycle error and sanitizes event codes", a
 test("worker process rejects unsafe polling and recovery bounds", () => {
   const worker = { async runCycle() {}, async recoverExpired() {} };
   assert.throws(() => createCloudVideoWorkerProcess({ worker, idlePollMs: 0 }), /idlePollMs/);
-  assert.throws(() => createCloudVideoWorkerProcess({ worker, recoveryLimit: 1001 }), /recoveryLimit/);
+  assert.doesNotThrow(() => createCloudVideoWorkerProcess({ worker, recoveryLimit: 100 }));
+  assert.throws(() => createCloudVideoWorkerProcess({ worker, recoveryLimit: 101 }), /recoveryLimit/);
   assert.throws(() => createCloudVideoWorkerProcess({ worker, maxErrorBackoffMs: 5 }), /maxErrorBackoffMs/);
 });
 

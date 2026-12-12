@@ -392,6 +392,17 @@ export function createNeonWorkflowWorker({
 
   return Object.freeze({
     runCycle,
-    async recoverExpired(limit=100){return queue.recover(limit);}
+    async recoverExpired(limit=100){
+      // Recovery is an operational batch, not an unbounded queue sweep. Keep each
+      // invocation small so stale-lease repair cannot monopolize the worker database.
+      if(!Number.isSafeInteger(limit)||limit<1||limit>100){
+        throw fail("Expired workflow recovery limit must be an integer between 1 and 100.","WORKFLOW_RECOVERY_LIMIT_INVALID");
+      }
+      const recovered=await queue.recover(limit);
+      if(!Number.isSafeInteger(recovered)||recovered<0||recovered>limit){
+        throw fail("Expired workflow recovery returned an invalid recovery count.","WORKFLOW_RECOVERY_RESULT_INVALID");
+      }
+      return recovered;
+    }
   });
 }
