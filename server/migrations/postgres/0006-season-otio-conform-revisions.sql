@@ -52,6 +52,43 @@ CREATE POLICY season_otio_revisions_editor_insert
     AND executive_visuals_core.project_can_edit(project_id)
   );
 
+-- A revision row must be bound to the complete immutable approval record.
+-- This prevents a project editor from inserting a fabricated row that merely
+-- reuses an approval ID and approver identity to satisfy the consume trigger.
+CREATE OR REPLACE FUNCTION executive_visuals_core.guard_season_otio_revision_approval_binding()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, executive_visuals_core
+AS $$
+DECLARE
+  approved executive_visuals_core.season_otio_conform_approvals%ROWTYPE;
+BEGIN
+  SELECT * INTO approved
+  FROM executive_visuals_core.season_otio_conform_approvals
+  WHERE project_id = NEW.project_id AND id = NEW.approval_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR approved.status <> 'approved'
+    OR NEW.series_id IS DISTINCT FROM approved.series_id
+    OR NEW.season_id IS DISTINCT FROM approved.season_id
+    OR NEW.source_revision_token IS DISTINCT FROM approved.source_revision_token
+    OR NEW.plan_fingerprint IS DISTINCT FROM approved.plan_fingerprint
+    OR NEW.applied_by IS DISTINCT FROM approved.approved_by
+    OR NEW.otio_snapshot #>> '{metadata,executive_visuals,lastConform,approvalId}' IS DISTINCT FROM approved.id
+    OR NEW.otio_snapshot #>> '{metadata,executive_visuals,lastConform,approvedBy}' IS DISTINCT FROM approved.approved_by
+    OR NEW.otio_snapshot #>> '{metadata,executive_visuals,lastConform,sourceRevisionToken}' IS DISTINCT FROM approved.source_revision_token
+    OR NEW.otio_snapshot #> '{metadata,executive_visuals,lastConform,actionIds}' IS DISTINCT FROM approved.approved_action_ids
+    OR NEW.otio_snapshot #> '{metadata,executive_visuals,lastConform,persisted}' IS DISTINCT FROM 'true'::jsonb THEN
+    RAISE EXCEPTION 'SEASON_OTIO_REVISION_APPROVAL_BINDING_MISMATCH' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS season_otio_revision_approval_binding ON executive_visuals_core.season_otio_conform_revisions;
+CREATE TRIGGER season_otio_revision_approval_binding
+  BEFORE INSERT ON executive_visuals_core.season_otio_conform_revisions
+  FOR EACH ROW EXECUTE FUNCTION executive_visuals_core.guard_season_otio_revision_approval_binding();
+
 -- Approval consumption is valid only when the matching immutable conform
 -- revision has already been inserted in this same transaction.
 CREATE OR REPLACE FUNCTION executive_visuals_core.guard_season_otio_approval_transition()

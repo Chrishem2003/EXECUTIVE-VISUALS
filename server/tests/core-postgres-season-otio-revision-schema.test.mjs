@@ -28,6 +28,18 @@ test("approval consumption trigger requires a matching immutable revision in the
  assert.match(migration,/revision\.applied_by = NEW\.approved_by/);
 });
 
+test("OTIO revision inserts must match the complete immutable approval snapshot",()=>{
+ assert.ok(migration.split("AS "+String.fromCharCode(36,36)).length-1>=3,"every PL/pgSQL trigger function must use valid dollar quoting");
+ assert.match(migration,/guard_season_otio_revision_approval_binding/);
+ assert.match(migration,/SEASON_OTIO_REVISION_APPROVAL_BINDING_MISMATCH/);
+ assert.match(migration,/NEW\.series_id IS DISTINCT FROM approved\.series_id/);
+ assert.match(migration,/NEW\.season_id IS DISTINCT FROM approved\.season_id/);
+ assert.match(migration,/NEW\.source_revision_token IS DISTINCT FROM approved\.source_revision_token/);
+ assert.match(migration,/NEW\.plan_fingerprint IS DISTINCT FROM approved\.plan_fingerprint/);
+ assert.match(migration,/NEW\.otio_snapshot #> '\{metadata,executive_visuals,lastConform,actionIds\}' IS DISTINCT FROM approved\.approved_action_ids/);
+ assert.match(migration,/BEFORE INSERT ON executive_visuals_core\.season_otio_conform_revisions/);
+});
+
 test("OTIO conform revision migration is additive and does not alter application cutover settings",()=>{
  assert.doesNotMatch(migration,/DROP TABLE|TRUNCATE|UPDATE executive_visuals_core\.projects/i);
  assert.doesNotMatch(migration,/ALTER SYSTEM|CREATE EXTENSION/i);
