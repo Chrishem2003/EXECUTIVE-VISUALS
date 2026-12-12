@@ -303,6 +303,63 @@ test("composes durable workflow application with independent project read, write
  await runtime.close();
 });
 
+test("wires reviewer cancellation authorization through the composed Neon runtime without granting editor writes",async()=>{
+ const ownerId="123e4567-e89b-42d3-a456-426614174000";
+ const reviewerId="223e4567-e89b-42d3-a456-426614174000";
+ const projectId="323e4567-e89b-42d3-a456-426614174000";
+ const workflowId="423e4567-e89b-42d3-a456-426614174000";
+ const runId="523e4567-e89b-42d3-a456-426614174000";
+ const jobId="623e4567-e89b-42d3-a456-426614174000";
+ const queries=[],authorization=[],audits=[];
+ const pool={async query(sql,values=[]){
+  queries.push({sql,values});
+  if(sql.includes("get_workflow_execution_scope_v1")){
+   return{rows:[{scope:{id:runId,workflowId,ownerId,projectId,status:"running"}}]};
+  }
+  if(sql.includes("cancel_workflow_execution_v1")){
+   return{rows:[{run_id:runId,job_id:jobId,status:"cancellation_requested",
+    cancellation_requested:true,replayed:false,reason:"cancellation_requested"}]};
+  }
+  return{rows:[]};
+ },async end(){}};
+ const runtime=await createNeonStagingRuntime({env,pool,
+  workflowAuthorizeProjectWrite:async input=>{authorization.push(["write",input]);return false;},
+  workflowAuthorizeProjectApproval:async input=>{authorization.push(["review",input]);return true;},
+  workflowAudit:async(...args)=>audits.push(args)
+ });
+ const result=await runtime.workflowExecutionApplication.cancel({
+  runId,actorId:reviewerId,cancellationKey:"reviewer-runtime-500"
+ });
+ assert.equal(result.status,202);
+ assert.equal(result.body.status,"cancellation_requested");
+ assert.deepEqual(authorization,[["review",{actorId:reviewerId,projectId}]]);
+ assert.equal(queries.length,2);
+ assert.ok(queries[0].sql.includes("get_workflow_execution_scope_v1"));
+ assert.ok(queries[1].sql.includes("cancel_workflow_execution_v1"));
+ assert.equal(audits.length,1);
+ await runtime.close();
+
+ const deniedQueries=[],deniedAuthorization=[];
+ const deniedPool={async query(sql,values=[]){
+  deniedQueries.push({sql,values});
+  if(sql.includes("get_workflow_execution_scope_v1")){
+   return{rows:[{scope:{id:runId,workflowId,ownerId,projectId,status:"running"}}]};
+  }
+  return{rows:[]};
+ },async end(){}};
+ const deniedRuntime=await createNeonStagingRuntime({env,pool:deniedPool,
+  workflowAuthorizeProjectWrite:async input=>{deniedAuthorization.push(["write",input]);return false;},
+  workflowAuthorizeProjectApproval:async input=>{deniedAuthorization.push(["review",input]);return false;}
+ });
+ const denied=await deniedRuntime.workflowExecutionApplication.cancel({
+  runId,actorId:reviewerId,cancellationKey:"reviewer-runtime-denied"
+ });
+ assert.equal(denied.status,404);
+ assert.deepEqual(deniedAuthorization,[["review",{actorId:reviewerId,projectId}]]);
+ assert.equal(deniedQueries.length,1,"unauthorized reviewer must not reach the durable cancellation RPC");
+ await deniedRuntime.close();
+});
+
 test("composes workflow worker independently from legacy video worker adapters and keeps dispatch gated",async()=>{
  const workerEnv={...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
