@@ -28,10 +28,10 @@ Prices and product features below were checked against official vendor pages on 
 | Runway | Pro | $28/month billed annually; $35 monthly |
 | Runway | Max | $76/month billed annually; $95 monthly |
 | Runway | Team | $55/seat/month annual equivalent; $69 monthly; 2-seat minimum |
-| Higgsfield | Basic | $9/month billed yearly |
-| Higgsfield | Plus | $29/month billed yearly |
-| Higgsfield | Ultra | $59/month billed yearly |
-| Higgsfield | Team | $45/seat/month billed yearly; two-seat starting configuration |
+| Higgsfield | Starter | $19/month billed yearly; 270 credits/month |
+| Higgsfield | Plus | $45/month annual equivalent; 1,200 credits/month (regular monthly price $59) |
+| Higgsfield | Ultra | $90/month annual equivalent; 3,000 credits/month (regular monthly price $129) |
+| Higgsfield | Team | $65/seat/month billed yearly; two-seat starting configuration (monthly price $79/seat) |
 
 ### What the competitor packaging actually sells
 
@@ -53,10 +53,14 @@ Runway's page currently equates the annual Standard, Pro, and Max credit allowan
 4. Publish per-model credit estimates and settings before submission. Never claim that a credit on Executive Visuals equals a competitor credit.
 5. Consider a managed campaign package for agencies alongside subscriptions; it monetizes the outcome and can be priced against actual scope and delivery cost.
 
+Higgsfield's current official pricing page also shows that subscription credits reset each billing cycle; annual plans refresh credits every 30 days. Its help centre says unused subscription credits do not roll over, while purchased credit packs expire after 90 days. Team packaging includes a shared workspace/credit pool, admin spend controls, SSO, delegated top-ups and analytics. These plan features and limits change, so re-check them immediately before publishing competitor comparisons.
+
 Official references:
 - Runway pricing and model credit examples: https://runway.com/pricing
 - Runway plan guidance: https://help.runwayml.com/hc/en-us/articles/21664961171475-Which-plan-is-right-for-me
-- Higgsfield plans: https://higgsfield.ai/ai-video
+- Higgsfield pricing: https://higgsfield.ai/pricing
+- Higgsfield team plan: https://higgsfield.ai/team-plan
+- Higgsfield credit rules: https://higgsfield.ai/creator-hub/help-center/credits/how-credits-work
 
 Avoid claiming that credits or generations are directly comparable between vendors: model mix, resolution, duration, concurrency, rollover, storage, team seats, and promotional allowances differ.
 ## 3. Proposed Executive Visuals offer architecture
@@ -170,7 +174,28 @@ The pilot should test whether customers will pay for completed campaign workflow
 - Test small paid campaigns only after landing-page conversion and customer contribution are measured.
 - Expand model access and advertising spend only when cohort retention and contribution margin support it.
 
-For Uganda and regional customers, validate local payment methods, settlement timing, currency display, taxes, refunds, and customer support before advertising local checkout as available. Pesapal and other local payment options must be verified in the actual business account and staging sandbox; do not assume a provider is ready because an integration exists in code.
+### Uganda seller payouts and local checkout
+
+The payment choice must be evaluated from the seller's ability to collect and actually receive funds, not just from whether an API accepts a card.
+
+**Paddle (global subscription Merchant of Record candidate):**
+- Paddle's current unsupported-supplier-country list does not list Uganda. This is an eligibility signal, not a guarantee of approval; the seller, domain, business model and payout details still undergo Paddle review.
+- Payouts are monthly. The minimum payout threshold is USD 100 (or GBP/EUR equivalent); Paddle sends payouts by the 15th after the monthly balance is processed, and banks may take up to three working days after dispatch.
+- Paddle lists bank/wire transfer and Payoneer as payout methods. UGX is not among its supported payout currencies, so verify the actual USD/other supported-currency receiving route, bank conversion, intermediary fees and Payoneer eligibility before relying on Paddle for revenue collection.
+
+**Pesapal Uganda (local checkout candidate):**
+- Its Uganda business page advertises collection in UGX and USD, with cards, bank transfer and mobile money.
+- Pesapal says business onboarding requires a business account, API integration, merchant agreement and supporting documents. Its Uganda FAQ says settlement is to a bank account in the country of business registration and may take up to 72 working hours (three working days).
+- Obtain the actual merchant fee schedule and written confirmation of recurring/subscription support, refund handling and settlement details for the approved merchant account. Do not infer recurring billing support from one-off checkout support.
+
+**Launch rule:** keep both integrations in sandbox until Paddle confirms the seller and payout route for the actual Uganda business/bank details, Pesapal approves the merchant account and fees, and signed webhook, duplicate-event, refund and entitlement tests pass. Do not enable live checkout or advertise a payment method before those checks.
+
+Official references:
+- Paddle supported seller countries: https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle
+- Paddle payout schedule and threshold: https://www.paddle.com/help/manage/get-paid/when-and-how-do-i-get-paid
+- Paddle supported payout currencies: https://www.paddle.com/help/manage/get-paid/can-i-be-paid-in-my-local-currency
+- Pesapal Uganda business payments: https://www.pesapal.com/ug/business
+- Pesapal Uganda business FAQ: https://www.pesapal.com/ug/business/faqs
 
 ## 7. Launch funnel and operating metrics
 
