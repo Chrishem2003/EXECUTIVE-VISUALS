@@ -16,7 +16,7 @@ await writeFile(join(webDir,"index.html"),"<!doctype html><html><body>test</body
 const pricing=[{
  provider:"runway",model:"seedance2_5",currency:"USD",
  sourceUrl:"https://pricing.example.test/runway",
- observedAt:"2026-11-27T00:00:00.000Z",expiresAt:"2026-12-05T00:00:00.000Z",
+ observedAt:new Date(Date.now()-60_000).toISOString(),expiresAt:new Date(Date.now()+24*60*60*1000).toISOString(),
  ratesPerSecond:{"720p":0.12},billingIncrementSeconds:1
 }];
 const child=spawn(process.execPath,["server/index.mjs"],{
