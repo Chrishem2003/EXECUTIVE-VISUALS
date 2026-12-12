@@ -488,8 +488,8 @@ test("HappyWan text-to-video maps exact resolution ratios, native audio and type
  assert.deepEqual(payload,{
   model:"happywan",ratio:"1920:1080",promptText:"A lighthouse at dusk",duration:45,audio:false,
   references:[{uri:"https://assets.example.test/character.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4",durationSeconds:8}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3",durationSeconds:6}]
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
  });
  const prime=buildRunwayVideoPayload({model:"happywan_prime",prompt:"A lighthouse at dusk",durationSeconds:5,aspectRatio:"9:16",resolution:"480p"});
  assert.equal(prime.ratio,"480:854");
