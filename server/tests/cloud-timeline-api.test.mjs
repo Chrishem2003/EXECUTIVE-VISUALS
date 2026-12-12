@@ -1295,7 +1295,7 @@ test("HappyWan Video Studio quote and approval bind server-probed 40-second edit
   mode:"edit",sourceVideoAssetId,rightsConfirmed:true,resolution:"720p",aspectRatio:"16:9",audio:true}};
  const values={prompt:"Transform the source clip into a cinematic night scene"};
  const requestId="happywan-edit-40s-quote";
- const quote=await f.api.handle({method:"POST",path:"/api/cloud/workflows/video/quote",ownerId,body:{projectId,requestId,node,values}});
+ const quote=await f.api.handle({method:"POST",path:"/api/cloud/workflows/video/quote",ownerId:owner,body:{projectId:project,requestId,node,values}});
  assert.equal(quote.status,200,JSON.stringify(quote.body));
  assert.equal(quote.body.quote.model,"happywan");
  assert.equal(quote.body.quote.operation,"video-to-video");
@@ -1303,8 +1303,8 @@ test("HappyWan Video Studio quote and approval bind server-probed 40-second edit
  assert.equal(quote.body.quote.estimatedAmount,8);
  assert.equal(quote.body.quote.pricingSource,"runway_happywan_published_rate_card");
  assert.equal(f.storedQuote.request_hash,quote.body.quote.requestHash);
- const approved=await f.api.handle({method:"POST",path:"/api/cloud/workflows/video/approve",ownerId,
-  body:{projectId,requestId,quoteId:quote.body.quote.id,node,values,confirmed:true,approvedMaxAmount:8}});
+ const approved=await f.api.handle({method:"POST",path:"/api/cloud/workflows/video/approve",ownerId:owner,
+  body:{projectId:project,requestId,quoteId:quote.body.quote.id,node,values,confirmed:true,approvedMaxAmount:8}});
  assert.equal(approved.status,202,JSON.stringify(approved.body));
  const approvalCall=f.calls.find(call=>call[0]==="fetch"&&call[1].endsWith("/rpc/approve_and_enqueue_video_workflow"));
  const approvalArgs=JSON.parse(approvalCall[2].body);
