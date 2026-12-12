@@ -13,6 +13,7 @@ import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
 import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
+import { createNeonDubbingWebhookRuntime } from "./neon-dubbing-webhook-runtime.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -35,7 +36,11 @@ export async function createNeonStagingRuntime({
   workerProcessOptions = {},
   workflowNodeExecutor = null,
   createWorkflowNodeExecutor = null,
-  workflowWorkerProcessOptions = {}
+  workflowWorkerProcessOptions = {},
+  createDubbingWebhookAudioAdapter = null,
+  dubbingWebhookWorkerId = null,
+  dubbingWebhookWorkerProcessOptions = {},
+  fetchImpl = globalThis.fetch
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -119,10 +124,30 @@ export async function createNeonStagingRuntime({
     const workflowWorkerProcess = workflowWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
       : null;
+
+    const dubbingWebhookWorkerRequested = env.ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED === "true";
+    if (dubbingWebhookWorkerRequested && typeof createDubbingWebhookAudioAdapter !== "function") {
+      throw new Error("ElevenLabs dubbing webhook worker requires an explicit governed audio-adapter composition; no webhook jobs will be claimed.");
+    }
+    const resolvedDubbingWebhookWorkerId = dubbingWebhookWorkerId || (typeof workerId === "string" ? workerId + "-dubbing" : null);
+    let dubbingWebhookRuntime = null;
+    if (dubbingWebhookWorkerRequested) {
+      if (typeof resolvedDubbingWebhookWorkerId !== "string" || !resolvedDubbingWebhookWorkerId.trim() || resolvedDubbingWebhookWorkerId.length > 128) {
+        throw new Error("ElevenLabs dubbing webhook worker requires a bounded dedicated worker identity.");
+      }
+      const audioAdapter = await createDubbingWebhookAudioAdapter({
+        env, pool, storage, financials, customerCredits: financials,
+        batch178Repositories, workerId: resolvedDubbingWebhookWorkerId, fetchImpl
+      });
+      dubbingWebhookRuntime = createNeonDubbingWebhookRuntime({
+        pool, workerId: resolvedDubbingWebhookWorkerId, audioAdapter,
+        processOptions: dubbingWebhookWorkerProcessOptions
+      });
+    }
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, dubbingWebhookStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -130,7 +155,8 @@ export async function createNeonStagingRuntime({
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
-        workflowAssets.checkReadiness()
+        workflowAssets.checkReadiness(),
+        dubbingWebhookRuntime ? dubbingWebhookRuntime.checkReadiness() : Promise.resolve(null)
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -173,6 +199,17 @@ export async function createNeonStagingRuntime({
           assets: workflowAssetStatus
         }),
         storage: storageStatus,
+        dubbingWebhookWorker: dubbingWebhookStatus ? Object.freeze({
+          ...dubbingWebhookStatus,
+          ready: dubbingWebhookStatus.ready === true && batch178Status?.ready === true &&
+            financialStatus.ready === true && storageStatus?.ready === true,
+          checks: Object.freeze({
+            ...(dubbingWebhookStatus.checks || {}),
+            taskPersistence: batch178Status?.ready === true,
+            financials: financialStatus.ready === true,
+            privateStorage: storageStatus?.ready === true
+          })
+        }) : Object.freeze({ configured: false, ready: false, process: { running: false } }),
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -192,6 +229,14 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowWorker,
+      dubbingWebhookWorker: dubbingWebhookRuntime ? Object.freeze({
+        workerId: dubbingWebhookRuntime.workerId,
+        status: () => dubbingWebhookRuntime.status(),
+        async checkReadiness() {
+          const readiness = await checkReadiness();
+          return readiness.dubbingWebhookWorker;
+        }
+      }) : null,
       videoApprovals,
       batch178Repositories,
       customerCredits: financials,
@@ -224,11 +269,28 @@ export async function createNeonStagingRuntime({
         if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowWorkerProcess.stop();
       },
+      async startDubbingWebhookWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!dubbingWebhookRuntime) throw new Error("Neon dubbing webhook worker is not configured.");
+        const readiness = await checkReadiness();
+        if (readiness.dubbingWebhookWorker?.ready !== true ||
+            readiness.batch178Persistence?.ready !== true ||
+            readiness.financials?.ready !== true ||
+            readiness.storage?.ready !== true) {
+          throw new Error("Neon dubbing webhook worker cannot start until its inbox, task lease schema, financial ledger and private storage all pass readiness.");
+        }
+        return dubbingWebhookRuntime.start();
+      },
+      async stopDubbingWebhookWorker() {
+        if (!dubbingWebhookRuntime) return Object.freeze({ stopped: true, configured: false });
+        return dubbingWebhookRuntime.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
+        if (dubbingWebhookRuntime) await dubbingWebhookRuntime.close();
         if (typeof pool.end === "function") await pool.end();
       }
     });

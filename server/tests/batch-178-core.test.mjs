@@ -188,11 +188,11 @@ test("Neon Batch 178 repository exposes forced-RLS readiness and atomic dubbing 
  const pool={
   query:async()=>({rows:[{audio:true,localization:true,vectors:true,
    audio_forced_rls:true,localization_forced_rls:true,vectors_forced_rls:true,
-   audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true}]}),
+   audio_owner_policy:true,localization_owner_policy:true,vectors_owner_policy:true,audio_completion_claim:true,audio_completion_lease:true,audio_completion_checkpoint:true,audio_api_schema_usage:true,audio_worker_schema_usage:true}]}),
   connect:async()=>({query:async(sql)=>{
    if(String(sql).startsWith("UPDATE executive_visuals.provider_audio_submissions")){
     if(completionClaimed)return {rowCount:0,rows:[]};
-    completionClaimed=true;return {rowCount:1,rows:[{id:"audio-task-1"}]};
+    completionClaimed=true;return {rowCount:1,rows:[{id:"audio-task-1",completion_checkpoint:"none",output_asset_id:null,completion_attempt_count:1}]};
    }
    return {rowCount:0,rows:[]};
   },release(){}})
@@ -200,14 +200,16 @@ test("Neon Batch 178 repository exposes forced-RLS readiness and atomic dubbing 
  const repositories=createNeonBatch178Repositories({pool});
  const status=await repositories.checkReadiness();
  assert.equal(status.backend,"neon-postgres");assert.equal(status.branch,"executive-visuals-staging");assert.equal(status.ready,true);
- assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId,projectId:"provider-project",languageId:"language-1"}),{claimed:true,reason:null});
- assert.deepEqual(await repositories.audio.claimDubbingCompletion({ownerId,projectId:"provider-project",languageId:"language-1"}),{claimed:false,reason:"already_claimed_or_terminal"});
+ const first=await repositories.audio.claimDubbingCompletion({ownerId,projectId:"provider-project",languageId:"language-1",workerId:"batch178-test-worker",leaseSeconds:90});
+ assert.equal(first.claimed,true);assert.equal(first.attemptCount,1);assert.match(first.claimToken,/^[0-9a-f-]{36}$/i);
+ const replay=await repositories.audio.claimDubbingCompletion({ownerId,projectId:"provider-project",languageId:"language-1",workerId:"batch178-test-worker-2",leaseSeconds:90});
+ assert.equal(replay.claimed,false);
 });
 
 test("ElevenLabs dubbing completion is atomically claimed, privately ingested and settled once",async()=>{
  const ownerId="423e4567-e89b-42d3-a456-426614174000",projectScopeId="523e4567-e89b-42d3-a456-426614174000";
  let task={provider:"elevenlabs",ownerId,projectScopeId,reservationId:"reservation-1",state:"submitted",sourceAssetId:"623e4567-e89b-42d3-a456-426614174000",requestHash:"f".repeat(64),sourceAudioSeconds:30};
- let claimCount=0,downloadCount=0,settlementCount=0,assetCount=0;
+ let claimCount=0,downloadCount=0,settlementCount=0,assetCount=0,checkpointCount=0;
  const adapter=createElevenLabsAudioAdapter({
   apiKey:"test-key",enabled:true,allowRemote:true,
   rateCards:{"dubbing.create":{"dubbing_v2":{version:"eleven-dub-v1",sourceUrl:"https://elevenlabs.io/pricing"}}},
@@ -217,18 +219,20 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
   resolveVoice:async()=>({authorized:true,consentVerified:true}),
   ingestPrivateAudio:async({bytes})=>{assetCount++;assert.equal(bytes.byteLength,4);return {assetId:"private-audio-1"};},
   getDubbingTask:async()=>({...task}),
-  claimDubbingCompletion:async()=>{claimCount++;if(task.state!=="submitted")return {claimed:false};task.state="processing";return {claimed:true};},
+  claimDubbingCompletion:async()=>{claimCount++;if(task.state!=="submitted")return {claimed:false};task.state="processing";return {claimed:true,claimToken:"623e4567-e89b-42d3-a456-426614174000",attemptCount:1,checkpoint:"none",outputAssetId:null};},
+  renewDubbingCompletion:async()=>true,
+  checkpointDubbingOutput:async({assetId})=>{checkpointCount++;task={...task,outputAssetId:assetId,completionCheckpoint:"output_ingested"};return {assetId};},
   markDubbingState:async({state,assetId})=>{task={...task,state,outputAssetId:assetId||task.outputAssetId};return task;},
   fetchImpl:async(url)=>{
    if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};}
    return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language/lang-1")
     ?{status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.wav"}}
-    :{status:"completed"}};
+    :{status:"ready"}};
   }
  });
- const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId});
+ const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId,workerId:"batch178-test-worker"});
  assert.equal(first.status,"completed");assert.equal(first.assetId,"private-audio-1");
- const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId});
+ const replay=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId,workerId:"batch178-test-worker"});
  assert.equal(replay.replayed,true);assert.equal(replay.assetId,"private-audio-1");
- assert.equal(claimCount,1);assert.equal(downloadCount,1);assert.equal(assetCount,1);assert.equal(settlementCount,1);
+ assert.equal(claimCount,1);assert.equal(downloadCount,1);assert.equal(assetCount,1);assert.equal(checkpointCount,1);assert.equal(settlementCount,1);
 });

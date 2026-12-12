@@ -1310,6 +1310,15 @@ body{
 .timeline-effect-stack{grid-column:1/-1;margin:10px 0 2px;padding:14px;border:1px solid rgba(167,139,250,.32);border-radius:9px;background:rgba(124,58,237,.07)}
 .timeline-effect-stack .eyebrow{color:#c4b5fd}
 .timeline-effect-stack p{margin:0 0 10px;font-size:11px;line-height:1.6}
+.moment-edit-controls{grid-column:1/-1;padding:12px;border:1px solid rgba(196,181,253,.24);border-radius:8px;background:rgba(124,58,237,.05)}
+.moment-edit-controls p{margin:0 0 8px;font-size:11px;line-height:1.55}
+.timeline-effect-layer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;margin:7px 0;border:1px solid rgba(196,181,253,.2);border-radius:7px;background:rgba(10,15,24,.55)}
+.timeline-effect-layer>div:first-child{display:grid;gap:3px;min-width:0}
+.timeline-effect-layer b{font-size:11px;color:var(--text)}
+.timeline-effect-layer small{font-size:9px;color:var(--muted,#667085)}
+.timeline-effect-layer-actions{display:flex;gap:6px;flex-wrap:wrap}
+.timeline-effect-layer-actions button{margin:0;padding:6px 8px;font-size:9px}
+@media(max-width:520px){.timeline-effect-layer{align-items:flex-start;flex-direction:column}.timeline-effect-layer-actions{width:100%}.timeline-effect-layer-actions button{flex:1}}
 .timeline-toolbar button:disabled{opacity:.38;cursor:not-allowed;transform:none}
 
 /* Restricted administrator operations console */

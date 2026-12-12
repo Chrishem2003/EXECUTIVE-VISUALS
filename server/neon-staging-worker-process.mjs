@@ -29,6 +29,7 @@ export async function startNeonStagingWorkerProcess({
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
   createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
+  createDubbingWebhookAudioAdapter = null,
   createRuntime = createNeonStagingRuntime
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
@@ -36,6 +37,9 @@ export async function startNeonStagingWorkerProcess({
   }
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging worker requires the explicitly enabled staging runtime.");
+  }
+  if (env.ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED === "true" && typeof createDubbingWebhookAudioAdapter !== "function") {
+    throw new Error("ElevenLabs dubbing webhook worker requires a governed audio-adapter composition; it will not claim inbox events without one.");
   }
 
   const workerCredentials = {
@@ -111,6 +115,8 @@ export async function startNeonStagingWorkerProcess({
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
+      createDubbingWebhookAudioAdapter,
+      dubbingWebhookWorkerId: workerId + "-dubbing",
       workerProcessOptions: {
         idlePollMs: boundedInteger(env.NEON_WORKER_IDLE_POLL_MS, 1500, 10, 60000, "NEON_WORKER_IDLE_POLL_MS"),
         activePollMs: boundedInteger(env.NEON_WORKER_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_WORKER_ACTIVE_POLL_MS"),
@@ -137,6 +143,17 @@ export async function startNeonStagingWorkerProcess({
       }
     }
 
+    let dubbingWebhookStarted = null;
+    if (env.ELEVENLABS_DUBBING_WEBHOOK_WORKER_ENABLED === "true") {
+      if (readiness.dubbingWebhookWorker?.ready !== true || typeof runtime.startDubbingWebhookWorker !== "function") {
+        throw new Error("Neon dubbing webhook worker startup blocked: inbox, tenant targets and governed audio adapter are not ready.");
+      }
+      dubbingWebhookStarted = await runtime.startDubbingWebhookWorker();
+      if (dubbingWebhookStarted?.started !== true && dubbingWebhookStarted?.reason !== "already_running") {
+        throw new Error("Neon dubbing webhook worker process did not confirm startup.");
+      }
+    }
+
     const close = () => {
       if (shutdownPromise) return shutdownPromise;
       closed = true;
@@ -160,7 +177,8 @@ export async function startNeonStagingWorkerProcess({
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
       workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
-      workflowWorker: workflowStarted ? "started" : "disabled"
+      workflowWorker: workflowStarted ? "started" : "disabled",
+      dubbingWebhookWorker: dubbingWebhookStarted ? "started" : "disabled"
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {
