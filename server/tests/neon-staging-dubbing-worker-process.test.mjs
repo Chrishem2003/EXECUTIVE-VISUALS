@@ -24,7 +24,7 @@ const provider = {
   storage: { async checkReadiness() { return { ready: true }; } },
   authorizeJob: async () => true
 };
-const audioAdapter = { provider: "elevenlabs", async completeDubbing() { return { status: "completed" }; } };
+const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed" }; } };
 
 test("dubbing worker requires an explicit governed adapter factory before any provider setup", async () => {
   let providerCalls = 0;

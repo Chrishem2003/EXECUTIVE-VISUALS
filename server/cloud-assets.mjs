@@ -8,7 +8,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const EXTENSIONS = new Map([
   ["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["image/gif","gif"],
   ["video/mp4","mp4"],["video/webm","webm"],["video/quicktime","mov"],["video/x-matroska","mkv"],
-  ["audio/mpeg","mp3"],["audio/wav","wav"],["audio/x-wav","wav"],["audio/mp4","m4a"],["audio/ogg","ogg"],
+  ["audio/mpeg","mp3"],["audio/wav","wav"],["audio/x-wav","wav"],["audio/mp4","m4a"],["audio/aac","aac"],["audio/ogg","ogg"],["audio/flac","flac"],
   ["application/pdf","pdf"],["text/plain","txt"],["text/vtt","vtt"],["application/json","json"]
 ]);
 
@@ -24,6 +24,12 @@ function canonicalJson(value) {
   if(Array.isArray(value))return "["+value.map(canonicalJson).join(",")+"]";
   if(value!==null&&typeof value==="object")return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+canonicalJson(value[key])).join(",")+"}";
   return JSON.stringify(value);
+}
+function idempotentAssetUuid(ownerId,projectId,key) {
+  const digest=createHash("sha256").update("executive-visuals-private-asset-v1\0"+ownerId+"\0"+(projectId||"")+"\0"+key).digest("hex").slice(0,32).split("");
+  digest[12]="5";digest[16]="89ab"[parseInt(digest[16],16)%4];
+  const hex=digest.join("");
+  return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
 }
 function safeName(value) {
   const name=String(value||"upload").normalize("NFKC").replace(/[\\/\u0000-\u001f\u007f]/g,"_").replace(/[^\p{L}\p{N}._() -]/gu,"_").trim().slice(0,180);
@@ -117,36 +123,77 @@ export function createCloudAssetRepository({
     throw error;
   }
 
-  return Object.freeze({
-    async create({ownerId,projectId=null,originalName,mediaType,bytes,derivativeOf=null,metadata={}}) {
-      ownerId=validUuid(ownerId,"owner ID");
-      if(projectId!==null&&projectId!==undefined&&projectId!=="") projectId=validUuid(projectId,"project ID"); else projectId=null;
-      if(derivativeOf!==null&&derivativeOf!==undefined) derivativeOf=validUuid(derivativeOf,"derivative ID"); else derivativeOf=null;
-      if(!EXTENSIONS.has(mediaType)) throw new Error("Unsupported cloud asset media type.");
-      if(!(bytes instanceof Uint8Array)||bytes.byteLength<1) throw new Error("Cloud asset bytes must be a non-empty Uint8Array.");
-      if(!plainObject(metadata)) throw new Error("Cloud asset metadata must be a JSON object.");
-      if(JSON.stringify(metadata).length>16000) throw new Error("Cloud asset metadata exceeds the 16 KB limit.");
+  async function createAsset({assetId=null,ownerId,projectId=null,originalName,mediaType,bytes,derivativeOf=null,metadata={}}) {
+    ownerId=validUuid(ownerId,"owner ID");
+    if(projectId!==null&&projectId!==undefined&&projectId!=="")projectId=validUuid(projectId,"project ID");else projectId=null;
+    if(derivativeOf!==null&&derivativeOf!==undefined)derivativeOf=validUuid(derivativeOf,"derivative ID");else derivativeOf=null;
+    if(assetId!==null)assetId=validUuid(assetId,"asset ID");
+    if(!EXTENSIONS.has(mediaType))throw new Error("Unsupported cloud asset media type.");
+    if(!(bytes instanceof Uint8Array)||bytes.byteLength<1)throw new Error("Cloud asset bytes must be a non-empty Uint8Array.");
+    if(!plainObject(metadata))throw new Error("Cloud asset metadata must be a JSON object.");
+    if(JSON.stringify(metadata).length>16000)throw new Error("Cloud asset metadata exceeds the 16 KB limit.");
+    await allowed(ownerId,projectId,"write");
+    const id=assetId||randomUUID(),name=safeName(originalName),sha256=createHash("sha256").update(bytes).digest("hex");
+    const objectPath=buildCloudAssetObjectPath({ownerId,projectId,assetId:id,filename:"original."+EXTENSIONS.get(mediaType)});
+    let uploaded;
+    try{uploaded=await storage.upload(objectPath,bytes,mediaType);}
+    catch(error){return compensateUpload(objectPath,error);}
+    if(uploaded?.bucket!=="executive-visuals-media"||uploaded?.path!==objectPath||uploaded?.size!==bytes.byteLength){
+      const error=new Error("Cloud storage returned an unexpected upload receipt.");error.code="CLOUD_STORAGE_UPLOAD_RECEIPT_INVALID";
+      return compensateUpload(objectPath,error);
+    }
+    try{
+      const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at",{
+        method:"POST",prefer:"return=representation",
+        body:{id,owner_id:ownerId,project_id:projectId,original_name:name,media_type:mediaType,byte_size:bytes.byteLength,sha256,storage_bucket:uploaded.bucket,object_path:objectPath,derivative_of:derivativeOf,metadata}
+      });
+      if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==id||rows[0].owner_id!==ownerId||rows[0].project_id!==projectId||rows[0].object_path!==objectPath||rows[0].storage_bucket!=="executive-visuals-media"||Number(rows[0].byte_size)!==bytes.byteLength||rows[0].sha256!==sha256)throw new Error("Cloud asset metadata insert did not return the expected record.");
+      return publicAsset(rows[0]);
+    }catch(error){
+      // An idempotent retry may find the same deterministic asset inserted by
+      // the first attempt after its upload succeeded. Never delete that winner.
+      if(assetId){
+        try{
+          const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at,deleted_at&id=eq."+encodeURIComponent(id)+"&limit=1");
+          const existing=Array.isArray(rows)?rows[0]:null;
+          if(existing&&existing.id===id&&existing.owner_id===ownerId&&(existing.project_id||null)===projectId&&
+             existing.original_name===name&&existing.media_type===mediaType&&Number(existing.byte_size)===bytes.byteLength&&
+             existing.sha256===sha256&&existing.storage_bucket==="executive-visuals-media"&&existing.object_path===objectPath&&
+             existing.derivative_of===(derivativeOf||null)&&!existing.deleted_at&&
+             canonicalJson(existing.metadata||{})===canonicalJson(metadata))return publicAsset(existing);
+        }catch{}
+      }
+      return compensateUpload(objectPath,error);
+    }
+  }
+  async function createIdempotentAsset({ownerId,projectId=null,originalName,mediaType,bytes,idempotencyKey,derivativeOf=null,metadata={}}={}) {
+    ownerId=validUuid(ownerId,"owner ID");
+    if(projectId!==null&&projectId!==undefined&&projectId!=="")projectId=validUuid(projectId,"project ID");else projectId=null;
+    if(typeof idempotencyKey!=="string"||!idempotencyKey.trim()||idempotencyKey.length>200)throw new Error("Private asset idempotency key must contain 1 to 200 characters.");
+    if(!plainObject(metadata))throw new Error("Cloud asset metadata must be a JSON object.");
+    const id=idempotentAssetUuid(ownerId,projectId,idempotencyKey);
+    const details={...metadata,idempotencyKey};
+    const digest=createHash("sha256").update(bytes instanceof Uint8Array?bytes:new Uint8Array()).digest("hex");
+    const name=safeName(originalName);
+    const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at,deleted_at&id=eq."+encodeURIComponent(id)+"&limit=1");
+    const existing=Array.isArray(rows)?rows[0]:null;
+    if(existing){
       await allowed(ownerId,projectId,"write");
-      const id=randomUUID(),name=safeName(originalName),sha256=createHash("sha256").update(bytes).digest("hex");
-      const objectPath=buildCloudAssetObjectPath({ownerId,projectId,assetId:id,filename:"original."+EXTENSIONS.get(mediaType)});
-      let uploaded;
-      try { uploaded=await storage.upload(objectPath,bytes,mediaType); }
-      catch(error) { return compensateUpload(objectPath,error); }
-      if(uploaded?.bucket!=="executive-visuals-media"||uploaded?.path!==objectPath||uploaded?.size!==bytes.byteLength){
-        const error=new Error("Cloud storage returned an unexpected upload receipt.");error.code="CLOUD_STORAGE_UPLOAD_RECEIPT_INVALID";
-        return compensateUpload(objectPath,error);
+      if(existing.id!==id||existing.owner_id!==ownerId||(existing.project_id||null)!==projectId||
+         existing.original_name!==name||existing.media_type!==mediaType||
+         Number(existing.byte_size)!==(bytes?.byteLength||0)||existing.sha256!==digest||
+         existing.storage_bucket!=="executive-visuals-media"||existing.derivative_of!==(derivativeOf||null)||
+         existing.deleted_at||existing.metadata?.idempotencyKey!==idempotencyKey||
+         canonicalJson(existing.metadata||{})!==canonicalJson(details)){
+        const error=new Error("Private asset idempotency key is already bound to different bytes or metadata.");error.code="CLOUD_ASSET_IDEMPOTENCY_CONFLICT";throw error;
       }
-      try {
-        const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at",{
-          method:"POST",prefer:"return=representation",
-          body:{id,owner_id:ownerId,project_id:projectId,original_name:name,media_type:mediaType,byte_size:bytes.byteLength,sha256,storage_bucket:uploaded.bucket,object_path:objectPath,derivative_of:derivativeOf,metadata}
-        });
-        if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==id||rows[0].owner_id!==ownerId||rows[0].project_id!==projectId||rows[0].object_path!==objectPath||rows[0].storage_bucket!=="executive-visuals-media"||Number(rows[0].byte_size)!==bytes.byteLength||rows[0].sha256!==sha256) throw new Error("Cloud asset metadata insert did not return the expected record.");
-        return publicAsset(rows[0]);
-      } catch(error) {
-        return compensateUpload(objectPath,error);
-      }
-    },
+      return Object.freeze({...publicAsset(existing),replayed:true});
+    }
+    return Object.freeze({...await createAsset({assetId:id,ownerId,projectId,originalName,mediaType,bytes,derivativeOf,metadata:details}),replayed:false});
+  }
+  return Object.freeze({
+    create:createAsset,
+    createIdempotent:createIdempotentAsset,
     async createFromFileIdempotent({ownerId,projectId=null,originalName,mediaType,filePath,publicationKey,derivativeOf=null,metadata={},assertLease,signal=null,leaseContext=null}) {
       ownerId=validUuid(ownerId,"owner ID");
       if(projectId!==null&&projectId!==undefined&&projectId!=="")projectId=validUuid(projectId,"project ID");else projectId=null;

@@ -5,7 +5,7 @@ const stages=["transcribe","translate","glossary_review","dub","subtitle_timing"
 const hash=value=>createHash("sha256").update(value,"utf8").digest("hex");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const parseJson=value=>typeof value==="string"?JSON.parse(value):value;
-function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_scope_id,projectScopeId:r.project_scope_id,provider:r.provider,operation:r.operation,requestHash:r.request_hash,sourceAssetId:r.source_asset_id,targetLanguage:r.target_language,sourceLanguage:r.source_language,sourceAudioSeconds:Number(r.source_audio_seconds),quoteId:r.quote_id,reservationId:r.reservation_id,rateCardVersion:r.rate_card_version,state:r.state,providerProjectId:r.provider_project_id,providerLanguageId:r.provider_language_id,outputAssetId:r.output_asset_id,errorCode:r.error_code,createdAt:r.created_at,updatedAt:r.updated_at}:null;}
+function audioRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_scope_id,projectScopeId:r.project_scope_id,provider:r.provider,operation:r.operation,requestHash:r.request_hash,sourceAssetId:r.source_asset_id,targetLanguage:r.target_language,sourceLanguage:r.source_language,sourceAudioSeconds:Number(r.source_audio_seconds),quoteId:r.quote_id,reservationId:r.reservation_id,rateCardVersion:r.rate_card_version,state:r.state,providerProjectId:r.provider_project_id,providerLanguageId:r.provider_language_id,outputAssetId:r.output_asset_id,errorCode:r.error_code,completionClaimWorker:r.completion_claim_worker,completionClaimToken:r.completion_claim_token,completionLeaseExpiresAt:r.completion_lease_expires_at,completionAttemptCount:Number(r.completion_attempt_count)||0,completionCheckpoint:r.completion_checkpoint||"none",createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function localeRow(r){return r?{id:r.id,ownerId:r.owner_id,projectId:r.project_id,sourceAssetId:r.source_asset_id,sourceLocale:r.source_locale,targetLocale:r.target_locale,glossaryVersion:r.glossary_version,voiceConsentRef:r.voice_consent_ref,stages:parseJson(r.stages_json)||[],stageOutputs:parseJson(r.stage_outputs_json)||{},revision:Number(r.revision),createdAt:r.created_at,updatedAt:r.updated_at}:null;}
 function vectorRow(r){return r?{id:r.id,projectId:r.project_id,title:r.title,revision:Number(r.revision),svg:r.svg_text,contentHash:r.content_hash,width:Number(r.width),height:Number(r.height),createdAt:r.created_at}:null;}
 function assertUuid(value,label){if(!UUID.test(String(value||"")))throw fail(label+" must be a UUID.","BATCH178_ID_INVALID");}
@@ -37,18 +37,66 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
   async getDubbingTask({projectId,languageId,ownerId,projectScopeId}={}){
    const r=await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) LIMIT 1",[ownerId,projectId,languageId,projectScopeId||null]);return audioRow(r.rows[0]);
   },
-  async claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId}={}){
-   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state='processing',updated_at=clock_timestamp() WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3 AND ($4::uuid IS NULL OR project_scope_id=$4) AND state='submitted' RETURNING id",[ownerId,projectId,languageId,projectScopeId||null]);
-   return {claimed:r.rowCount===1,reason:r.rowCount===1?null:"already_claimed_or_terminal"};
+  async claimDubbingCompletion({projectId,languageId,ownerId,projectScopeId,workerId,leaseSeconds=90}={}){
+   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw fail("Dubbing completion worker lease is invalid.","ELEVENLABS_COMPLETION_LEASE_INVALID");
+   const claimToken=randomUUID();
+   const r=await scopedQuery(ownerId,`UPDATE executive_visuals.provider_audio_submissions
+    SET state='processing',completion_claim_worker=$5,completion_claim_token=$6::uuid,
+     completion_lease_expires_at=clock_timestamp()+make_interval(secs=>$7),
+     completion_attempt_count=completion_attempt_count+1,updated_at=clock_timestamp()
+    WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3
+     AND ($4::uuid IS NULL OR project_scope_id=$4)
+     AND (state='submitted' OR (state='processing' AND completion_lease_expires_at<=clock_timestamp()))
+    RETURNING id,completion_checkpoint,output_asset_id,completion_attempt_count`,
+    [ownerId,projectId,languageId,projectScopeId||null,workerId,claimToken,leaseSeconds]);
+   const row=r.rows?.[0];
+   return row?{claimed:true,claimToken,attemptCount:Number(row.completion_attempt_count)||1,checkpoint:row.completion_checkpoint||"none",outputAssetId:row.output_asset_id||null}
+    :{claimed:false,reason:"active_lease_or_terminal"};
+  },
+  async renewDubbingCompletion({projectId,languageId,ownerId,projectScopeId,workerId,claimToken,leaseSeconds=90}={}){
+   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||!UUID.test(String(claimToken||""))||!Number.isInteger(leaseSeconds)||leaseSeconds<15||leaseSeconds>900)throw fail("Dubbing completion renewal arguments are invalid.","ELEVENLABS_COMPLETION_RENEW_INVALID");
+   const r=await scopedQuery(ownerId,`UPDATE executive_visuals.provider_audio_submissions
+    SET completion_lease_expires_at=clock_timestamp()+make_interval(secs=>$7),updated_at=clock_timestamp()
+    WHERE owner_id=$1 AND provider='elevenlabs' AND provider_project_id=$2 AND provider_language_id=$3
+     AND ($4::uuid IS NULL OR project_scope_id=$4) AND state='processing'
+     AND completion_claim_worker=$5 AND completion_claim_token=$6::uuid
+     AND completion_lease_expires_at>clock_timestamp() RETURNING id`,
+    [ownerId,projectId,languageId,projectScopeId||null,workerId,claimToken,leaseSeconds]);
+   return r.rowCount===1;
+  },
+  async checkpointDubbingOutput({projectId,languageId,ownerId,projectScopeId,workerId,claimToken,assetId}={}){
+   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||!UUID.test(String(claimToken||""))||!UUID.test(String(assetId||"")))throw fail("Dubbing output checkpoint arguments are invalid.","ELEVENLABS_OUTPUT_CHECKPOINT_INVALID");
+   const r=await scopedQuery(ownerId,`UPDATE executive_visuals.provider_audio_submissions
+    SET output_asset_id=coalesce(output_asset_id,$1::uuid),completion_checkpoint='output_ingested',updated_at=clock_timestamp()
+    WHERE owner_id=$2 AND provider='elevenlabs' AND provider_project_id=$3 AND provider_language_id=$4
+     AND ($5::uuid IS NULL OR project_scope_id=$5) AND state='processing'
+     AND completion_claim_worker=$6 AND completion_claim_token=$7::uuid
+     AND completion_lease_expires_at>clock_timestamp()
+     AND (output_asset_id IS NULL OR output_asset_id=$1::uuid) RETURNING output_asset_id`,
+    [assetId,ownerId,projectId,languageId,projectScopeId||null,workerId,claimToken]);
+   if(r.rowCount!==1)throw fail("Dubbing output checkpoint lost its completion lease or conflicts with an existing asset.","ELEVENLABS_COMPLETION_LEASE_LOST");
+   return {assetId:r.rows[0].output_asset_id};
   },
   async listDubbingTasks({ownerId,projectId,limit=50}={}){
    const boundedLimit=Math.max(1,Math.min(100,Number(limit)||50));
    const r=projectId?await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND project_scope_id=$2 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $3",[ownerId,projectId,boundedLimit]):await scopedQuery(ownerId,"SELECT * FROM executive_visuals.provider_audio_submissions WHERE owner_id=$1 AND provider='elevenlabs' ORDER BY created_at DESC LIMIT $2",[ownerId,boundedLimit]);return r.rows.map(audioRow);
   },
-  async markDubbingState({ownerId,projectId,projectScopeId,languageId,state,assetId,errorCode}={}){
-   if(!["processing","completed","failed","reconciliation_required"].includes(state))throw fail("Dubbing state is invalid.");
-   const r=await scopedQuery(ownerId,"UPDATE executive_visuals.provider_audio_submissions SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,updated_at=clock_timestamp() WHERE owner_id=$4 AND provider='elevenlabs' AND provider_project_id=$5 AND provider_language_id=$6 AND ($7::uuid IS NULL OR project_scope_id=$7) RETURNING *",[state,assetId||null,errorCode||null,ownerId,projectId,languageId,projectScopeId||null]);
-   if(r.rowCount!==1)throw fail("Dubbing task was not found for this owner.","ELEVENLABS_TASK_NOT_FOUND");return audioRow(r.rows[0]);
+  async markDubbingState({ownerId,projectId,projectScopeId,languageId,state,assetId,errorCode,workerId,claimToken}={}){
+   if(!["completed","failed","reconciliation_required"].includes(state))throw fail("Dubbing terminal state is invalid.");
+   if(typeof workerId!=="string"||!workerId.trim()||workerId.length>128||!UUID.test(String(claimToken||"")))throw fail("Dubbing terminal transition requires its completion lease.","ELEVENLABS_COMPLETION_LEASE_INVALID");
+   const checkpoint=state==="completed"?"settled":state==="failed"?"failed":null;
+   const r=await scopedQuery(ownerId,`UPDATE executive_visuals.provider_audio_submissions
+    SET state=$1,output_asset_id=coalesce($2,output_asset_id),error_code=$3,
+     completion_checkpoint=coalesce($4,completion_checkpoint),
+     completion_claim_worker=NULL,completion_claim_token=NULL,completion_lease_expires_at=NULL,
+     updated_at=clock_timestamp()
+    WHERE owner_id=$5 AND provider='elevenlabs' AND provider_project_id=$6 AND provider_language_id=$7
+     AND ($8::uuid IS NULL OR project_scope_id=$8) AND state='processing'
+     AND completion_claim_worker=$9 AND completion_claim_token=$10::uuid
+     AND completion_lease_expires_at>clock_timestamp()
+     AND ($2::uuid IS NULL OR output_asset_id IS NULL OR output_asset_id=$2::uuid) RETURNING *`,
+    [state,assetId||null,errorCode||null,checkpoint,ownerId,projectId,languageId,projectScopeId||null,workerId,claimToken]);
+   if(r.rowCount!==1)throw fail("Dubbing terminal transition lost its completion lease.","ELEVENLABS_COMPLETION_LEASE_LOST");return audioRow(r.rows[0]);
   }
  });
  const localization=Object.freeze({
@@ -123,8 +171,13 @@ export function createNeonBatch178Repositories({pool,now=()=>new Date()}={}){
    coalesce((select relrowsecurity and relforcerowsecurity from pg_class where oid=to_regclass('executive_visuals.vector_design_artifacts')),false) AS vectors_forced_rls,
    exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='provider_audio_submissions' and policyname='provider_audio_owner_scope') AS audio_owner_policy,
    exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='localization_locales' and policyname='localization_owner_scope') AS localization_owner_policy,
-   exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='vector_design_artifacts' and policyname='vector_artifact_owner_scope') AS vectors_owner_policy`);
-  const row=r.rows[0]||{};const ready=["audio","localization","vectors","audio_forced_rls","localization_forced_rls","vectors_forced_rls","audio_owner_policy","localization_owner_policy","vectors_owner_policy"].every(key=>row[key]===true);
+   exists(select 1 from pg_policies where schemaname='executive_visuals' and tablename='vector_design_artifacts' and policyname='vector_artifact_owner_scope') AS vectors_owner_policy,
+   exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_claim_token') AS audio_completion_claim,
+   exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_lease_expires_at') AS audio_completion_lease,
+   exists(select 1 from information_schema.columns where table_schema='executive_visuals' and table_name='provider_audio_submissions' and column_name='completion_checkpoint') AS audio_completion_checkpoint,
+   has_schema_privilege('executive_visuals_api_login','executive_visuals','USAGE') AS audio_api_schema_usage,
+   has_schema_privilege('executive_visuals_worker_login','executive_visuals','USAGE') AS audio_worker_schema_usage`);
+  const row=r.rows[0]||{};const ready=["audio","localization","vectors","audio_forced_rls","localization_forced_rls","vectors_forced_rls","audio_owner_policy","localization_owner_policy","vectors_owner_policy","audio_completion_claim","audio_completion_lease","audio_completion_checkpoint","audio_api_schema_usage","audio_worker_schema_usage"].every(key=>row[key]===true);
   return {backend:"neon-postgres",branch:"executive-visuals-staging",ready,checks:row};
  }});
 }

@@ -199,7 +199,17 @@ export async function createNeonStagingRuntime({
           assets: workflowAssetStatus
         }),
         storage: storageStatus,
-        dubbingWebhookWorker: dubbingWebhookStatus || Object.freeze({ configured: false, ready: false, process: { running: false } }),
+        dubbingWebhookWorker: dubbingWebhookStatus ? Object.freeze({
+          ...dubbingWebhookStatus,
+          ready: dubbingWebhookStatus.ready === true && batch178Status?.ready === true &&
+            financialStatus.ready === true && storageStatus?.ready === true,
+          checks: Object.freeze({
+            ...(dubbingWebhookStatus.checks || {}),
+            taskPersistence: batch178Status?.ready === true,
+            financials: financialStatus.ready === true,
+            privateStorage: storageStatus?.ready === true
+          })
+        }) : Object.freeze({ configured: false, ready: false, process: { running: false } }),
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -219,7 +229,14 @@ export async function createNeonStagingRuntime({
       workflowExecutions,
       workflowAssets,
       workflowWorker,
-      dubbingWebhookWorker: dubbingWebhookRuntime,
+      dubbingWebhookWorker: dubbingWebhookRuntime ? Object.freeze({
+        workerId: dubbingWebhookRuntime.workerId,
+        status: () => dubbingWebhookRuntime.status(),
+        async checkReadiness() {
+          const readiness = await checkReadiness();
+          return readiness.dubbingWebhookWorker;
+        }
+      }) : null,
       videoApprovals,
       batch178Repositories,
       customerCredits: financials,
@@ -256,8 +273,11 @@ export async function createNeonStagingRuntime({
         if (closed) throw new Error("Neon staging runtime is closed.");
         if (!dubbingWebhookRuntime) throw new Error("Neon dubbing webhook worker is not configured.");
         const readiness = await checkReadiness();
-        if (readiness.dubbingWebhookWorker?.ready !== true) {
-          throw new Error("Neon dubbing webhook worker cannot start until its inbox and tenant-target RPCs pass readiness.");
+        if (readiness.dubbingWebhookWorker?.ready !== true ||
+            readiness.batch178Persistence?.ready !== true ||
+            readiness.financials?.ready !== true ||
+            readiness.storage?.ready !== true) {
+          throw new Error("Neon dubbing webhook worker cannot start until its inbox, task lease schema, financial ledger and private storage all pass readiness.");
         }
         return dubbingWebhookRuntime.start();
       },
