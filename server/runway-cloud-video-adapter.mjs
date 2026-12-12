@@ -1,5 +1,6 @@
 import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload, buildRunwayVideoToVideoPayload } from "./runway-video-gateway.mjs";
 import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
+import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
 
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
@@ -516,6 +517,47 @@ export function createRunwayCloudVideoAdapter({
       }
     } : {}),
 
+    ...(["happywan","happywan_prime"].includes(selectedModel) ? {
+      async preflight(input = {}) {
+        const operation = input.operation || "text-to-video";
+        const isVideo = operation === "video-to-video";
+        const mode = isVideo ? (input.mode || "reference") : null;
+        const sourceDurationSeconds = Number(input.sourceDurationSeconds ?? input.sourceMetadata?.durationSeconds ?? input.sourceVideoDurationSeconds);
+        if (isVideo && (!Number.isFinite(sourceDurationSeconds) || sourceDurationSeconds < 2 || sourceDurationSeconds > 45)) {
+          throw fail("HappyWan video-to-video preflight requires probed source duration between 2 and 45 seconds.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+        }
+        if (isVideo && !["reference","edit","extend"].includes(mode)) throw fail("HappyWan video mode must be reference, edit or extend.", "RUNWAY_INPUT_INVALID");
+        if (isVideo && mode === "edit" && (input.durationSeconds !== undefined || input.duration !== undefined)) throw fail("HappyWan edit mode does not accept a duration field.", "RUNWAY_INPUT_INVALID");
+        const durationSeconds = isVideo && mode === "edit" ? sourceDurationSeconds : Number(input.durationSeconds ?? input.duration ?? 5);
+        const images = Array.isArray(input.references) ? input.references : Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.referenceImages) ? input.referenceImages : [];
+        const videos = Array.isArray(input.referenceVideos) ? input.referenceVideos : [];
+        const audio = Array.isArray(input.referenceAudio) ? input.referenceAudio : [];
+        const imageCount = images.length || (Array.isArray(input.referenceImageAssetIds) ? input.referenceImageAssetIds.length : 0);
+        const videoCount = videos.length || (Array.isArray(input.referenceVideoAssetIds) ? input.referenceVideoAssetIds.length : 0);
+        const audioCount = audio.length || (Array.isArray(input.referenceAudioAssetIds) ? input.referenceAudioAssetIds.length : input.referenceAudioAssetId ? 1 : 0);
+        if (imageCount > 50 || videoCount > (isVideo ? 9 : 10) || audioCount > 10) throw fail("HappyWan reference counts exceed the documented model limits.", "RUNWAY_INPUT_INVALID");
+        if (isVideo && mode === "extend" && (imageCount || videoCount || audioCount)) throw fail("HappyWan extend mode accepts no additional references.", "RUNWAY_INPUT_INVALID");
+        if (isVideo && mode === "edit" && videoCount) throw fail("HappyWan edit mode accepts image and audio references, but no additional video references.", "RUNWAY_INPUT_INVALID");
+        const sumDurations = (items, explicit, count, label) => {
+          if (explicit !== undefined) return Number(explicit);
+          if (count === 0) return 0;
+          if (items.length !== count || items.some(item => !Number.isFinite(Number(item.durationSeconds)))) throw fail(label + " durations are required for a safe preflight estimate.", "RUNWAY_PRICE_INPUT_REQUIRED");
+          return items.reduce((sum,item)=>sum+Number(item.durationSeconds),0);
+        };
+        const referenceVideoSeconds = sumDurations(videos, input.referenceVideoSeconds, videoCount, "HappyWan reference video");
+        const referenceAudioSeconds = sumDurations(audio, input.referenceAudioSeconds, audioCount, "HappyWan reference audio");
+        const estimate = estimateRunwayVideoCredits({
+          model: selectedModel, durationSeconds, resolution: input.resolution || "720p", audio: input.audio,
+          inputVideoSeconds: isVideo ? sourceDurationSeconds : 0, referenceVideoSeconds,
+          referenceImageCount: imageCount, referenceAudioCount: audioCount, referenceAudioSeconds,
+          inputType: isVideo ? "video" : operation === "image-to-video" ? "image" : "text",
+          pricingDate: input.pricingDate || new Date().toISOString().slice(0,10)
+        });
+        return Object.freeze({ ...estimate, provider: "runway", model: selectedModel, billable: false,
+          pricingSource: "https://dev.runway.com/learn/happywan-api", operation, mode,
+          sourceDurationSeconds: isVideo ? sourceDurationSeconds : null, durationSeconds });
+      }
+    } : {}),
     async submit(input) {
       assertEnabled();
       if (!input || input.provider !== "runway" || input.model !== selectedModel) {
