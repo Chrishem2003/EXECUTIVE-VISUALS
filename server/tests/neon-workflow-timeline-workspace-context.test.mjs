@@ -52,6 +52,17 @@ test("does not read workspace documents for an inaccessible project",async()=>{
  assert.equal(reads,0);
 });
 
+test("does not read a workspace when the returned project belongs to another owner",async()=>{
+ let workspaceReads=0;
+ const repository={
+  async getProject(){return{id:project,ownerId:other};},
+  async readWorkspaceDocument(){workspaceReads++;return{projectId:project,revision:4,document:{}};}
+ };
+ const resolve=createNeonWorkflowTimelineWorkspaceContext({repository});
+ assert.equal(await resolve({ownerId:owner,projectId:project}),null);
+ assert.equal(workspaceReads,0,"foreign-owner workspace must not be read");
+});
+
 test("rejects invalid tenant identifiers before database access",async()=>{
  let calls=0;
  const repository={async getProject(){calls++;return null;},async readWorkspaceDocument(){calls++;return null;}};
