@@ -14,6 +14,18 @@ const MODEL_PROFILES=Object.freeze({
   "kling3.0_4k":Object.freeze({label:"Kling 3.0 4K",minDurationSeconds:3,maxDurationSeconds:15,aspectRatios:["16:9","9:16","1:1"],resolutions:["provider_default"],defaultResolution:"provider_default"})
 });
 const fail=(message,code)=>Object.assign(new Error(message),{code});
+function validateHappyWanReferenceDurations(videos,audio){
+ for(const [items,label] of [[videos,"video"],[audio,"audio"]]){
+  let total=0;
+  for(const item of items){
+   const seconds=item?.durationSeconds;
+   if(typeof seconds!=="number"||!Number.isFinite(seconds)||seconds<2||seconds>45)
+    throw fail("HappyWan "+label+" references require probed 2–45 second durations.","VIDEO_GATEWAY_INVALID_INPUT");
+   total+=seconds;
+  }
+  if(total>45)throw fail("HappyWan "+label+" references are limited to 45 seconds combined.","VIDEO_GATEWAY_INVALID_INPUT");
+ }
+}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const ratioFor=(model,ratio,resolution)=>{
   const maps={
@@ -127,6 +139,7 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   if(!Array.isArray(references)||references.length>maxImages||references.some(item=>!item||!validImageUri(item.uri)))throw fail("Image references exceed the selected model's verified limit or contain an invalid URI.","VIDEO_GATEWAY_INVALID_INPUT");
   if(!Array.isArray(referenceVideos)||referenceVideos.length>maxVideos||referenceVideos.some(item=>!item||!validVideoUri(item.uri)||(happyWan&&item.type!=="video")))throw fail("Video references exceed the selected model's verified limit or lack a valid media type/URI.","VIDEO_GATEWAY_INVALID_INPUT");
   if(!Array.isArray(referenceAudio)||referenceAudio.length>maxAudio||referenceAudio.some(item=>!item||!validAudioUri(item.uri)||(happyWan&&item.type!=="audio")))throw fail("Audio references exceed the selected model's verified limit or lack a valid media type/URI.","VIDEO_GATEWAY_INVALID_INPUT");
+  if(happyWan)validateHappyWanReferenceDurations(referenceVideos,referenceAudio);
   if(!happyWan&&id!=="seedance2_5"&&(references.length||referenceVideos.length||referenceAudio.length))throw fail("Native multimodal references are enabled only for the verified Seedance and HappyWan adapters.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   if((!text&&!segments&&!references.length&&!referenceVideos.length&&!referenceAudio.length)||text.length>maxPrompt||happyWan&&text.length<1)throw fail("Runway text-to-video prompt is empty or exceeds the selected model limit of "+maxPrompt+" characters.","VIDEO_GATEWAY_INVALID_INPUT");
   if(kling3&&text&&text.length<2)throw fail("Kling 3.0 prompts require at least two characters.","VIDEO_GATEWAY_INVALID_INPUT");
@@ -174,6 +187,7 @@ export function buildRunwayImageToVideoPayload({model,prompt,promptImage,duratio
  const maxVideos=happyWan?10:0,maxAudio=happyWan||id==="seedance2_5"?10:0;
  if(!Array.isArray(referenceVideos)||referenceVideos.length>maxVideos||referenceVideos.some(item=>!item||!validVideoUri(item.uri)||(happyWan&&item.type!=="video")))throw fail("Video references exceed the selected image-to-video model's verified limit or lack a valid media type/URI.","VIDEO_GATEWAY_INVALID_INPUT");
  if(!Array.isArray(referenceAudio)||referenceAudio.length>maxAudio||referenceAudio.some(item=>!item||!validAudioUri(item.uri)||(happyWan&&item.type!=="audio")))throw fail("Audio references exceed the selected image-to-video model's verified limit or lack a valid media type/URI.","VIDEO_GATEWAY_INVALID_INPUT");
+ if(happyWan)validateHappyWanReferenceDurations(referenceVideos,referenceAudio);
  const happyWanFirstFrame=happyWan&&typeof promptImage==="string"&&validImageUri(promptImage);
  if((!text&&!segments&&!referenceMode&&!keyframeMode&&!happyWanFirstFrame)||text.length>maxPrompt||happyWan&&text.length<1)throw fail("Runway image-to-video prompt is empty or exceeds the selected model limit of "+maxPrompt+" characters.","VIDEO_GATEWAY_INVALID_INPUT");
  if(happyWan&&keyframeMode&&(referenceVideos.length||referenceAudio.length))throw fail("HappyWan keyframes cannot be combined with video or audio references; use image reference mode instead.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
