@@ -776,8 +776,8 @@ export function createRunwayCloudVideoAdapter({
             shotType: input.shotType || "customize"
           }),
           promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences : Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : input.promptImageUri,
-          ...(Array.isArray(input.referenceVideos) && input.referenceVideos.length ? { referenceVideos: input.referenceVideos } : {}),
-          ...(Array.isArray(input.referenceAudio) && input.referenceAudio.length ? { referenceAudio: input.referenceAudio } : {})
+          ...(Array.isArray(input.referenceVideos) && input.referenceVideos.length ? { referenceVideos: input.referenceVideos.map(item => item?.type ? { type: item.type, uri: item.uri } : { uri: item?.uri }) } : {}),
+          ...(Array.isArray(input.referenceAudio) && input.referenceAudio.length ? { referenceAudio: input.referenceAudio.map(item => item?.type ? { type: item.type, uri: item.uri } : { uri: item?.uri }) } : {})
         };
       } else {
         payload = buildRunwayVideoPayload({
