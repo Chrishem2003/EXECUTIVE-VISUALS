@@ -1,6 +1,5 @@
 import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload, buildRunwayVideoToVideoPayload } from "./runway-video-gateway.mjs";
 import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
-import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
 
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
