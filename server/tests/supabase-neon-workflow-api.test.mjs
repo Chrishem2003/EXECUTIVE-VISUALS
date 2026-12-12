@@ -8,7 +8,7 @@ const project="223e4567-e89b-42d3-a456-426614174000";
 const workflowId="323e4567-e89b-42d3-a456-426614174000";
 const runId="423e4567-e89b-42d3-a456-426614174000";
 const graph={id:workflowId,projectId:project,nodes:[{id:"prompt",kind:"prompt",config:{text:"Hello"},outputs:[{id:"text"}]}],edges:[]};
-function fixture({assetRepository=null,getExecutionCapabilities=null,planTarget=(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})}={}){
+function fixture({assetRepository=null,getExecutionCapabilities=async()=>({backend:"neon-postgres",nodes:{prompt:{ready:true,requirement:"always",reasonCode:null}}}),planTarget=(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})}={}){
  const calls=[];
  const workflow={id:workflowId,ownerId:actor,projectId:project,name:"Campaign",revision:4,graph:JSON.parse(JSON.stringify(graph)),graphHash:"a".repeat(64)};
  const workflowRepository={
@@ -149,7 +149,7 @@ test("exposes the authenticated durable node capability manifest to the workflow
 });
 
 test("does not publish an unverified durable capability manifest",async()=>{
- const f=fixture();
+ const f=fixture({getExecutionCapabilities:null});
  const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
  assert.equal(result.status,503);
  assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
@@ -205,4 +205,32 @@ test("blocks all governed audio node families with the canonical runtime blocker
     assert.equal(result.body.error.unavailableNodes[0].reasonCode, blocker, kind);
     assert.equal(f.calls.some(call => call[0] === "execute"), false, kind + " must not enqueue");
   }
+});
+
+test("rejects malformed capability entries before publishing a readiness response",async()=>{
+ const f=fixture({getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+  prompt:{ready:"true",requirement:"always",reasonCode:null}
+ }})});
+ const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+});
+
+test("rejects malformed runtime manifests before creating or queueing a workflow run",async()=>{
+ const f=fixture({getExecutionCapabilities:async()=>({backend:"neon-postgres",nodes:{
+  prompt:{ready:true,requirement:"always",reasonCode:null},
+  "image.generate":{ready:1,reasonCode:"WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED"}
+ }})});
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+ assert.equal(f.calls.some(x=>x[0]==="execute"),false);
+});
+
+test("refuses workflow run admission when the capability checker is not configured",async()=>{
+ const f=fixture({getExecutionCapabilities:null});
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+ assert.equal(f.calls.some(x=>x[0]==="execute"),false);
 });

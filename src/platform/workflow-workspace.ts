@@ -5,6 +5,7 @@ import { getVideoWorkflowModelOptions, isVideoWorkflowModelReleaseBlocked } from
 import { isWorkflowQuoteExpired } from "../core/workflow-quote-expiry.mjs";
 import { getVideoWorkflowOperationOptions, validateRunwayRouterVideoSourceInput } from "../core/video-workflow-operations.mjs";
 import { getLatestWorkflowRunId, normalizeWorkflowRunHistory } from "../core/workflow-run-selection.mjs";
+import { normalizeWorkflowCapabilities } from "../core/workflow-capability-contract.mjs";
 
 type SavedWorkflow={id:string;projectId?:string|null;name:string;revision:number;graph?:WorkflowGraph;graphHash?:string};
 type WorkflowRunSummary={id:string;status:string;created_at?:string;updated_at?:string};
@@ -256,8 +257,10 @@ export function renderWorkflowWorkspace(){
 }
 async function refresh(){
  try{
-  const capabilityResponse=await apiRequest<{capabilities:{nodes:Record<string,WorkflowNodeCapability>}}>("/api/workflows/capabilities");
-  state.nodeCapabilities=capabilityResponse.capabilities.nodes;state.capabilityStatus="ready";
+  const capabilityResponse=await apiRequest<unknown>("/api/workflows/capabilities");
+  const verifiedCapabilities=normalizeWorkflowCapabilities(capabilityResponse);
+  if(!verifiedCapabilities)throw new Error("Workflow capability response did not match the runtime contract.");
+  state.nodeCapabilities=verifiedCapabilities;state.capabilityStatus="ready";
  }catch{state.nodeCapabilities=null;state.capabilityStatus="unavailable";}
  const list=await apiRequest<{workflows:SavedWorkflow[]}>("/api/workflows");state.workflows=list.workflows;
  if(state.graph&&state.workflows.some(w=>w.id===state.graph?.id)){
