@@ -50,6 +50,7 @@ import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dis
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { createNeonStagingReadinessProbe } from "./neon-staging-readiness-probe.mjs";
+import { startEmbeddedNeonStagingWorker } from "./embedded-neon-staging-worker-runtime.mjs";
 import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-compatibility.mjs";
 import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
 import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
