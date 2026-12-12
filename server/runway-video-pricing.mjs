@@ -57,7 +57,7 @@ export function estimateRunwayVideoCredits(options={}) {
     throw fail("durationSeconds must be at least 3 for "+model+".","RUNWAY_PRICE_INVALID_INPUT");
   }
   const referenceVideo=finiteDuration(referenceVideoSeconds,"referenceVideoSeconds",{allowZero:true,max:["happywan","happywan_prime"].includes(model)?45:30});
-  if(["happywan","happywan_prime"].includes(model)&&inputVideo+duration>90)throw fail("HappyWan input video plus requested output duration cannot exceed 90 seconds.","RUNWAY_PRICE_INVALID_INPUT");
+  if(["happywan","happywan_prime"].includes(model)&&inputVideo+referenceVideo+duration>90)throw fail("HappyWan input/reference video plus requested output duration cannot exceed 90 seconds.","RUNWAY_PRICE_INVALID_INPUT");
   if(!["text","image","video"].includes(inputType))throw fail("inputType must be text, image or video.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="ruby"&&sourceDynamicRange!=="sdr")throw fail("Ruby requires an explicitly verified SDR source video.","RUNWAY_PRICE_INPUT_REQUIRED");
   if(model!=="ruby"&&sourceDynamicRange!==undefined)throw fail("sourceDynamicRange is supported only by Ruby HDR pricing.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
