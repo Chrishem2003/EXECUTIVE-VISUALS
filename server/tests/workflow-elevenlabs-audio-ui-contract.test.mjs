@@ -52,3 +52,14 @@ test("dubbing configuration is scoped to private project media and validates loc
  assert.match(source,/q\?\.model==="dubbing_v2"\?"Approve quote and start dubbing"/);
  assert.match(source,/\(q\?\.model==="eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3"\)\?"Approve quote and generate sound effect"/);
 });
+
+test("selected saved nodes show precise fail-closed runtime capability blockers",()=>{
+ assert.match(source,/function renderSelectedNodeCapability\(selected:WorkflowNode\|undefined\)/);
+ assert.match(source,/renderSelectedNodeCapability\(selected\)/);
+ assert.match(source,/WORKFLOW_NODE_CAPABILITY_NOT_REGISTERED/);
+ assert.match(source,/Execution blocked/);
+ assert.match(source,/NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY/);
+ assert.match(source,/NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY/);
+ assert.match(source,/NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY/);
+ assert.match(source,/state\.capabilityStatus==="unavailable"/);
+});
