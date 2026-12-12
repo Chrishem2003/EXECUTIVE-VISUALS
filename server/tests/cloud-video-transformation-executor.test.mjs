@@ -122,3 +122,18 @@ test("converts normalized keyframe positions to probed source timestamps before 
   {assetId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",at:8}
  ]);
 });
+
+
+test("enforces provider-specific minimum polling intervals even when global polling is configured faster",async()=>{
+ const {calls,dependencies}=fixture();
+ const delays=[];
+ let polls=0;
+ dependencies.adapters["test-adapter"].minimumPollIntervalMs=5000;
+ dependencies.adapters["test-adapter"].poll=async()=>({status:++polls===1?"RUNNING":"SUCCEEDED"});
+ dependencies.sleepImpl=async(ms)=>{delays.push(ms);};
+ const execute=createCloudVideoTransformationExecutor(dependencies);
+ const result=await execute({job});
+ assert.equal(result.providerTaskId,"provider-task-1");
+ assert.deepEqual(delays,[5000]);
+ assert.equal(polls,2);
+});
