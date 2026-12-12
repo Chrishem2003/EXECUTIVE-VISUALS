@@ -61,7 +61,8 @@ test("fails closed for legacy, stale, future, unsupported and missing rate-card 
   {code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
  assert.throws(()=>estimateProviderVideoCost({rateCard:card({effectiveTo:"2026-11-21T00:00:00Z"}),request:request(),now:"2026-11-22T00:00:00Z"}),
   {code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
- assert.throws(()=>estimateProviderVideoCost({rateCard:card({effectiveFrom:"2026-12-01T00:00:00Z"}),request:request()}),
+ const futureEffectiveFrom=new Date(Date.now()+24*60*60*1000).toISOString();
+ assert.throws(()=>estimateProviderVideoCost({rateCard:card({effectiveFrom:futureEffectiveFrom}),request:request()}),
   {code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
  assert.throws(()=>estimateProviderVideoCost({rateCard:card({pricingDimensions:{unsupportedFee:2}}),request:request()}),
   {code:"PROVIDER_VIDEO_RATE_CARD_INVALID"});
