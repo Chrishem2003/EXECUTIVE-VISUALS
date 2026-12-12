@@ -43,7 +43,7 @@ const UPLOAD_TYPES = Object.freeze({
 const isRunwayUri = value => typeof value === "string" && /^runway:\/\/[A-Za-z0-9._~:/?@!const fail = (message, code) => Object.assign(new Error(message), { code });'()*+,;=%-]{1,4980}$/.test(value);
 
 /**
- * Runway Gen-4.5 text-to-video adapter for the shared durable worker.
+ * Runway multi-model text/image/video-processing adapter for the shared durable worker.
  *
  * Actual billed credits are deliberately not inferred from estimatedCost or
  * the model pricing table. A task-level authoritative billing resolver must
