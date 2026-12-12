@@ -92,3 +92,93 @@ test("workflow run repository maps RPC failures to stable error codes", async ()
     error => error.code === "WORKFLOW_RUN_SOURCE_REVISION_CONFLICT" && error.status === 409
   );
 });
+
+
+test("workflow run reads return the durable snapshot and node history after project authorization", async () => {
+  const requests = [];
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    authorize: async scope => { requests.push({ authorization: scope }); return true; },
+    fetchImpl: async (url, options) => {
+      requests.push({ url, method: options.method });
+      if (url.includes("/workflow_runs?")) return response([{
+        id: ids.runId, job_id: ids.jobId, workflow_id: ids.workflowId,
+        owner_id: ids.ownerId, project_id: ids.projectId, workflow_revision: 4,
+        snapshot_hash: "a".repeat(64), snapshot, status: "running",
+        error: null, created_at: "2026-12-08T10:00:00.000Z",
+        updated_at: "2026-12-08T10:01:00.000Z", completed_at: null
+      }]);
+      if (url.includes("/workflow_node_runs?")) return response([{
+        node_id: "n1", status: "completed", attempt: 1,
+        input: { prompt: "fixture" }, output: { assetId: "asset-1" },
+        error: null, started_at: "2026-12-08T10:00:01.000Z",
+        completed_at: "2026-12-08T10:00:02.000Z"
+      }]);
+      throw new Error("Unexpected workflow read URL: " + url);
+    }
+  });
+  const result = await repository.getRun({ ownerId: ids.ownerId, runId: ids.runId });
+  assert.equal(result.runId, ids.runId);
+  assert.equal(result.status, "running");
+  assert.equal(result.workflowRevision, 4);
+  assert.deepEqual(result.nodes, [{
+    nodeId: "n1", status: "completed", attempt: 1,
+    input: { prompt: "fixture" }, output: { assetId: "asset-1" },
+    error: null, startedAt: "2026-12-08T10:00:01.000Z",
+    completedAt: "2026-12-08T10:00:02.000Z"
+  }]);
+  assert.deepEqual(requests[1].authorization, { ownerId: ids.ownerId, projectId: ids.projectId, action: "read" });
+  assert.equal(requests.filter(item => item.url).length, 2);
+});
+
+test("workflow run reads deny cross-tenant access before loading node history", async () => {
+  let calls = 0;
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    authorize: async () => false,
+    fetchImpl: async url => {
+      calls++;
+      if (url.includes("/workflow_runs?")) return response([{
+        id: ids.runId, job_id: ids.jobId, workflow_id: ids.workflowId,
+        owner_id: ids.ownerId, project_id: ids.projectId, workflow_revision: 1,
+        snapshot_hash: "a".repeat(64), snapshot, status: "queued"
+      }]);
+      throw new Error("Node history must not be queried after access denial.");
+    }
+  });
+  await assert.rejects(
+    repository.getRun({ ownerId: ids.ownerId, runId: ids.runId }),
+    error => error.code === "CLOUD_WORKFLOW_RUN_ACCESS_DENIED" && error.status === 403
+  );
+  assert.equal(calls, 1);
+});
+
+test("workflow run listing is owner-scoped or project-authorized with bounded pagination", async () => {
+  const captured = [];
+  const repository = createCloudWorkflowRunRepository({
+    ...config,
+    authorize: async scope => { captured.push({ authorization: scope }); return true; },
+    fetchImpl: async url => {
+      captured.push({ url });
+      return response([{
+        id: ids.runId, job_id: ids.jobId, workflow_id: ids.workflowId,
+        owner_id: ids.ownerId, project_id: ids.projectId, workflow_revision: 2,
+        snapshot_hash: "b".repeat(64), snapshot, status: "completed"
+      }]);
+    }
+  });
+  const projectRows = await repository.listRuns({ ownerId: ids.ownerId, projectId: ids.projectId, limit: 20, offset: 40 });
+  assert.equal(projectRows.length, 1);
+  assert.deepEqual(captured[0].authorization, { ownerId: ids.ownerId, projectId: ids.projectId, action: "read" });
+  const projectUrl = new URL(captured[1].url);
+  assert.equal(projectUrl.searchParams.get("project_id"), "eq." + ids.projectId);
+  assert.equal(projectUrl.searchParams.get("limit"), "20");
+  assert.equal(projectUrl.searchParams.get("offset"), "40");
+
+  captured.length = 0;
+  await repository.listRuns({ ownerId: ids.ownerId, limit: 10, offset: 0 });
+  const personalUrl = new URL(captured[0].url);
+  assert.equal(personalUrl.searchParams.get("owner_id"), "eq." + ids.ownerId);
+  assert.equal(personalUrl.searchParams.get("project_id"), "is.null");
+  await assert.rejects(repository.listRuns({ ownerId: ids.ownerId, limit: 101 }), error => error.code === "CLOUD_WORKFLOW_RUN_INVALID_PAGE");
+});

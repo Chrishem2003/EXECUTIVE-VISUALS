@@ -60,7 +60,119 @@ export function createCloudWorkflowRunRepository({
     }
   }
 
+  async function readRows(path) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const headers = {
+        apikey: serviceRoleKey,
+        "accept-profile": "executive_visuals",
+        "content-profile": "executive_visuals",
+        accept: "application/json"
+      };
+      if (!String(serviceRoleKey).startsWith("sb_secret_")) headers.authorization = "Bearer " + serviceRoleKey;
+      const response = await fetchImpl(base + "/rest/v1/" + path, {
+        method: "GET", headers, signal: controller.signal
+      });
+      const raw = await response.text();
+      let data = null;
+      if (raw) {
+        try { data = JSON.parse(raw); }
+        catch { throw fail("Workflow run query returned invalid JSON.", "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE", 502); }
+      }
+      if (!response.ok) throw fail("Workflow run query could not be completed.", "CLOUD_WORKFLOW_RUN_READ_FAILED", 502);
+      if (!Array.isArray(data)) throw fail("Workflow run query returned an invalid collection.", "CLOUD_WORKFLOW_RUN_INVALID_RESPONSE", 502);
+      return data;
+    } catch (error) {
+      if (error?.name === "AbortError") throw fail("Workflow run query timed out.", "CLOUD_WORKFLOW_RUN_TIMEOUT", 504);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function mapRun(row) {
+    return {
+      runId: row.id,
+      jobId: row.job_id,
+      workflowId: row.workflow_id,
+      ownerId: row.owner_id,
+      projectId: row.project_id || null,
+      workflowRevision: Number(row.workflow_revision),
+      snapshotHash: row.snapshot_hash,
+      snapshot: row.snapshot,
+      status: row.status,
+      error: row.error || null,
+      createdAt: row.created_at || null,
+      updatedAt: row.updated_at || null,
+      completedAt: row.completed_at || null
+    };
+  }
+
   return Object.freeze({
+    async getRun({ ownerId, runId } = {}) {
+      for (const [value, label] of [[ownerId, "Owner ID"], [runId, "Run ID"]]) {
+        if (typeof value !== "string" || !UUID.test(value)) throw fail(label + " must be a UUID.", "CLOUD_WORKFLOW_RUN_INVALID_ID");
+      }
+      const query = new URLSearchParams({
+        select: "id,job_id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot,status,error,created_at,updated_at,completed_at",
+        id: "eq." + runId,
+        limit: "1"
+      });
+      const rows = await readRows("workflow_runs?" + query.toString());
+      const row = rows[0];
+      if (!row) return null;
+      if (row.project_id) {
+        if (await authorize({ ownerId, projectId: row.project_id, action: "read" }) !== true) {
+          throw fail("Workflow execution access denied.", "CLOUD_WORKFLOW_RUN_ACCESS_DENIED", 403);
+        }
+      } else if (row.owner_id !== ownerId) {
+        throw fail("Workflow execution access denied.", "CLOUD_WORKFLOW_RUN_ACCESS_DENIED", 403);
+      }
+      const nodeQuery = new URLSearchParams({
+        select: "node_id,status,attempt,input,output,error,started_at,completed_at",
+        run_id: "eq." + runId,
+        order: "node_id.asc"
+      });
+      const nodeRows = await readRows("workflow_node_runs?" + nodeQuery.toString());
+      return {
+        ...mapRun(row),
+        nodes: nodeRows.map(node => ({
+          nodeId: node.node_id,
+          status: node.status,
+          attempt: Number(node.attempt || 0),
+          input: node.input || {},
+          output: node.output || null,
+          error: node.error || null,
+          startedAt: node.started_at || null,
+          completedAt: node.completed_at || null
+        }))
+      };
+    },
+    async listRuns({ ownerId, projectId = null, limit = 50, offset = 0 } = {}) {
+      if (typeof ownerId !== "string" || !UUID.test(ownerId)) throw fail("Owner ID must be a UUID.", "CLOUD_WORKFLOW_RUN_INVALID_ID");
+      if (projectId !== null && (typeof projectId !== "string" || !UUID.test(projectId))) {
+        throw fail("Project ID must be a UUID or null.", "CLOUD_WORKFLOW_RUN_INVALID_ID");
+      }
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail("Workflow run page size must be between 1 and 100.", "CLOUD_WORKFLOW_RUN_INVALID_PAGE");
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000) throw fail("Workflow run offset is invalid.", "CLOUD_WORKFLOW_RUN_INVALID_PAGE");
+      if (projectId !== null && await authorize({ ownerId, projectId, action: "read" }) !== true) {
+        throw fail("Workflow execution access denied.", "CLOUD_WORKFLOW_RUN_ACCESS_DENIED", 403);
+      }
+      const query = new URLSearchParams({
+        select: "id,job_id,workflow_id,owner_id,project_id,workflow_revision,snapshot_hash,snapshot,status,error,created_at,updated_at,completed_at",
+        order: "created_at.desc,id.asc",
+        limit: String(limit),
+        offset: String(offset)
+      });
+      if (projectId !== null) query.set("project_id", "eq." + projectId);
+      else {
+        query.set("owner_id", "eq." + ownerId);
+        query.set("project_id", "is.null");
+      }
+      const rows = await readRows("workflow_runs?" + query.toString());
+      return rows.map(mapRun);
+    },
     async create({
       runId, jobId, workflowId, ownerId, projectId = null,
       workflowRevision, snapshot, snapshotHash, nodes
