@@ -187,3 +187,61 @@ Use the existing database and migration conventions after inspecting the reposit
 ## Explicit non-goals for this milestone
 
 Do not invent monthly credit allowances or claim the proposed subscription prices are market validated. Do not enable real payments, buy provider credits, create paid infrastructure, migrate production data, merge to `main`, or deploy production as part of this specification.
+
+
+## Competitive packaging benchmark — refreshed 2026-12-12
+
+The following are public competitor list prices displayed on their official pages at the time of review. These are market references, not evidence that Executive Visuals can profitably match their included credits or generation volume. The displayed monthly equivalents below are on annual billing; taxes and local currency conversion may differ.
+
+| Platform | Plan | Displayed monthly equivalent | Packaging signal |
+|---|---|---:|---|
+| Higgsfield | Basic | $9 | Entry creator plan; limited monthly credits |
+| Higgsfield | Plus | $29 | Mainstream creator plan; larger credit pool and selected model access |
+| Higgsfield | Ultra | $59 | Heavy creator plan; higher monthly credits |
+| Higgsfield | Team | $45/seat | Shared team workspace, pooled credits and admin controls |
+| Runway | Standard | $12 | Entry paid creator plan |
+| Runway | Pro | $28 | Higher credit pool, brand/voice and collaboration features |
+| Runway | Max | $76 | Heavy usage, rollover and larger storage allowance |
+
+Official pages checked 2026-12-12:
+- Higgsfield: https://higgsfield.ai/ai-video
+- Runway: https://runway.com/pricing
+
+### Executive Visuals positioning and pricing experiments
+
+Retain these as research hypotheses only; do not publish them as purchasable plans until the merchant account, provider cost cards, allowances, tax treatment and refund rules have passed staging verification.
+
+| Proposed plan | Hypothesis | What the customer pays for |
+|---|---:|---|
+| Starter Creator | $9/month | Personal production workspace, templates and capped starter usage |
+| Professional Creator | $29/month | Multi-model production, editing, brand kit and higher capped usage |
+| Studio | $79/month | Team collaboration, shared projects, approvals and pooled credits |
+| Agency | $199/month | Multi-client workspaces, seats, brand/campaign controls and reporting |
+| Enterprise | Custom | Contracted limits, security, API, support and negotiated usage |
+
+Do not copy competitor credit quantities. Compare the complete unit economics of each model and task. A cheap subscription with expensive included generations can lose money even when it grows revenue.
+
+### Operating guardrails for sustainable gross margin
+
+1. Price each model/operation/resolution/audio combination from a dated, source-attributed provider rate card. Unknown or expired pricing means no billable dispatch.
+2. Compute customer price from verified provider cost plus operating allocation, retry/refund allowance and payment fees. Preserve the target gross margin after fee rounding.
+3. Keep subscription revenue separate from included generation credits; subscription access pays for the workspace, while variable-cost generation is capped and metered.
+4. Start with conservative monthly credit allowances and per-model spend caps. Increase allowances only after at least one full billing cycle of measured provider invoices, retries, storage/egress and support costs.
+5. Offer top-ups, additional seats and agency workspaces as expansion revenue; never market unlimited premium generation without a provider contract and demonstrated capacity.
+6. Report gross margin by plan, customer, model, task and cohort. Alert on negative-margin jobs, abnormal retries, payment disputes and provider-cost variance.
+7. Keep the free tier useful for local editing and onboarding, but do not subsidize premium cloud generation by default.
+
+For an operation with provider cost (P), operating allocation (O), fixed payment fee (F), proportional payment fee rate (r), and target gross margin (m), the starting price calculation is:
+
+`customer_price >= (P + O + F) / (1 - r - m)`
+
+The implementation must then round up and recompute the actual payment fee and realized margin. The existing `server/provider-profit-pricing.mjs` implements this policy in integer USD micros; keep it as the canonical pricing path rather than creating a parallel spreadsheet-only calculator.
+
+### Launch decision
+
+As of this benchmark refresh, the paid catalogue remains a proposal. Keep the public catalogue limited to explicitly approved plans, and keep paid checkout, paid provider execution and included credit grants disabled until:
+- the payment provider's Uganda merchant onboarding and settlement path is confirmed;
+- staging verifies signed payment events, replay protection and idempotent grants;
+- the provider cost ledger reconciles to actual usage/invoices;
+- the target gross margin survives worst-case retry, fee and refund assumptions; and
+- the owner explicitly approves live billing activation.
