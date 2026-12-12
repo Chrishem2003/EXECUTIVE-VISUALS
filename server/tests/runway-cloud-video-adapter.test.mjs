@@ -1359,7 +1359,7 @@ test("HappyWan preflight fails closed when reference duration evidence is missin
  const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan"});
  await assert.rejects(()=>adapter.preflight({operation:"text-to-video",durationSeconds:5,resolution:"720p",referenceAudioAssetIds:["audio-1"],pricingDate:"2026-12-12"}),
   error=>error.code==="RUNWAY_PRICE_INPUT_REQUIRED");
- await assert.rejects(()=>adapter.preflight({operation:"video-to-video",mode:"extend",sourceDurationSeconds:8,durationSeconds:5,
+ await assert.rejects(()=>adapter.preflight({operation:"video-to-video",mode:"extend",sourceDurationSeconds:8,
   referenceImages:[{uri:"runway://ephemeral/i.png"}],pricingDate:"2026-12-12"}),error=>error.code==="RUNWAY_INPUT_INVALID");
 });
 test("HappyWan durable video-to-video supports reference, edit and extend with private source uploads",async()=>{
