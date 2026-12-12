@@ -13,7 +13,7 @@ test("cloud timeline service reuses the canonical project repository and authori
  const service=createCloudTimelineService({
   url:"https://example.supabase.co",serviceRoleKey:"service-secret",
   fetchImpl:async()=>({ok:true,status:200,async text(){return"[]";}}),
-  storage:{upload:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({url:"https://example.supabase.co/private"} )},
+  storage:{upload:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({url:"https://example.supabase.co/private"}),verifyObject:async(path,options={})=>({bucket:"executive-visuals-media",path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType})},
   projects:projectRepository,authorize
  });
  assert.strictEqual(service.projects,projectRepository);
@@ -59,7 +59,7 @@ test("shared project authorization denies private asset listing before database 
  const service=createCloudTimelineService({
   url:"https://example.supabase.co",serviceRoleKey:"service-secret",
   fetchImpl:async()=>{databaseRequests++;return{ok:true,status:200,async text(){return"[]";}};},
-  storage:{upload:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({url:"https://example.supabase.co/private"})},
+  storage:{upload:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({url:"https://example.supabase.co/private"}),verifyObject:async(path,options={})=>({bucket:"executive-visuals-media",path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType})},
   projects:projectRepository,
   authorize:async({action})=>action==="read"&&false
  });
