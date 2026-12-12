@@ -16,7 +16,8 @@ function fixture(){
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
   mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
-  async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};}
+  async resolveActualCost(input){calls.push(["cost",input]);return{amount:0.125,currency:"USD",evidenceReference:"runway:usage:123"};},
+  async assertActualCostReady(){calls.push(["billing-ready"]);return true;}
  };
  return{adapter:createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async value=>new URL(value).hostname==="cdn.runway.example",preflightQuote:async context=>({verified:true,adapterId:context.adapterId,model:context.model,estimatedCostMicros:100,currency:"USD",requestHash:context.requestHash,expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"})}),calls,runwayAdapter};
 }
@@ -79,15 +80,21 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
  assert.equal(ingestionCall.input.model,"aleph2");
 });
 test("converts exact Runway billing evidence into integer micros",async()=>{
- const {adapter}=fixture();
+ const {adapter,calls}=fixture();
+ const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
  const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,result:{status:"SUCCEEDED"}});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
+ const billingCall=calls.find(x=>x[0]==="cost")[1];
+ assert.deepEqual(billingCall.input,{provider:"runway",model:"aleph2"});
+ assert.deepEqual(billingCall.task,{taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"aleph2"});
+ assert.equal(billingCall.submissionMetadata.submittedAt,job.created_at);
 });
 test("rejects incomplete capability profiles and missing private ingestion evidence",async()=>{
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter:{},capabilities}),/missing prepareInput/);
  const {runwayAdapter}=fixture();
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities}),/allowlist validator/);
- assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true}),/pricing preflight/);
+ const blocked=createRunwayAleph2TransformationAdapter({runwayAdapter:{...runwayAdapter,assertActualCostReady:undefined},capabilities,validateOutputUrl:async()=>true});
+ await assert.rejects(()=>blocked.preflight({requestHash:"a".repeat(64),plan:{durationSeconds:8}}),{code:"RUNWAY_TASK_BILLING_DISABLED"});
  const {adapter}=fixture();
  const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
  assert.equal(result.assetIds[0],"66666666-6666-4666-8666-666666666666");
@@ -114,10 +121,11 @@ test("rejects provider output outside the configured host allowlist and non-priv
 });
 
 test("provides a non-billable quote preflight bound to the approved request hash",async()=>{
- const {adapter}=fixture();
- const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1"}});
+ const {adapter,calls}=fixture();
+ const quote=await adapter.preflight({requestHash:"a".repeat(64),plan:{id:"plan-1",durationSeconds:8}});
  assert.equal(quote.verified,true);assert.equal(quote.adapterId,"runway:aleph2");
  assert.equal(quote.model,"aleph2");assert.equal(quote.requestHash,"a".repeat(64));
+ assert.equal(calls.some(x=>x[0]==="billing-ready"),true);
 });
 
 test("resolves only owner-scoped source and keyframe buffers prepared by the Neon media boundary",async()=>{
