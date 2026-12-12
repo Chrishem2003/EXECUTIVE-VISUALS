@@ -11,6 +11,7 @@ archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
 bin_dir="$RUNNER_TEMP/ev-ffmpeg-bin"
 url="https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$release_tag/$asset_name"
+echo "Installing pinned FFmpeg release $release_tag ($asset_name)"
 trap 'rm -f "$archive"' EXIT
 
 mkdir -p "$extract_dir" "$bin_dir"
