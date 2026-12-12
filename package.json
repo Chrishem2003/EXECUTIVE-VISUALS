@@ -161,7 +161,8 @@
     "verify:core-postgres-runtime": "node --test server/tests/core-postgres-runtime-migration.test.mjs server/tests/core-postgres-runtime-repository.test.mjs server/tests/core-postgres-runtime-api.test.mjs",
     "verify:core-postgres-season-otio": "node --experimental-strip-types --test server/tests/core-postgres-season-otio-approval-api.test.mjs server/tests/core-postgres-season-otio-approval-schema.test.mjs server/tests/core-postgres-season-otio-dependencies.test.mjs server/tests/core-postgres-season-otio-execution-api.test.mjs server/tests/core-postgres-season-otio-revision-schema.test.mjs server/tests/core-postgres-series-production-api.test.mjs server/tests/core-postgres-timeline-api.test.mjs server/tests/season-otio-conform-approval-store.test.mjs server/tests/season-otio-conform-execution-service.test.mjs server/tests/season-otio-conform-revision-store.test.mjs server/tests/core-postgres-season-otio-execution.integration.test.mjs server/tests/core-postgres-season-otio-conform-acceptance.integration.test.mjs server/tests/series-otio-ui-contract.test.mjs server/tests/series-season-production-pack.test.mjs",
     "verify:core-postgres-worker": "node --test server/tests/core-postgres-worker-migration.test.mjs server/tests/core-postgres-worker-queue.test.mjs server/tests/core-postgres-worker-process.test.mjs server/tests/core-postgres-worker-integration.test.mjs",
-    "verify:cloud-storage-cleanup-admin": "node --test server/tests/cloud-storage-cleanup-admin-api.test.mjs server/tests/admin-storage-cleanup-ui-contract.test.mjs"
+    "verify:cloud-storage-cleanup-admin": "node --test server/tests/cloud-storage-cleanup-admin-api.test.mjs server/tests/admin-storage-cleanup-ui-contract.test.mjs",
+    "verify:workflow-capability-contract": "node --test server/tests/workflow-capability-contract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
