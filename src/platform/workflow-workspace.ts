@@ -98,7 +98,8 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const selectedResolution=resolutions.includes(String(config.resolution||""))?String(config.resolution):(modelReleaseBlocked?"provider_default":luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"?"720p":"provider_default");
  const modelOptions=getVideoWorkflowModelOptions(provider,model);
 
- const supportsVideoMode=model==="seedance2_5";
+ const happyWan=["happywan","happywan_prime"].includes(model);
+ const supportsVideoMode=model==="seedance2_5"||happyWan;
  const draftEnhancement=provider==="runway"&&model==="seedance2_5"&&operation==="draft-enhancement";
  const sourceVideoEnabled=luma&&operation!=="generate"||directVideoEdit&&operation==="video-to-video"||routerRunway&&operation==="video-to-video";
  const startFrameEnabled=luma&&operation==="generate"||directRunway&&operation==="generate"||routerRunway&&operation==="image-to-video";
@@ -112,6 +113,14 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const imageAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
+ const selectedSourceAsset=videoAssets.find(asset=>asset.id===selectedSource);
+ const assetDuration=(asset:WorkflowAsset|undefined)=>{const metadata=asset?.metadata||{};const probe=metadata.probe&&typeof metadata.probe==="object"?metadata.probe as Record<string,unknown>:{};const media=metadata.media&&typeof metadata.media==="object"?metadata.media as Record<string,unknown>:{};const value=asset?.durationSeconds??metadata.durationSeconds??probe.durationSeconds??media.durationSeconds;return Number.isFinite(Number(value))?Number(value):undefined;};
+ const sourceDurationSeconds=assetDuration(selectedSourceAsset);
+ const selectedReferenceImages=Array.isArray(config.referenceAssetIds)?config.referenceAssetIds.map(String):[];
+ const selectedReferenceVideos=Array.isArray(config.referenceVideoAssetIds)?config.referenceVideoAssetIds.map(String):[];
+ const selectedReferenceAudio=Array.isArray(config.referenceAudioAssetIds)?config.referenceAudioAssetIds.map(String):[];
+ const referenceVideoSeconds=selectedReferenceVideos.reduce((sum,id)=>sum+(assetDuration(videoAssets.find(asset=>asset.id===id))||0),0);
+ const referenceAudioSeconds=selectedReferenceAudio.reduce((sum,id)=>sum+(assetDuration(audioAssets.find(asset=>asset.id===id))||0),0);
  return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
  '<label>Operation<select name="videoOperation" '+(!(luma||directRunway||routerRunway)?"disabled":"")+'>'+operationOptions.map(value=>'<option value="'+esc(value.id)+'" '+(operation===value.id?"selected":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label>'+
