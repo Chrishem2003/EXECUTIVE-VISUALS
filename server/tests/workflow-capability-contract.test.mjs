@@ -37,7 +37,7 @@ test("rejects missing or malformed capability envelopes", () => {
 });
 
 test("rejects unsafe and oversized node-kind maps", () => {
-  assert.equal(normalizeWorkflowCapabilities({ capabilities: { nodes: { "__proto__": { ready: true } } } }), null);
+  assert.equal(normalizeWorkflowCapabilities(JSON.parse('{"capabilities":{"nodes":{"__proto__":{"ready":true}}}}')), null);
   assert.equal(normalizeWorkflowCapabilities({ capabilities: { nodes: { ["x".repeat(129)]: { ready: true } } } }), null);
   const oversized = Object.fromEntries(Array.from({ length: 257 }, (_, index) => ["node." + index, { ready: true }]));
   assert.equal(normalizeWorkflowCapabilities({ capabilities: { nodes: oversized } }), null);
