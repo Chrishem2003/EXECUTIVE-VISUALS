@@ -65,7 +65,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(["happywan","happywan_prime"].includes(model)&&audioCount===0&&referenceAudioSeconds>0)throw fail("referenceAudioSeconds requires at least one HappyWan audio reference.","RUNWAY_PRICE_INVALID_INPUT");
   if(!["happywan","happywan_prime"].includes(model)&&referenceAudioSeconds>0)throw fail("referenceAudioSeconds is supported only for HappyWan models.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(["happywan","happywan_prime"].includes(model)&&(inputVideo>0&&inputVideo<2||referenceVideo>0&&referenceVideo<2))throw fail("HappyWan input and reference videos must each be at least 2 seconds.","RUNWAY_PRICE_INVALID_INPUT");
-  if(["happywan","happywan_prime"].includes(model)&&inputVideo+referenceVideo+duration>90)throw fail("HappyWan input/reference video plus requested output duration cannot exceed 90 seconds.","RUNWAY_PRICE_INVALID_INPUT");
+  if(["happywan","happywan_prime"].includes(model)&&inputVideo+duration>90)throw fail("HappyWan source video plus requested output duration cannot exceed 90 seconds.","RUNWAY_PRICE_INVALID_INPUT");
   if(!["text","image","video"].includes(inputType))throw fail("inputType must be text, image or video.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="ruby"&&sourceDynamicRange!=="sdr")throw fail("Ruby requires an explicitly verified SDR source video.","RUNWAY_PRICE_INPUT_REQUIRED");
   if(model!=="ruby"&&sourceDynamicRange!==undefined)throw fail("sourceDynamicRange is supported only by Ruby HDR pricing.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
