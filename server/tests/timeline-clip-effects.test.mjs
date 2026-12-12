@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildTimelineClipEffects } from "../timeline-clip-effects.mjs";
 
 test("timeline clip effects compile an empty layer to no filters",()=>{
- assert.deepEqual(buildTimelineClipEffects({}),{preScale:[],postScale:[],enabled:false});
+ assert.deepEqual(buildTimelineClipEffects({}),{preScale:[],postScale:[],enabled:false,segmentCount:0,segments:[]});
 });
 
 test("timeline clip effects compile bounded deterministic color, denoise and sharpen filters",()=>{
