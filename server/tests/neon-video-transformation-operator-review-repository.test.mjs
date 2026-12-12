@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createNeonVideoTransformationOperatorReviewRepository} from "../neon-video-transformation-operator-review-repository.mjs";
+
+const actorA="11111111-1111-4111-8111-111111111111";
+const actorB="22222222-2222-4222-8222-222222222222";
+const receipt="33333333-3333-4333-8333-333333333333";
+const review="44444444-4444-4444-8444-444444444444";
+const hash="a".repeat(64);
+const valid={receiptId:receipt,actorId:actorA,decision:"provider_task_found",providerTaskId:"runway-task-123",
+ evidenceType:"provider_account_audit",evidenceReference:"evidence://audit/123",evidenceSha256:hash,
+ rationale:"Provider dashboard confirms the exact task identifier for this submission."};
+
+test("requires trusted operator authorization before opening a review",async()=>{
+ let calls=0;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>{calls++;return{rows:[]};}},
+  authorizeOperator:async()=>false});
+ await assert.rejects(()=>repo.openReview(valid),{code:"VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED"});
+ assert.equal(calls,0);
+});
+
+test("opens a provider-task-found review with an immutable evidence digest",async()=>{
+ let args;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(sql,values)=>{
+  args={sql,values};return{rows:[{review_id:review,status:"pending",replayed:false}]};
+ }},authorizeOperator:async identity=>identity.actorId===actorA&&identity.operation==="open_submission_review"});
+ const result=await repo.openReview(valid);
+ assert.deepEqual(result,{reviewId:review,status:"pending",replayed:false});
+ assert.match(args.sql,/open_video_transformation_submission_operator_review_v1/);
+ assert.equal(args.values[1],actorA);
+ assert.equal(args.values[6],hash);
+});
+
+test("requires a separate authorized operator to approve or reject",async()=>{
+ let args;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(sql,values)=>{
+  args={sql,values};return{rows:[{review_id:review,status:"approved",replayed:false}]};
+ }},authorizeOperator:async identity=>identity.actorId===actorB});
+ const result=await repo.decideReview({reviewId:review,actorId:actorB,decision:"approved",
+  evidenceReference:"evidence://second-review/123",evidenceSha256:"b".repeat(64),
+  rationale:"Independent review confirms the provider evidence and tenant scope."});
+ assert.equal(result.status,"approved");
+ assert.match(args.sql,/decide_video_transformation_submission_operator_review_v1/);
+ assert.equal(args.values[1],actorB);
+});
+
+test("validates absence decisions and never accepts an absent task with a provider ID",async()=>{
+ let calls=0;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>{calls++;return{rows:[]};}},
+  authorizeOperator:async()=>true});
+ await assert.rejects(()=>repo.openReview({...valid,decision:"provider_absence_confirmed"}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+ assert.equal(calls,0);
+});
+
+test("validates evidence hashes, rationale, UUIDs and bounded review queries",async()=>{
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>({rows:[]})},authorizeOperator:async()=>true});
+ await assert.rejects(()=>repo.openReview({...valid,evidenceSha256:"not-a-hash"}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+ await assert.rejects(()=>repo.openReview({...valid,rationale:"short"}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+ const deniedRepo=createNeonVideoTransformationOperatorReviewRepository({
+  pool:{query:async()=>{throw new Error("Database must not be reached after authorization denial.");}},
+  authorizeOperator:async()=>false
+ });
+ await assert.rejects(()=>deniedRepo.decideReview({reviewId:review,actorId:actorA,decision:"approved",
+  evidenceReference:"ref",evidenceSha256:hash,rationale:"Independent review confirms this evidence."}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED"});
+ await assert.rejects(()=>repo.listReviews({actorId:actorA,limit:201}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+});
+
+test("lists review cases only after explicit operator authorization",async()=>{
+ let values;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(_sql,args)=>{
+  values=args;return{rows:[{review_id:review,status:"pending",decision:"provider_absence_confirmed"}]};
+ }},authorizeOperator:async identity=>identity.operation==="list_submission_reviews"});
+ const rows=await repo.listReviews({actorId:actorA,status:"pending",limit:20});
+ assert.equal(rows.length,1);
+ assert.deepEqual(values,["pending",20]);
+});

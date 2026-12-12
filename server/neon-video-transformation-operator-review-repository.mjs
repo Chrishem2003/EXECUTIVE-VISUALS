@@ -1,0 +1,72 @@
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HASH=/^[a-f0-9]{64}$/i;
+const fail=(message,code)=>Object.assign(new Error(message),{code});
+const text=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" is required and must be bounded.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");return value.trim();};
+function validateActor(actorId){if(!UUID.test(String(actorId||"")))throw fail("Operator identity must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_REQUIRED");}
+function validateEvidence(reference,sha,rationale){
+ text(reference,"Evidence reference",500);
+ if(!HASH.test(String(sha||"")))throw fail("Evidence SHA-256 must be a lowercase hexadecimal digest.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+ if(typeof rationale!=="string"||rationale.trim().length<12||rationale.length>2000)throw fail("Review rationale must contain 12–2000 characters.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+}
+function normalize(row){
+ if(!row||!UUID.test(String(row.review_id||""))||!["pending","approved","rejected"].includes(row.status)||typeof row.replayed!=="boolean")
+  throw fail("Neon operator review returned an invalid durable receipt.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INVALID_RECEIPT");
+ return Object.freeze({reviewId:row.review_id,status:row.status,replayed:row.replayed});
+}
+
+/**
+ * Server-side operator review repository.
+ * The authorization callback must validate the authenticated admin identity
+ * and operation against the application's trusted authorization system.
+ * Database functions enforce evidence immutability and two-person approval.
+ */
+export function createNeonVideoTransformationOperatorReviewRepository({
+ pool,authorizeOperator
+}={}){
+ if(!pool||typeof pool.query!=="function")throw new Error("Operator review repository requires a pg-compatible pool.");
+ if(typeof authorizeOperator!=="function")throw new Error("Operator review repository requires trusted admin authorization.");
+ async function authorize(actorId,operation,context={}){
+  validateActor(actorId);
+  if(await authorizeOperator({actorId,operation,...context})!==true)
+   throw fail("Authenticated operator is not authorized for this recovery action.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
+ }
+ async function query(sql,values){
+  try{return await pool.query(sql,values);}
+  catch(error){
+   const code=String(error?.message||"");
+   const mapped=code.match(/VIDEO_TRANSFORMATION_[A-Z0-9_]+/)?.[0]||"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_DATABASE_ERROR";
+   throw fail(mapped==="VIDEO_TRANSFORMATION_OPERATOR_REVIEW_DATABASE_ERROR"?"Operator review persistence failed.":mapped,mapped);
+  }
+ }
+ return Object.freeze({
+  async openReview({receiptId,actorId,decision,providerTaskId=null,evidenceType,evidenceReference,evidenceSha256,rationale}={}){
+   if(!UUID.test(String(receiptId||"")))throw fail("Submission receipt ID must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   await authorize(actorId,"open_submission_review",{receiptId});
+   if(!["provider_task_found","provider_absence_confirmed"].includes(decision))
+    throw fail("Operator review decision is invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   if(decision==="provider_task_found")text(providerTaskId,"Observed provider task ID",240);
+   else if(providerTaskId!==null)throw fail("Absence confirmation cannot include a provider task ID.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   text(evidenceType,"Evidence type",80);validateEvidence(evidenceReference,evidenceSha256,rationale);
+   const result=await query("select * from executive_visuals.open_video_transformation_submission_operator_review_v1($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8)",
+    [receiptId,actorId,decision,providerTaskId,evidenceType,evidenceReference,evidenceSha256,rationale.trim()]);
+   return normalize(result.rows?.[0]);
+  },
+  async decideReview({reviewId,actorId,decision,evidenceReference,evidenceSha256,rationale}={}){
+   if(!UUID.test(String(reviewId||"")))throw fail("Operator review ID must be a UUID.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   await authorize(actorId,"decide_submission_review",{reviewId,decision});
+   if(!["approved","rejected"].includes(decision))throw fail("Operator review decision must be approved or rejected.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   validateEvidence(evidenceReference,evidenceSha256,rationale);
+   const result=await query("select * from executive_visuals.decide_video_transformation_submission_operator_review_v1($1::uuid,$2::uuid,$3,$4,$5,$6)",
+    [reviewId,actorId,decision,evidenceReference,evidenceSha256,rationale.trim()]);
+   return normalize(result.rows?.[0]);
+  },
+  async listReviews({actorId,status=null,limit=100}={}){
+   await authorize(actorId,"list_submission_reviews",{status});
+   if(status!==null&&!["pending","approved","rejected"].includes(status)||!Number.isInteger(limit)||limit<1||limit>200)
+    throw fail("Operator review filters are invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   const result=await query("select * from executive_visuals.list_video_transformation_submission_operator_reviews_v1($1,$2)",
+    [status,limit]);
+   return Object.freeze((result.rows||[]).map(row=>Object.freeze({...row})));
+  }
+ });
+}
