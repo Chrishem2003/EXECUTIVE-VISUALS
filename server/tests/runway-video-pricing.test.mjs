@@ -251,3 +251,29 @@ test("Seedance 2.5 applies the 30-second combined input cap after reference-vide
   assert.equal(capped.estimatedCredits,600);
   assert.match(capped.formula,/min\(30s, 27s input \+ 4.25s billable reference video\)/);
 });
+
+
+test("Seedance 2.5 auto duration reserves the documented 30-second maximum without treating it as settlement",()=>{
+  const estimate=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationAuto:true,resolution:"1080p",pricingDate:"2026-12-11"
+  });
+  assert.equal(estimate.estimatedCredits,2040);
+  assert.equal(estimate.estimatedUsd,20.4);
+  assert.equal(estimate.durationAutoReservationSeconds,30);
+  assert.equal(estimate.evidenceType,"published_price_estimate");
+  assert.equal(estimate.billable,false);
+  assert.equal(estimate.settlementEligible,false);
+
+  const withReference=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationAuto:true,resolution:"1080p",referenceVideoSeconds:2.5,pricingDate:"2026-12-11"
+  });
+  assert.equal(withReference.estimatedCredits,2184.5);
+  assert.equal(withReference.durationAutoReservationSeconds,30);
+
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"seedance2_5",durationAuto:true,durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"gen4.5",durationAuto:true,pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
