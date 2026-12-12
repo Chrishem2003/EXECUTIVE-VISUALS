@@ -23,3 +23,10 @@ test("invalid scope and missing evidence are rejected",()=>{
  assert.throws(()=>assertIdentityUseAllowed({consent:{kind:"fictional"}},"arbitrary",now),{code:"IDENTITY_SCOPE_INVALID"});
  assert.throws(()=>assertIdentityUseAllowed({consent:{kind:"authorized",scopes:["likeness"],expiresAt:"2027-01-01"}},"likeness",now),{code:"IDENTITY_PERMISSION_REQUIRED"});
 });
+
+
+test("invalid verification clock fails closed for authorized real-person identity use",()=>{
+ const profile={id:"person-4",consent:{kind:"authorized",scopes:["likeness"],evidenceReference:"signed-release-44",expiresAt:"2027-01-01"}};
+ assert.throws(()=>assertIdentityUseAllowed(profile,"likeness",new Date(Number.NaN)),{code:"IDENTITY_CLOCK_INVALID"});
+ assert.throws(()=>assertIdentityUseAllowed(profile,"likeness","2026-11-01T00:00:00Z"),{code:"IDENTITY_CLOCK_INVALID"});
+});

@@ -8,13 +8,13 @@ const job={owner_id:ownerId,project_id:projectId};
 const now=()=>new Date("2026-12-07T00:00:00.000Z");
 const consent={kind:"authorized",scopes:["likeness","face-animation","voice"],evidenceReference:"signed-release:2026-42",expiresAt:"2027-01-01"};
 
-function resolver({identityConsent=consent,voiceConsent=consent,assetState="ready",owner=ownerId,project=projectId}={}){
+function resolver({identityConsent=consent,voiceConsent=consent,assetState="ready",identityState="ready",voiceState="ready",owner=ownerId,project=projectId}={}){
  return createHeyGenAvatarConsentResolver({
   now,
-  resolveIdentityProfile:async()=>({id:"identity-1",ownerId:owner,projectId:project,state:"ready",
+  resolveIdentityProfile:async()=>({id:"identity-1",ownerId:owner,projectId:project,state:identityState,
    providerAvatarId:"avatar_123456",providerLookId:"look_123456",consent:identityConsent}),
   resolvePrivateAsset:async({assetId})=>({id:assetId,ownerId:owner,projectId:project,state:assetState,mediaType:"image/png"}),
-  resolveVoiceProfile:async()=>({id:"voice-profile-1",ownerId:owner,projectId:project,state:"ready",
+  resolveVoiceProfile:async()=>({id:"voice-profile-1",ownerId:owner,projectId:project,state:voiceState,
    providerVoiceId:"voice_123456",consent:voiceConsent})
  });
 }
@@ -62,4 +62,17 @@ test("blocks cross-tenant profiles and non-ready source images",async()=>{
 
 test("requires complete project identity and consent persistence resolvers",()=>{
  assert.throws(()=>createHeyGenAvatarConsentResolver({resolveIdentityProfile:async()=>{}}),/resolvePrivateAsset/);
+});
+
+
+test("blocks pending or suspended identity and voice profiles even when consent evidence exists",async()=>{
+ await assert.rejects(()=>resolver({identityState:"pending"})({
+  job,voiceId:"voice_123456",operation:"avatar_video"
+ }),{code:"HEYGEN_AVATAR_PROFILE_NOT_READY"});
+ await assert.rejects(()=>resolver({voiceState:"suspended"})({
+  job,voiceId:"voice_123456",operation:"avatar_video"
+ }),{code:"HEYGEN_AVATAR_PROFILE_NOT_READY"});
+ await assert.rejects(()=>resolver({identityState:"quarantined"})({
+  job,voiceId:"voice_123456",operation:"avatar_video"
+ }),{code:"HEYGEN_AVATAR_PROFILE_NOT_READY"});
 });
