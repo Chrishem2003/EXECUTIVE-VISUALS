@@ -133,6 +133,46 @@ test("refuses provider submission when financial identity, quote or node reserva
  }
 });
 
+
+test("rejects malformed, duplicated and price-inconsistent provider reservations for every external node family",async()=>{
+ const providerKinds=["video.generate","video.translate","image.generate","voice.generate","audio.speech.generate","audio.sound_effect.generate","audio.dubbing.create"];
+ const reservation={nodeId:"provider-node",provider:"runway",model:"model-router",currency:"USD",
+  requestHash:"d".repeat(64),approvalId:"623e4567-e89b-42d3-a456-426614174000",reservedAmount:"1.000000"};
+ const cases=[
+  {name:"duplicate node reservations",patch:base=>({providerReservations:[reservation,reservation]}),expected:"WORKFLOW_PROVIDER_RESERVATION_REQUIRED"},
+  {name:"duplicate immutable quote lines",patch:base=>({quoteSnapshot:{providerLines:[{...reservation},{...reservation}]}}),expected:"WORKFLOW_PROVIDER_RESERVATION_REQUIRED"},
+  {name:"provider mismatch",patch:base=>({providerReservations:[{...reservation,provider:"other"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"model mismatch",patch:base=>({providerReservations:[{...reservation,model:"other"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"currency mismatch",patch:base=>({providerReservations:[{...reservation,currency:"EUR"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"request hash mismatch",patch:base=>({providerReservations:[{...reservation,requestHash:"e".repeat(64)}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"approval identity mismatch",patch:base=>({providerReservations:[{...reservation,approvalId:"723e4567-e89b-42d3-a456-426614174000"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"zero reserved amount",patch:base=>({providerReservations:[{...reservation,reservedAmount:"0"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"negative reserved amount",patch:base=>({providerReservations:[{...reservation,reservedAmount:"-1"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"excessive decimal precision",patch:base=>({providerReservations:[{...reservation,reservedAmount:"1.0000001"}]}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"},
+  {name:"quote amount mismatch",patch:base=>({quoteSnapshot:{providerLines:[{...reservation,reservedAmount:"2.000000"}]}}),expected:"WORKFLOW_FINANCIAL_CONTEXT_MISMATCH"}
+ ];
+ for(const kind of providerKinds){
+  for(const scenario of cases){
+   let executions=0;
+   const f=fixture({snapshot:{nodes:[{id:"provider-node",kind}],edges:[]},
+    executeNode:async()=>{executions++;return {ok:true};}});
+   const base={state:"reserved",runId,jobId,ownerId:owner,projectId:project,
+    snapshotHash:f.execution.run.snapshotHash,quoteHash:"f".repeat(64),reservedCredits:10,currency:"USD",
+    providerBudgetReservations:[],providerReservations:[reservation],
+    quoteSnapshot:{providerLines:[{...reservation}]}};
+   const patch=scenario.patch(base);
+   f.repository.getFinancialSettlementContext=async()=>({...base,...patch});
+   const result=await f.worker.runCycle().catch(error=>({error}));
+   assert.equal(executions,0,kind+" "+scenario.name);
+   assert.equal(result.error?.code||result.code,scenario.expected,kind+" "+scenario.name);
+   // Invalid admission must stop before provider execution; the failed-run financial
+   // finalizer still runs to release/reconcile the reserved credits safely.
+   assert.equal(f.calls.financialFinalizations.length,1,kind+" "+scenario.name);
+   assert.equal(f.calls.financialFinalizations[0].status,"failed",kind+" "+scenario.name);
+  }
+ }
+});
+
 test("removes provider usage metadata from fresh and restored completed node outputs",async()=>{
  const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",totalTokens:12};
  const f=fixture({executeNode:async({node,dependencies})=>node.id==="a"
