@@ -30,7 +30,8 @@ function harness({ row = null, authorize = async () => false } = {}) {
     async upload(path) { storageCalls.push({ method: "upload", path }); return { bucket: "executive-visuals-media", path, size: bytes.byteLength }; },
     async uploadFile(path) { storageCalls.push({ method: "uploadFile", path }); return { bucket: "executive-visuals-media", path, size: bytes.byteLength, sha256: "a".repeat(64) }; },
     async remove(path) { storageCalls.push({ method: "remove", path }); return true; },
-    async createSignedUrl(path) { storageCalls.push({ method: "sign", path }); return "https://storage.example.test/signed"; }
+    async createSignedUrl(path) { storageCalls.push({ method: "sign", path }); return "https://storage.example.test/signed"; },
+    async verifyObject(path, options = {}) { storageCalls.push({ method: "verifyObject", path }); return { bucket: "executive-visuals-media", path, size: options.expectedSize, sha256: options.expectedSha256, contentType: options.contentType }; }
   };
   const fetchImpl = async (url, options = {}) => {
     calls.push({ url, method: options.method || "GET", body: options.body });
