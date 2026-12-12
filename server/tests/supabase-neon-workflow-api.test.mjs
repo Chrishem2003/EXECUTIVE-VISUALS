@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSupabaseNeonWorkflowApi } from "../supabase-neon-workflow-api.mjs";
+import { buildNeonWorkflowCapabilityManifest } from "../neon-workflow-capability-manifest.mjs";
 
 const actor="123e4567-e89b-42d3-a456-426614174000";
 const project="223e4567-e89b-42d3-a456-426614174000";
@@ -169,4 +170,39 @@ test("does not resume a video-generation approval before the Neon quote transact
  assert.equal(result.body.error.code,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY");
  assert.equal(f.calls.some(call=>call[0]==="approve"),false,
   "video approval must not enqueue a worker job without the quote/reservation transaction");
+});
+
+
+test("blocks all governed audio node families with the canonical runtime blocker before queue creation", async () => {
+  for (const [nodeId, kind] of [
+    ["speech", "audio.speech.generate"],
+    ["sfx", "audio.sound_effect.generate"],
+    ["dubbing", "audio.dubbing.create"]
+  ]) {
+    const blocker = "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY";
+    const f = fixture({
+      planTarget: (_graph, target) => ({
+        valid: true, target, includedNodeIds: [nodeId],
+        executionOrder: [nodeId], runNodeIds: [nodeId], reusedNodeIds: []
+      }),
+      getExecutionCapabilities: async () => buildNeonWorkflowCapabilityManifest({
+        workflowExecution: {
+          audioExecutionReady: false,
+          audioExecutionBlocker: blocker,
+          blockers: []
+        }
+      })
+    });
+    f.workflow.graph.nodes = [{
+      id: nodeId, kind, config: { text: "A short audio sample" },
+      inputs: [], outputs: [{ id: "audio" }]
+    }];
+    const result = await f.api.handle({
+      method: "POST", path: "/api/workflows/" + workflowId + "/run",
+      user: { id: actor }, readJson: async () => ({})
+    });
+    assert.equal(result.status, 422, kind);
+    assert.equal(result.body.error.unavailableNodes[0].reasonCode, blocker, kind);
+    assert.equal(f.calls.some(call => call[0] === "execute"), false, kind + " must not enqueue");
+  }
 });
