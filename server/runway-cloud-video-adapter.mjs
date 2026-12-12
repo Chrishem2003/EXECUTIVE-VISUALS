@@ -366,7 +366,7 @@ export function createRunwayCloudVideoAdapter({
         if (!isRunwayUri(uri) || !Number.isFinite(frame?.at) || frame.at < 0 || frame.at > 30) {
           throw fail("Video-to-video keyframes must be authorized Runway uploads with valid timestamps.", "RUNWAY_INPUT_INVALID");
         }
-        keyframes.push({ uri, seconds: frame.at });
+        keyframes.push({ uri, at: frame.at });
       }
       if (selectedModel === "aleph2") return { ...input, videoUri, keyframes };
       const metadata = prepared.sourceMetadata;
@@ -525,7 +525,7 @@ export function createRunwayCloudVideoAdapter({
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
-            ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
+            ...(keyframes.length ? { keyframes: keyframes.map(frame => ({ uri: frame.uri, seconds: frame.at })) } : {}), outputFormat: "mp4" };
         } else if (selectedModel === "seedance2_5") {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
