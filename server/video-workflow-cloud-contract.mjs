@@ -56,19 +56,19 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
  if(sourceVideoAssetId&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw fail("HappyWan extend mode accepts no additional references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="edit"&&referenceVideoAssetIds.length)throw fail("HappyWan edit mode accepts image and audio references, but no additional video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const requestedDuration=config.durationSeconds??config.duration??values.durationSeconds??values.duration;
- if(sourceVideoAssetId&&mode==="edit"&&requestedDuration!==undefined&&requestedDuration!=="auto")throw fail("HappyWan edit mode follows the source duration and does not accept a duration field.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="extend"&&requestedDuration===undefined)throw fail("HappyWan extend mode requires an explicit output duration.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const durationSeconds=sourceVideoAssetId&&mode==="edit"?sourceDurationSeconds:Number(requestedDuration??5);
  if(!Number.isInteger(durationSeconds)||durationSeconds<2||durationSeconds>45)throw fail("HappyWan output duration must be a whole number from 2 to 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode!=="edit"&&sourceDurationSeconds+durationSeconds>90)throw fail("HappyWan source plus output duration cannot exceed 90 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="edit"&&sourceDurationSeconds*2>90)throw fail("HappyWan edit output must fit the 90-second combined source/output limit.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(sourceVideoAssetId&&mode==="edit"&&requestedDuration!==undefined&&requestedDuration!=="auto")throw fail("HappyWan edit mode does not accept an explicit duration.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- const referenceVideoSeconds=Number(config.referenceVideoSeconds??values.referenceVideoSeconds??0);
- const referenceAudioSeconds=Number(config.referenceAudioSeconds??values.referenceAudioSeconds??0);
- if(referenceVideoAssetIds.length&&(!Number.isFinite(referenceVideoSeconds)||referenceVideoSeconds<2||referenceVideoSeconds>45))throw fail("HappyWan video references require verified combined duration from 2 to 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(!referenceVideoAssetIds.length&&referenceVideoSeconds!==0)throw fail("HappyWan referenceVideoSeconds requires connected video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(referenceAudioAssetIds.length&&( !Number.isFinite(referenceAudioSeconds)||referenceAudioSeconds<2*referenceAudioAssetIds.length||referenceAudioSeconds>45))throw fail("HappyWan audio references require 2–45 seconds per combined collection.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
- if(!referenceAudioAssetIds.length&&referenceAudioSeconds!==0)throw fail("HappyWan referenceAudioSeconds requires connected audio references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const referenceVideoSecondsValue=config.referenceVideoSeconds??values.referenceVideoSeconds;
+ const referenceAudioSecondsValue=config.referenceAudioSeconds??values.referenceAudioSeconds;
+ const referenceVideoSeconds=referenceVideoSecondsValue==null?undefined:Number(referenceVideoSecondsValue);
+ const referenceAudioSeconds=referenceAudioSecondsValue==null?undefined:Number(referenceAudioSecondsValue);
+ if(referenceVideoAssetIds.length&&referenceVideoSeconds!==undefined&&(!Number.isFinite(referenceVideoSeconds)||referenceVideoSeconds<2||referenceVideoSeconds>45))throw fail("HappyWan video references require verified combined duration from 2 to 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(!referenceVideoAssetIds.length&&referenceVideoSeconds!==undefined&&referenceVideoSeconds!==0)throw fail("HappyWan referenceVideoSeconds requires connected video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(referenceAudioAssetIds.length&&referenceAudioSeconds!==undefined&&(!Number.isFinite(referenceAudioSeconds)||referenceAudioSeconds<2*referenceAudioAssetIds.length||referenceAudioSeconds>45))throw fail("HappyWan audio references require 2–45 seconds per combined collection.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(!referenceAudioAssetIds.length&&referenceAudioSeconds!==undefined&&referenceAudioSeconds!==0)throw fail("HappyWan referenceAudioSeconds requires connected audio references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const audio=config.audio===undefined?true:config.audio;
  if(typeof audio!=="boolean")throw fail("HappyWan native audio control must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(!audio&&referenceAudioAssetIds.length)throw fail("HappyWan audio references cannot be supplied when native audio is disabled.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
@@ -78,7 +78,8 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
  if(!["480p","720p","1080p"].includes(resolution))throw fail("HappyWan supports 480p, 720p or 1080p output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const normalized=normalizeVideoGenerationRequest({requestId,projectId:projectId.trim(),provider:"runway",model,operation,prompt,
   durationSeconds,aspectRatio,resolution,audioMode,outputFormat:"mp4",audio,mode,sourceDurationSeconds,
-  referenceAssetIds,referenceVideoAssetIds,referenceAudioAssetIds,referenceVideoSeconds,referenceAudioSeconds,
+  referenceAssetIds,referenceVideoAssetIds,referenceAudioAssetIds,
+  ...(referenceVideoSeconds!==undefined?{referenceVideoSeconds}:{}),...(referenceAudioSeconds!==undefined?{referenceAudioSeconds}:{}),
   ...(sourceVideoAssetId?{sourceVideoAssetId}:{}),...(startFrameAssetId?{startFrameAssetId}:{})});
  if(sourceVideoAssetId&&mode==="edit")delete normalized.durationSeconds;
  const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
