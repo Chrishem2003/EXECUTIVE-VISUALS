@@ -34,7 +34,9 @@ function fixture({qaOutput,qaAudioCount=1}={}){
   };},
   async resolveMetadata({assetId}){calls.push(["probe",assetId]);return assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}
-   :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};}
+   :{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:qaAudioCount};},
+  async verifyReadable({assetId}){calls.push(["decode",assetId]);return {passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)};},
+  async checkReadiness(){return {ready:true,ffprobe:true,ffmpeg:true};}
  };
  const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{},
   async submit(){},async poll(){},async download(){},async preflight(){return{};},async resolveActualCost(){return{};}};
@@ -47,7 +49,12 @@ function fixture({qaOutput,qaAudioCount=1}={}){
 }
 test("requires distinct job and provider-submission authorization callbacks",async()=>{
  const assets={get:async()=>source,softDelete:async()=>({deleted:true})};
- const sourceResolver={prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),resolveMetadata:async()=>({})};
+ const sourceResolver={
+  prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
+  resolveMetadata:async()=>({}),
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode"}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+ };
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
  const authorizeJob=async()=>true;
  assert.throws(()=>createNeonAleph2TransformationDependencies({
@@ -82,7 +89,11 @@ test("rejects cross-project source and keyframe assets before any provider reque
  const {deps}=fixture();
  const crossProject={...source,projectId:"99999999-9999-4999-8999-999999999999"};
  const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame,softDelete:async()=>({deleted:true})};
- const sourceResolver={prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})};
+ const sourceResolver={
+  prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({}),
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode"}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+ };
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
  const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true,authorizeSubmit:async()=>true});
  await assert.rejects(()=>composed.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});
@@ -111,12 +122,17 @@ test("rejects a private output whose durable object path or checksum does not ma
    sha256:digest,private:true}]}}),{code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
 });
 test("issues deterministic ffprobe technical QA evidence and rejects changed output dimensions",async()=>{
- const {deps}=fixture();
+ const {deps,calls}=fixture();
  const result=await deps.visualQa.inspect({request:{requestId:"plan-1"},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,true);
  assert.match(result.evidenceId,/^sha256:[a-f0-9]{64}$/);
  assert.equal(result.qaType,"technical-media-integrity");
+ assert.equal(result.metadata.checks.outputReadable,true);
+ assert.equal(result.metadata.decode.stderrSha256,"b".repeat(64));
+ assert.deepEqual(result.metadata.decode.warnings,[]);
+ assert.deepEqual(result.metadata.unknownChecks,[]);
+ assert.equal(calls.some(call=>call[0]==="decode"&&call[1]===outputId),true);
 });
 test("fails technical QA when the output no longer preserves the source dimensions",async()=>{
  const altered={...output};
@@ -125,7 +141,9 @@ test("fails technical QA when the output no longer preserves the source dimensio
   prepare:async()=>({sourceVideo:{buffer:Buffer.from("x")},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
   resolveMetadata:async({assetId})=>assetId===sourceId
    ?{durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192}
-   :{durationSeconds:8,frameRate:24,width:1920,height:1080,frameCount:192}
+   :{durationSeconds:8,frameRate:24,width:1920,height:1080,frameCount:192},
+  verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode",warningCount:0,stderrSha256:"b".repeat(64)}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
  };
  const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null,softDelete:async()=>({deleted:true})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
@@ -139,7 +157,11 @@ test("fails closed when the authorization callback denies source preparation",as
  const {deps}=fixture();
  const denied=createNeonAleph2TransformationDependencies({
   assets:{get:async()=>source,softDelete:async()=>({deleted:true})},
-  sourceResolver:{prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})},
+  sourceResolver:{
+   prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({}),
+   verifyReadable:async({assetId})=>({passed:true,assetId,method:"ffmpeg-full-stream-decode"}),
+   checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+  },
   storage:{verifyObject:async()=>({})},
   adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
   authorizeJob:async()=>false,authorizeSubmit:async()=>false
@@ -173,4 +195,36 @@ test("refuses unpublished-output cleanup for a different provider task",async()=
    objectPath:project+"/"+outputId+"/original.mp4",mediaType:"video/mp4",private:true}]}}),
   {code:"VIDEO_TRANSFORM_OUTPUT_CLEANUP_INVALID"});
  assert.equal(calls.some(call=>call[0]==="delete"),false);
+});
+
+
+test("technical QA fails closed when full-stream FFmpeg decoding detects corrupt output",async()=>{
+ const sourceResolver={
+  prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),
+  resolveMetadata:async()=>({durationSeconds:8,frameRate:24,width:1280,height:720,frameCount:192,audioStreamCount:1}),
+  verifyReadable:async({assetId})=>({passed:false,assetId,method:"ffmpeg-full-stream-decode",code:"FFMPEG_DECODE_FAILED",warningCount:2,stderrSha256:"c".repeat(64)}),
+  checkReadiness:async()=>({ready:true,ffprobe:true,ffmpeg:true})
+ };
+ const failed=createNeonAleph2TransformationDependencies({
+  assets:{get:async({assetId})=>({[sourceId]:source,[outputId]:output})[assetId]||null,softDelete:async()=>({deleted:true})},
+  sourceResolver,storage:{verifyObject:async()=>({})},
+  adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
+  authorizeJob:async()=>true,authorizeSubmit:async()=>true
+ });
+ const result=await failed.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
+ assert.equal(result.passed,false);
+ assert.equal(result.metadata.checks.outputReadable,false);
+ assert.equal(result.metadata.decode.code,"FFMPEG_DECODE_FAILED");
+ assert.equal(result.metadata.decode.stderrSha256,"c".repeat(64));
+});
+
+
+test("technical QA records unknown stream metadata and never treats it as a passing audio check",async()=>{
+ const {deps}=fixture({qaAudioCount:null});
+ const result=await deps.visualQa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
+  output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
+ assert.equal(result.passed,false);
+ assert.equal(result.metadata.checks.audioPreserved,false);
+ assert.ok(result.metadata.unknownChecks.includes("outputAudioStreamCount"));
 });

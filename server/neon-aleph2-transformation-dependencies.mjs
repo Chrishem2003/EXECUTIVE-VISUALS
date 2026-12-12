@@ -36,7 +36,8 @@ export function createNeonAleph2TransformationDependencies({
  assets,sourceResolver,storage,adapter,authorizeJob,authorizeSubmit,capabilities=null
 }={}){
  if(!assets||typeof assets.get!=="function"||typeof assets.softDelete!=="function"||typeof storage?.verifyObject!=="function"||
-    typeof sourceResolver?.prepare!=="function"||typeof sourceResolver?.resolveMetadata!=="function"){
+    typeof sourceResolver?.prepare!=="function"||typeof sourceResolver?.resolveMetadata!=="function"||
+    typeof sourceResolver?.verifyReadable!=="function"||typeof sourceResolver?.checkReadiness!=="function"){
   throw new Error("Aleph 2.0 composition requires the authorized private asset repository and probed source resolver.");
  }
  if(!adapter||adapter.id!=="runway:aleph2"||typeof adapter.submit!=="function"||
@@ -170,9 +171,13 @@ export function createNeonAleph2TransformationDependencies({
    if(await authorizeJob({ownerId,projectId,operation:"visual_qa"})!==true)
     throw fail("Aleph 2.0 QA authorization was denied.","VIDEO_TENANT_AUTHORIZATION_DENIED");
    const outputId=output.privateObjects[0].assetId;
-   const [sourceMetadata,outputMetadata]=await Promise.all([
+   const [sourceMetadata,outputMetadata,decodeResult]=await Promise.all([
     sourceResolver.resolveMetadata({ownerId,projectId,assetId:source.id}),
-    sourceResolver.resolveMetadata({ownerId,projectId,assetId:outputId})
+    sourceResolver.resolveMetadata({ownerId,projectId,assetId:outputId}),
+    typeof sourceResolver.verifyReadable==="function"
+     ?sourceResolver.verifyReadable({ownerId,projectId,assetId:outputId}).catch(error=>({passed:false,assetId:outputId,
+       method:"ffmpeg-full-stream-decode",code:String(error?.code||"FFMPEG_DECODE_FAILED").slice(0,80)}))
+     :Promise.resolve({passed:false,assetId:outputId,method:"ffmpeg-full-stream-decode",code:"DECODER_VERIFICATION_UNAVAILABLE"})
    ]);
    const sourceDuration=Number(sourceMetadata.durationSeconds),outputDuration=Number(outputMetadata.durationSeconds);
    const frameTolerance=Math.max(0.5,2/Math.max(1,Number(sourceMetadata.frameRate)||1));
@@ -186,14 +191,30 @@ export function createNeonAleph2TransformationDependencies({
     frameRateSupported:Number.isFinite(outputMetadata.frameRate)&&outputMetadata.frameRate>0&&outputMetadata.frameRate<=30,
     sourceFrameRateSupported:Number.isFinite(sourceMetadata.frameRate)&&sourceMetadata.frameRate>0&&sourceMetadata.frameRate<=30,
     frameCountValid:Number.isSafeInteger(outputMetadata.frameCount)&&outputMetadata.frameCount>0,
-    audioPreserved:!Number.isSafeInteger(sourceMetadata.audioStreamCount)||sourceMetadata.audioStreamCount===0||
-      Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0
+    audioPreserved:Number.isSafeInteger(sourceMetadata.audioStreamCount)&&
+      (sourceMetadata.audioStreamCount===0||Number.isSafeInteger(outputMetadata.audioStreamCount)&&outputMetadata.audioStreamCount>0),
+    outputReadable:decodeResult?.passed===true&&decodeResult.assetId===outputId&&decodeResult.method==="ffmpeg-full-stream-decode"
    };
+   const unknownChecks=[];
+   if(!Number.isFinite(sourceDuration))unknownChecks.push("sourceDuration");
+   if(!Number.isFinite(outputDuration))unknownChecks.push("outputDuration");
+   if(!Number.isInteger(sourceMetadata.width)||!Number.isInteger(sourceMetadata.height))unknownChecks.push("sourceDimensions");
+   if(!Number.isInteger(outputMetadata.width)||!Number.isInteger(outputMetadata.height))unknownChecks.push("outputDimensions");
+   if(!Number.isFinite(sourceMetadata.frameRate))unknownChecks.push("sourceFrameRate");
+   if(!Number.isFinite(outputMetadata.frameRate))unknownChecks.push("outputFrameRate");
+   if(!Number.isSafeInteger(outputMetadata.frameCount))unknownChecks.push("outputFrameCount");
+   if(!Number.isSafeInteger(sourceMetadata.audioStreamCount))unknownChecks.push("sourceAudioStreamCount");
+   if(sourceMetadata.audioStreamCount>0&&!Number.isSafeInteger(outputMetadata.audioStreamCount))unknownChecks.push("outputAudioStreamCount");
    const evidence={provider:"runway",model:"aleph2",sourceAssetId:source.id,outputAssetId:outputId,
-    requestId:request?.requestId||null,checks,source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
+    requestId:request?.requestId||null,checks,unknownChecks:Object.freeze(unknownChecks),source:{durationSeconds:sourceDuration,width:sourceMetadata.width,
      height:sourceMetadata.height,frameRate:sourceMetadata.frameRate,audioStreamCount:sourceMetadata.audioStreamCount??null},
     output:{durationSeconds:outputDuration,width:outputMetadata.width,height:outputMetadata.height,
-     frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount,audioStreamCount:outputMetadata.audioStreamCount??null}};
+     frameRate:outputMetadata.frameRate,frameCount:outputMetadata.frameCount,audioStreamCount:outputMetadata.audioStreamCount??null},
+    decode:{passed:decodeResult?.passed===true,method:decodeResult?.method||"ffmpeg-full-stream-decode",
+     warningCount:Number.isSafeInteger(decodeResult?.warningCount)?decodeResult.warningCount:null,
+     warnings:Array.isArray(decodeResult?.warnings)?decodeResult.warnings.slice(0,10):[],
+     stderrSha256:HASH.test(String(decodeResult?.stderrSha256||""))?decodeResult.stderrSha256:null,
+     code:decodeResult?.code||null}};
    const evidenceId="sha256:"+createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
    return Object.freeze({passed:Object.values(checks).every(value=>value===true),evidenceId,
     metadata:Object.freeze(evidence),qaType:"technical-media-integrity"});
@@ -211,8 +232,14 @@ export function createNeonAleph2TransformationDependencies({
   if(typeof selected?.preflight!=="function")throw fail("Aleph 2.0 pricing preflight is unavailable.","VIDEO_TRANSFORM_PREFLIGHT_REJECTED");
   return selected.preflight({...context,adapterId});
  };
+ const checkReadiness=async()=>{
+  const result=await sourceResolver.checkReadiness();
+  if(result?.ready!==true||result.ffprobe!==true||result.ffmpeg!==true)
+   throw fail("Aleph 2.0 requires working FFprobe and FFmpeg executables before worker startup.","VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE");
+  return Object.freeze({ready:true,ffprobe:true,ffmpeg:true});
+ };
  return Object.freeze({adapters:Object.freeze(Object.values(registry)),mediaIO,visualQa,
-  resolveActualCost,preflight,authorizeJob,authorizeSubmit,workerId:null,
+  resolveActualCost,preflight,authorizeJob,authorizeSubmit,checkReadiness,workerId:null,
   readiness:Object.freeze({provider:"runway",model:"aleph2",source:"owner-scoped-private-assets",
-   output:"private-asset-registration",qa:"ffprobe-technical-media-integrity",billing:"terminal-task-cost"})});
+   output:"private-asset-registration",qa:"ffprobe-plus-ffmpeg-full-decode",billing:"terminal-task-cost"})});
 }

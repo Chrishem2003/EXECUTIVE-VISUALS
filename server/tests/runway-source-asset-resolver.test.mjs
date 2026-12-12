@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { rm as removeDirectory } from "node:fs/promises";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
@@ -7,7 +8,7 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, rmImpl } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
     size: bytes.length, storageBucket: "executive-visuals-media",
@@ -28,7 +29,8 @@ function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "ht
       execFileImpl: execFileImpl || ((_path, _args, _options, callback) => callback(null, JSON.stringify({
         format: { duration: "11.2" },
         streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1", color_transfer: "bt709", color_primaries: "bt709", color_space: "bt709" }]
-      })))
+      }))),
+      ...(rmImpl ? { rmImpl } : {})
     })
   };
 }
@@ -575,4 +577,112 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   assert.equal(fetched, false);
+});
+
+
+test("Aleph output readability performs a bounded full FFmpeg video/audio decode", async () => {
+  const invocations = [];
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      invocations.push({ command, args, options });
+      if (command === "ffmpeg") callback(null, "", "warning: decoder metadata notice\n");
+      else callback(null, JSON.stringify({
+        format: { duration: "11.2" },
+        streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
+      }), "");
+    }
+  });
+  const result = await resolver.verifyReadable({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET });
+  assert.equal(result.passed, true);
+  assert.equal(result.method, "ffmpeg-full-stream-decode");
+  assert.equal(result.warningCount, 1);
+  assert.deepEqual(result.warnings, ["warning: decoder metadata notice"]);
+  const decode = invocations.find(call => call.command === "ffmpeg");
+  assert.ok(decode);
+  assert.ok(decode.args.includes("-xerror"));
+  assert.ok(decode.args.includes("-err_detect"));
+  assert.deepEqual(decode.args.slice(decode.args.indexOf("-threads"), decode.args.indexOf("-threads") + 2), ["-threads", "1"]);
+  assert.ok(decode.args.includes("0:v:0"));
+  assert.ok(decode.args.includes("0:a?"));
+  assert.ok(decode.options.timeout <= 60000);
+});
+
+test("Aleph output readability fails closed when FFmpeg cannot decode the private asset", async () => {
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      if (command === "ffmpeg") callback(Object.assign(new Error("decode failed"), { code: 1 }), "", "invalid frame\n");
+      else callback(null, JSON.stringify({
+        format: { duration: "11.2" },
+        streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
+      }), "");
+    }
+  });
+  const result = await resolver.verifyReadable({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET });
+  assert.equal(result.passed, false);
+  assert.equal(result.code, "1");
+  assert.match(result.stderrSha256, /^[a-f0-9]{64}$/);
+});
+
+
+test("media toolchain readiness verifies both FFprobe and FFmpeg with bounded startup probes", async () => {
+  const commands = [];
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      commands.push({ command, args, options });
+      callback(null, command + " version test-build\n", "");
+    }
+  });
+  const readiness = await resolver.checkReadiness();
+  assert.deepEqual(commands.map(call => call.command).sort(), ["ffmpeg", "ffprobe"]);
+  assert.ok(commands.every(call => call.args[0] === "-version" && call.options.timeout <= 10000));
+  assert.equal(readiness.ready, true);
+  assert.equal(readiness.ffprobe, true);
+  assert.equal(readiness.ffmpeg, true);
+});
+
+test("media toolchain readiness fails closed when FFmpeg is missing", async () => {
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      if (command === "ffmpeg") callback(Object.assign(new Error("missing"), { code: "ENOENT" }), "", "");
+      else callback(null, "ffprobe version test-build\n", "");
+    }
+  });
+  await assert.rejects(() => resolver.checkReadiness(), { code: "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE" });
+});
+
+
+test("Aleph output readability fails closed when private decoder temporary cleanup fails", async () => {
+  const cleanupError = Object.assign(new Error("cleanup denied"), { code: "EPERM" });
+  let cleanupCalls = 0;
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => {
+      if (command === "ffmpeg") callback(null, "", "");
+      else callback(null, JSON.stringify({
+        format: { duration: "11.2" },
+        streams: [{ codec_type: "video", width: 1920, height: 1080, nb_read_frames: "336", avg_frame_rate: "30/1", r_frame_rate: "30/1" }]
+      }), "");
+    },
+    rmImpl: async (path, options) => {
+      cleanupCalls += 1;
+      assert.deepEqual(options, { recursive: true, force: true });
+      await removeDirectory(path, options);
+      throw cleanupError;
+    }
+  });
+  await assert.rejects(
+    () => resolver.verifyReadable({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET }),
+    { code: "FFMPEG_TEMP_CLEANUP_FAILED" }
+  );
+  assert.equal(cleanupCalls, 1);
+});
+
+
+test("media toolchain readiness rejects executables that return no version evidence", async () => {
+  const { resolver } = fixture({
+    execFileImpl: (command, args, options, callback) => callback(null, "", "")
+  });
+  await assert.rejects(
+    () => resolver.checkReadiness(),
+    { code: "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE" }
+  );
 });

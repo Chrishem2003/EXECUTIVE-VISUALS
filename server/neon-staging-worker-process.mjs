@@ -121,11 +121,20 @@ export async function startNeonStagingWorkerProcess({
           new Set(transformationDependencies.adapters.map(adapter => adapter.id)).size !== transformationDependencies.adapters.length ||
           typeof transformationDependencies.mediaIO?.prepareInput !== "function" ||
           typeof transformationDependencies.mediaIO?.publish !== "function" ||
+          typeof transformationDependencies.mediaIO?.discardUnpublished !== "function" ||
           typeof transformationDependencies.visualQa?.inspect !== "function" ||
           typeof transformationDependencies.resolveActualCost !== "function" ||
+          typeof transformationDependencies.preflight !== "function" ||
+          typeof transformationDependencies.checkReadiness !== "function" ||
           typeof transformationDependencies.authorizeJob !== "function" ||
-          typeof transformationDependencies.authorizeSubmit !== "function") {
+          typeof transformationDependencies.authorizeSubmit !== "function" ||
+          transformationDependencies.authorizeSubmit === transformationDependencies.authorizeJob ||
+          transformationDependencies.adapters.some(adapter => typeof adapter.resolveActualCost !== "function")) {
         throw new Error("Neon transformation dependency factory returned an incomplete adapter, private media, visual QA, billing or authorization contract; no transformation jobs will be claimed.");
+      }
+      const mediaToolchainReadiness=await transformationDependencies.checkReadiness();
+      if(mediaToolchainReadiness?.ready!==true||mediaToolchainReadiness.ffprobe!==true||mediaToolchainReadiness.ffmpeg!==true){
+        throw new Error("Neon transformation worker startup blocked: FFprobe and FFmpeg must be available before any transformation job is claimed.");
       }
     }
     if (env.NEON_WORKFLOW_WORKER_ENABLED === "true" && typeof createWorkflowNodeExecutor !== "function") {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,14 +32,17 @@ export function createRunwaySourceAssetResolver({
   neonEndpoint = process.env.NEON_STORAGE_ENDPOINT,
   neonBucket = process.env.NEON_STORAGE_BUCKET || "executive-visuals-media",
   ffprobePath = process.env.FFPROBE_PATH || "ffprobe",
+  ffmpegPath = process.env.FFMPEG_PATH || "ffmpeg",
   execFileImpl = execFile,
+  rmImpl = rm,
   maxBytes = 200 * 1024 * 1024,
   timeoutMs = 30000
 } = {}) {
   if (!assets || typeof assets.get !== "function" || typeof assets.createSignedUrl !== "function") {
     throw new Error("Runway source resolver requires the authorized private cloud asset repository.");
   }
-  if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function") throw new Error("Runway source resolver requires fetch and ffprobe execution.");
+  if (typeof fetchImpl !== "function" || typeof execFileImpl !== "function" || typeof rmImpl !== "function") throw new Error("Runway source resolver requires fetch, media-probe execution and temporary-file cleanup.");
+  if (typeof ffprobePath !== "string" || !ffprobePath.trim() || typeof ffmpegPath !== "string" || !ffmpegPath.trim()) throw new Error("Runway source resolver requires configured ffprobe and ffmpeg executables.");
   if (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 500 * 1024 * 1024 ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 120000) throw new Error("Runway source resolver limits are invalid.");
   let expectedOrigin, expectedPathPrefix;
@@ -216,7 +220,60 @@ export function createRunwaySourceAssetResolver({
     }
   }
 
+  async function verifyReadable(bytes, assetId) {
+    const dir = await mkdtemp(join(tmpdir(), "ev-runway-decode-"));
+    const file = join(dir, "private-output");
+    try {
+      await writeFile(file, bytes, { flag: "wx" });
+      const result = await new Promise((resolve, reject) => {
+        execFileImpl(ffmpegPath, [
+          "-nostdin", "-hide_banner", "-v", "warning", "-xerror", "-err_detect", "explode",
+          "-threads", "1", "-i", file, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"
+        ], { timeout: Math.min(timeoutMs, 60000), maxBuffer: 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+          if (error) { error.mediaStderr = String(stderr || "").slice(0, 8192); reject(error); }
+          else resolve({ stdout: String(stdout || ""), stderr: String(stderr || "") });
+        });
+      });
+      const diagnostic = result.stderr.split(/\r?\n/).map(line => line.replaceAll(file, "[private-media]").trim()).filter(Boolean);
+      const warnings = diagnostic.slice(0, 10).map(line => line.slice(0, 240));
+      return Object.freeze({ passed: true, assetId, method: "ffmpeg-full-stream-decode", warningCount: diagnostic.length,
+        warnings: Object.freeze(warnings), stderrSha256: createHash("sha256").update(result.stderr).digest("hex") });
+    } catch (error) {
+      const diagnostic = String(error?.mediaStderr || "");
+      const lines = diagnostic.split(/\r?\n/).map(line => line.replaceAll(file, "[private-media]").trim()).filter(Boolean);
+      return Object.freeze({ passed: false, assetId, method: "ffmpeg-full-stream-decode",
+        code: String(error?.code || "FFMPEG_DECODE_FAILED").slice(0, 80),
+        warningCount: lines.length, warnings: Object.freeze(lines.slice(0, 10).map(line => line.slice(0, 240))),
+        stderrSha256: createHash("sha256").update(diagnostic).digest("hex") });
+    } finally {
+      try { await rmImpl(dir, { recursive: true, force: true }); }
+      catch {
+        throw fail("Private media decoder temporary files could not be removed; output QA must fail closed.",
+          "FFMPEG_TEMP_CLEANUP_FAILED");
+      }
+    }
+  }
+
+  async function checkMediaToolchain() {
+    const check = executable => new Promise((resolve, reject) => {
+      execFileImpl(executable, ["-version"], {
+        timeout: Math.min(timeoutMs, 10000), maxBuffer: 16 * 1024, windowsHide: true
+      }, (error, stdout, stderr) => {
+        const versionLine = String(stdout || stderr || "").split(/\r?\n/).find(line => line.trim()) || "";
+        if (error || !versionLine) reject(fail("Required media executable is unavailable or returned no version evidence: " + executable + ".", "VIDEO_MEDIA_TOOLCHAIN_UNAVAILABLE"));
+        else resolve(versionLine.slice(0, 160));
+      });
+    });
+    const [probeVersion,decodeVersion] = await Promise.all([check(ffprobePath),check(ffmpegPath)]);
+    return Object.freeze({ready:true,ffprobe:true,ffmpeg:true,ffprobeVersion:probeVersion,ffmpegVersion:decodeVersion});
+  }
+
   return Object.freeze({
+    async checkReadiness() { return checkMediaToolchain(); },
+    async verifyReadable({ ownerId, projectId = null, assetId } = {}) {
+      const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "video" });
+      return verifyReadable(resolved.bytes, assetId);
+    },
     async prepare(input, context = {}) {
       const job = context.job || {};
       const ownerId = job.owner_id;

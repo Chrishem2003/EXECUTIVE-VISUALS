@@ -212,6 +212,7 @@ test("composes direct Runway Aleph 2.0 transformation dependencies with private 
   assert.equal(typeof result.transformationDependencies.preflight, "function");
   assert.equal(result.readiness.transformation.model, "aleph2");
   assert.equal(result.readiness.transformation.billing, "terminal-task-cost");
+  assert.equal(result.readiness.transformation.qa, "ffprobe-plus-ffmpeg-full-decode");
   assert.equal(networkCalls, 0);
 });
 
@@ -236,4 +237,41 @@ test("Aleph 2.0 Neon registration refuses missing output host allowlist and remo
   assert.throws(() => createNeonStagingProviderAdapters({
     env: { ...alephEnv, RUNWAY_OUTPUT_HOSTS: "*.cloudfront.net", RUNWAY_VIDEO_ALLOW_REMOTE: "false" }, storage
   }), /explicit remote gate/);
+});
+
+
+test("Aleph 2.0 startup uses the worker-scoped FFPROBE_PATH and FFMPEG_PATH", async () => {
+  const commands = [];
+  const configuredEnv = {
+    ...env,
+    RUNWAY_ALEPH2_TRANSFORMATION_ENABLED: "true",
+    RUNWAY_VIDEO_ALLOW_REMOTE: "true",
+    RUNWAY_API_KEY: "runway-test-key",
+    RUNWAY_OUTPUT_HOSTS: "storage.example.test",
+    FFPROBE_PATH: "/worker-tools/ffprobe",
+    FFMPEG_PATH: "/worker-tools/ffmpeg"
+  };
+  const fetchImpl = async () => { throw new Error("network must not run during media readiness"); };
+  const storage = createNeonObjectStorage({
+    endpoint: env.NEON_STORAGE_ENDPOINT, region: env.NEON_STORAGE_REGION,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
+    bucket: env.NEON_STORAGE_BUCKET, fetchImpl
+  });
+  const registry = createNeonStagingProviderAdapters({
+    env: configuredEnv,
+    fetchImpl,
+    storage,
+    execFileImpl: (command, args, options, callback) => {
+      commands.push({ command, args, options });
+      callback(null, command + " version test-build\n", "");
+    }
+  });
+  const readiness = await registry.transformationDependencies.checkReadiness();
+  assert.equal(readiness.ready, true);
+  assert.deepEqual(commands.map(call => call.command).sort(), [
+    "/worker-tools/ffmpeg",
+    "/worker-tools/ffprobe"
+  ]);
+  assert.ok(commands.every(call => call.args[0] === "-version" && call.options.timeout <= 10000));
 });
