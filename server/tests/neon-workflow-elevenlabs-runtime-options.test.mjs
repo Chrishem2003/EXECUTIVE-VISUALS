@@ -35,10 +35,11 @@ function makeRuntimeOptions({fetchImpl=globalThis.fetch,assets={},storage={},dub
   fetchImpl
  });
  const optionsPromise=factory({storage:{
-  upload:async(...args)=>{calls.push(["upload",...args.slice(0,1)]);return{};},
+  bucket:"executive-visuals-media",
+  upload:async(path,payload,contentType)=>{calls.push(["upload",path]);return{bucket:"executive-visuals-media",path,size:payload.length,sha256:createHash("sha256").update(payload).digest("hex"),contentType};},
   createSignedUrl:async()=> "https://storage.test/signed",
-  verifyObject:async()=>({verified:true}),
-  remove:async()=>({removed:true}),
+  verifyObject:async(path,expected)=>{calls.push(["verify",path,expected]);return{bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};},
+  remove:async path=>{calls.push(["remove",path]);return{removed:true};},
   ...storage
  },workflowAssets:{
   register:async input=>{calls.push(["register",input]);return{assetId:input.assetId};},
