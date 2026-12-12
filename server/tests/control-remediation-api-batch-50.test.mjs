@@ -240,7 +240,7 @@ test("executive assurance summary is access-scoped and reports portfolio exposur
  const secondDueAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
  const second=await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:{...createBody,findingId:"assurance-critical",severity:"critical",reviewerId:undefined,dueAt:secondDueAt}});
  assert.equal(second.status,201);
- const personalBody={...createBody,findingId:"assurance-personal",dueAt:secondDueAt};delete personalBody.projectId;delete personalBody.ownerId;delete personalBody.reviewerId;
+ const personalBody={...createBody,findingId:"assurance-personal"};delete personalBody.projectId;delete personalBody.ownerId;delete personalBody.reviewerId;
  assert.equal((await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:personalBody})).status,201);
  const archivedProject="b23e4567-e89b-42d3-a456-426614174000";
  f.db.prepare("INSERT INTO projects(id,owner_id,name) VALUES(?,?,?)").run(archivedProject,owner,"Archived project");
@@ -253,7 +253,8 @@ test("executive assurance summary is access-scoped and reports portfolio exposur
  assert.equal(ownerView.body.totals.open,3);
  assert.equal(ownerView.body.totals.criticalOpen,1);
  assert.equal(ownerView.body.totals.highOpen,2);
- assert.equal(ownerView.body.totals.overdue,1);
+ // Both the project action and included personal action are past due.
+ assert.equal(ownerView.body.totals.overdue,2);
  assert.equal(ownerView.body.totals.withoutEvidence,2);
  assert.equal(ownerView.body.coverage.evidenceCoveragePct,33);
  assert.equal(ownerView.body.byProject.length,2);
