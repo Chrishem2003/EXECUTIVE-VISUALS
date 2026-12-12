@@ -47,3 +47,36 @@ test("fails closed when the canonical runtime readiness receipt is absent", () =
   assert.equal(manifest.nodes["video.generate"].ready, false);
   assert.equal(manifest.nodes["voice.generate"].ready, false);
 });
+
+
+test("preserves the precise audio readiness blocker from the canonical runtime", () => {
+  for (const blocker of [
+    "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
+    "NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY",
+    "NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY",
+    "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"
+  ]) {
+    const manifest = buildNeonWorkflowCapabilityManifest({
+      workflowExecution: {
+        audioExecutionReady: false,
+        audioExecutionBlocker: blocker,
+        blockers: []
+      }
+    });
+    assert.equal(manifest.nodes["audio.speech.generate"].ready, false);
+    assert.equal(manifest.nodes["audio.speech.generate"].reasonCode, blocker);
+    assert.equal(manifest.nodes["audio.dubbing.create"].reasonCode, blocker);
+  }
+});
+
+test("does not retain a stale audio blocker after the runtime confirms readiness", () => {
+  const manifest = buildNeonWorkflowCapabilityManifest({
+    workflowExecution: {
+      audioExecutionReady: true,
+      audioExecutionBlocker: "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY",
+      blockers: []
+    }
+  });
+  assert.equal(manifest.nodes["audio.speech.generate"].ready, true);
+  assert.equal(manifest.nodes["audio.speech.generate"].reasonCode, null);
+});
