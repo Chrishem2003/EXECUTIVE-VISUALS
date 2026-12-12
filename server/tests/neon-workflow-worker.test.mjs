@@ -36,6 +36,34 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
  return {worker,calls,execution,rows,job,queue,repository};
 }
 
+
+test("removes provider usage metadata from fresh and restored completed node outputs",async()=>{
+ const usage={provider:"elevenlabs",model:"eleven_turbo_v2_5",capability:"audio.speech",totalTokens:12};
+ const f=fixture({executeNode:async({node,dependencies})=>node.id==="a"
+  ?{assetId:"623e4567-e89b-42d3-a456-426614174000",provider:"elevenlabs",usage}
+  :{received:dependencies[0].output}});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ assert.equal(Object.hasOwn(f.rows[0].output,"usage"),false);
+ assert.equal(Object.hasOwn(f.calls.nodeStates.find(row=>row.nodeId==="b"&&row.status==="completed").input.dependencies[0].output,"usage"),false);
+ assert.equal(f.rows[0].output.assetId,"623e4567-e89b-42d3-a456-426614174000");
+ assert.equal(f.rows[0].output.provider,"elevenlabs");
+ assert.equal(Object.hasOwn(f.rows[1].output.received,"usage"),false);
+});
+
+test("sanitizes legacy usage metadata while hydrating completed checkpoints for resumed workflows",async()=>{
+ const usage={provider:"legacy-provider",model:"legacy-model",capability:"legacy.call"};
+ const f=fixture({checkpoints:[
+  {nodeId:"a",nodeIndex:0,status:"completed",attempt:1,output:{assetId:"623e4567-e89b-42d3-a456-426614174000",usage}},
+  {nodeId:"b",nodeIndex:1,status:"pending",attempt:0,output:null}
+ ]});
+ const result=await f.worker.runCycle();
+ assert.equal(result.status,"completed");
+ const downstreamInput=f.calls.nodeStates.find(row=>row.nodeId==="b"&&row.status==="completed").input;
+ assert.equal(Object.hasOwn(downstreamInput.dependencies[0].output,"usage"),false);
+ assert.equal(downstreamInput.dependencies[0].output.assetId,"623e4567-e89b-42d3-a456-426614174000");
+});
+
 test("executes graph nodes in dependency order and checkpoints every output",async()=>{
  const seen=[];
  const f=fixture({executeNode:async({node,dependencies,idempotencyKey})=>{seen.push({id:node.id,dependencies,idempotencyKey});return {nodeId:node.id};}});

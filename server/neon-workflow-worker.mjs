@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const sanitizeNodeOutput=value=>{const safe={...value};delete safe.usage;return safe;};
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
@@ -76,7 +77,9 @@ function checkpointMap(nodes){
   const map=new Map();
   for(const row of nodes){
     if(!object(row)||typeof row.nodeId!=="string"||map.has(row.nodeId))throw fail("Durable workflow checkpoints contain duplicate or invalid nodes.","WORKFLOW_CHECKPOINTS_INVALID");
-    map.set(row.nodeId,row);
+    const normalized=["completed","skipped"].includes(row.status)&&object(row.output)
+      ?{...row,output:sanitizeNodeOutput(row.output)}:row;
+    map.set(row.nodeId,normalized);
   }
   return map;
 }
@@ -317,11 +320,12 @@ export function createNeonWorkflowWorker({
           });
           await assertLease({ignoreCancellation:true});
           if(!object(output))throw fail("Workflow node executor must return a JSON object output.","WORKFLOW_NODE_OUTPUT_INVALID");
+          const nodeOutput=sanitizeNodeOutput(output);
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:"running",status:"completed",attempt,input:nodeInput,output});
+            expectedStatus:"running",status:"completed",attempt,input:nodeInput,output:nodeOutput});
           await requireMutation(saved,"Workflow node output could not be checkpointed under the current lease.");
-          outputs.set(node.id,output);
-          checkpoints.set(node.id,{...checkpoints.get(node.id),status:"completed",attempt,input:nodeInput,output});
+          outputs.set(node.id,nodeOutput);
+          checkpoints.set(node.id,{...checkpoints.get(node.id),status:"completed",attempt,input:nodeInput,output:nodeOutput});
           activeNode=null;
           if(await queue.cancellationRequested(jobId,workerId,leaseToken)===true){
             cancellationObserved=true;
