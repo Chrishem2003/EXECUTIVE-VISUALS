@@ -599,7 +599,16 @@ export function createRunwayCloudVideoAdapter({
           }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
             ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
-        } else if (selectedModel === "seedance2_5") {
+        } else if (["happywan","happywan_prime"].includes(selectedModel)) {
+          body = buildRunwayVideoToVideoPayload({
+            model: selectedModel, videoUri: input.videoUri, prompt: input.prompt,
+            mode: input.mode || "reference", durationSeconds: input.durationSeconds,
+            aspectRatio: input.aspectRatio || "16:9", resolution: input.resolution || "provider_default",
+            audio: input.audio, references: input.references, referenceVideos: input.referenceVideos,
+            referenceAudio: input.referenceAudio, sourceDurationSeconds: input.sourceDurationSeconds,
+            outputFormat: "mp4"
+          });
+
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
           if (input.draft === true && input.resolution !== "480p") throw fail("Seedance draft previews are fixed at 480p.", "RUNWAY_INPUT_INVALID");
