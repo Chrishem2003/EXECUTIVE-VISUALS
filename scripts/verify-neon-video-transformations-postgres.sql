@@ -23,7 +23,7 @@ BEGIN
     OR NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.create_video_transformation_plan_v2(uuid,uuid,uuid,uuid,text,text,integer,jsonb,jsonb,jsonb,boolean,boolean,text,text)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_api_login',
-    'executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)','EXECUTE')
+    'executive_visuals.approve_video_transformation_plan_v2(uuid,uuid,bigint,bigint,text,text,text,bigint,bigint,text,bigint)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_api_login',
     'executive_visuals.get_video_transformation_plan_v1(uuid,uuid,uuid)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_api_login',
@@ -152,4 +152,38 @@ BEGIN
   END LOOP;
 
   RAISE NOTICE 'Batches 190/200/201 transformation schema, keyframe lifecycle, wallet reservations, terminal provider-cost receipts, zero-cost release, least-privilege RPC grants and pinned search paths verified.';
+END $$;
+
+
+DO $$
+BEGIN
+ IF NOT EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_schema='executive_visuals' AND table_name='video_transformation_plans'
+    AND column_name='approved_customer_credits'
+ ) OR NOT EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_schema='executive_visuals' AND table_name='video_transformation_plans'
+    AND column_name='customer_credit_policy_version'
+ ) OR NOT EXISTS (
+   SELECT 1 FROM information_schema.columns
+   WHERE table_schema='executive_visuals' AND table_name='video_transformation_plans'
+    AND column_name='customer_credits_per_usd'
+ ) THEN
+  RAISE EXCEPTION 'BATCH_208_APPROVAL_CREDIT_SNAPSHOT_COLUMNS_MISSING';
+ END IF;
+ IF NOT has_function_privilege('executive_visuals_api_login',
+   'executive_visuals.approve_video_transformation_plan_v2(uuid,uuid,bigint,bigint,text,text,text,bigint,bigint,text,bigint)','EXECUTE')
+  OR has_function_privilege('executive_visuals_api_login',
+   'executive_visuals.approve_video_transformation_plan_v1(uuid,uuid,bigint,bigint,text,text,text)','EXECUTE') THEN
+  RAISE EXCEPTION 'BATCH_208_APPROVAL_RPC_PRIVILEGE_BOUNDARY_INVALID';
+ END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='executive_visuals' AND c.relname='video_transformation_financial_reservations'
+    AND t.tgname='ev_transform_credit_quote_snapshot_guard' AND NOT t.tgisinternal
+ ) THEN
+  RAISE EXCEPTION 'BATCH_208_RESERVATION_SNAPSHOT_GUARD_MISSING';
+ END IF;
+ RAISE NOTICE 'Batch 208 approval-time customer-credit snapshot and reservation guard verified.';
 END $$;
