@@ -16,11 +16,11 @@ function fixture(overrides={}){
  const repository={
   createPlan:async input=>{calls.push(["create",input]);return{planId,replayed:false};},
   getOwned:async()=>plan,list:async()=>[plan],
-  approvePlan:async input=>{calls.push(["approve",input]);return{...plan,status:"approved",approval:{...input}};}
+  approvePlan:async input=>{calls.push(["approve",input]);Object.assign(plan,{status:"approved",approval:{id:"approval-001",...input}});return plan;}
  };
  const api=createNeonTransformationApi({
   repository,authorizeProjectWrite:async()=>true,authorizeProjectRead:async()=>true,
-  resolveAsset:async({assetId})=>({id:assetId,projectId,mediaType:assetId===source?"video/mp4":"image/png"}),
+  resolveAsset:async({assetId})=>({id:assetId,projectId:project,mediaType:assetId===source?"video/mp4":"image/png"}),
   ...overrides
  });
  return {api,calls,plan};
@@ -43,9 +43,9 @@ test("rejects project access failures before reading or writing private assets",
 });
 
 test("rejects source and reference assets outside their required media type",async()=>{
- const {api}=fixture({resolveAsset:async({assetId})=>({id:assetId,projectId,mediaType:"image/png"})});
+ const {api}=fixture({resolveAsset:async({assetId})=>({id:assetId,projectId:project,mediaType:"image/png"})});
  await assert.rejects(()=>api.create({ownerId:owner,body,idempotencyKey:"transform-001"}),{code:"SOURCE_VIDEO_INVALID"});
- const {api:api2}=fixture({resolveAsset:async({assetId})=>({id:assetId,projectId,mediaType:assetId===source?"video/mp4":"video/mp4"})});
+ const {api:api2}=fixture({resolveAsset:async({assetId})=>({id:assetId,projectId:project,mediaType:assetId===source?"video/mp4":"video/mp4"})});
  await assert.rejects(()=>api2.create({ownerId:owner,body,idempotencyKey:"transform-001"}),{code:"REFERENCE_ASSET_INVALID"});
 });
 
@@ -60,7 +60,8 @@ test("approves only an owner-accessible draft with a budget covering the estimat
  const result=await api.approve({ownerId:owner,planId,body:{estimatedCostMicros:100,approvedBudgetMicros:120,currency:"USD",adapterId:"runway:aleph2",capability:"video-to-video"}});
  assert.equal(result.status,"approved");
  assert.equal(calls[0][0],"approve");
- await assert.rejects(()=>api.approve({ownerId:owner,planId,body:{estimatedCostMicros:121,approvedBudgetMicros:120,currency:"USD",adapterId:"runway:aleph2",capability:"video-to-video"}}),{code:"TRANSFORMATION_BUDGET_INVALID"});
+ const {api:budgetApi}=fixture();
+ await assert.rejects(()=>budgetApi.approve({ownerId:owner,planId,body:{estimatedCostMicros:121,approvedBudgetMicros:120,currency:"USD",adapterId:"runway:aleph2",capability:"video-to-video"}}),{code:"TRANSFORMATION_BUDGET_INVALID"});
 });
 
 test("does not disclose plans to another owner or project reader",async()=>{
