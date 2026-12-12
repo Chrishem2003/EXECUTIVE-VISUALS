@@ -111,3 +111,62 @@ test("stale dubbing output revision is never published or settled",async()=>{
  assert.equal(calls.audio.length,0);assert.equal(calls.settle.length,0);
  assert.equal(calls.states[0].errorCode,"ELEVENLABS_DUBBING_OUTPUT_STALE");
 });
+
+test("refreshes an expired signed audio URL once and downloads the same completed revision",async()=>{
+ let languageCalls=0,downloadCalls=0;
+ const {lifecycle,calls}=harness({gateway:{
+  getDubbingProject:async()=>({projectId:providerProjectId,status:"ready"}),
+  getDubbingLanguage:async()=>{languageCalls++;return {projectId:providerProjectId,languageId:providerLanguageId,status:"completed",targetLanguage:"es",outputs:{lossless_audio:"https://storage.googleapis.com/bucket/audio.wav?X-Goog-Signature="+(languageCalls===1?"expired":"fresh")},revision:7,outputRevision:7};},
+  downloadDubbingOutput:async({url})=>{downloadCalls++;if(url.includes("expired"))throw Object.assign(new Error("expired"),{code:"ELEVENLABS_OUTPUT_URL_EXPIRED"});return {buffer:audio,mediaType:"audio/mpeg",extension:"mp3"};}
+ }});
+ const result=await lifecycle.completeDubbing(input);
+ assert.equal(result.status,"completed");
+ assert.equal(languageCalls,2);
+ assert.equal(downloadCalls,2);
+ assert.equal(calls.audio.length,1);
+});
+
+test("does not download a refreshed signed URL when the provider output revision changed",async()=>{
+ let languageCalls=0,downloadCalls=0;
+ const {lifecycle,calls}=harness({gateway:{
+  getDubbingProject:async()=>({projectId:providerProjectId,status:"ready"}),
+  getDubbingLanguage:async()=>{languageCalls++;return {projectId:providerProjectId,languageId:providerLanguageId,status:"completed",targetLanguage:"es",outputs:{lossless_audio:"https://storage.googleapis.com/bucket/audio.wav?X-Goog-Signature="+languageCalls},revision:languageCalls===1?7:8,outputRevision:languageCalls===1?7:8};},
+  downloadDubbingOutput:async()=>{downloadCalls++;throw Object.assign(new Error("expired"),{code:"ELEVENLABS_OUTPUT_URL_EXPIRED"});}
+ }});
+ await assert.rejects(()=>lifecycle.completeDubbing(input),error=>error.code==="ELEVENLABS_DUBBING_OUTPUT_STALE");
+ assert.equal(languageCalls,2);
+ assert.equal(downloadCalls,1);
+ assert.equal(calls.audio.length,0);
+ assert.equal(calls.settle.length,0);
+});
+
+test("refreshes expired subtitle URLs under the same completed output revision",async()=>{
+ let languageCalls=0,downloads=[];
+ const {lifecycle,calls}=harness({gateway:{
+  getDubbingProject:async()=>({projectId:providerProjectId,status:"ready"}),
+  getDubbingLanguage:async()=>{languageCalls++;return {projectId:providerProjectId,languageId:providerLanguageId,status:"completed",targetLanguage:"es",outputs:{lossless_audio:"https://storage.googleapis.com/bucket/audio.wav?X-Goog-Signature=audio",subtitles:"https://storage.googleapis.com/bucket/audio.vtt?X-Goog-Signature="+(languageCalls===1?"expired":"fresh")},revision:9,outputRevision:9};},
+  downloadDubbingOutput:async({url,kind})=>{downloads.push({url,kind});if(url.includes("expired"))throw Object.assign(new Error("expired"),{code:"ELEVENLABS_OUTPUT_URL_EXPIRED"});return kind==="subtitle"?{text:"WEBVTT\\n\\n00:00:00.000 --> 00:00:01.000\\nHola\\n",mediaType:"text/vtt",extension:"vtt"}:{buffer:audio,mediaType:"audio/mpeg",extension:"mp3"};}
+ }});
+ const result=await lifecycle.completeDubbing(input);
+ assert.equal(result.status,"completed");
+ assert.equal(languageCalls,2);
+ assert.equal(downloads.length,3);
+ assert.equal(downloads[0].kind,"audio");
+ assert.equal(downloads[1].kind,"subtitle");
+ assert.equal(downloads[2].url.includes("fresh"),true);
+ assert.equal(calls.subtitles.length,1);
+});
+
+test("does not loop when the refreshed signed URL is also expired",async()=>{
+ let languageCalls=0,downloadCalls=0;
+ const {lifecycle,calls}=harness({gateway:{
+  getDubbingProject:async()=>({projectId:providerProjectId,status:"ready"}),
+  getDubbingLanguage:async()=>{languageCalls++;return {projectId:providerProjectId,languageId:providerLanguageId,status:"completed",targetLanguage:"es",outputs:{lossless_audio:"https://storage.googleapis.com/bucket/audio.wav?X-Goog-Signature="+languageCalls},revision:11,outputRevision:11};},
+  downloadDubbingOutput:async()=>{downloadCalls++;throw Object.assign(new Error("expired"),{code:"ELEVENLABS_OUTPUT_URL_EXPIRED"});}
+ }});
+ await assert.rejects(()=>lifecycle.completeDubbing(input),error=>error.code==="ELEVENLABS_OUTPUT_URL_EXPIRED");
+ assert.equal(languageCalls,2);
+ assert.equal(downloadCalls,2);
+ assert.equal(calls.audio.length,0);
+ assert.equal(calls.settle.length,0);
+});
