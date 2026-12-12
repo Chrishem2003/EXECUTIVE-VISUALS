@@ -1268,8 +1268,8 @@ test("resolves and uploads HappyWan image, video and audio references before dur
    return {
     imageReferenceMode:true,
     referenceImages:[{buffer:Buffer.alloc(512),filename:"subject.png",mimeType:"image/png"}],
-    referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
-    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg"}]
+    referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4",durationSeconds:4}],
+    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg",durationSeconds:3}]
    };
   },
   fetchImpl:async(url,options={})=>{
@@ -1306,8 +1306,8 @@ test("resolves and uploads HappyWan text-to-video references with explicit media
  const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan_prime",
   prepareInput:async(input)=>({
    referenceImages:[{buffer:Buffer.alloc(512),filename:"style.png",mimeType:"image/png"}],
-   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4"}],
-   referenceAudio:[{buffer:Buffer.alloc(512),filename:"sound.mp3",mimeType:"audio/mpeg"}]
+   referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4",durationSeconds:4}],
+   referenceAudio:[{buffer:Buffer.alloc(512),filename:"sound.mp3",mimeType:"audio/mpeg",durationSeconds:3}]
   }),
   fetchImpl:async(url,options={})=>{
    const target=String(url);
@@ -1406,5 +1406,62 @@ test("HappyWan durable video-to-video supports reference, edit and extend with p
   for(const [key,value] of Object.entries(entry.expected))assert.deepEqual(body[key],value);
   assert.equal(Object.hasOwn(body,"videoUri"),false);
   assert.equal(upload,1+Object.values(entry.refs).reduce((n,v)=>n+v.length,0));
+ }
+});
+
+
+test("HappyWan text and image reference paths reject missing and excessive reference durations before uploading",async()=>{
+ for(const operation of ["text-to-video","image-to-video"]){
+  const invalidCases=[
+   {referenceVideos:[{buffer:Buffer.alloc(512),filename:"short.mp4",mimeType:"video/mp4"}]},
+   {referenceVideos:[{buffer:Buffer.alloc(512),filename:"long.mp4",mimeType:"video/mp4",durationSeconds:46}]},
+   {referenceVideos:[{buffer:Buffer.alloc(512),filename:"one.mp4",mimeType:"video/mp4",durationSeconds:24},{buffer:Buffer.alloc(512),filename:"two.mp4",mimeType:"video/mp4",durationSeconds:22}]},
+   {referenceAudio:[{buffer:Buffer.alloc(512),filename:"short.mp3",mimeType:"audio/mpeg",durationSeconds:1}]},
+   {referenceAudio:[{buffer:Buffer.alloc(512),filename:"one.mp3",mimeType:"audio/mpeg",durationSeconds:30},{buffer:Buffer.alloc(512),filename:"two.mp3",mimeType:"audio/mpeg",durationSeconds:16}]}
+  ];
+  for(const invalid of invalidCases){
+   let uploads=0;
+   const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",
+    prepareInput:async()=>({imageReferenceMode:operation==="image-to-video",referenceImages:operation==="image-to-video"?[{buffer:Buffer.alloc(512),filename:"ref.png",mimeType:"image/png"}]:[],...invalid}),
+    fetchImpl:async(url)=>{if(String(url).endsWith("/uploads"))uploads++;throw new Error("unexpected provider request");}
+   });
+   await assert.rejects(()=>adapter.prepareInput({provider:"runway",model:"happywan",operation,prompt:"Use the supplied references",durationSeconds:8},{job:{owner_id:"owner-1"}}),
+    error=>["VIDEO_INPUT_ASSET_PROBE_INVALID","RUNWAY_INPUT_INVALID"].includes(error.code));
+   assert.equal(uploads,0,"invalid references must be rejected before ephemeral uploads");
+  }
+ }
+});
+
+test("HappyWan text and image reference paths preserve probed durations through gateway admission",async()=>{
+ for(const operation of ["text-to-video","image-to-video"]){
+  let upload=0,submission;
+  const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",
+   prepareInput:async()=>({imageReferenceMode:operation==="image-to-video",
+    referenceImages:operation==="image-to-video"?[{buffer:Buffer.alloc(512),filename:"ref.png",mimeType:"image/png"}]:[],
+    referenceVideos:[{buffer:Buffer.alloc(512),filename:"motion.mp4",mimeType:"video/mp4",durationSeconds:24}],
+    referenceAudio:[{buffer:Buffer.alloc(512),filename:"voice.mp3",mimeType:"audio/mpeg",durationSeconds:21}]
+   }),
+   fetchImpl:async(url,options={})=>{
+    const target=String(url);
+    if(target.endsWith("/uploads")){
+     upload++;
+     return new Response(JSON.stringify({uploadUrl:"https://uploads.runway.example/reference-"+upload,fields:{key:"reference-"+upload},runwayUri:"runway://ephemeral/reference-"+upload}),{status:200});
+    }
+    if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+    if(target.endsWith(operation==="image-to-video"?"/image_to_video":"/text_to_video")){
+     submission=JSON.parse(options.body);
+     return new Response(JSON.stringify({id}),{status:200});
+    }
+    throw new Error("unexpected URL "+target);
+   }
+  });
+  const input={provider:"runway",model:"happywan",operation,prompt:"Follow the supplied references",durationSeconds:8,aspectRatio:"16:9",resolution:"720p"};
+  const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+  assert.equal(prepared.referenceVideos[0].durationSeconds,24);
+  assert.equal(prepared.referenceAudio[0].durationSeconds,21);
+  assert.deepEqual(await adapter.submit(prepared),{taskId:id,status:"queued"});
+  assert.equal(submission.referenceVideos[0].type,"video");
+  assert.equal(submission.referenceAudio[0].type,"audio");
+  assert.equal("durationSeconds" in submission.referenceVideos[0],false);
  }
 });
