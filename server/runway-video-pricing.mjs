@@ -1,4 +1,4 @@
-const SOURCE="https://docs.dev.runwayml.com/guides/pricing/";
+const SOURCE="https://dev.runway.com/pricing";
 const fail=(message,code)=>Object.assign(new Error(message),{code});
 
 function finiteDuration(value,label,{allowZero=false,max=1800}={}) {
@@ -47,9 +47,10 @@ export function estimateRunwayVideoCredits(options={}) {
   const outputFormat=requestedOutputFormat??(model==="ruby"?"hdr10":"mp4");
   const durationLimit=model==="enhance_frame_rate"?300:model==="gemini_omni_flash_1.2"?15:model==="kling_4_flash"?20:30;
   if(typeof durationAuto!=="boolean")throw fail("durationAuto must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
-  if(durationAuto&&model!=="gemini_omni_flash_1.2")throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  if(durationAuto&&!["gemini_omni_flash_1.2","seedance2_5"].includes(model))throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(durationAuto&&durationSeconds!==undefined)throw fail("Provide either durationSeconds or durationAuto, not both.","RUNWAY_PRICE_INVALID_INPUT");
-  const duration=durationAuto?15:finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
+  const duration=durationAuto?(model==="seedance2_5"?30:15):finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
+  if(model==="seedance2_5"&&!durationAuto&&duration<4)throw fail("Seedance 2.5 durationSeconds must be between 4 and 30, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
   const inputVideoLimit=model==="enhance_frame_rate"?300:30;
   const inputVideo=finiteDuration(requestedInputVideoSeconds??(model==="enhance_frame_rate"?durationSeconds:0),"inputVideoSeconds",{allowZero:true,max:inputVideoLimit});
   if(model==="gen4.5"&&(duration<2||duration>10))throw fail("durationSeconds must be between 2 and 10 for Gen-4.5.","RUNWAY_PRICE_INVALID_INPUT");
@@ -161,9 +162,15 @@ export function estimateRunwayVideoCredits(options={}) {
         "480p":{output:20,input:10}, "720p":{output:30,input:15}, "1080p":{output:68,input:34}, "4k":{output:110,input:57}
       };
       const rate=rates[resolution(outputResolution,Object.keys(rates))];
-      const billableInput=Math.min(30,inputVideo+referenceVideo);
+      if(referenceVideo>0&&referenceVideo<2) {
+        throw fail("Seedance 2.5 reference videos must be at least 2 seconds long.","RUNWAY_PRICE_INVALID_INPUT");
+      }
+      // Runway pads reference videos from 2 seconds up to (but not including)
+      // 4 seconds to 4.25 seconds before applying the input-video rate.
+      const billableReferenceVideo=referenceVideo>=2&&referenceVideo<4?4.25:referenceVideo;
+      const billableInput=Math.min(30,inputVideo+billableReferenceVideo);
       credits=Math.max(80,duration*rate.output+billableInput*rate.input);
-      formula="max(80 credit minimum, "+duration+"s × "+rate.output+" + min(30s, input+reference video) × "+rate.input+")";
+      formula="max(80 credit minimum, "+duration+"s × "+rate.output+" + min(30s, "+inputVideo+"s input + "+billableReferenceVideo+"s billable reference video) × "+rate.input+")";
       break;
     }
     case "grok_imagine_1_5":
@@ -277,7 +284,7 @@ export function estimateRunwayVideoCredits(options={}) {
     provider:"runway",model:pricingModel,pricingDate,source:SOURCE,
     estimatedCredits:credits,estimatedUsd:Math.round(credits*0.01*10000)/10000,
     currency:"USD",formula,discount,
-    durationAutoReservationSeconds:durationAuto?15:null,
+    durationAutoReservationSeconds:durationAuto?(model==="seedance2_5"?30:15):null,
     evidenceType:"published_price_estimate",billable:false,settlementEligible:false
   });
 }

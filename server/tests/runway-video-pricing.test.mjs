@@ -205,3 +205,87 @@ test("Seedance 2.5 reference audio and image counts are accepted without per-ref
   referenceAudioCount: 11, pricingDate: date
  }), e => e.code === "RUNWAY_PRICE_INVALID_INPUT");
 });
+
+test("uses the current official Runway Dev pricing source and December 11 Seedance 2.5 rates",()=>{
+  const fiveSecond1080=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-11"
+  });
+  assert.equal(fiveSecond1080.source,"https://dev.runway.com/pricing");
+  assert.equal(fiveSecond1080.estimatedCredits,340);
+  assert.equal(fiveSecond1080.estimatedUsd,3.4);
+  assert.equal(fiveSecond1080.evidenceType,"published_price_estimate");
+  assert.equal(fiveSecond1080.billable,false);
+  assert.equal(fiveSecond1080.settlementEligible,false);
+
+  const fiveSecond4k=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"4k",pricingDate:"2026-12-11"
+  });
+  assert.equal(fiveSecond4k.estimatedCredits,550);
+  assert.equal(fiveSecond4k.estimatedUsd,5.5);
+});
+
+
+test("Seedance 2.5 pads 2-to-under-4-second reference videos before applying the input rate",()=>{
+  const padded=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:2.5,pricingDate:"2026-12-11"
+  });
+  assert.equal(padded.estimatedCredits,213.75);
+  assert.equal(padded.estimatedUsd,2.1375);
+  assert.match(padded.formula,/4.25s billable reference video/);
+  assert.equal(padded.billable,false);
+  assert.equal(padded.settlementEligible,false);
+
+  const boundary=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:4,pricingDate:"2026-12-11"
+  });
+  assert.equal(boundary.estimatedCredits,210);
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:1.99,pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("Seedance 2.5 applies the 30-second combined input cap after reference-video padding",()=>{
+  const capped=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",inputVideoSeconds:27,referenceVideoSeconds:3,pricingDate:"2026-12-11"
+  });
+  assert.equal(capped.estimatedCredits,600);
+  assert.match(capped.formula,/min\(30s, 27s input \+ 4.25s billable reference video\)/);
+});
+
+
+test("Seedance 2.5 enforces the documented 4-to-30-second explicit duration range",()=>{
+  assert.equal(estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:4,resolution:"720p",pricingDate:"2026-12-11"
+  }).estimatedCredits,120);
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:3.99,resolution:"720p",pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.equal(estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:30,resolution:"720p",pricingDate:"2026-12-11"
+  }).estimatedCredits,900);
+});
+
+test("Seedance 2.5 auto duration reserves the documented 30-second maximum without treating it as settlement",()=>{
+  const estimate=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationAuto:true,resolution:"1080p",pricingDate:"2026-12-11"
+  });
+  assert.equal(estimate.estimatedCredits,2040);
+  assert.equal(estimate.estimatedUsd,20.4);
+  assert.equal(estimate.durationAutoReservationSeconds,30);
+  assert.equal(estimate.evidenceType,"published_price_estimate");
+  assert.equal(estimate.billable,false);
+  assert.equal(estimate.settlementEligible,false);
+
+  const withReference=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationAuto:true,resolution:"1080p",referenceVideoSeconds:2.5,pricingDate:"2026-12-11"
+  });
+  assert.equal(withReference.estimatedCredits,2184.5);
+  assert.equal(withReference.durationAutoReservationSeconds,30);
+
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"seedance2_5",durationAuto:true,durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"gen4.5",durationAuto:true,pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
