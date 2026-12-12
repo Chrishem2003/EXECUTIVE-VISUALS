@@ -97,6 +97,8 @@ test("lists only validated executions for the requested workflow owner",async()=
  assert.deepEqual(await hidden.list({workflowId,ownerId:id}),[]);
  const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...rows[0],ownerId:projectId}]}]})}});
  await assert.rejects(invalid.list({workflowId,ownerId:id}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+ const duplicate=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[rows[0],rows[0]]}]})}});
+ await assert.rejects(duplicate.list({workflowId,ownerId:id}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });
 
 test("approval resume requires explicit approver evidence and returns idempotent queue receipts",async()=>{
@@ -310,4 +312,6 @@ test("lists project executions across owners with a strict project and workflow 
  await assert.rejects(oversized.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
  const empty=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:null}]})}});
  assert.deepEqual(await empty.listForProject({workflowId,projectId}),[]);
+ const duplicate=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[runs[0],runs[0]]}]})}});
+ await assert.rejects(duplicate.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
 });

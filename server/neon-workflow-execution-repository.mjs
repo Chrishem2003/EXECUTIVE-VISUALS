@@ -215,9 +215,15 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       requiredId(workflowId,"Workflow ID");requiredId(projectId,"Project ID");
       const result=await query("select executive_visuals.list_workflow_executions_for_project_v1($1::uuid,$2::uuid) as executions",[workflowId,projectId]);
       const value=result.rows?.[0]?.executions??[];
-      if(!Array.isArray(value)||value.length>50||value.some(item=>!object(item)||
-        !UUID.test(String(item.id||""))||item.workflowId!==workflowId||item.projectId!==projectId||
-        !UUID.test(String(item.ownerId||""))||!object(item.snapshot))){
+      const seenRunIds=new Set();
+      if(!Array.isArray(value)||value.length>50||value.some(item=>{
+        if(!object(item))return true;
+        const id=String(item.id||"");
+        if(seenRunIds.has(id))return true;
+        seenRunIds.add(id);
+        return !UUID.test(id)||item.workflowId!==workflowId||item.projectId!==projectId||
+          !UUID.test(String(item.ownerId||""))||!object(item.snapshot);
+      })){
         throw fail("Neon project workflow list returned invalid or cross-project records.","NEON_WORKFLOW_INVALID_RECEIPT");
       }
       return Object.freeze(value.map(item=>Object.freeze(item)));
@@ -226,8 +232,14 @@ export function createNeonWorkflowExecutionRepository({pool}={}){
       requiredId(workflowId,"Workflow ID");requiredId(ownerId,"Owner ID");
       const result=await query("select executive_visuals.list_workflow_executions_v1($1::uuid,$2::uuid) as executions",[workflowId,ownerId]);
       const value=result.rows?.[0]?.executions??[];
-      if(!Array.isArray(value)||value.length>50||value.some(item=>!object(item)||!UUID.test(String(item.id||""))||
-        item.workflowId!==workflowId||item.ownerId!==ownerId||!object(item.snapshot))){
+      const seenRunIds=new Set();
+      if(!Array.isArray(value)||value.length>50||value.some(item=>{
+        if(!object(item))return true;
+        const id=String(item.id||"");
+        if(seenRunIds.has(id))return true;
+        seenRunIds.add(id);
+        return !UUID.test(id)||item.workflowId!==workflowId||item.ownerId!==ownerId||!object(item.snapshot);
+      })){
         throw fail("Neon workflow list returned invalid owner-scoped records.","NEON_WORKFLOW_INVALID_RECEIPT");
       }
       return Object.freeze(value.map(item=>Object.freeze(item)));
