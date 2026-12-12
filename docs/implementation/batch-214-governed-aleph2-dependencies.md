@@ -9,7 +9,7 @@
 - Resolves source and keyframe bytes from owner/project-scoped private asset metadata, checks size/SHA-256, and probes the actual source media before provider upload.
 - Verifies source and keyframe owner/project/media type/size/SHA-256, canonical private object paths and storage readiness receipts before signing or downloading.
 - Binds QA evidence to the exact job, plan, task, provider task and request hash; the full report is stored with the published workflow asset.
-- Persists the provider-accepted submission timestamp using additive Neon migration 0021; actual-usage reconciliation requires that timestamp and the exact provider task ID. The PostgreSQL verification also asserts the timestamp/provider-task consistency constraint, and repository tests reject missing or malformed acceptance timestamps before the submitted transition.
+- Persists the provider-accepted submission timestamp using the single canonical Neon migration 0022 (inherited from Batch 213); actual-usage reconciliation requires that timestamp and the exact provider task ID. The PostgreSQL verification also asserts the timestamp/provider-task consistency constraint, and repository tests reject missing or malformed acceptance timestamps before the submitted transition.
 - Tags Runway Aleph 2.0 tasks with opaque job/task IDs for linked-workspace usage attribution; no user PII is sent in provider tags.
 - Publishes outputs by copying verified private bytes into the canonical owner/project/asset workflow object path, then registers and re-reads the durable workflow asset receipt.
 - Runs technical media QA using FFprobe stream/duration/frame checks and a complete FFmpeg decode with `-xerror`; hard failures block publication, while unrun optional signal checks remain explicit review warnings in the durable QA evidence.
@@ -31,7 +31,7 @@ The factory checks linked-workspace billing readiness during startup before the 
 
 ## Known acceptance boundary
 
-This is a source-level integration batch, not a live acceptance run. The operator-triggered staging run in issue #994 is still separate and requires an approved non-production asset and explicit spend ceiling. Migration 0021 is source-controlled but not applied. Exact submission-time binding is implemented in code and requires staging-only migration approval, migration application, readiness verification and an end-to-end usage reconciliation before acceptance. No production run or spend is authorized here.
+This is a source-level integration batch, not a live acceptance run. The operator-triggered staging run in issue #994 is still separate and requires an approved non-production asset and explicit spend ceiling. Migration 0022 is source-controlled but not applied. Exact submission-time binding is implemented in code and requires staging-only migration approval, migration application, readiness verification and an end-to-end usage reconciliation before acceptance. No production run or spend is authorized here.
 
 ## Safety
 
