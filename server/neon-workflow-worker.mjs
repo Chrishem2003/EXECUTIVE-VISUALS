@@ -113,6 +113,12 @@ export function createNeonWorkflowWorker({
       await queue.quarantine(jobId,workerId,leaseToken,{code,message});
       return Object.freeze({claimed:true,finished:true,status:"quarantined",code});
     };
+    const finishQueueJob=async(status,output=null,error=null)=>{
+      if(typeof queue.finish!=="function")throw fail("Workflow queue does not support fenced terminal completion.","WORKFLOW_QUEUE_FINISH_UNAVAILABLE");
+      const finished=await queue.finish(jobId,workerId,status,output,error,leaseToken);
+      if(finished!==true)throw fail("Workflow queue completion lost its worker lease fence.","WORKFLOW_LEASE_LOST");
+      return true;
+    };
     if(!UUID.test(String(jobId||""))||!UUID.test(String(leaseToken||""))||
        !UUID.test(String(job.owner_id||""))||!UUID.test(String(job.project_id||""))||
        job.job_type!=="workflow.execute"||!object(job.input)||!UUID.test(String(job.input.runId||""))||!UUID.test(String(job.input.workflowId||""))||!HASH.test(String(job.input.snapshotHash||""))){
@@ -127,6 +133,15 @@ export function createNeonWorkflowWorker({
        execution.run.workflowId!==job.input.workflowId||execution.run.snapshotHash!==job.input.snapshotHash||!HASH.test(String(execution.run.snapshotHash||""))||
        digest(execution.run.snapshot)!==execution.run.snapshotHash){
       return quarantine("WORKFLOW_EXECUTION_SCOPE_MISMATCH","Durable workflow record does not match the claimed job or immutable snapshot.");
+    }
+    // Every newly admitted Neon workflow carries an immutable financial quote.
+    // Never execute a billable durable run if its settlement adapter is absent:
+    // otherwise terminal state could be written without settling or releasing
+    // the reserved customer credits and provider budgets.
+    if(execution.run.quoteHash!==undefined&&execution.run.quoteHash!==null&&
+       typeof resolveFinancialSettlement!=="function"){
+      return quarantine("WORKFLOW_FINANCIAL_SETTLEMENT_NOT_CONFIGURED",
+        "Durable workflow has a financial quote but no settlement resolver; execution was not started.");
     }
     let ordered,incoming,includedIds,checkpoints;
     try{
@@ -193,6 +208,7 @@ export function createNeonWorkflowWorker({
       // The terminal financial RPC remains the authoritative lease fence.
       const changed=await finalizeRun({status:"cancelled",error:{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."}});
       if(!changed)throw fail("Workflow cancellation lost its lease fence.","WORKFLOW_LEASE_LOST");
+      await finishQueueJob("cancelled",null,{code:"WORKFLOW_CANCELLED",message:"Workflow execution was cancelled by its authorized owner."});
       throw fail("Workflow execution was cancelled.","WORKFLOW_CANCELLED");
     };
     let heartbeatStopped=false,heartbeatInFlight=false,heartbeatPromise=Promise.resolve();
@@ -248,6 +264,7 @@ export function createNeonWorkflowWorker({
         if(checkpoint.status==="awaiting_approval"){
           const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
           await requireMutation(paused,"Approval pause lost its lease fence.");
+          await finishQueueJob("succeeded",{workflowRunId:execution.run.id,status:"awaiting_approval"});
           return Object.freeze({claimed:true,finished:true,status:"awaiting_approval",runId:execution.run.id,nodeId:node.id});
         }
         const dependencies=incoming.get(node.id).map(edge=>({
@@ -278,6 +295,7 @@ export function createNeonWorkflowWorker({
           await requireMutation(changed,"Could not persist blocked workflow checkpoint.");
           const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"blocked",error});
           await requireMutation(finished,"Could not finalize blocked workflow.");
+          await finishQueueJob("failed",null,{code:String(error?.code||"WORKFLOW_NODE_BLOCKED").slice(0,100),message:String(error?.message||"Workflow node was blocked.").slice(0,500)});
           return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id});
         }
         const attempt=(checkpoint.attempt||0)+1;
@@ -294,6 +312,7 @@ export function createNeonWorkflowWorker({
             activeNode=null;
             const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
             await requireMutation(paused,"Approval pause could not be persisted.");
+            await finishQueueJob("succeeded",{workflowRunId:execution.run.id,status:"awaiting_approval"});
             return Object.freeze({claimed:true,finished:true,status:"awaiting_approval",runId:execution.run.id,nodeId:node.id});
           }
         }
@@ -333,7 +352,7 @@ export function createNeonWorkflowWorker({
           }
         }catch(error){
           if(error?.code==="WORKFLOW_CANCELLED"){
-            return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});
+            await finalizeCancellation();
           }
           if(cancellationObserved||abortController.signal.reason?.code==="WORKFLOW_CANCELLED"){
             if(!hasPendingProviderSubmission())await finalizeCancellation();
@@ -377,12 +396,14 @@ export function createNeonWorkflowWorker({
             ?await finalizeRun({status:finalStatus,error:detail})
             :await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:finalStatus,error:detail});
           await requireMutation(finalized,"Workflow failure could not be finalized under the current lease.");
+          await finishQueueJob("failed",null,detail);
           return Object.freeze({claimed:true,finished:true,status:finalStatus,runId:execution.run.id,nodeId:node.id,code:detail.code});
         }
       }
       await assertLease();
       const finished=await finalizeRun({status:"completed",output:Object.fromEntries(outputs)});
       await requireMutation(finished,"Workflow completion could not be committed under the current lease.");
+      await finishQueueJob("succeeded",{workflowRunId:execution.run.id,status:"completed"});
       return Object.freeze({claimed:true,finished:true,status:"completed",runId:execution.run.id});
     }catch(error){
       if(error?.code==="WORKFLOW_CANCELLED")return Object.freeze({claimed:true,finished:true,status:"cancelled",runId:execution.run.id});

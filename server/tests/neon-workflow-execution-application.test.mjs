@@ -119,6 +119,16 @@ test("approval resume requires readiness, reviewer authorization, pending checkp
  assert.equal(call.approvalKey,"approval-request-01");
 });
 
+test("approval resume is blocked before durable reads when dispatch readiness is false",async()=>{
+ const f=fixture({ready:false});
+ const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,
+  nodeId:"approval",approvalKey:"approval-request-blocked-01"});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
+ assert.equal(f.calls.length,0,"blocked approval must not read, resume or enqueue a workflow");
+ assert.equal(f.audits.length,0);
+});
+
 test("approval is blocked for unauthorized actors, non-pending runs and invalid keys",async()=>{
  const denied=fixture({ready:true,approve:false});
  assert.equal((await denied.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-01"})).status,404);

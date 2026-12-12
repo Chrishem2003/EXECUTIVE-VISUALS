@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createNeonStagingRuntime } from "../neon-staging-runtime.mjs";
 
 const env = {
@@ -405,6 +406,7 @@ test("workflow worker cannot start until the private object storage readiness pr
  const runtime=await createNeonStagingRuntime({
   env:{...env,NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
   pool,storage,includeStorage:true,workerId:"workflow-storage-gate-test",workerAuthorizeJob:async()=>true,
+  workflowSettlementResolver:async()=>({settled:true}),
   createWorkflowNodeExecutor:async()=>async()=>({ok:true})
  });
  const readiness=await runtime.checkReadiness();
@@ -545,7 +547,7 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
   workspaceDocuments:{async getWorkspaceDocument(){return{
    projectId:"123e4567-e89b-42d3-a456-426614174000",revision:1,document:{}
   };}},
-  storage:{async checkReadiness(){return{ready:true};},async verifyObject(){}}
+  storage:{async checkReadiness(){return{ready:true};},async createSignedUploadUrl(){return"https://storage.example.test/upload";},async createSignedUrl(){return"https://storage.example.test/download";},async verifyObject(){},async remove(){}}
  });
  const status=await runtime.checkReadiness();
  const blockers=status.workflowExecution.blockers;
@@ -559,5 +561,46 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
  ])assert.ok(blockers.includes(blocker),"missing explicit blocker: "+blocker);
  assert.equal(status.workflowExecution.dispatchReady,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED");
- await runtime.close();
+
+ // The public API application must consult this same aggregate readiness gate
+ // before quoting, reserving credits, or writing a durable run.
+ let quoteCalls=0;
+ const quoteWorkflow=async()=>{quoteCalls++;throw new Error("quote must not run before dispatch readiness");};
+ const apiRuntime=runtime;
+ await apiRuntime.close();
+ const guardedRuntimeOptions={
+  env:{...cutoverEnv,NEON_WORKFLOW_WORKER_ENABLED:"true"},pool,
+  workflowAuthorizeProjectWrite:async()=>true,
+  workflowQuoteService:quoteWorkflow,
+  workflowNodeExecutor:async()=>({ok:true}),
+  workerAuthorizeJob:async()=>true,workerId:"batch-489-worker",
+  workspaceDocuments:{async getWorkspaceDocument(){return{
+   projectId:"123e4567-e89b-42d3-a456-426614174000",revision:1,document:{}
+  };}},
+  storage:{async checkReadiness(){return{ready:true};},async createSignedUploadUrl(){return"https://storage.example.test/upload";},async createSignedUrl(){return"https://storage.example.test/download";},async verifyObject(){},async remove(){}}
+ };
+ await assert.rejects(
+  ()=>createNeonStagingRuntime(guardedRuntimeOptions),
+  /requires an explicit financial settlement resolver before it can be composed/
+ );
+ const guardedRuntime=await createNeonStagingRuntime({
+  ...guardedRuntimeOptions,
+  workflowSettlementResolver:async()=>({actualCredits:0,providerEvidence:[]})
+ });
+ const snapshot={edges:[],nodes:[{id:"prompt"}]};
+ const snapshotHash=createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+ const createResult=await guardedRuntime.workflowExecutionApplication.create({
+  runId:"423e4567-e89b-42d3-a456-426614174000",
+  workflowId:"323e4567-e89b-42d3-a456-426614174000",
+  actorId:"523e4567-e89b-42d3-a456-426614174000",
+  projectId:"123e4567-e89b-42d3-a456-426614174000",
+  revision:1,snapshotHash,snapshot,
+  nodes:[{nodeId:"prompt",status:"pending"}]
+ });
+ assert.equal(createResult.status,503);
+ assert.equal(createResult.body.error.code,"NEON_WORKFLOW_DISPATCH_NOT_READY");
+ assert.equal(quoteCalls,0,"blocked dispatch must not invoke financial quoting or reserve provider budgets");
+ assert.ok(guardedRuntime.workflowWorker,"the test must compose a real workflow worker before checking its readiness gate");
+ await assert.rejects(guardedRuntime.startWorkflowWorker(),/cannot start until durable tables, private object storage, quote admission, provider settlement and the dispatch gate are ready/);
+ await guardedRuntime.close();
 });
