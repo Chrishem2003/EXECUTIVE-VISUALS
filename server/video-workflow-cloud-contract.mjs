@@ -83,9 +83,9 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
   referenceAssetIds,referenceVideoAssetIds,referenceAudioAssetIds,
   ...(referenceVideoSeconds!==undefined?{referenceVideoSeconds}:{}),...(referenceAudioSeconds!==undefined?{referenceAudioSeconds}:{}),
   ...(sourceVideoAssetId?{sourceVideoAssetId}:{}),...(startFrameAssetId?{startFrameAssetId}:{})});
- if(sourceVideoAssetId&&mode==="edit")delete normalized.durationSeconds;
- const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
- const input=deepFreeze({...normalized,requestHash});
+ const requestInput=sourceVideoAssetId&&mode==="edit"?((value)=>{const copy={...value};delete copy.durationSeconds;return copy;})(normalized):normalized;
+ const requestHash=createHash("sha256").update(JSON.stringify(requestInput)).digest("hex");
+ const input=deepFreeze({...requestInput,requestHash});
  return deepFreeze({provider:"runway",model,operation,requestId,projectId:projectId.trim(),requestHash,input});
 }
 function createRunwayDirectWorkflowRequest({values,config,projectId,requestId,model}){
