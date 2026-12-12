@@ -435,6 +435,16 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      if(directRunway&&!await validateDirectRunwayFrameAsset(service.assets,ownerId,projectId,workflowRequest.input.startFrameAssetId))
       return response(422,{error:{code:"RUNWAY_WORKFLOW_FRAME_ASSET_INVALID",message:"The first frame must be a verified private image asset in this exact project."}});
      const happyWanDirect=directRunway&&["happywan","happywan_prime"].includes(workflowRequest.model);
+     let happyWanQuote=null;
+     if(happyWanDirect){
+      const quoteRows=await request("video_workflow_quotes?select=id,owner_id,project_id,request_id,request_hash,provider,model,operation,routed_provider,routed_model,estimated_credits,estimated_amount,currency,config_id,pricing_source,state,expires_at&id=eq."+encodeURIComponent(quoteId)+"&owner_id=eq."+encodeURIComponent(ownerId)+"&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
+      happyWanQuote=Array.isArray(quoteRows)?quoteRows[0]:null;
+      if(!happyWanQuote||happyWanQuote.id!==quoteId||happyWanQuote.owner_id!==ownerId||happyWanQuote.project_id!==projectId||happyWanQuote.request_id!==requestId||
+         happyWanQuote.provider!=="runway"||happyWanQuote.model!==workflowRequest.model||happyWanQuote.operation!==workflowRequest.operation||
+         happyWanQuote.currency!=="USD"||happyWanQuote.config_id!==configId||happyWanQuote.pricing_source!=="runway_happywan_published_rate_card"||
+         !["quoted","consumed"].includes(String(happyWanQuote.state||""))||happyWanQuote.state==="quoted"&&Date.parse(happyWanQuote.expires_at)<=Date.now())
+       return response(409,{error:{code:"VIDEO_WORKFLOW_QUOTE_MISMATCH",message:"The HappyWan quote is missing, expired or does not match this project and model. Request a fresh quote."}});
+     }
      if(happyWanDirect&&!await validateDirectRunwayReferenceAssets(service.assets,ownerId,projectId,workflowRequest.input))
       return response(422,{error:{code:"RUNWAY_WORKFLOW_REFERENCE_ASSET_INVALID",message:"HappyWan references must be verified private assets of the correct media type in this exact project."}});
      let sourceMetadata=null, happyWanReferenceMetadata=null;
@@ -579,11 +589,12 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       if(approvalMetadataSourceId&&(!metadata.sourceMetadata||metadata.sourceMetadata.ownerId!==ownerId||metadata.sourceMetadata.projectId!==projectId||
          metadata.sourceMetadata.assetId!==approvalMetadataSourceId||!Number.isFinite(metadata.sourceMetadata.durationSeconds)||
          metadata.sourceMetadata.durationSeconds<2||metadata.sourceMetadata.durationSeconds>45||
-         !Number.isFinite(workflowRequest.input.sourceDurationSeconds)||Math.abs(workflowRequest.input.sourceDurationSeconds-metadata.sourceMetadata.durationSeconds)>0.05))
+         workflowRequest.input.sourceDurationSeconds!==undefined&&(!Number.isFinite(workflowRequest.input.sourceDurationSeconds)||Math.abs(workflowRequest.input.sourceDurationSeconds-metadata.sourceMetadata.durationSeconds)>0.05)))
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_MISMATCH",message:"HappyWan source duration must still match the server-probed private asset metadata."}});
       if(workflowRequest.input.referenceVideoSeconds!==undefined&&Math.abs(workflowRequest.input.referenceVideoSeconds-metadata.referenceVideoSeconds)>0.05||
          workflowRequest.input.referenceAudioSeconds!==undefined&&Math.abs(workflowRequest.input.referenceAudioSeconds-metadata.referenceAudioSeconds)>0.05)
        return response(422,{error:{code:"VIDEO_REFERENCE_METADATA_MISMATCH",message:"HappyWan reference media duration changed after the quote was created."}});
+      workflowRequest=enrichHappyWanWorkflowRequest(workflowRequest,metadata);
       const input=workflowRequest.input,mode=input.mode||"reference";
       const durationSeconds=workflowRequest.operation==="video-to-video"&&mode==="edit"?metadata.sourceMetadata.durationSeconds:input.durationSeconds;
       const priced=estimateRunwayVideoCredits({model:workflowRequest.model,durationSeconds,resolution:input.resolution||"720p",audio:input.audio,
@@ -592,8 +603,9 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
        referenceAudioSeconds:metadata.referenceAudioSeconds||0,
        inputType:input.sourceVideoAssetId?"video":input.startFrameAssetId?"image":"text",pricingDate:new Date().toISOString().slice(0,10)});
       const expectedCredits=Math.ceil(priced.estimatedCredits),expectedAmount=Number((expectedCredits*0.01).toFixed(6));
-      if(quote.pricingSource!=="runway_happywan_published_rate_card"||quote.currency!=="USD"||
-         Number(quote.estimatedCredits)!==expectedCredits||Math.abs(Number(quote.estimatedAmount)-expectedAmount)>0.000001)
+      if(!happyWanQuote||happyWanQuote.request_hash!==workflowRequest.requestHash||happyWanQuote.routed_provider!=="runway"||
+         happyWanQuote.routed_model!==workflowRequest.model||Number(happyWanQuote.estimated_credits)!==expectedCredits||
+         Math.abs(Number(happyWanQuote.estimated_amount)-expectedAmount)>0.000001)
        return response(409,{error:{code:"VIDEO_WORKFLOW_QUOTE_STALE",message:"HappyWan pricing or probed media metadata changed; create a fresh quote before approval."}});
      }else if(approvalMetadataSourceId){
       if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"VIDEO_SOURCE_METADATA_UNAVAILABLE",message:"Video source approval requires a private server-side source metadata probe."}});
@@ -619,7 +631,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
          storedQuote.request_id!==requestId||storedQuote.request_hash!==workflowRequest.requestHash||
          storedQuote.provider!==workflowRequest.provider||storedQuote.model!==workflowRequest.model||
          storedQuote.operation!==workflowRequest.operation||storedQuote.currency!=="USD"||
-         storedQuote.config_id!==configId||storedQuote.pricing_source!=="runway_model_router_dry_run"||
+         storedQuote.config_id!==configId||storedQuote.pricing_source!==(happyWanDirect?"runway_happywan_published_rate_card":"runway_model_router_dry_run")||
          storedQuote.routed_provider!=="runway"||
          typeof storedQuote.routed_model!=="string"||!storedQuote.routed_model.trim()||
          !Number.isSafeInteger(Number(storedQuote.estimated_credits))||Number(storedQuote.estimated_credits)<1||
