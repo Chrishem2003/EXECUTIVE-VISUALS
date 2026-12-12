@@ -295,6 +295,17 @@ export function createRunwayCloudVideoAdapter({
       }
       if (isImageToVideo) {
         if (!["gen4.5", "seedance2_5", "happywan", "happywan_prime", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2"].includes(selectedModel)) throw fail("The selected Runway model does not support the verified first-frame generation path.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
+        if (["happywan","happywan_prime"].includes(selectedModel) && prepared.imageReferenceMode === true) {
+          const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
+          const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
+          const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
+          if (images.length < 1 || images.length > 50 || videos.length > 10 || audio.length > 10) throw fail("HappyWan image-reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
+          const promptImageReferences = [], referenceVideos = [], referenceAudio = [];
+          for (const item of images) promptImageReferences.push({ uri: await uploadEphemeral(item) });
+          for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item) });
+          for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item) });
+          return { ...input, promptImageReferences, referenceVideos, referenceAudio };
+        }
         if (selectedModel === "seedance2_5" && prepared.imageReferenceMode === true) {
           const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
           const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
