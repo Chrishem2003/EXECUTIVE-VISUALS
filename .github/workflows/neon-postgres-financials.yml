@@ -176,7 +176,7 @@ jobs:
           exit 1
       - name: Apply Neon queue, submission and financial migrations to disposable PostgreSQL
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN;"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_owner NOLOGIN; CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN;"
           for migration in database/neon/migrations/*.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
