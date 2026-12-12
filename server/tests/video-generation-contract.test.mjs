@@ -279,3 +279,32 @@ test("normalizes Seedance image-to-video reference and keyframe modes without re
     projectId: "project-1", provider: "runway", model: "seedance2_5", operation: "image-to-video"
   }), VideoGenerationValidationError);
 });
+
+test("normalizes HappyWan audio and typed reference asset counts without weakening tenant-neutral validation",()=>{
+ const request=normalizeVideoGenerationRequest({provider:"runway",model:"happywan",operation:"video-to-video",
+  prompt:"Edit the supplied source",durationSeconds:8,sourceVideoAssetId:"source-video",sourceDurationSeconds:8,
+  mode:"edit",audio:true,audioMode:"reference",referenceAssetIds:Array.from({length:50},(_,i)=>"image-"+i),
+  referenceAudioAssetIds:["audio-1","audio-2"],referenceAudioSeconds:12});
+ assert.equal(request.model,"happywan");
+ assert.equal(request.mode,"edit");
+ assert.equal(request.sourceDurationSeconds,8);
+ assert.equal(request.audio,true);
+ assert.equal(request.referenceAssetIds.length,50);
+ assert.equal(request.referenceAudioAssetIds.length,2);
+ assert.equal(request.referenceAudioSeconds,12);
+});
+test("HappyWan normalized contract allows nine additional video references with a source video and ten audio references",()=>{
+ const request=normalizeVideoGenerationRequest({provider:"runway",model:"happywan_prime",operation:"video-to-video",
+  prompt:"Generate a new clip from the source",durationSeconds:5,sourceVideoAssetId:"source-video",sourceDurationSeconds:8,
+  mode:"reference",referenceVideoAssetIds:Array.from({length:9},(_,i)=>"video-"+i),
+  referenceAudioAssetIds:Array.from({length:10},(_,i)=>"audio-"+i),audioMode:"reference",referenceVideoSeconds:45,referenceAudioSeconds:45});
+ assert.equal(request.referenceVideoAssetIds.length,9);
+ assert.equal(request.referenceAudioAssetIds.length,10);
+ assert.equal(request.mode,"reference");
+});
+test("HappyWan normalized contract rejects unsupported mode, invalid duration metadata and excessive references",()=>{
+ assert.throws(()=>normalizeVideoGenerationRequest({provider:"runway",model:"happywan",prompt:"Edit",mode:"magic"}),/HappyWan mode/);
+ assert.throws(()=>normalizeVideoGenerationRequest({provider:"runway",model:"happywan",prompt:"Edit",sourceDurationSeconds:46}),/sourceDurationSeconds/);
+ assert.throws(()=>normalizeVideoGenerationRequest({provider:"runway",model:"happywan",prompt:"Edit",referenceAssetIds:Array.from({length:51},(_,i)=>"image-"+i)}),/at most 50/);
+ assert.throws(()=>normalizeVideoGenerationRequest({provider:"runway",model:"happywan",prompt:"Edit",sourceVideoAssetId:"source",referenceVideoAssetIds:Array.from({length:10},(_,i)=>"video-"+i)}),/at most 9/);
+});
