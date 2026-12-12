@@ -2073,7 +2073,7 @@ window.addEventListener("beforeunload",()=>releaseTimelinePreview());
 window.addEventListener("ev:assets-updated",()=>{releaseTimelinePreview();void refresh().then(paint).catch(error=>{state.message=error.message;paint();});});
 
 window.addEventListener("ev:workflow-video-ready",event=>{
- const detail=(event as CustomEvent<{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string}>).detail;
+ const detail=(event as CustomEvent<{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string;mode?:string;sourceVideoAssetId?:string;sourceDurationSeconds?:number}>).detail;
  if(!detail)return;
  void addWorkflowVideoToCloudTimeline(detail).catch(error=>{
   state.message=error instanceof Error?error.message:"Generated video could not be added to the cloud timeline.";
