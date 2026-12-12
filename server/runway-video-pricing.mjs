@@ -47,9 +47,9 @@ export function estimateRunwayVideoCredits(options={}) {
   const outputFormat=requestedOutputFormat??(model==="ruby"?"hdr10":"mp4");
   const durationLimit=model==="enhance_frame_rate"?300:model==="gemini_omni_flash_1.2"?15:model==="kling_4_flash"?20:30;
   if(typeof durationAuto!=="boolean")throw fail("durationAuto must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
-  if(durationAuto&&model!=="gemini_omni_flash_1.2")throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  if(durationAuto&&!["gemini_omni_flash_1.2","seedance2_5"].includes(model))throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(durationAuto&&durationSeconds!==undefined)throw fail("Provide either durationSeconds or durationAuto, not both.","RUNWAY_PRICE_INVALID_INPUT");
-  const duration=durationAuto?15:finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
+  const duration=durationAuto?(model==="seedance2_5"?30:15):finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
   if(model==="seedance2_5"&&!durationAuto&&duration<4)throw fail("Seedance 2.5 durationSeconds must be between 4 and 30, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
   const inputVideoLimit=model==="enhance_frame_rate"?300:30;
   const inputVideo=finiteDuration(requestedInputVideoSeconds??(model==="enhance_frame_rate"?durationSeconds:0),"inputVideoSeconds",{allowZero:true,max:inputVideoLimit});
@@ -284,7 +284,7 @@ export function estimateRunwayVideoCredits(options={}) {
     provider:"runway",model:pricingModel,pricingDate,source:SOURCE,
     estimatedCredits:credits,estimatedUsd:Math.round(credits*0.01*10000)/10000,
     currency:"USD",formula,discount,
-    durationAutoReservationSeconds:durationAuto?15:null,
+    durationAutoReservationSeconds:durationAuto?(model==="seedance2_5"?30:15):null,
     evidenceType:"published_price_estimate",billable:false,settlementEligible:false
   });
 }
