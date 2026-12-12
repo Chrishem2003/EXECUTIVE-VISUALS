@@ -653,8 +653,8 @@ test("HappyWan rights attestation is part of the immutable request hash",()=>{
  assert.notEqual(notAttested.requestHash,attested.requestHash);
 });
 
-test("HappyWan source-video modes cannot be selected without a source video",()=>{
- for(const mode of ["reference","edit","extend"]){
+test("HappyWan edit and extend modes cannot be selected without a source video",()=>{
+ for(const mode of ["edit","extend"]){
   assert.throws(()=>createVideoWorkflowCloudRequest({
    node:{kind:"video.generate",config:{provider:"runway",model:"happywan",mode,durationSeconds:8}},
    projectId:"project-1",requestId:"happywan-mode-"+mode,
@@ -669,4 +669,14 @@ test("HappyWan media requests still require explicit rights confirmation",()=>{
   projectId:"project-1",requestId:"happywan-rights-required",
   values:{prompt:"Transform this source",sourceVideoAssetId:"source-video"}
  }),error=>error.code==="MEDIA_RIGHTS_REQUIRED");
+});
+
+test("HappyWan default reference mode remains valid for text-to-video without a source",()=>{
+ const request=createVideoWorkflowCloudRequest({
+  node:{kind:"video.generate",config:{provider:"runway",model:"happywan",mode:"reference",durationSeconds:8}},
+  projectId:"project-1",requestId:"happywan-text-reference-mode",
+  values:{prompt:"A cinematic product reveal"}
+ });
+ assert.equal(request.operation,"text-to-video");
+ assert.equal(request.input.mode,"reference");
 });
