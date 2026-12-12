@@ -81,11 +81,12 @@ export function createNeonVideoTransformationRepository({pool}={}){
    if(!Array.isArray(plans)||plans.some(plan=>!object(plan)||plan.ownerId!==ownerId||plan.projectId!==projectId))throw fail("Neon transformation list returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return Object.freeze(plans);
   },
-  async get(planId,{ownerId,projectId}={}){
-   id(planId,"Transformation plan ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
+  async get(planId,{ownerId,projectId=null}={}){
+   id(planId,"Transformation plan ID");id(ownerId,"Owner ID");
+   if(projectId!==null)id(projectId,"Project ID");
    const result=await query("select executive_visuals.get_video_transformation_plan_v1($1::uuid,$2::uuid,$3::uuid) as plan",[planId,ownerId,projectId]);
    const plan=result.rows?.[0]?.plan??null;
-   if(plan!==null&&(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||plan.projectId!==projectId))throw fail("Neon transformation plan lookup returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
+   if(plan!==null&&(!object(plan)||plan.id!==planId||plan.ownerId!==ownerId||(projectId!==null&&plan.projectId!==projectId)))throw fail("Neon transformation plan lookup returned a cross-scope receipt.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT");
    return plan;
   },
   async assertLease(context){
