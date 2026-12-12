@@ -326,3 +326,75 @@ test("ambiguous provider timeout is never reset to a retryable prepared submissi
   assert.equal(f.calls.some(call => call[0] === "retry"), false);
   assert.equal(f.calls.filter(call => call[0] === "unknown").length, 1);
 });
+
+
+test("refreshes an expired Runway output URL once and ingests the same completed task", async () => {
+  const f = fixture({ state: "submitted" });
+  let polls = 0, ingests = 0;
+  const refreshed = {
+    taskId, status: "succeeded",
+    outputUrls: ["https://cdn.example.test/fresh-output.mp4"]
+  };
+  f.adapter.getStatus = async id => {
+    polls++;
+    assert.equal(id, taskId);
+    return polls === 1 ? succeeded : refreshed;
+  };
+  f.ingestOutputs = async value => {
+    ingests++;
+    assert.equal(value.providerTaskId, taskId);
+    if (ingests === 1) throw Object.assign(new Error("signed URL expired"), { code: "VIDEO_OUTPUT_URL_EXPIRED" });
+    assert.deepEqual(value.task.outputUrls, refreshed.outputUrls);
+    return { assetIds: ["423e4567-e89b-42d3-a456-426614174000"], usage: { outputCount: 1 } };
+  };
+  const result = await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
+  assert.equal(result.providerTaskId, taskId);
+  assert.equal(polls, 2);
+  assert.equal(ingests, 2);
+  assert.equal(f.calls.filter(call => call[0] === "cost").length, 1,
+    "refresh must not repeat provider cost reconciliation");
+  assert.equal(f.calls.filter(call => call[0] === "submit").length, 0,
+    "refresh must never resubmit a paid generation");
+});
+
+test("does not retry an expired Runway URL when the refreshed receipt changes task identity or output revision", async () => {
+  const f = fixture({ state: "submitted" });
+  let polls = 0, ingests = 0;
+  f.adapter.getStatus = async () => {
+    polls++;
+    return polls === 1 ? succeeded : { ...succeeded, taskId: "423e4567-e89b-42d3-a456-426614174000", outputUrls: ["https://cdn.example.test/new.mp4"] };
+  };
+  f.ingestOutputs = async () => {
+    ingests++;
+    throw Object.assign(new Error("expired"), { code: "VIDEO_OUTPUT_URL_EXPIRED" });
+  };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+    error => error.code === "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW"
+  );
+  assert.equal(polls, 2);
+  assert.equal(ingests, 1);
+  assert.equal(f.calls.filter(call => call[0] === "submit").length, 0);
+});
+
+test("bounds Runway expired-output recovery to one refresh and one ingestion retry", async () => {
+  const f = fixture({ state: "submitted" });
+  let polls = 0, ingests = 0;
+  f.adapter.getStatus = async () => {
+    polls++;
+    return { ...succeeded, outputUrls: [polls === 1
+      ? "https://cdn.example.test/expired.mp4"
+      : "https://cdn.example.test/refreshed.mp4"] };
+  };
+  f.ingestOutputs = async () => {
+    ingests++;
+    throw Object.assign(new Error("expired"), { code: "VIDEO_OUTPUT_URL_EXPIRED" });
+  };
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+    error => error.code === "VIDEO_OUTPUT_INGESTION_REQUIRES_REVIEW"
+  );
+  assert.equal(polls, 2);
+  assert.equal(ingests, 2);
+  assert.equal(f.calls.filter(call => call[0] === "submit").length, 0);
+});
