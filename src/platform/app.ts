@@ -2237,10 +2237,12 @@ document.addEventListener("change",e=>{const target=e.target as HTMLInputElement
  const multi=form?.elements.namedItem("multiPrompt") as HTMLTextAreaElement|null;
  const shotType=form?.elements.namedItem("shotType") as HTMLSelectElement|null;
  const audio=form?.elements.namedItem("audio") as HTMLInputElement|null;
- const isKling3=id.startsWith("kling3.0_"),audioSupported=provider==="runway"&&(id==="seedance2_5"||isKling3);
+ const isKling3=id.startsWith("kling3.0_"),happyWan=["happywan","happywan_prime"].includes(id),audioSupported=provider==="runway"&&(id==="seedance2_5"||happyWan||isKling3);
  if(multi)multi.disabled=!isKling3;
  if(shotType)shotType.disabled=!isKling3;
  if(audio){audio.disabled=!audioSupported;if(audioSupported&&!audio.checked)audio.checked=true;}
+  const referenceControls=form?.querySelector<HTMLElement>("[data-happywan-reference-controls]");
+  if(referenceControls)referenceControls.hidden=!happyWan;
 }if(target.closest("#video-generate")&&(target.name==="model"||target.name==="operation"||target.name==="sourceVideoAssetId"||target.name==="mode")){
  const form=target.closest<HTMLFormElement>("#video-generate"),model=form?.elements.namedItem("model") as HTMLSelectElement|null,operation=form?.elements.namedItem("operation") as HTMLSelectElement|null,source=form?.elements.namedItem("sourceVideoAssetId") as HTMLSelectElement|null,strength=form?.elements.namedItem("editStrength") as HTMLSelectElement|null,reference=form?.elements.namedItem("referenceAssetId") as HTMLSelectElement|null,duration=form?.elements.namedItem("duration") as HTMLSelectElement|null,resolution=form?.elements.namedItem("resolution") as HTMLSelectElement|null,mode=form?.elements.namedItem("mode") as HTMLSelectElement|null;
  const provider=model?.selectedOptions[0]?.dataset.provider||"",id=model?.value||"",luma=provider==="luma",runwayEdit=provider==="runway"&&getVideoWorkflowOperationOptions("runway",id).some(value=>value.id==="video-to-video");
