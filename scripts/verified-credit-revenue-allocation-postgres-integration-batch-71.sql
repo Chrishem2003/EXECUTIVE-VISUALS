@@ -188,6 +188,10 @@ declare
   v_source uuid;
 begin
   v_report:=executive_visuals.get_verified_job_cost_coverage(v_owner,'2026-11-01',100);
+  raise notice 'Batch71 paid reservation: %',(select to_jsonb(r) from executive_visuals.billing_credit_reservations r where id=(select reservation_id from executive_visuals.billing_credit_revenue_allocation_runs where job_id=v_job_paid));
+  raise notice 'Batch71 paid allocation run: %',(select to_jsonb(r) from executive_visuals.billing_credit_revenue_allocation_runs r where job_id=v_job_paid);
+  raise notice 'Batch71 paid allocations: %',(select coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb) from executive_visuals.billing_credit_revenue_allocations a where job_id=v_job_paid);
+  raise notice 'Batch71 paid coverage report: %',v_report;
   select value into v_row from jsonb_array_elements(v_report->'rows')
     where value->>'job_id'=v_job_paid::text;
   if v_row is null or (v_row->>'recognized_revenue_minor')::bigint<>400
