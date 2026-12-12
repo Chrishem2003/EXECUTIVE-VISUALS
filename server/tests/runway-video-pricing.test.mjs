@@ -251,3 +251,16 @@ test("Seedance 2.5 applies the 30-second combined input cap after reference-vide
   assert.equal(capped.estimatedCredits,600);
   assert.match(capped.formula,/min\(30s, 27s input \+ 4.25s billable reference video\)/);
 });
+
+
+test("Seedance 2.5 enforces the documented 4-to-30-second explicit duration range",()=>{
+  assert.equal(estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:4,resolution:"720p",pricingDate:"2026-12-11"
+  }).estimatedCredits,120);
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:3.99,resolution:"720p",pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.equal(estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:30,resolution:"720p",pricingDate:"2026-12-11"
+  }).estimatedCredits,900);
+});
