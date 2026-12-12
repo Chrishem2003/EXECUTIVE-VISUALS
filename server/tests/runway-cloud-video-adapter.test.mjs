@@ -21,7 +21,7 @@ test("submits Kling 4.0 Flash text-to-video through the durable worker adapter",
     model: "kling_4_flash",
     fetchImpl: async (url, options) => {
       call = { url: String(url), options };
-      return new Response(JSON.stringify({ id }), { status: 200 });
+      return new Response(JSON.stringify({ id, createdAt: "2026-12-01T00:00:00.000Z" }), { status: 200 });
     }
   });
   const result = await adapter.submit({
