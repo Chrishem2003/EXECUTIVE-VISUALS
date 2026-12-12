@@ -34,7 +34,7 @@ function safePrediction(value, expectedVersion) {
  * occur after Replicate accepted the billable request.
  */
 export function createReplicateAdapter({
-  token = process.env.REPLICATE_API_TOKEN,
+  token = process.env.REPLICATE_API_TOKEN || process.env.REPLICATE_API_KEY,
   allowedModels = {},
   webhookUrl = "",
   webhookSecret = process.env.REPLICATE_WEBHOOK_SECRET || "",
