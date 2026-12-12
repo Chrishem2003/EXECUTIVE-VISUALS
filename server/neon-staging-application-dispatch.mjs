@@ -189,7 +189,10 @@ export function createNeonStagingApplicationDispatch({
     try{
       const receipt=await runtime.videoApprovals.approvals.enqueueWorkflowNode(input);
       queueState="queued";
-      if(!receipt||receipt.backend!=="neon-postgres"||receipt.approvalId!==quoteId||!UUID.test(String(receipt.jobId||""))){
+      if(!receipt||receipt.backend!=="neon-postgres"||receipt.approvalId!==quoteId||
+         !UUID.test(String(receipt.jobId||""))||!["queued","processing"].includes(receipt.status)||
+         typeof receipt.idempotentReplay!=="boolean"||receipt.queuedForWorker!==true||
+         receipt.providerCallMadeByApi!==false){
         throw fail("Neon workflow dispatch returned an invalid durable job receipt.","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID");
       }
       await recordAudit(ownerId,"workflow.video_generation.neon_job_enqueued","workflow_video_quote",quoteId,
