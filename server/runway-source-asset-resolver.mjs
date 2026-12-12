@@ -22,6 +22,7 @@ function parseRate(value) {
 
 export function createRunwaySourceAssetResolver({
   assets,
+  storage = null,
   fetchImpl = globalThis.fetch,
   supabaseUrl = process.env.SUPABASE_URL,
   storageProvider = process.env.CLOUD_MEDIA_STORAGE_PROVIDER || "supabase",
@@ -67,7 +68,7 @@ export function createRunwaySourceAssetResolver({
     }
   } catch { throw new Error("Runway source resolver requires a safe private-storage origin."); }
 
-  async function resolveAsset({ ownerId, projectId = null, assetId, kinds = "video" } = {}) {
+  async function resolveAsset({ ownerId, projectId = null, assetId, kinds = "video", requireChecksum = false } = {}) {
     if (typeof ownerId !== "string" || !ownerId || typeof assetId !== "string" || !assetId) {
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
@@ -83,6 +84,25 @@ export function createRunwaySourceAssetResolver({
     if (isNeonStorage && !/^[a-f0-9]{64}$/i.test(String(asset.sha256 || ""))) {
       throw fail("Neon private source asset has no valid stored SHA-256.", "VIDEO_INPUT_ASSET_INTEGRITY_FAILED");
     }
+    if (requireChecksum) {
+      const expectedPrefix = (projectId || ownerId) + "/" + assetId + "/";
+      if (asset.ownerId !== ownerId || typeof asset.objectPath !== "string" ||
+          !asset.objectPath.startsWith(expectedPrefix) || asset.objectPath.includes("\\") ||
+          asset.objectPath.split("/").some(part => !part || part === "." || part === "..") ||
+          !/^[a-f0-9]{64}$/i.test(String(asset.sha256 || ""))) {
+        throw fail("Aleph 2.0 source asset is not checksum-bound to the exact owner/project object path.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      if (typeof storage?.verifyObject !== "function") {
+        throw fail("Aleph 2.0 requires canonical private-object readiness verification.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      const verified = await storage.verifyObject(asset.objectPath, {
+        expectedSize: asset.size, expectedSha256: asset.sha256.toLowerCase(), contentType: asset.mediaType
+      });
+      if (!verified || verified.path !== asset.objectPath || verified.size !== asset.size ||
+          verified.sha256 !== asset.sha256.toLowerCase() || verified.contentType !== asset.mediaType) {
+        throw fail("Aleph 2.0 private source object is not in its expected ready state.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+    }
     const allowed = kinds === "image" ? IMAGE_TYPES : kinds === "audio" ? AUDIO_TYPES : VIDEO_TYPES;
     if (!allowed.has(asset.mediaType)) throw fail("Source asset media type is not supported for this operation.", "VIDEO_INPUT_ASSET_TYPE_INVALID");
     const signed = await assets.createSignedUrl({ ownerId, projectId, assetId, expiresIn: 300 });
@@ -93,7 +113,8 @@ export function createRunwaySourceAssetResolver({
         signed.asset.mediaType !== asset.mediaType ||
         signed.asset.size !== asset.size ||
         signed.asset.sha256 !== asset.sha256 ||
-        (asset.ownerId && signed.asset.ownerId !== asset.ownerId)) {
+        (asset.ownerId && signed.asset.ownerId !== asset.ownerId) ||
+        requireChecksum && signed.asset.ownerId !== ownerId) {
       throw fail("Private source signing returned a mismatched asset record.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
     let url;
@@ -232,7 +253,7 @@ export function createRunwaySourceAssetResolver({
     async prepare(input, context = {}) {
       const job = context.job || {};
       const ownerId = job.owner_id;
-      const projectId = input?.projectId || null;
+      const projectId = input?.projectId || job.project_id || null;
       if (input?.model === "seedance2_5" && ["text-to-video", "image-to-video"].includes(input?.operation)) {
         const imageIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const videoIds = input.referenceVideoAssetIds ?? [];
@@ -386,11 +407,16 @@ export function createRunwaySourceAssetResolver({
         return prepared;
       }
       if (["video-to-video", "video-upscale", "video-to-hdr"].includes(input?.operation)) {
-        const resolved = await resolveAsset({ ownerId, projectId, assetId: input.sourceVideoAssetId, kinds: "video" });
-        const needsSourceMetadata = ["seedance2_5", "kling_4"].includes(String(input.model || ""));
+        const requireChecksum = input?.model === "aleph2";
+        const resolved = await resolveAsset({ ownerId, projectId, assetId: input.sourceVideoAssetId, kinds: "video", requireChecksum });
+        const needsSourceMetadata = ["aleph2", "seedance2_5", "kling_4"].includes(String(input.model || ""));
         const sourceMetadata = needsSourceMetadata ? await probeVideo(resolved.bytes) : null;
         const prepared = {
           sourceVideo: { buffer: resolved.bytes, filename: resolved.asset.name, mimeType: resolved.asset.mediaType },
+          ...(requireChecksum ? { sourceAsset: {
+            id: resolved.asset.id, ownerId, projectId, mediaType: resolved.asset.mediaType,
+            sha256: resolved.asset.sha256, byteSize: resolved.asset.size, objectPath: resolved.asset.objectPath, privateObjectVerified: true
+          } } : {}),
           ...(sourceMetadata ? { sourceMetadata } : {})
         };
         if (Array.isArray(input.keyframes) && input.keyframes.length) {
@@ -404,8 +430,12 @@ export function createRunwaySourceAssetResolver({
               throw fail("Video edit keyframe timestamps must be strictly increasing and within the source window.", "VIDEO_INPUT_KEYFRAMES_INVALID");
             }
             previousAt = frame.at;
-            const image = await resolveAsset({ ownerId, projectId, assetId: frame.assetId, kinds: "image" });
+            const image = await resolveAsset({ ownerId, projectId, assetId: frame.assetId, kinds: "image", requireChecksum });
             prepared.keyframes.push({
+              ...(requireChecksum ? {
+                assetId: image.asset.id, ownerId, projectId, mediaType: image.asset.mediaType,
+                sha256: image.asset.sha256, byteSize: image.asset.size, objectPath: image.asset.objectPath, privateObjectVerified: true
+              } : {}),
               buffer: image.bytes, filename: image.asset.name,
               mimeType: image.asset.mediaType, at: frame.at
             });
