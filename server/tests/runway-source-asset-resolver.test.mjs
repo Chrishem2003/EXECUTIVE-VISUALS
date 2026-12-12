@@ -595,6 +595,11 @@ test("HappyWan resolves private source, image, video and audio references with 4
  assert.equal(prepared.referenceAudio[0].durationSeconds,20);
  assert.equal(prepared.referenceVideoSeconds,40);
  assert.equal(prepared.referenceAudioSeconds,20);
+ const quoteMetadata=await resolver.resolveHappyWanReferenceMetadata({ownerId:OWNER,projectId:PROJECT,
+  sourceVideoAssetId:ids.source,referenceVideoAssetIds:[ids.video],referenceAudioAssetIds:[ids.audio]});
+ assert.equal(quoteMetadata.sourceMetadata.durationSeconds,40);
+ assert.equal(quoteMetadata.referenceVideoSeconds,40);
+ assert.equal(quoteMetadata.referenceAudioSeconds,20);
 });
 test("HappyWan image-to-video combines a first frame with typed references in reference mode",async()=>{
  const imageId="44444444-4444-4444-8444-444444444444";
