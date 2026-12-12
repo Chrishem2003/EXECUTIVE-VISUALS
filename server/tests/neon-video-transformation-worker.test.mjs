@@ -121,6 +121,38 @@ test("quarantines non-zero failed provider costs while preserving the customer-c
  assert.equal(releaseAttempted,true);
 });
 
+test("revalidates the approved plan immediately before provider submission",async()=>{
+ const {calls,deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ const originalGet=deps.plans.get;
+ let reads=0,providerSubmissions=0;
+ deps.plans.get=async(...args)=>{
+  const current=await originalGet(...args);
+  reads++;
+  return reads===1?current:{...current,status:"revoked"};
+ };
+ deps.adapters.test.submit=async()=>{providerSubmissions++;return{taskId:"must-not-submit"};};
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"TRANSFORMATION_APPROVAL_INVALID");
+ assert.equal(reads,2,"plan must be re-read after the executor's initial plan load");
+ assert.equal(providerSubmissions,0,"revoked approval must stop the paid provider request");
+ assert.equal(calls.some(call=>call[0]==="quarantine"),true);
+});
+
+test("binds provider-submit authorization to the current plan and request hash",async()=>{
+ const {deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ let submitAuthorization=null;
+ deps.authorizeSubmit=async context=>{submitAuthorization=context;return true;};
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"succeeded");
+ assert.equal(submitAuthorization.planId,"77777777-7777-4777-8777-777777777777");
+ assert.equal(submitAuthorization.requestHash,"a".repeat(64));
+ assert.equal(submitAuthorization.jobId,jobId);
+ assert.equal(submitAuthorization.operation,"submit");
+});
+
 test("refuses to reuse the job authorization callback for provider submission",()=>{
  const {deps}=fixture();
  deps.authorizeSubmit=deps.authorizeJob;
