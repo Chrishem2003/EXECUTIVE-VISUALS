@@ -426,6 +426,9 @@ document.addEventListener("submit",event=>{
  const startFrameAssetId=String(data.get("startFrameAssetPicker")||data.get("startFrameAssetId")||"").trim(),endFrameAssetId=String(data.get("endFrameAssetId")||"").trim();
  const pickedKeyframeIds=data.getAll("keyframeAssetPicker").map(value=>String(value).trim()).filter(Boolean);
  const assetText=(pickedKeyframeIds.length?pickedKeyframeIds.join(","):String(data.get("keyframeAssetIds")||"").trim()),indexText=String(data.get("keyframeIndexes")||"").trim();
+ const referenceAssetIds=data.getAll("referenceAssetIds").map(value=>String(value).trim()).filter(Boolean);
+ const referenceVideoAssetIds=data.getAll("referenceVideoAssetIds").map(value=>String(value).trim()).filter(Boolean);
+ const referenceAudioAssetIds=data.getAll("referenceAudioAssetIds").map(value=>String(value).trim()).filter(Boolean);
  if(luma){
   if(operation==="generate"){
    if(sourceVideoAssetId)throw new Error("Clear the source-video asset ID when generating a new video.");
@@ -495,6 +498,20 @@ document.addEventListener("submit",event=>{
    if(model==="happywan"||model==="happywan_prime")delete config.mode;
    delete config.sourceVideoAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
   }
+  if(["happywan","happywan_prime"].includes(model)){
+   const mode=operation==="video-to-video"?String(config.mode||"reference"):"reference";
+   const maxVideos=operation==="video-to-video"?9:10;
+   if(referenceAssetIds.length>50||referenceVideoAssetIds.length>maxVideos||referenceAudioAssetIds.length>10)throw new Error("HappyWan references exceed the documented per-type limits.");
+   const roleIds=[...referenceAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds,...(sourceVideoAssetId?[sourceVideoAssetId]:[]),...(startFrameAssetId?[startFrameAssetId]:[])];
+   if(new Set(roleIds).size!==roleIds.length)throw new Error("A HappyWan source or reference asset cannot be assigned to more than one media role.");
+   if(operation==="video-to-video"&&mode==="edit"&&referenceVideoAssetIds.length)throw new Error("HappyWan edit mode accepts image and audio references, but no additional videos.");
+   if(operation==="video-to-video"&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw new Error("HappyWan extend mode accepts no additional references.");
+   if(startFrameAssetId&&referenceAssetIds.length+(referenceVideoAssetIds.length||referenceAudioAssetIds.length?1:0)>50)throw new Error("HappyWan image-to-video references, including the first frame, cannot exceed 50 images.");
+   if((referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use every HappyWan reference asset before saving.");
+   config.referenceAssetIds=referenceAssetIds;config.referenceVideoAssetIds=referenceVideoAssetIds;config.referenceAudioAssetIds=referenceAudioAssetIds;
+   config.audio=data.get("happyWanAudio")==="on";
+   if(!config.audio&&referenceAudioAssetIds.length)throw new Error("Disable native audio only when no reference-audio clips are attached.");
+  }else{delete config.referenceAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;}
   if(model==="seedance2_5"&&data.get("videoDraft")==="on"){
    if(config.resolution!=="1080p")throw new Error("Seedance draft previews enhance to 1080p. Select 1080p for draft mode; use a separate full generation for 4K.");
    config.draft=true;
@@ -618,6 +635,13 @@ document.addEventListener("change",event=>{
    if(Number(duration.value)<min)duration.value=String(min);
    else if(Number(duration.value)>max)duration.value=String(max);
   }
+  const happyWanModel=["happywan","happywan_prime"].includes(modelValue);
+  const happyWanImages=form?.querySelector<HTMLSelectElement>('[name="referenceAssetIds"]');
+  const happyWanVideos=form?.querySelector<HTMLSelectElement>('[name="referenceVideoAssetIds"]');
+  const happyWanAudio=form?.querySelector<HTMLSelectElement>('[name="referenceAudioAssetIds"]');
+  if(happyWanImages)happyWanImages.disabled=!happyWanModel||activeOperation==="video-to-video"&&activeMode==="extend";
+  if(happyWanVideos)happyWanVideos.disabled=!happyWanModel||activeOperation==="video-to-video"&&activeMode!=="reference";
+  if(happyWanAudio)happyWanAudio.disabled=!happyWanModel||activeOperation==="video-to-video"&&activeMode==="extend";
  }
  if(target.name==="videoDraft"){
   const form=target.closest<HTMLFormElement>("#wf-config-form");
