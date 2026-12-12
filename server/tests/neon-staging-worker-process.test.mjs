@@ -162,3 +162,106 @@ test("starts the workflow worker only after its dedicated runtime confirms durab
  assert.equal(workflowStarted,1);
  await worker.close();
 });
+
+
+const transformationDependencies = {
+  adapters: [{
+    id: "runway:aleph2", provider: "runway", model: "aleph2",
+    async submit() {}, async poll() {}, async download() {}, async preflight() { return { verified: true }; },
+    async resolveActualCost() { return { actualCostMicros: 1, currency: "USD", evidenceId: "cost-evidence" }; }
+  }],
+  mediaIO: { async prepareInput() {}, async publish() {} },
+  visualQa: { async inspect() { return { passed: true, evidenceId: "qa-evidence" }; } },
+  resolveActualCost: async () => ({ actualCostMicros: 1, currency: "USD", evidenceId: "cost-evidence" }),
+  settleCustomerCredits: async () => ({ settled: true, ledgerEntryId: "credit-ledger-entry" }),
+  authorizeJob: async () => true,
+  authorizeSubmit: async () => true,
+  workerId: "worker-test-transform"
+};
+
+test("composes and starts the transformation worker only with the complete explicit dependency contract", async () => {
+  const proc = processStub();
+  let received, transformationStarted = 0, closed = 0;
+  const runtime = {
+    async checkReadiness() {
+      return {
+        workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging",
+        videoTransformations: { workerReady: true, supportedAdapters: ["runway:aleph2"] }
+      };
+    },
+    async startVideoWorker() { return { started: true }; },
+    async startVideoTransformationWorker() { transformationStarted++; return { started: true }; },
+    async close() { closed++; }
+  };
+  const enabledEnv = {
+    ...baseEnv, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true",
+    CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true"
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: enabledEnv, processRef: proc, workerId: "worker-test",
+    createProviderAdapters() { return provider; },
+    createTransformationDependencies: async context => {
+      assert.equal(context.env.NEON_DATABASE_URL, baseEnv.NEON_WORKER_DATABASE_URL);
+      assert.equal(context.provider, provider);
+      assert.equal(typeof context.quoteCustomerCredits, "function");
+      assert.equal(context.workerId, "worker-test-transform");
+      return transformationDependencies;
+    },
+    async createRuntime(args) { received = args; return runtime; }
+  });
+  assert.equal(transformationStarted, 1);
+  assert.deepEqual(received.transformationAdapters, transformationDependencies.adapters);
+  assert.equal(received.transformationMediaIO, transformationDependencies.mediaIO);
+  assert.equal(received.transformationVisualQa, transformationDependencies.visualQa);
+  assert.equal(received.resolveTransformationActualCost, transformationDependencies.resolveActualCost);
+  assert.equal(received.settleTransformationCustomerCredits, transformationDependencies.settleCustomerCredits);
+  assert.equal(received.authorizeTransformationJob, transformationDependencies.authorizeJob);
+  assert.equal(received.authorizeTransformationSubmit, transformationDependencies.authorizeSubmit);
+  assert.equal(received.transformationWorkerId, transformationDependencies.workerId);
+  assert.equal(received.transformationWorkerProcessOptions.idlePollMs, 1500);
+  assert.match(proc.stdout.last, /"transformationWorker":"started"/);
+  await worker.close();
+  assert.equal(closed, 1);
+});
+
+test("does not create the Neon runtime when transformation execution is enabled without complete dependencies", async () => {
+  let runtimeCreated = false;
+  await assert.rejects(startNeonStagingWorkerProcess({
+    env: {
+      ...baseEnv, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true",
+      CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true"
+    },
+    processRef: null,
+    createProviderAdapters() { return provider; },
+    async createRuntime() { runtimeCreated = true; return {}; }
+  }), /incomplete adapter, private media, visual QA, billing or authorization contract/);
+  assert.equal(runtimeCreated, false);
+});
+
+test("closes the runtime and never starts transformations when transformation-specific readiness is false", async () => {
+  let transformationStarted = 0, closed = 0;
+  await assert.rejects(startNeonStagingWorkerProcess({
+    env: {
+      ...baseEnv, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true",
+      CLOUD_VIDEO_WORKER_ENABLED: "true", VIDEO_GATEWAY_ENABLED: "true", VIDEO_GATEWAY_ALLOW_REMOTE: "true"
+    },
+    processRef: null,
+    createProviderAdapters() { return provider; },
+    createTransformationDependencies: async () => transformationDependencies,
+    async createRuntime() {
+      return {
+        async checkReadiness() {
+          return {
+            workerReady: true, storage: { ready: true },
+            videoTransformations: { workerReady: false }
+          };
+        },
+        async startVideoWorker() { return { started: true }; },
+        async startVideoTransformationWorker() { transformationStarted++; return { started: true }; },
+        async close() { closed++; }
+      };
+    }
+  }), /durable transformation schema, fenced queue, private media, billing and visual-QA readiness/);
+  assert.equal(transformationStarted, 0);
+  assert.equal(closed, 1);
+});
