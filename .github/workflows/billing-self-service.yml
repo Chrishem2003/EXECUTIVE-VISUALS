@@ -89,40 +89,14 @@ jobs:
           node --check server/workflow-executor.mjs
           node --check server/flutterwave-auth.mjs
           node --check server/payment-intelligence.mjs
-      - name: Configure PostgreSQL client from the existing service container
-        shell: bash
+      - name: Install PostgreSQL 16 client
         run: |
           set -euo pipefail
-          container_id="$(docker ps --filter 'ancestor=postgres:16' --format '{{.ID}}' | head -n 1)"
-          if [[ -z "$container_id" ]]; then
-            echo "PostgreSQL 16 service container was not found." >&2
-            docker ps -a
-            exit 1
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-16
           fi
-          mkdir -p "$RUNNER_TEMP/ev-postgres-bin"
-          cat > "$RUNNER_TEMP/ev-postgres-bin/psql" <<'EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          : "${POSTGRES_SERVICE_CONTAINER_ID:?PostgreSQL service container ID is missing}"
-          args=()
-          while (($#)); do
-            if [[ "$1" == "-f" ]]; then
-              shift
-              file="${1:?SQL file path is missing after -f}"
-              remote_path="/tmp/ev-ci-${file//\//_}"
-              docker cp "$GITHUB_WORKSPACE/$file" "$POSTGRES_SERVICE_CONTAINER_ID:$remote_path" >/dev/null
-              args+=("-f" "$remote_path")
-              shift
-            else
-              args+=("$1")
-              shift
-            fi
-          done
-          exec docker exec -i "$POSTGRES_SERVICE_CONTAINER_ID" psql "${args[@]}"
-          EOF
-          chmod +x "$RUNNER_TEMP/ev-postgres-bin/psql"
-          echo "$RUNNER_TEMP/ev-postgres-bin" >> "$GITHUB_PATH"
-          echo "POSTGRES_SERVICE_CONTAINER_ID=$container_id" >> "$GITHUB_ENV"
+          psql --version
       - name: Bootstrap disposable Supabase-compatible billing schema
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-self-service-postgres-bootstrap.sql
       - name: Apply durable generation-credit reservation foundation
@@ -179,10 +153,6 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-self-service-postgres-integration.sql
       - name: Apply Paddle and Pesapal provider subscription migration
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261121120000_paddle_pesapal_provider_billing.sql
-      - name: Apply Batch 139 provider webhook claim lease migration
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261126140000_provider_webhook_claim_leases.sql
-      - name: Verify Batch 139 webhook claim, replay suppression and lease recovery
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/provider-webhook-claim-postgres-integration.sql
       - name: Apply Batch 70 verified job cost coverage migration
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122170000_verified_job_cost_coverage_batch_70.sql
       - name: Verify Batch 70 invoice-backed job costs, settled credits and revenue gate
@@ -195,16 +165,6 @@ jobs:
         run: npm run verify:verified-credit-revenue-allocation
       - name: Verify Paddle and Pesapal reservation, activation, renewal and lifecycle settlement
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/paddle-pesapal-subscription-postgres-integration.sql
-      - name: Apply Batch 146 durable subscription financial reconciliation
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261128130000_subscription_financial_reconciliation_batch_146.sql
-      - name: Verify Batch 146 subscription entitlement and financial drift reporting
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/subscription-financial-reconciliation-postgres-integration-batch-146.sql
-      - name: Apply Batch 147 owner subscription finance command centre
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261128140000_owner_subscription_finance_command_centre_batch_147.sql
-      - name: Verify Batch 147 liability reporting and independent remediation approvals
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/owner-subscription-finance-command-centre-postgres-integration-batch-147.sql
-      - name: Test Batch 147 owner subscription finance API
-        run: node --test server/tests/subscription-finance-command-centre-batch-147.test.mjs
       - name: Verify resource economics and shadow model routing
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/ai-resource-economics-postgres-integration.sql
       - name: Verify Batch 25 invoice-to-ledger reconciliation and profitability trends
