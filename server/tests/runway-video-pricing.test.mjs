@@ -226,4 +226,6 @@ test("HappyWan pricing enforces 45-second clips, combined input/output limits an
 
  assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:1,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
  assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioSeconds:46,referenceAudioCount:1,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:2,referenceAudioSeconds:3,pricingDate:"2026-12-08"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
 });
