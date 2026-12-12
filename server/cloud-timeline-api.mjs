@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -50,6 +50,19 @@ async function validateDirectRunwayReferenceAssets(assets,ownerId,projectId,inpu
   }
  }
  return true;
+}
+function enrichHappyWanWorkflowRequest(workflowRequest,metadata){
+ const input={...workflowRequest.input};
+ delete input.requestHash;
+ if(input.sourceVideoAssetId){
+  if(!metadata?.sourceMetadata||!Number.isFinite(metadata.sourceMetadata.durationSeconds))throw Object.assign(new Error("HappyWan source duration metadata is unavailable."),{code:"VIDEO_SOURCE_METADATA_INVALID"});
+  input.sourceDurationSeconds=metadata.sourceMetadata.durationSeconds;
+ }else delete input.sourceDurationSeconds;
+ input.referenceVideoSeconds=Number(metadata?.referenceVideoSeconds||0);
+ input.referenceAudioSeconds=Number(metadata?.referenceAudioSeconds||0);
+ const requestHash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
+ const frozenInput=Object.freeze({...input,requestHash});
+ return Object.freeze({...workflowRequest,requestHash,input:frozenInput});
 }
 async function validateDirectRunwayFrameAsset(assets,ownerId,projectId,assetId){
  if(!assetId)return true;
@@ -412,7 +425,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     try{
      const requestId=String(body.requestId||"");
      const quoteNode=await prepareSeedanceDraftEnhancementNode(body.node,ownerId,projectId);
-     const workflowRequest=createVideoWorkflowCloudRequest({node:quoteNode,values:body.values||{},projectId,requestId});
+     let workflowRequest=createVideoWorkflowCloudRequest({node:quoteNode,values:body.values||{},projectId,requestId});
      if(workflowRequest.provider==="runway"&&isDisabledDirectRunwayWorkflowModel(workflowRequest.model))return response(422,{error:{code:"VIDEO_WORKFLOW_MODEL_DISABLED",message:"This model is not approved for governed cloud execution. Choose a released model; no quote, reservation or provider task was created."}});
      const directRunway=workflowRequest.provider==="runway"&&DIRECT_RUNWAY_WORKFLOW_MODELS.has(workflowRequest.model);
      const quoteAdapter=workflowRequest.provider==="luma"?lumaWorkflowAdapter:directRunway?null:workflowRouterAdapter;
@@ -538,7 +551,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     if(!approvalNote||approvalNote.length>1000)return response(400,{error:{code:"VIDEO_WORKFLOW_APPROVAL_NOTE_INVALID",message:"Approval note must contain 1 to 1,000 characters."}});
     try{
      const approvalNode=await prepareSeedanceDraftEnhancementNode(body.node,ownerId,projectId);
-     const workflowRequest=createVideoWorkflowCloudRequest({node:approvalNode,values:body.values||{},projectId,requestId});
+     let workflowRequest=createVideoWorkflowCloudRequest({node:approvalNode,values:body.values||{},projectId,requestId});
      if(workflowRequest.provider==="runway"&&isDisabledDirectRunwayWorkflowModel(workflowRequest.model))return response(422,{error:{code:"VIDEO_WORKFLOW_MODEL_DISABLED",message:"This model is not approved for governed cloud execution. No budget reservation or provider task was created."}});
      const isLuma=workflowRequest.provider==="luma";
      const directRunway=workflowRequest.provider==="runway"&&DIRECT_RUNWAY_WORKFLOW_MODELS.has(workflowRequest.model);
