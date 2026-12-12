@@ -340,6 +340,18 @@ export function createRunwayCloudVideoAdapter({
         if (!isRunwayUri(videoUri)) throw fail("HDR conversion requires a Runway ephemeral URI resolved from the authorized source asset.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         return { ...input, videoUri };
       }
+      if (["happywan","happywan_prime"].includes(selectedModel) && input.operation === "text-to-video" &&
+          (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
+        const references = [], referenceVideos = [], referenceAudio = [];
+        const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
+        const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
+        const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
+        if (images.length > 50 || videos.length > 10 || audio.length > 10) throw fail("HappyWan reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
+        for (const item of images) references.push({ uri: await uploadEphemeral(item) });
+        for (const item of videos) referenceVideos.push({ type: "video", uri: await uploadEphemeral(item) });
+        for (const item of audio) referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item) });
+        return { ...input, references, referenceVideos, referenceAudio };
+      }
       if (selectedModel === "seedance2_5" && input.operation === "text-to-video" &&
           (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
         const references = [];
