@@ -145,7 +145,7 @@ export function normalizeVideoGenerationRequest(input) {
     if (input.referenceVideoSeconds != null) request.referenceVideoSeconds = finiteNumber(input.referenceVideoSeconds, "referenceVideoSeconds", { min: 0, max: 45, required: true });
     if (input.referenceAudioSeconds != null) request.referenceAudioSeconds = finiteNumber(input.referenceAudioSeconds, "referenceAudioSeconds", { min: 0, max: 45, required: true });
   }
-  if (request.sourceVideoAssetId && request.referenceVideoAssetIds.length > 1) {
+  if (request.sourceVideoAssetId && !isHappyWan && request.referenceVideoAssetIds.length > 1) {
     throw new VideoGenerationValidationError("A source video leaves room for at most one additional reference video in the Runway Model Router contract");
   }
   if (request.sourceVideoAssetId && request.referenceVideoAssetIds.includes(request.sourceVideoAssetId)) {
