@@ -32,6 +32,9 @@ function fixture(overrides={}){
  const tasks={reserveSubmission:async()=>({id:taskId,state:"succeeded",outputAssetId:outputId,
   actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence",
   providerTaskId:"provider-task",provider:"test-provider",model:"test-model"}),
+  beginSubmission:async(_id,args)=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
+  recordProviderReceipt:async(_id,args)=>({receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+jobId,replayed:false,conflict:false}),
+  markSubmissionReceiptUnknown:async()=>true,markSubmissionReceiptRejected:async()=>true,
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
@@ -128,6 +131,9 @@ test("executes a new approved transformation through authorized private media, p
  deps.authorizeJob=async context=>{authorized.push(context.operation);return true;};
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
+  beginSubmission:async()=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
+  recordProviderReceipt:async()=>({receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+jobId,replayed:false,conflict:false}),
+  markSubmissionReceiptUnknown:async()=>true,markSubmissionReceiptRejected:async()=>true,
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true
  };

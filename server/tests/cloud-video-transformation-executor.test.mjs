@@ -26,6 +26,10 @@ function fixture(overrides={}){
   download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
  const tasks={
   reserveSubmission:async()=>{calls.push("reserve");return task;},
+  beginSubmission:async(_id,args)=>{calls.push(["begin-submission",args]);return{attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+job.id,state:"dispatching",replayed:false};},
+  recordProviderReceipt:async(_id,args)=>{calls.push(["provider-receipt",args]);return{receiptId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",usageTag:"evjob:"+job.id,replayed:false,conflict:false};},
+  markSubmissionReceiptUnknown:async()=>{calls.push("receipt-unknown");return true;},
+  markSubmissionReceiptRejected:async()=>{calls.push("receipt-rejected");return true;},
   markSubmitting:async()=>{calls.push("submitting");return true;},
   markSubmitted:async()=>{calls.push("submitted");return true;},
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
@@ -57,6 +61,8 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(result.costEvidenceId,"cost-evidence-1");
  assert.equal(result.qaEvidenceId,"qa-evidence-1");
  assert.equal(calls.includes("submit"),true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="begin-submission"),true);
+ assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="provider-receipt"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
 });
@@ -79,6 +85,7 @@ test("holds ambiguous provider submissions for reconciliation instead of retryin
  dependencies.adapters["test-adapter"].submit=async()=>{const error=new Error("timeout");error.code="VIDEO_GATEWAY_TIMEOUT";throw error;};
  await assert.rejects(()=>execute({job}),{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"});
  assert.equal(calls.includes("unknown"),true);
+ assert.equal(calls.includes("receipt-unknown"),true);
  assert.equal(calls.includes("publish"),false);
 });
 

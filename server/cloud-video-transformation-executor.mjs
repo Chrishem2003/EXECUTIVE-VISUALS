@@ -30,7 +30,7 @@ export function createCloudVideoTransformationExecutor({
  assertLease,reserveCustomerCredits=null,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
-  [plans,"get"],[tasks,"reserveSubmission"],[tasks,"markSubmitting"],
+  [plans,"get"],[tasks,"reserveSubmission"],[tasks,"beginSubmission"],[tasks,"recordProviderReceipt"],[tasks,"markSubmissionReceiptUnknown"],[tasks,"markSubmissionReceiptRejected"],[tasks,"markSubmitting"],
   [tasks,"markSubmitted"],[tasks,"markSubmissionUnknown"],[tasks,"markProcessing"],
   [tasks,"markFailed"],[tasks,"markSucceeded"],[mediaIO,"prepareInput"],
   [mediaIO,"publish"],[visualQa,"inspect"]
@@ -154,23 +154,51 @@ export function createCloudVideoTransformationExecutor({
     await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PREFLIGHT_STALE"},lease);
     throw fail("A fresh non-billable quote matching the approved model, request, estimate and currency is required before paid provider submission.","VIDEO_TRANSFORM_PREFLIGHT_STALE");
    }
-   await ensureLease(lease,signal);if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");onProgress(5);
+   await ensureLease(lease,signal);if(await tasks.markSubmitting(task.id,lease)!==true)throw fail("Transformation reservation could not be advanced under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   const submission=await tasks.beginSubmission(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],
+    model:adapter.model||approval.capability,idempotencyKey:task.id,lease});
+   if(!submission||submission.state!=="dispatching"||submission.replayed===true)
+    throw fail("A prior provider submission intent exists; never resubmit without reconciling its provider task receipt.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   onProgress(5);
    let submitted;
    try{
     await ensureLease(lease,signal);
-    submitted=await adapter.submit({request,prepared,signal,idempotencyKey:task.id});
+    submitted=await adapter.submit({request,prepared,signal,idempotencyKey:task.id,usageTag:submission.usageTag});
    }catch(error){
     await ensureLease(lease,signal);
-    if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN"].includes(error?.code)){
+    if(error?.code==="VIDEO_GATEWAY_SUBMISSION_UNKNOWN"||["VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","VIDEO_GATEWAY_SERVER_ERROR","RUNWAY_SUBMISSION_UNKNOWN","RUNWAY_SERVER_ERROR"].includes(error?.code)){
+     if(await tasks.markSubmissionReceiptUnknown(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],lease})!==true)
+      throw fail("Could not persist ambiguous provider submission receipt under the active lease.","CLOUD_WORKER_LEASE_LOST");
      if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_GATEWAY_SUBMISSION_UNKNOWN"},lease)!==true)throw fail("Could not persist ambiguous provider submission under the active lease.","CLOUD_WORKER_LEASE_LOST");
      throw fail("Provider submission may have been accepted. The task is held for reconciliation.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
     }
+    if(await tasks.markSubmissionReceiptRejected(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],lease})!==true)
+     throw fail("Definitive provider rejection could not be recorded against its submission identity.","CLOUD_WORKER_LEASE_LOST");
     if(await tasks.markFailed(task.id,{code:String(error?.code||"VIDEO_TRANSFORM_PROVIDER_REJECTED").slice(0,80)},lease)!==true)throw fail("Provider rejection could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
     throw error;
    }
    providerTaskId=String(submitted?.taskId||"");
-   if(!providerTaskId){await ensureLease(lease,signal);if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");}
-   await ensureLease(lease,signal);if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   if(!providerTaskId){
+    await ensureLease(lease,signal);
+    if(await tasks.markSubmissionReceiptUnknown(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],lease})!==true)
+     throw fail("Missing provider task ID could not be recorded as ambiguous.","CLOUD_WORKER_LEASE_LOST");
+    if(await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_TASK_ID_MISSING"},lease)!==true)throw fail("Missing provider task ID could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+    throw fail("Provider response omitted its task ID; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   }
+   await ensureLease(lease,signal);
+   let durableReceipt;
+   try{
+    durableReceipt=await tasks.recordProviderReceipt(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],providerTaskId,lease});
+   }catch{
+    try{await tasks.markSubmissionReceiptUnknown(task.id,{provider:adapter.provider||approval.adapterId.split(":")[0],lease});}catch{}
+    try{await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_RECEIPT_PERSISTENCE_UNKNOWN"},lease);}catch{}
+    throw fail("Provider accepted a task but its immutable receipt could not be persisted; reconciliation is required.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   }
+   if(!durableReceipt||durableReceipt.conflict===true||durableReceipt.usageTag!==submission.usageTag){
+    try{await tasks.markSubmissionUnknown(task.id,{code:"VIDEO_PROVIDER_RECEIPT_CONFLICT"},lease);}catch{}
+    throw fail("Provider task ID did not match its immutable usage-tag submission identity; the conflict is quarantined for review.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
+   }
+   if(await tasks.markSubmitted(task.id,{providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability},lease)!==true)throw fail("Provider submission receipt could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
   }
   let providerState=task.providerStatus||"PENDING",result=null;
   for(let attempt=0;attempt<maxPolls;attempt++){

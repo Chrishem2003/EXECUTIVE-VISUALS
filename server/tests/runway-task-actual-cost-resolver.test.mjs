@@ -50,6 +50,9 @@ test("never treats estimatedCost on pending or running tasks as actual billing",
  }
  await assert.rejects(()=>resolve({input,task:task({status:"succeeded",cost:undefined,estimatedCost:{credits:224}}),providerTaskId:id}),
   error=>error.code==="VIDEO_PROVIDER_POLL_DEFERRED");
+ await assert.rejects(()=>resolve({input,task:task({status:"succeeded",cost:undefined,estimatedCost:{credits:224},
+  usageAggregate:{credits:224,evidenceGranularity:"unique-job-tag-daily-model-aggregate"}}),providerTaskId:id}),
+  error=>error.code==="VIDEO_PROVIDER_POLL_DEFERRED");
 });
 
 test("rejects malformed final costs and missing authoritative task timestamps",async()=>{

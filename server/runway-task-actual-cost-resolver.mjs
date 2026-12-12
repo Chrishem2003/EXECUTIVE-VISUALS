@@ -9,9 +9,10 @@ const validDate=value=>{
 };
 
 /**
- * Runway's terminal GET /v1/tasks/{id} response contains cost.credits, the final
- * provider charge (including zero for fully refunded tasks). Never use the
- * estimatedCost field returned for pending/running tasks.
+ * Accept only an explicit final task-level cost. The public task-detail example
+ * documents estimatedCost, not a guaranteed terminal cost field; therefore a
+ * missing cost.credits stays unresolved. Never promote estimatedCost or an
+ * organization-level daily/tag aggregate into actual task billing.
  */
 export function createRunwayTaskActualCostResolver({enabled=true}={}){
  if(enabled!==true)throw fail("Runway task-level final-cost reconciliation is disabled.","RUNWAY_TASK_BILLING_DISABLED");

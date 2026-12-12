@@ -11,7 +11,7 @@ function fixture(){
  const runwayAdapter={
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
-  async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued"};},
+  async submit(prepared,options){calls.push(["submit",prepared,options]);return{taskId:"provider-task-1",status:"queued"};},
   async getStatus(taskId){calls.push(["poll",taskId]);return{id:taskId,taskId,status:"succeeded",cost:{credits:12},createdAt:"2026-12-01T10:00:00.000Z",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
@@ -24,6 +24,7 @@ function fixture(){
 test("submits Aleph 2.0 video-to-video with owner context and provider-timestamped keyframes",async()=>{
  const {adapter,calls}=fixture();
  const result=await adapter.submit({job,prepared:{sourceMetadata:{durationSeconds:8,fps:24,width:1920,height:1080}},signal:new AbortController().signal,idempotencyKey:"task-1",
+  usageTag:"evjob:"+job.id,
   request:{prompt:"Replace the car with a blue electric car",durationSeconds:8,
    sourceAsset:{id:"44444444-4444-4444-8444-444444444444"},
    keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:4}]}});
@@ -32,6 +33,7 @@ test("submits Aleph 2.0 video-to-video with owner context and provider-timestamp
  assert.equal(calls[0][1].keyframeAssetIds[0],"55555555-5555-4555-8555-555555555555");
  assert.equal(calls[0][1].keyframes[0].at,4);
  assert.equal(calls[0][2].job,job);
+ assert.equal(calls.find(x=>x[0]==="submit")[2].runwayUsageTag,"evjob:"+job.id);
 });
 test("enforces Aleph 2.0 source duration, frame-rate and resolution limits before provider upload",async()=>{
  const {adapter,calls}=fixture();
