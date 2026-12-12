@@ -4,8 +4,14 @@ const LEGACY_WORKFLOW_ROUTES = Object.freeze([
   /^\/api\/workflow-runs\/[^/]+(?:\/(?:approve|cancel))?$/
 ]);
 
-export function shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled=false}={}){
+export function shouldBlockLegacyWorkflowLifecycle(path,{
+  corePostgresProjectsEnabled=false,
+  durableWorkflowApiEnabled=false
+}={}){
   if(corePostgresProjectsEnabled!==true||typeof path!=="string")return false;
+  // The canonical Supabase/Neon handler owns these routes when enabled.
+  // Only block the legacy SQLite handler; never intercept the durable API.
+  if(durableWorkflowApiEnabled===true)return false;
   return LEGACY_WORKFLOW_ROUTES.some(pattern=>pattern.test(path));
 }
 

@@ -1894,7 +1894,7 @@ export function createAppServer() {
         }
       }
 
-      if(shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled})){
+      if(shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled,durableWorkflowApiEnabled:supabaseWorkflowDefinitionsEnabled})){
         fail(res,503,"CORE_POSTGRES_WORKFLOW_EXECUTOR_NOT_READY","The legacy SQLite workflow API is disabled while the PostgreSQL runtime is enabled. Durable executor and UI integration must pass staging acceptance before this route can be enabled.");
         return;
       }

@@ -9,6 +9,19 @@ test("legacy workflow lifecycle routes are blocked only when the PostgreSQL runt
  }
 });
 
+test("canonical durable workflow API routes bypass only the legacy HTTP cutover gate",()=>{
+ for(const path of ["/api/workflows","/api/workflows/wf-1","/api/workflows/wf-1/run","/api/workflows/wf-1/runs","/api/workflow-runs/run-1","/api/workflow-runs/run-1/approve","/api/workflow-runs/run-1/cancel"]){
+  assert.equal(shouldBlockLegacyWorkflowLifecycle(path,{
+   corePostgresProjectsEnabled:true,
+   durableWorkflowApiEnabled:true
+  }),false,"canonical durable handler must own "+path);
+  assert.equal(shouldBlockLegacyWorkflowLifecycle(path,{
+   corePostgresProjectsEnabled:true,
+   durableWorkflowApiEnabled:false
+  }),true,"legacy SQLite route must remain blocked when canonical API is disabled");
+ }
+});
+
 test("core PostgreSQL routes and unrelated endpoints are never treated as legacy workflow routes",()=>{
  for(const path of ["/api/core-postgres/projects/p-1/workflows","/api/workflows/wf-1/other","/api/projects","/api/workflow-runs","/api/jobs"]){
   assert.equal(shouldBlockLegacyWorkflowLifecycle(path,{corePostgresProjectsEnabled:true}),false);
