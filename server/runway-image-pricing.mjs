@@ -174,6 +174,7 @@ export function listRunwayNanoBanana3PricingModels() {
   return [Object.freeze({
     id: "nano_banana_3",
     provider: "runway",
+    executionAdapter: null,
     operations: Object.freeze(["text_to_image", "reference_image_edit", "reference_image_composition"]),
     resolutions: Object.freeze(["1K", "2K", "4K", "8K"]),
     maxReferenceImages: 14,
