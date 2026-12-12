@@ -81,7 +81,7 @@ test("creates timestamped image keyframes in absolute source seconds",async()=>{
   {assetId:"623e4567-e89b-42d3-a456-426614174000",at:1.5},
   {assetId:"723e4567-e89b-42d3-a456-426614174000",at:4}
  ];
- await api.create({ownerId:owner,body:{...body,referenceAssetIds:[],keyframes},idempotencyKey:"transform-keyframes-001"});
+ await api.create({ownerId:owner,body:{...body,durationSeconds:2,referenceAssetIds:[],keyframes},idempotencyKey:"transform-keyframes-001"});
  assert.deepEqual(calls[0][1].keyframes,keyframes);
 });
 test("rejects keyframes outside source duration or with non-increasing timestamps",async()=>{
