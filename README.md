@@ -262,3 +262,14 @@ The isolated D1 metadata schema, tenant-scoped repository adapter and staging Wo
 ## Governed video workflow contract
 
 The current-main implementation defines the immutable `video.generate` request and owner/project-scoped private source resolver. It is a preparatory security boundary only; it does not enable paid generation or claim the full workflow-to-cloud job lifecycle is complete. See [the contract and verification boundary](docs/VIDEO-WORKFLOW-CLOUD-CONTRACT.md).
+
+
+## Live staging audit — 12 December 2026 (read-only)
+
+- Render workspace: Chris's workspace. The canonical Executive Visuals staging web service remains `executive-visuals-cloud-staging` on the Free plan, with auto-deploy disabled and PR previews off. No new service or paid resource was created.
+- The staging service is currently configured to deploy branch `feat/agency-business-intelligence-release-batch-2026-12-05`, not `main`. Its latest recorded successful deploy is commit `6809a34b1803563b37cda753957effdbda1ba4da` (staging Seedance pricing/private-storage acceptance batch), completed 12 December at 07:28 UTC. This is not evidence of a production deployment.
+- Neon staging project `Executive-Visuals-Staging-Isolated` / branch `staging` remains ready. Read-only migration-ledger inspection reports application schema version 23 (`0023_workflow_asset_library_list.sql`) and queue ledger through `0013_batch_178_audio_localization_vector_artifacts.sql`.
+- The private `executive-visuals-media` object-storage bucket exists and is configured private, but the bucket currently lists zero objects. Therefore storage round-trip and tenant-isolation acceptance are **not proven** by this inspection.
+- The queue migration ledger does not contain transformation migration identifiers 0019–0021. Do not apply them until the explicit additive staging migration approval and the exact PR migration chain are reconciled.
+- Render logs show the service process started successfully, with subsequent SIGTERM messages on the Free service. HTTP request/latency metrics returned no data in the inspected window, so a successful live health probe is not claimed.
+- No database writes, object-storage writes, migrations, service restarts, deploys, secret changes, paid resources, production actions or merges were performed during this audit.
