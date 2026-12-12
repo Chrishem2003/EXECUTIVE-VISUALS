@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPrivateVideoOutputIngestor, createFfprobeVideoOutputValidator } from "../private-video-output-ingestion.mjs";
+import { createPrivateVideoOutputIngestor, createFfprobeVideoOutputValidator, isExpiredProviderOutputStatus } from "../private-video-output-ingestion.mjs";
 
 const ownerId = "123e4567-e89b-42d3-a456-426614174000";
 const projectId = "223e4567-e89b-42d3-a456-426614174000";
@@ -282,4 +282,10 @@ test("FFprobe validator fails closed when the binary is missing or output is mal
     execFileImpl(_command, _args, _options, callback) { callback(null, "not-json", ""); }
   });
   assert.equal((await malformed({ path: "/tmp/output", contentType: "video/mp4", size: 1024 })).reason, "FFPROBE_INVALID_JSON");
+});
+
+
+test("classifies expired provider output responses without treating transient failures as expiry", () => {
+  for (const status of [401, 403, 404, 410]) assert.equal(isExpiredProviderOutputStatus(status), true);
+  for (const status of [301, 302, 400, 408, 429, 500, 502, 503]) assert.equal(isExpiredProviderOutputStatus(status), false);
 });
