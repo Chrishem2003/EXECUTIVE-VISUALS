@@ -163,12 +163,18 @@ test("rejects malformed durable execution envelopes and node checkpoints",async(
  }
 });
 
-test("approval fails closed for multiple pending nodes or a checkpoint missing from the immutable snapshot",async()=>{
- for(const nodes of [[node,{...node,nodeId:"approval-2"}],[node]]){
-  const run=nodes.length===1?{...baseRun,snapshot:{nodes:[]}}:baseRun;
-  const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run,nodes}};},async approve(){throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
+test("approval fails closed for ambiguous pending nodes and malformed snapshot references",async()=>{
+ const secondNode={...node,nodeId:"approval-2",nodeIndex:1};
+ const cases=[
+  {run:{...baseRun,snapshot:{...baseRun.snapshot,nodes:[...baseRun.snapshot.nodes,{id:"approval-2",kind:"approval"}]}},nodes:[node,secondNode],code:"NEON_WORKFLOW_APPROVAL_AMBIGUOUS"},
+  {run:{...baseRun,snapshot:{...baseRun.snapshot,nodes:[]}},nodes:[node],code:"NEON_WORKFLOW_READ_INVALID"}
+ ];
+ for(const scenario of cases){
+  let approvals=0;
+  const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run:scenario.run,nodes:scenario.nodes}};},async approve(){approvals++;throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
   assert.equal(result.status,503);
-  assert.match(result.body.error.code,/NEON_WORKFLOW_APPROVAL_(AMBIGUOUS|NODE_INVALID)/);
+  assert.equal(result.body.error.code,scenario.code);
+  assert.equal(approvals,0);
  }
 });
 
