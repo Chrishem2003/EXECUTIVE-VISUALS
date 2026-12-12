@@ -447,12 +447,13 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       if(metadataSourceAssetId&&(!sourceMetadata||sourceMetadata.ownerId!==ownerId||sourceMetadata.projectId!==projectId||sourceMetadata.assetId!==metadataSourceAssetId||
          !String(sourceMetadata.mediaType||"").startsWith("video/")||!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<2||sourceMetadata.durationSeconds>45))
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"HappyWan source video must be a verified project asset between 2 and 45 seconds."}});
-      if(metadataSourceAssetId&&(!Number.isFinite(workflowRequest.input.sourceDurationSeconds)||Math.abs(workflowRequest.input.sourceDurationSeconds-sourceMetadata.durationSeconds)>0.05))
+      if(metadataSourceAssetId&&workflowRequest.input.sourceDurationSeconds!==undefined&&(!Number.isFinite(workflowRequest.input.sourceDurationSeconds)||Math.abs(workflowRequest.input.sourceDurationSeconds-sourceMetadata.durationSeconds)>0.05))
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_MISMATCH",message:"HappyWan source duration must match the server-probed private asset metadata."}});
       if(workflowRequest.input.referenceVideoSeconds!==undefined&&Math.abs(workflowRequest.input.referenceVideoSeconds-happyWanReferenceMetadata.referenceVideoSeconds)>0.05)
        return response(422,{error:{code:"VIDEO_REFERENCE_METADATA_MISMATCH",message:"HappyWan reference video duration must match server-probed asset metadata."}});
       if(workflowRequest.input.referenceAudioSeconds!==undefined&&Math.abs(workflowRequest.input.referenceAudioSeconds-happyWanReferenceMetadata.referenceAudioSeconds)>0.05)
        return response(422,{error:{code:"VIDEO_REFERENCE_METADATA_MISMATCH",message:"HappyWan reference audio duration must match server-probed asset metadata."}});
+      workflowRequest=enrichHappyWanWorkflowRequest(workflowRequest,happyWanReferenceMetadata);
      }else if(metadataSourceAssetId){
       if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"VIDEO_SOURCE_METADATA_UNAVAILABLE",message:"Video source quotes require a server-side private source metadata probe."}});
       sourceMetadata=await sourceResolver.resolveMetadata({ownerId,projectId,assetId:metadataSourceAssetId});
