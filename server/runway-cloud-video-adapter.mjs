@@ -1,4 +1,5 @@
-import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload } from "./runway-video-gateway.mjs";
+import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload, buildRunwayVideoToVideoPayload } from "./runway-video-gateway.mjs";
+import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
 
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
@@ -394,6 +395,55 @@ export function createRunwayCloudVideoAdapter({
       if (selectedModel === "aleph2") return { ...input, videoUri, keyframes };
       const metadata = prepared.sourceMetadata;
       const sourceMetadata = metadata;
+      const happyWan = ["happywan","happywan_prime"].includes(selectedModel);
+      if (happyWan) {
+        if (!metadata || !Number.isFinite(metadata.durationSeconds) || metadata.durationSeconds < 2 || metadata.durationSeconds > 45) {
+          throw fail("HappyWan video edits require probed source duration between 2 and 45 seconds.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+        }
+        if (keyframes.length) throw fail("HappyWan video-to-video uses the source clip and typed references, not timestamped Aleph keyframes.", "RUNWAY_INPUT_INVALID");
+        const mode = input.mode || "reference";
+        if (!["reference","edit","extend"].includes(mode)) throw fail("HappyWan video mode must be reference, edit or extend.", "RUNWAY_INPUT_INVALID");
+        const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
+        const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
+        const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
+        if (images.length > 50 || videos.length > (mode === "reference" ? 9 : 0) || audio.length > (mode === "extend" ? 0 : 10)) {
+          throw fail("HappyWan video-edit reference collections exceed the mode-specific documented limits.", "RUNWAY_INPUT_INVALID");
+        }
+        if (mode === "extend" && (images.length || videos.length || audio.length)) {
+          throw fail("HappyWan extend mode accepts only the source video and prompt, with no additional references.", "RUNWAY_INPUT_INVALID");
+        }
+        if (mode === "edit" && videos.length) throw fail("HappyWan edit mode accepts image and audio references, but no additional video references.", "RUNWAY_INPUT_INVALID");
+        if (mode === "edit" && (input.durationSeconds !== undefined || input.duration !== undefined)) {
+          throw fail("HappyWan edit mode follows the source length and does not accept a duration field.", "RUNWAY_INPUT_INVALID");
+        }
+        const durationSeconds = mode === "edit" ? undefined : Number(input.durationSeconds ?? input.duration ?? 5);
+        if (durationSeconds !== undefined && (!Number.isInteger(durationSeconds) || durationSeconds < 2 || durationSeconds > 45)) {
+          throw fail("HappyWan reference and extend duration must be a whole number from 2 to 45 seconds.", "RUNWAY_INPUT_INVALID");
+        }
+        if (mode !== "edit" && metadata.durationSeconds + durationSeconds > 90) {
+          throw fail("HappyWan source video plus output duration cannot exceed 90 seconds.", "RUNWAY_INPUT_INVALID");
+        }
+        if (mode === "edit" && metadata.durationSeconds * 2 > 90) throw fail("HappyWan edit output must fit the 90-second combined input/output limit.", "RUNWAY_INPUT_INVALID");
+        const references = [], referenceVideos = [], referenceAudio = [];
+        for (const item of images) references.push({ uri: await uploadEphemeral(item) });
+        let referenceVideoSeconds = 0, referenceAudioSeconds = 0;
+        for (const item of videos) {
+          const seconds = Number(item.durationSeconds);
+          if (!Number.isFinite(seconds) || seconds < 2 || seconds > 45) throw fail("HappyWan video references require probed 2–45 second durations.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+          referenceVideoSeconds += seconds;
+          referenceVideos.push({ type: "video", uri: await uploadEphemeral(item), durationSeconds: seconds });
+        }
+        for (const item of audio) {
+          const seconds = Number(item.durationSeconds);
+          if (!Number.isFinite(seconds) || seconds < 2 || seconds > 45) throw fail("HappyWan audio references require probed 2–45 second durations.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+          referenceAudioSeconds += seconds;
+          referenceAudio.push({ type: "audio", uri: await uploadEphemeral(item), durationSeconds: seconds });
+        }
+        if (referenceVideoSeconds > 45 || referenceAudioSeconds > 45) throw fail("HappyWan video and audio references are each limited to 45 seconds combined.", "RUNWAY_INPUT_INVALID");
+        return { ...input, videoUri, mode, sourceMetadata, sourceDurationSeconds: metadata.durationSeconds,
+          ...(durationSeconds !== undefined ? { durationSeconds } : {}),
+          references, referenceVideos, referenceAudio, referenceVideoSeconds, referenceAudioSeconds };
+      }
       if (!metadata || !Number.isFinite(metadata.durationSeconds) || !Number.isInteger(metadata.width) ||
           !Number.isInteger(metadata.height) || !Number.isFinite(metadata.frameRate)) {
         throw fail("Seedance and Kling video edits require probed source metadata before submission.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
@@ -532,7 +582,7 @@ export function createRunwayCloudVideoAdapter({
         });
         return { taskId: taskId(submitted.id), status: "queued" };
       }
-      if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
+      if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "happywan", "happywan_prime", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
         const promptLimit = ["happywan","happywan_prime"].includes(selectedModel) ? 25000 : selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
         const hasMultiPrompt = Array.isArray(input.multiPrompt) && input.multiPrompt.length > 0;
         if ((!hasMultiPrompt && (typeof input.prompt !== "string" || !input.prompt.trim())) || typeof input.prompt === "string" && input.prompt.length > promptLimit) {
