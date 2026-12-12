@@ -191,7 +191,11 @@ async function downloadPinned(url, destination, { address, maxBytes, timeoutMs }
     }, response => {
       if (response.statusCode !== 200) {
         response.destroy();
-        finish(fail("Provider output download returned HTTP " + response.statusCode + ".", "VIDEO_OUTPUT_HTTP_ERROR"));
+        if ([401, 403, 404].includes(response.statusCode)) {
+          finish(fail("Provider output URL is expired or no longer accessible.", "VIDEO_OUTPUT_URL_EXPIRED"));
+        } else {
+          finish(fail("Provider output download returned HTTP " + response.statusCode + ".", "VIDEO_OUTPUT_HTTP_ERROR"));
+        }
         return;
       }
       const type = String(response.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
