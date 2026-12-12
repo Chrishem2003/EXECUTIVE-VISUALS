@@ -52,7 +52,7 @@ function fixture(){
   async register(args){calls.push(["workflow.register",args]);workflowRegistered=true;registeredMetadata=args.metadata;return{assetId:outputAssetId,replayed:false};},
   async get(){return workflowRegistered?{id:outputAssetId,ownerId,projectId,state:"ready",objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",metadata:registeredMetadata}:null;}
  };
- const financials={async settleJob(args){calls.push(["financials.settle",args]);return{balance:900,replayed:false};}};
+ const financials={async checkSettlementReceiptReadiness(){calls.push(["financials.receipt-ready"]);return{ready:true};},async settleJobWithReceipt(args){calls.push(["financials.settle",args]);return{balance:900,adjustment:0,replayed:false,settlementReceiptId:"55555555-5555-4555-8555-555555555555",ledgerEntryId:"66666666-6666-4666-8666-666666666666"};}};
  const provider={assets,transformation:{runwayAdapter,sourceResolver,validateOutputUrl:async()=>true},
   async authorizeJob(context){calls.push(["authorize-job",context]);return true;},
   async authorizeSubmit(context){calls.push(["authorize-submit",context]);return true;}};
@@ -212,7 +212,7 @@ test("visual QA rejects a complete-decode failure instead of recording a fabrica
 test("customer-credit settlement preserves the existing ledger idempotency receipt on replay",async()=>{
  const f=fixture();
  let received;
- f.financials.settleJob=async args=>{received=args;return{balance:900,replayed:true};};
+ f.financials.settleJobWithReceipt=async args=>{received=args;return{balance:900,adjustment:0,replayed:true,settlementReceiptId:"55555555-5555-4555-8555-555555555555",ledgerEntryId:null};};
  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
   quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
@@ -222,6 +222,8 @@ test("customer-credit settlement preserves the existing ledger idempotency recei
   providerTaskId,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64),
   actualCostMicros:20000,currency:"USD",idempotencyKey});
  assert.equal(result.replayed,true);
+ assert.equal(result.settlementReceiptId,"customer-credit-reservation:55555555-5555-4555-8555-555555555555");
+ assert.equal(result.ledgerEntryId,null);
  assert.equal(received.evidence.idempotencyKey,idempotencyKey);
  assert.equal(received.evidence.taskId,"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
 });
