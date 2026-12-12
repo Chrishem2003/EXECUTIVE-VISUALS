@@ -461,6 +461,12 @@ test("HappyWan and HappyWan Prime expose exact native-audio text-to-video profil
   assert.equal(model.maxDurationSeconds,45);
   assert.deepEqual(model.resolutions,["provider_default","480p","720p","1080p"]);
   assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+  assert.deepEqual(model.audioModes,["generated","none","reference"]);
+  assert.equal(model.referenceVideos,true);
+  assert.equal(model.referenceAudio,true);
+  assert.equal(model.maxReferenceImages,50);
+  assert.equal(model.maxReferenceVideos,10);
+  assert.equal(model.maxReferenceAudio,10);
   const caps=getRunwayVideoCapabilities(id);
   assert.equal(caps.videoToVideo,false,"video-to-video remains outside this text/image adapter batch");
   assert.equal(caps.referenceImages,true);
