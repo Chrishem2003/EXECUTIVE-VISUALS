@@ -107,3 +107,34 @@ test("invalid verifier clock never reaches the durable webhook inbox",async()=>{
  assert.equal(result.body.error.code,"ELEVENLABS_WEBHOOK_CLOCK_INVALID");
  assert.equal(calls,0);
 });
+
+
+test("bounded drain processes pending and expired-lease claims until idle",async()=>{
+ const events=[claimed,{...claimed,id:"55555555-5555-4555-8555-555555555555",claimToken:"66666666-6666-4666-8666-666666666666"}];
+ const calls={claimed:[],finished:[]};
+ const repository={
+  claimWebhook:async(workerId,leaseSeconds)=>{calls.claimed.push({workerId,leaseSeconds});return events.shift()||null;},
+  renewWebhook:async()=>true,
+  finishWebhook:async input=>{calls.finished.push(input);return true;}
+ };
+ const audioAdapter={provider:"elevenlabs",completeDubbing:async()=>({status:"completed",settled:true}),renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-drain",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ const result=await worker.drainPending({maxEvents:5});
+ assert.equal(result.claimed,2);
+ assert.equal(result.results.length,2);
+ assert.equal(result.results.every(item=>item.status==="processed"),true);
+ assert.equal(result.limitReached,false);
+ assert.equal(calls.claimed.length,3);
+ assert.equal(calls.finished.length,2);
+ assert.equal(calls.claimed[0].workerId,"worker-drain");
+});
+test("bounded drain enforces its limit and stops after the configured claim budget",async()=>{
+ const events=[claimed,{...claimed,id:"55555555-5555-4555-8555-555555555555"}];
+ let claims=0;
+ const repository={claimWebhook:async()=>{claims++;return events.shift()||null;},renewWebhook:async()=>true,finishWebhook:async()=>true};
+ const audioAdapter={provider:"elevenlabs",completeDubbing:async()=>({status:"completed"}),renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-drain",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ const result=await worker.drainPending({maxEvents:1});
+ assert.equal(result.claimed,1);assert.equal(result.limitReached,true);assert.equal(claims,1);
+ await assert.rejects(()=>worker.drainPending({maxEvents:101}),/integer from 1 to 100/);
+});
