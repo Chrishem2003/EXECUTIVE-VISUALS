@@ -652,6 +652,7 @@ export function createRunwayCloudVideoAdapter({
             outputFormat: "mp4"
           });
 
+        } else if (selectedModel === "seedance2_5") {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
           if (input.draft === true && input.resolution !== "480p") throw fail("Seedance draft previews are fixed at 480p.", "RUNWAY_INPUT_INVALID");
