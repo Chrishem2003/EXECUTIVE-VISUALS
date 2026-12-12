@@ -14,6 +14,22 @@ const MODEL_PROFILES=Object.freeze({
   "kling3.0_4k":Object.freeze({label:"Kling 3.0 4K",minDurationSeconds:3,maxDurationSeconds:15,aspectRatios:["16:9","9:16","1:1"],resolutions:["provider_default"],defaultResolution:"provider_default"})
 });
 const fail=(message,code)=>Object.assign(new Error(message),{code});
+function validateHappyWanReferenceDurations(referenceVideos,referenceAudio,outputDurationSeconds){
+ const sum=(items,kind)=>{
+  let total=0;
+  for(const [index,item] of items.entries()){
+   if(item?.type!==kind||!Number.isFinite(item.durationSeconds)||item.durationSeconds<2||item.durationSeconds>45)
+    throw fail("HappyWan "+kind+" reference "+(index+1)+" requires server-probed duration metadata from 2 to 45 seconds.","VIDEO_GATEWAY_INVALID_INPUT");
+   total+=item.durationSeconds;
+  }
+  if(total>45)throw fail("HappyWan "+kind+" references exceed the 45-second combined input limit.","VIDEO_GATEWAY_INVALID_INPUT");
+  return total;
+ };
+ const videoSeconds=sum(referenceVideos,"video");
+ sum(referenceAudio,"audio");
+ if(videoSeconds+outputDurationSeconds>90)
+  throw fail("HappyWan reference videos plus generated output exceed the 90-second combined input/output limit.","VIDEO_GATEWAY_INVALID_INPUT");
+}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const ratioFor=(model,ratio,resolution)=>{
   const maps={
@@ -78,7 +94,7 @@ export function getRunwayVideoCapabilities(model=process.env.RUNWAY_VIDEO_MODEL|
   const id=String(model||"").trim(),profile=MODEL_PROFILES[id],happyWan=["happywan","happywan_prime"].includes(id);
   if(!profile)return Object.freeze({negativePrompt:false,seed:false,startFrame:false,endFrame:false,motionReference:false,videoToVideo:false,referenceImages:false,referenceVideos:false,referenceAudio:false,maxReferenceImages:0,maxReferenceVideos:0,maxReferenceAudio:0,audioModes:[],aspectRatios:[],resolutions:[],minDurationSeconds:0,maxDurationSeconds:0});
   return Object.freeze({
-    negativePrompt:false,seed:false,startFrame:true,endFrame:false,motionReference:false,
+    negativePrompt:false,seed:false,startFrame:true,endFrame:happyWan,motionReference:false,
     videoToVideo:id==="aleph2"||["happywan","happywan_prime","kling_4_flash","gemini_omni_flash_1.2"].includes(id),
     referenceImages:id!=="kling_4_flash",
     referenceVideos:id==="seedance2_5"||happyWan,
@@ -131,6 +147,7 @@ export function buildRunwayVideoPayload({model,prompt,durationSeconds=5,aspectRa
   if((!text&&!segments&&!references.length&&!referenceVideos.length&&!referenceAudio.length)||text.length>maxPrompt||happyWan&&text.length<1)throw fail("Runway text-to-video prompt is empty or exceeds the selected model limit of "+maxPrompt+" characters.","VIDEO_GATEWAY_INVALID_INPUT");
   if(kling3&&text&&text.length<2)throw fail("Kling 3.0 prompts require at least two characters.","VIDEO_GATEWAY_INVALID_INPUT");
   if(!segments&&(!Number.isInteger(durationSeconds)||durationSeconds<profile.minDurationSeconds||durationSeconds>profile.maxDurationSeconds))throw fail("Duration is outside the selected model documented range.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+  if(happyWan)validateHappyWanReferenceDurations(referenceVideos,referenceAudio,durationSeconds);
   if(!profile.aspectRatios.includes(aspectRatio))throw fail("Aspect ratio is not supported by the selected Runway model.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   if(!profile.resolutions.includes(resolution))throw fail("Resolution is not supported by the selected Runway model.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
   const effectiveResolution=draft?"480p":resolution==="provider_default"?profile.defaultResolution:resolution;
@@ -190,6 +207,7 @@ export function buildRunwayImageToVideoPayload({model,prompt,promptImage,duratio
    (typeof promptImage!=="string"||!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(promptImage)||Buffer.byteLength(promptImage)>5*1024*1024))throw fail("Runway first-frame images must be valid PNG, JPEG or WebP data URIs no larger than 5 MiB.","VIDEO_GATEWAY_INVALID_INPUT");
  if(happyWanFirstFrame&&promptImage.startsWith("data:")&&Buffer.byteLength(promptImage)>5*1024*1024)throw fail("HappyWan first-frame data URIs cannot exceed 5 MiB.","VIDEO_GATEWAY_INVALID_INPUT");
  if(!segments&&(!Number.isInteger(durationSeconds)||durationSeconds<profile.minDurationSeconds||durationSeconds>profile.maxDurationSeconds))throw fail("Duration is outside the selected model documented range.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ if(happyWan)validateHappyWanReferenceDurations(referenceVideos,referenceAudio,durationSeconds);
  if(!profile.aspectRatios.includes(aspectRatio))throw fail("Aspect ratio is not supported by the selected Runway model.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
  const payload={model:id,...(text?{promptText:text}:{}),promptImage,...(audioToggle&&audio!==undefined?{audio}:{}),
   ...(referenceVideos.length?{referenceVideos:referenceVideos.map(item=>happyWan?{type:"video",uri:item.uri}:{uri:item.uri})}:{}),
