@@ -28,12 +28,14 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    requiredText(adapter?.model,"Transformation model",160);
    if(!Number.isSafeInteger(approval?.approvedBudgetMicros)||approval.approvedBudgetMicros<1||
       !/^[A-Z]{3}$/.test(String(approval.currency||"")))throw new Error("Transformation approval has no bounded provider-cost budget.");
-   const expectedCredits=quoteCustomerCredits({currency:approval.currency,amountMicros:approval.approvedBudgetMicros});
+   const rate=approval.customerCreditsPerUsd;
+   const policyVersion=approval.customerCreditPolicyVersion;
+   const expectedCredits=Number((BigInt(approval.approvedBudgetMicros)*BigInt(rate||0)+999999n)/1000000n);
    const quote=customerCreditQuote;
-   if(!Number.isSafeInteger(expectedCredits)||expectedCredits<1||!object(quote)||
-      quote.credits!==expectedCredits||quote.policyVersion!==quoteCustomerCredits.policyVersion||
-      quote.creditsPerUsd!==quoteCustomerCredits.creditsPerUsd)
-    throw fail("Transformation customer-credit quote is missing, stale or inconsistent with the server policy.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+   if(!Number.isSafeInteger(rate)||rate<1||rate>1000000||typeof policyVersion!=="string"||!policyVersion.trim()||
+      !Number.isSafeInteger(expectedCredits)||expectedCredits<1||approval.approvedCustomerCredits!==expectedCredits||
+      !object(quote)||quote.credits!==expectedCredits||quote.policyVersion!==policyVersion||quote.creditsPerUsd!==rate)
+    throw fail("Transformation customer-credit quote does not match the immutable approval snapshot.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
    const quoteEvidence={
     policyVersion:quote.policyVersion,creditsPerUsd:quote.creditsPerUsd,
     providerCostBudgetMicros:approval.approvedBudgetMicros,currency:approval.currency,
@@ -49,18 +51,20 @@ export function createNeonVideoTransformationFinancials({pool,quoteCustomerCredi
    return Object.freeze({reserved:true,reservationId:row.reservation_id,creditReservationId:row.credit_reservation_id,
     reservedCredits:expectedCredits,availableCredits:Number(row.available_credits),replayed:row.replayed});
   },
-  async settle({job,taskId,providerTaskId,provider,model,actualCostMicros,currency,evidenceReference,evidenceId,evidenceType="provider_task_cost",lease}={}){
+  async settle({job,taskId,providerTaskId,provider,model,actualCostMicros,currency,customerCreditPolicyVersion,customerCreditsPerUsd,evidenceReference,evidenceId,evidenceType="provider_task_cost",lease}={}){
    leaseArgs(job,lease);requiredId(taskId,"Transformation task ID");requiredText(providerTaskId,"Provider task ID",240);
    requiredText(provider,"Provider",100);requiredText(model,"Model",160);
    if(!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||! /^[A-Z]{3}$/.test(String(currency||"")))
     throw new Error("Transformation actual provider cost must be an exact non-negative amount in a valid currency.");
    requiredText(evidenceReference,"Provider usage evidence reference",1000);requiredText(evidenceId,"Provider usage evidence ID",1000);
    if(evidenceType!=="provider_task_cost")throw new Error("Transformation settlement requires linked provider usage reconciliation evidence.");
-   const actualCredits=quoteCustomerCredits({currency,amountMicros:actualCostMicros});
+   if(!Number.isSafeInteger(customerCreditsPerUsd)||customerCreditsPerUsd<1||customerCreditsPerUsd>1000000||
+      typeof customerCreditPolicyVersion!=="string"||!customerCreditPolicyVersion.trim())
+    throw fail("Actual customer-credit settlement is missing its approved policy snapshot.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+   const actualCredits=Number((BigInt(actualCostMicros)*BigInt(customerCreditsPerUsd)+999999n)/1000000n);
    if(!Number.isSafeInteger(actualCredits)||actualCredits<0)throw fail("Actual customer-credit settlement could not be quoted safely.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
    const proof={provider,model,providerTaskId,evidenceType,evidenceId,evidenceReference,
-    customerCreditPolicyVersion:quoteCustomerCredits.policyVersion,
-    customerCreditsPerUsd:quoteCustomerCredits.creditsPerUsd};
+    customerCreditPolicyVersion,customerCreditsPerUsd};
    const result=await query("select * from executive_visuals.settle_video_transformation_customer_credits_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7::bigint,$8::bigint,$9::jsonb)",
     [job.id,taskId,lease.workerId,lease.leaseToken,job.owner_id,job.project_id,actualCostMicros,actualCredits,JSON.stringify(proof)]);
    const row=result.rows?.[0];
