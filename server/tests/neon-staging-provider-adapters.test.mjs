@@ -167,7 +167,7 @@ test("Neon provider registry refuses to start without any explicitly configured 
 });
 
 
-test("composes direct Runway Aleph 2.0 transformation dependencies with private Neon media and task-cost evidence", () => {
+test("composes direct Runway Aleph 2.0 transformation dependencies with private Neon media and task-cost evidence", async () => {
   const alephEnv = {
     ...env,
     RUNWAY_ALEPH2_TRANSFORMATION_ENABLED: "true",
@@ -194,6 +194,16 @@ test("composes direct Runway Aleph 2.0 transformation dependencies with private 
     "runway:aleph2"
   ]);
   assert.equal(result.transformationDependencies.adapters[0].id, "runway:aleph2");
+  assert.equal(typeof result.transformationDependencies.authorizeJob, "function");
+  assert.equal(typeof result.transformationDependencies.authorizeSubmit, "function");
+  assert.notEqual(result.transformationDependencies.authorizeJob, result.transformationDependencies.authorizeSubmit);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "poll", adapterId: "runway:aleph2" }), false);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "submit", adapterId: "runway:other" }), false);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({
+    operation: "submit", adapterId: "runway:aleph2",
+    ownerId: "22222222-2222-4222-8222-222222222222",
+    projectId: "33333333-3333-4333-8333-333333333333"
+  }), false, "provider dispatch must include the durable job identity");
   assert.equal(typeof result.transformationDependencies.mediaIO.prepareInput, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.publish, "function");
   assert.equal(typeof result.transformationDependencies.mediaIO.discardUnpublished, "function");

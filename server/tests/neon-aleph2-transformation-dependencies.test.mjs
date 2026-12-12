@@ -39,11 +39,29 @@ function fixture({qaOutput,qaAudioCount=1}={}){
  const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2",capabilities:{},
   async submit(){},async poll(){},async download(){},async preflight(){return{};},async resolveActualCost(){return{};}};
  const authorized=[];
- const authorizeJob=async args=>{authorized.push(args);return true;};
+ const authorizeJob=async args=>{authorized.push(["job",args]);return true;};
+ const authorizeSubmit=async args=>{authorized.push(["submit",args]);return args.operation==="submit"&&args.adapterId==="runway:aleph2";};
  const storage={async verifyObject(path,expected){return {bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};}};
- const deps=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage,adapter,authorizeJob});
+ const deps=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage,adapter,authorizeJob,authorizeSubmit});
  return {deps,calls,authorized};
 }
+test("requires distinct job and provider-submission authorization callbacks",async()=>{
+ const assets={get:async()=>source,softDelete:async()=>({deleted:true})};
+ const sourceResolver={prepare:async()=>({sourceVideo:{buffer:sourceBytes},sourceMetadata:{durationSeconds:8,frameRate:24,width:1280,height:720},keyframes:[]}),resolveMetadata:async()=>({})};
+ const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
+ const authorizeJob=async()=>true;
+ assert.throws(()=>createNeonAleph2TransformationDependencies({
+  assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob,authorizeSubmit:authorizeJob
+ }),/distinct owner\/project job and provider-submission/);
+ const authorizeSubmit=async args=>args.operation==="submit"&&args.adapterId==="runway:aleph2";
+ const deps=createNeonAleph2TransformationDependencies({
+  assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob,authorizeSubmit
+ });
+ assert.notEqual(deps.authorizeJob,deps.authorizeSubmit);
+ assert.equal(await deps.authorizeSubmit({operation:"submit",adapterId:"runway:aleph2",ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333",jobId:"11111111-1111-4111-8111-111111111111"}),true);
+ assert.equal(await deps.authorizeSubmit({operation:"submit",adapterId:"runway:other",ownerId:"22222222-2222-4222-8222-222222222222",projectId:"33333333-3333-4333-8333-333333333333",jobId:"11111111-1111-4111-8111-111111111111"}),false);
+});
+
 test("prepares Aleph 2.0 source and keyframes through the tenant-scoped private resolver",async()=>{
  const {deps,calls}=fixture();
  const prepared=await deps.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId,
@@ -66,7 +84,7 @@ test("rejects cross-project source and keyframe assets before any provider reque
  const assets={get:async({assetId})=>assetId===sourceId?crossProject:frame,softDelete:async()=>({deleted:true})};
  const sourceResolver={prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
- const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true});
+ const composed=createNeonAleph2TransformationDependencies({assets,sourceResolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true,authorizeSubmit:async()=>true});
  await assert.rejects(()=>composed.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),{code:"VIDEO_TRANSFORM_SOURCE_INVALID"});
 });
 test("publishes only a verified private object with matching provider, task, QA and cost receipts",async()=>{
@@ -111,7 +129,7 @@ test("fails technical QA when the output no longer preserves the source dimensio
  };
  const assets={get:async({assetId})=>({[sourceId]:source,[outputId]:altered})[assetId]||null,softDelete:async()=>({deleted:true})};
  const adapter={id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}};
- const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true}).visualQa;
+ const qa=createNeonAleph2TransformationDependencies({assets,sourceResolver:resolver,storage:{verifyObject:async()=>({})},adapter,authorizeJob:async()=>true,authorizeSubmit:async()=>true}).visualQa;
  const result=await qa.inspect({request:{},source:{id:sourceId,ownerId:owner,projectId:project},
   output:{privateObjects:[{assetId:outputId,ownerId:owner,projectId:project}]},ownerId:owner,projectId:project});
  assert.equal(result.passed,false);
@@ -124,7 +142,7 @@ test("fails closed when the authorization callback denies source preparation",as
   sourceResolver:{prepare:async()=>{throw new Error("must not be called");},resolveMetadata:async()=>({})},
   storage:{verifyObject:async()=>({})},
   adapter:{id:"runway:aleph2",submit(){},poll(){},download(){},preflight(){},resolveActualCost(){}},
-  authorizeJob:async()=>false
+  authorizeJob:async()=>false,authorizeSubmit:async()=>false
  });
  await assert.rejects(()=>denied.mediaIO.prepareInput({ownerId:owner,projectId:project,sourceAssetId:sourceId}),
   {code:"VIDEO_TENANT_AUTHORIZATION_DENIED"});

@@ -158,6 +158,21 @@ export function createNeonStagingProviderAdapters({
     }
   };
 
+  const authorizeTransformationSubmit = async ({ ownerId, projectId, jobId, planId, adapterId, operation } = {}) => {
+    if (operation !== "submit" ||
+        typeof ownerId !== "string" || typeof projectId !== "string" || typeof jobId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(projectId) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId) ||
+        planId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(planId)) ||
+        adapterId !== "runway:aleph2") return false;
+    try {
+      return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
+    } catch {
+      return false;
+    }
+  };
+
   let transformationDependencies = null;
   if (aleph2Requested) {
     const taskCostResolver = createRunwayTaskActualCostResolver({ enabled: true });
@@ -211,7 +226,7 @@ export function createNeonStagingProviderAdapters({
       }
     });
     const composed = createNeonAleph2TransformationDependencies({
-      assets: privateAssets.assets, sourceResolver, storage: neonStorage, adapter: transformationAdapter, authorizeJob
+      assets: privateAssets.assets, sourceResolver, storage: neonStorage, adapter: transformationAdapter, authorizeJob, authorizeSubmit: authorizeTransformationSubmit
     });
     transformationDependencies = Object.freeze({
       ...composed,

@@ -41,7 +41,7 @@ function requiredText(value,label,max=128){if(typeof value!=="string"||!value.tr
 
 export function createNeonVideoTransformationWorker({
  queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,recordTerminalCost,reserveCustomerCredits,settleCustomerCredits,releaseCustomerCredits,
- authorizeJob,authorizeSubmit=authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
+ authorizeJob,authorizeSubmit,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
  if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||
@@ -69,6 +69,7 @@ export function createNeonVideoTransformationWorker({
  requiredFunction(releaseCustomerCredits,"verified no-submission customer-credit release");
  requiredFunction(authorizeJob,"owner/project authorization");
  requiredFunction(authorizeSubmit,"separate provider-submit authorization");
+ if(authorizeSubmit===authorizeJob)throw new Error("Transformation worker requires distinct owner/project job and provider-submit authorization callbacks.");
  requiredText(workerId,"worker identity");
  if(!adapters||typeof adapters!=="object"||Array.isArray(adapters)||Object.keys(adapters).length<1||Object.keys(adapters).length>100)
   throw new Error("Transformation worker requires a bounded adapter registry.");
