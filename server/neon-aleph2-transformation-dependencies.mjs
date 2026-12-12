@@ -80,8 +80,10 @@ export async function createNeonAleph2TransformationDependencies({
   throw new Error("Aleph 2.0 transformation composition is default-off.");
  if(!pool||typeof pool.query!=="function"||!queue||!plans||!tasks||!workflowAssets||!financials||
     !storage||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||
-    typeof quoteCustomerCredits!=="function"||typeof fetchImpl!=="function"||typeof execFileImpl!=="function")
+    typeof quoteCustomerCredits!=="function"||typeof financials.settleJobWithReceipt!=="function"||typeof financials.checkSettlementReceiptReadiness!=="function"||typeof fetchImpl!=="function"||typeof execFileImpl!=="function")
   throw new Error("Aleph 2.0 composition requires the canonical runtime repositories, private storage and customer-credit policy.");
+ const receiptReadiness=await financials.checkSettlementReceiptReadiness();
+ if(receiptReadiness?.ready!==true)throw fail("Neon customer-credit settlement receipt migration is not ready; transformation jobs may not be claimed.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
  const runway=provider?.transformation;
  if(!runway?.runwayAdapter||typeof runway.sourceResolver?.prepare!=="function"||
     typeof runway.validateOutputUrl!=="function"||typeof provider?.authorizeJob!=="function"||typeof provider?.authorizeSubmit!=="function")
@@ -272,14 +274,16 @@ export async function createNeonAleph2TransformationDependencies({
      typeof idempotencyKey!=="string"||!idempotencyKey.trim())
    throw fail("Aleph 2.0 customer-credit settlement requires exact task, idempotency and linked-workspace usage evidence.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
   const actualCredits=actualCostMicros===0?0:quoteCustomerCredits({currency,amountMicros:actualCostMicros});
-  const settled=await financials.settleJob({jobId,ownerId,provider:"runway",actualCredits,evidence:{
+  const settled=await financials.settleJobWithReceipt({jobId,ownerId,provider:"runway",actualCredits,evidence:{
    provider:"runway",evidenceType:"provider_usage_reconciliation",evidenceId:providerTaskId,
    evidenceReference:costEvidenceId,providerTaskId:providerTaskId||null,taskId:taskId||null,
    model:"aleph2",actualCostMicros,currency,idempotencyKey:String(idempotencyKey||"")
   }});
-  if(!settled||typeof settled.replayed!=="boolean")
-   throw fail("Neon customer-credit settlement returned no durable idempotent receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
-  return Object.freeze({settled:true,ledgerEntryId:"customer-credit-settlement:"+jobId,replayed:settled.replayed,balance:settled.balance});
+  if(!settled||typeof settled.replayed!=="boolean"||!UUID.test(String(settled.settlementReceiptId||""))||
+     (settled.ledgerEntryId!==null&&!UUID.test(String(settled.ledgerEntryId||""))))
+   throw fail("Neon customer-credit settlement returned no verified reservation and ledger receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
+  return Object.freeze({settled:true,settlementReceiptId:"customer-credit-reservation:"+settled.settlementReceiptId,
+   ledgerEntryId:settled.ledgerEntryId,replayed:settled.replayed,balance:settled.balance});
  };
  const authorizeJob=async context=>await provider.authorizeJob(context)===true;
  const authorizeSubmit=async context=>{
