@@ -49,7 +49,7 @@ Agency value should be expressed in operational capability: client workspaces, b
 
 Maintain a versioned price catalogue by provider, model, operation, resolution, duration and relevant options. Public provider prices are reference inputs, not a substitute for the exact commercial rate returned for the selected configuration.
 
-The model cost can vary substantially by provider and configuration. For example, the published Runway Dev pricing lists Seedance 2.5 at US$0.20 per second at 480p and US$0.68 per second at 1080p, while the Higgsfield API lists Seedance 2.5 from US$0.118 per second. These are different provider price schedules and must not be assumed to represent identical commercial terms or configurations.
+The model cost can vary substantially by provider and configuration. Runway Dev's published Seedance 2.5 rates are US$0.20 per second at 480p, US$0.30 at 720p, US$0.68 at 1080p and US$1.10 at 4K, with an US$0.80 minimum generation charge and additional charges for input video references. Runway's current provider comparison lists US$1.14 per second for Seedance 2.5 at 1080p on the Higgsfield API. Treat these as dated reference prices, not universal model rates. Confirm the exact provider, resolution, duration, references, minimum charges and commercial terms for every quote.
 
 For each operation, calculate:
 
