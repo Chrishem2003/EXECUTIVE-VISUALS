@@ -8,3 +8,19 @@ export function validateRunwayRouterVideoSourceInput(input: {
   referenceImageAssetIds?: string[];
   keyframeIndexes?: unknown[];
 }): string;
+
+export function validateHappyWanReferenceSelection(input: {
+  operation?: string;
+  mode?: string;
+  sourceVideoAssetId?: string;
+  firstFrameAssetId?: string;
+  referenceAssetIds?: string[];
+  referenceVideoAssetIds?: string[];
+  referenceAudioAssetIds?: string[];
+}): {
+  readonly sourceVideoAssetId: string;
+  readonly firstFrameAssetId: string;
+  readonly referenceAssetIds: readonly string[];
+  readonly referenceVideoAssetIds: readonly string[];
+  readonly referenceAudioAssetIds: readonly string[];
+};

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getVideoWorkflowOperationOptions, validateRunwayRouterVideoSourceInput } from "../../src/core/video-workflow-operations.mjs";
+import { getVideoWorkflowOperationOptions, validateRunwayRouterVideoSourceInput, validateHappyWanReferenceSelection } from "../../src/core/video-workflow-operations.mjs";
 
 test("Seedance 2.5 exposes generation, video transformation and draft enhancement", () => {
   assert.deepEqual(getVideoWorkflowOperationOptions("runway", "seedance2_5").map(option => option.id), [
@@ -98,4 +98,48 @@ test("HappyWan models expose generate and all source-video transformation modes"
  for(const model of ["happywan","happywan_prime"]){
   assert.deepEqual(getVideoWorkflowOperationOptions("runway",model).map(option=>option.id),["generate","video-to-video"]);
  }
+});
+
+test("HappyWan Studio accepts bounded, distinct typed references for reference mode", () => {
+  const result = validateHappyWanReferenceSelection({
+    operation: "video-to-video", mode: "reference", sourceVideoAssetId: "source",
+    referenceAssetIds: Array.from({length: 50}, (_, index) => "image-" + index),
+    referenceVideoAssetIds: Array.from({length: 9}, (_, index) => "video-" + index),
+    referenceAudioAssetIds: Array.from({length: 10}, (_, index) => "audio-" + index)
+  });
+  assert.equal(result.referenceAssetIds.length, 50);
+  assert.equal(result.referenceVideoAssetIds.length, 9);
+  assert.equal(result.referenceAudioAssetIds.length, 10);
+});
+
+test("HappyWan Studio rejects over-limit, duplicate and empty reference IDs", () => {
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",referenceAssetIds:Array(51).fill("image")}), /limit of 50/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video",sourceVideoAssetId:"source",referenceVideoAssetIds:Array(10).fill(0).map((_,i)=>"video-"+i)}), /limit of 9/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",referenceAudioAssetIds:["audio","audio"]}), /unique/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",referenceAssetIds:[" "]}), /unique/);
+});
+
+test("HappyWan edit mode rejects video references and extend mode rejects all references", () => {
+  assert.throws(() => validateHappyWanReferenceSelection({
+    operation:"video-to-video",mode:"edit",sourceVideoAssetId:"source",referenceVideoAssetIds:["video"]
+  }), /edit mode/);
+  assert.throws(() => validateHappyWanReferenceSelection({
+    operation:"video-to-video",mode:"extend",sourceVideoAssetId:"source",referenceAssetIds:["image"]
+  }), /extend mode/);
+  assert.doesNotThrow(() => validateHappyWanReferenceSelection({
+    operation:"video-to-video",mode:"edit",sourceVideoAssetId:"source",referenceAssetIds:["image"],referenceAudioAssetIds:["audio"]
+  }));
+});
+
+test("HappyWan Studio rejects conflicting source, first-frame and typed-reference identities", () => {
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",firstFrameAssetId:"image",referenceAssetIds:["image"]}), /either a single first-frame/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video",sourceVideoAssetId:"source",referenceAssetIds:["source"]}), /more than one input role/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"video-to-video"}), /private source video/);
+  assert.throws(() => validateHappyWanReferenceSelection({operation:"generate",sourceVideoAssetId:"source"}), /requires the video-to-video operation/);
+});
+
+test("main Video Studio runs the shared HappyWan reference validator before queueing", () => {
+  const app = readFileSync(new URL("../../src/platform/app.ts", import.meta.url), "utf8");
+  assert.match(app, /validateHappyWanReferenceSelection\(\{operation,mode,sourceVideoAssetId:/);
+  assert.match(app, /if\(happyWan\)\{try\{validateHappyWanReferenceSelection/);
 });
