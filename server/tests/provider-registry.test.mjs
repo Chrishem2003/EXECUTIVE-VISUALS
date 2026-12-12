@@ -438,6 +438,6 @@ test("HappyWan and HappyWan Prime appear as explicit Runway model profiles witho
   assert.equal(model.executionVerified,false);
   assert.equal(model.minDurationSeconds,2);
   assert.equal(model.maxDurationSeconds,45);
-  assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+  assert.deepEqual(model.inputModes,["text-to-video","image-to-video","video-to-video"]);
  }
 });
