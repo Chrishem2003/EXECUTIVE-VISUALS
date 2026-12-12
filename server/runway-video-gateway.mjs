@@ -78,7 +78,7 @@ export function getRunwayVideoCapabilities(model=process.env.RUNWAY_VIDEO_MODEL|
   const id=String(model||"").trim(),profile=MODEL_PROFILES[id],happyWan=["happywan","happywan_prime"].includes(id);
   if(!profile)return Object.freeze({negativePrompt:false,seed:false,startFrame:false,endFrame:false,motionReference:false,videoToVideo:false,referenceImages:false,referenceVideos:false,referenceAudio:false,maxReferenceImages:0,maxReferenceVideos:0,maxReferenceAudio:0,audioModes:[],aspectRatios:[],resolutions:[],minDurationSeconds:0,maxDurationSeconds:0});
   return Object.freeze({
-    negativePrompt:false,seed:false,startFrame:true,endFrame:false,motionReference:false,
+    negativePrompt:false,seed:false,startFrame:true,endFrame:happyWan,motionReference:false,
     videoToVideo:id==="aleph2"||["happywan","happywan_prime","kling_4_flash","gemini_omni_flash_1.2"].includes(id),
     referenceImages:id!=="kling_4_flash",
     referenceVideos:id==="seedance2_5"||happyWan,
