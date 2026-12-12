@@ -15,7 +15,7 @@ const env={NEON_STAGING_RUNTIME_ENABLED:"true",NEON_STAGING_PROJECT_ID:"staging-
 function fixture(overrides={}){
  const calls=[];
  const job={id:jobId,owner_id:owner,project_id:project,job_type:"video.transform",lease_owner:"worker-a",lease_token:lease,
- input:{planId:"77777777-7777-4777-8777-777777777777",adapterId:"test",preflightQuote:{verified:true,adapterId:"test",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"},customerCreditQuote:{credits:100,creditsPerUsd:100,policyVersion:"neon-customer-credit-v1"}}};
+ input:{planId:"77777777-7777-4777-8777-777777777777",adapterId:"test",preflightQuote:{verified:true,adapterId:"test",model:"test-model",estimatedCostMicros:100,currency:"USD",requestHash:"a".repeat(64),expiresAt:"2099-01-01T00:00:00.000Z",evidenceId:"quote-evidence"},customerCreditQuote:{credits:1,creditsPerUsd:100,policyVersion:"neon-customer-credit-v1"}}};
  const queue={
   claim:async(_worker,_lease,types)=>{calls.push(["claim",types]);return job;},
   renew:async()=>true,assertLease:async()=>true,
@@ -28,7 +28,7 @@ function fixture(overrides={}){
   operation:"object_replace",prompt:"Replace the red car with a blue electric car",targetDescription:"Blue electric car",
   durationSeconds:5,referenceAssetIds:[],preservation:["camera_motion","timing","composition","source_audio"],
   rightsConfirmed:true,subjectConsentConfirmed:false,requestHash:"a".repeat(64),status:"approved",
-  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD"}};
+  approval:{approvedAt:"2026-12-01",adapterId:"test",estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
  const tasks={reserveSubmission:async()=>({id:taskId,state:"succeeded",outputAssetId:outputId,
   actualCostMicros:100,currency:"USD",costEvidenceId:"cost-evidence",qaEvidenceId:"qa-evidence",
   providerTaskId:"provider-task",provider:"test-provider",model:"test-model"}),
@@ -46,7 +46,7 @@ function fixture(overrides={}){
   adapters:{test:adapter},resolveActualCost:async()=>({actualCostMicros:100,currency:"USD",evidenceId:"cost-evidence"}),
   reserveCustomerCredits:async()=>({reserved:true}),
   recordTerminalCost:async args=>{calls.push(["record-terminal-cost",args]);return{recorded:true,costReceiptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",actualCostMicros:args.actualCostMicros,budgetOverrunMicros:0,replayed:false};},
-  settleCustomerCredits:async()=>({settled:true,settlementId:"99999999-9999-4999-8999-999999999999",ledgerEntryId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}),
+  settleCustomerCredits:async args=>{calls.push(["settle",args]);return{settled:true,settlementId:"99999999-9999-4999-8999-999999999999",ledgerEntryId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};} ,
   releaseCustomerCredits:async()=>({released:false}),
   authorizeJob:async()=>true,authorizeSubmit:async()=>true,workerId:"worker-a",env,
   setIntervalImpl:(fn)=>({fn,unref(){}}),clearIntervalImpl:()=>{},onEvent:()=>{},...overrides};
@@ -58,6 +58,7 @@ test("claims only video.transform jobs and finalizes private output after idempo
  assert.deepEqual(calls[0],["claim",["video.transform"]]);
  const final=calls.find(x=>x[0]==="finish");assert.equal(final[3],"succeeded");
  assert.equal(final[4].outputAssetId,outputId);assert.equal(final[4].customerCreditSettlementId,"99999999-9999-4999-8999-999999999999");
+ const settlement=calls.find(x=>x[0]==="settle");assert.equal(settlement[1].customerCreditPolicyVersion,"neon-customer-credit-v1");assert.equal(settlement[1].customerCreditsPerUsd,100);
 });
 test("quarantines ambiguous provider submissions and never retries the paid request",async()=>{
  const {worker,calls,deps}=fixture();
