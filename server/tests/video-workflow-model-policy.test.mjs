@@ -4,7 +4,7 @@ import { getVideoWorkflowModelOptions, isVideoWorkflowModelReleaseBlocked } from
 
 test("cloud workflow model picker only offers models that pass the current release gate", () => {
   const ids = getVideoWorkflowModelOptions("runway").map(option => option.id);
-  assert.deepEqual(ids, ["model-router", "gen4.5", "seedance2_5", "aleph2", "kling_4", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"]);
+  assert.deepEqual(ids, ["model-router", "gen4.5", "seedance2_5", "happywan", "happywan_prime", "aleph2", "kling_4", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"]);
   assert.equal(ids.includes("kling_4_flash"), false);
   assert.equal(ids.includes("gemini_omni_flash_1.2"), false);
 });
