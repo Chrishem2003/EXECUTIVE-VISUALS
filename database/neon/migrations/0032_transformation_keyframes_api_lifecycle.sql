@@ -47,7 +47,7 @@ begin
   raise exception 'VIDEO_TRANSFORMATION_REFERENCE_INVALID' using errcode='22023';
  end if;
  if exists(select 1 from jsonb_array_elements_text(p_reference_asset_ids) x(value)
-  where x.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+  where x.value !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
  if exists(select 1 from jsonb_array_elements(p_preservation) x where jsonb_typeof(x)<>'string') then
   raise exception 'VIDEO_TRANSFORMATION_PRESERVATION_INVALID' using errcode='22023';
  end if;
@@ -77,7 +77,7 @@ begin
   end if;
   if exists(select 1 from jsonb_object_keys(frame) as key_name(key) where key not in ('assetId','at'))
    or jsonb_typeof(frame->'assetId') is distinct from 'string'
-   or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+   or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
   if frame_at<0 or frame_at>30 or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
@@ -341,7 +341,7 @@ commit;
   end if;
   if exists(select 1 from jsonb_object_keys(frame) as key_name(key) where key not in ('assetId','at'))
    or jsonb_typeof(frame->'assetId') is distinct from 'string'
-   or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+   or (frame->>'assetId') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
   if frame_at<0 or frame_at>30 or frame_at<=previous_at then
    raise exception 'VIDEO_TRANSFORMATION_KEYFRAME_ORDER_INVALID' using errcode='22023';
   end if;
