@@ -4,9 +4,11 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const fail=(message,code="HEYGEN_AVATAR_CONSENT_REQUIRED")=>Object.assign(new Error(message),{code});
 
-function owned(record,ownerId,projectId,label){
+function owned(record,ownerId,projectId,label,requireReady=false){
  if(!object(record)||record.ownerId!==ownerId||record.projectId!==projectId||record.state==="deleted"||record.state==="revoked")
   throw fail(label+" is not available in the active owner/project scope.","HEYGEN_AVATAR_IDENTITY_SCOPE_INVALID");
+ if(requireReady&&record.state!=="ready")
+  throw fail(label+" must be in the ready state before HeyGen generation can use it.","HEYGEN_AVATAR_PROFILE_NOT_READY");
  return record;
 }
 
@@ -27,7 +29,7 @@ export function createHeyGenAvatarConsentResolver({resolveIdentityProfile,resolv
    !["avatar_iv","avatar_video"].includes(operation))
    throw fail("HeyGen avatar authorization requires canonical job scope, selected voice and operation.","HEYGEN_AVATAR_CONSENT_CONTEXT_INVALID");
 
-  const identity=owned(await resolveIdentityProfile({ownerId,projectId,avatarId,referenceLookId,imageAssetId,operation,requiredApiEngine}),ownerId,projectId,"Selected identity profile");
+  const identity=owned(await resolveIdentityProfile({ownerId,projectId,avatarId,referenceLookId,imageAssetId,operation,requiredApiEngine}),ownerId,projectId,"Selected identity profile",true);
   if(avatarId&&identity.providerAvatarId!==avatarId)throw fail("The authorized identity profile does not match the selected HeyGen avatar.","HEYGEN_AVATAR_IDENTITY_MISMATCH");
   if(referenceLookId&&identity.providerLookId!==referenceLookId)throw fail("The authorized identity profile does not match the selected HeyGen reference look.","HEYGEN_AVATAR_IDENTITY_MISMATCH");
   const identityScope=operation==="avatar_iv"?"likeness":"face-animation";
@@ -40,7 +42,7 @@ export function createHeyGenAvatarConsentResolver({resolveIdentityProfile,resolv
     throw fail("Avatar IV requires a ready, project-owned private image asset.","HEYGEN_AVATAR_IMAGE_ASSET_INVALID");
   }
 
-  const voice=owned(await resolveVoiceProfile({voiceId,ownerId,projectId}),ownerId,projectId,"Selected voice profile");
+  const voice=owned(await resolveVoiceProfile({voiceId,ownerId,projectId}),ownerId,projectId,"Selected voice profile",true);
   if(voice.providerVoiceId!==voiceId)throw fail("The authorized voice profile does not match the selected voice ID.","HEYGEN_AVATAR_VOICE_MISMATCH");
   const voiceConsent=assertIdentityUseAllowed(voice,"voice",now());
 
