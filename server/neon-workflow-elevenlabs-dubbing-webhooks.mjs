@@ -110,7 +110,7 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
    results.push(result);
    if(result.status==="lease_lost")break;
   }
-  return Object.freeze({claimed:results.length,results:Object.freeze(results),limitReached:results.length===maxEvents});
+  return Object.freeze({claimed:results.length,results:Object.freeze(results),limitReached:results.length===maxEvents&&results.at(-1)?.status!=="lease_lost"});
  }
  return Object.freeze({runCycle,drainPending});
 }

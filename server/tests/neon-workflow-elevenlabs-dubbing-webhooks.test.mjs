@@ -200,3 +200,21 @@ test("worker acknowledges completed output only with explicit settlement confirm
  assert.equal(calls.finish[0].state,"processed");
  assert.equal(calls.finish[0].errorCode,null);
 });
+test("bounded drain does not report its event budget as exhausted when the final claim loses its lease",async()=>{
+ const calls={claims:0,finishes:0};
+ const repository={
+  claimWebhook:async()=>{calls.claims++;return calls.claims===1?claimed:null;},
+  renewWebhook:async()=>false,
+  finishWebhook:async()=>{calls.finishes++;return true;}
+ };
+ const audioAdapter={provider:"elevenlabs",
+  completeDubbing:async input=>{input.onLease({providerProjectId:input.projectId,providerLanguageId:input.languageId,ownerId:input.ownerId,projectScopeId:input.projectScopeId,workerId:"worker-drain",claimToken,leaseSeconds:90});return new Promise(resolve=>setTimeout(()=>resolve({status:"completed",settled:true}),1100));},
+  renewDubbingCompletion:async()=>true};
+ const worker=createNeonWorkflowElevenLabsWebhookWorker({workerId:"worker-drain",repository,audioAdapter,leaseSeconds:90,heartbeatIntervalMs:1000});
+ const result=await worker.drainPending({maxEvents:1});
+ assert.equal(result.claimed,1);
+ assert.equal(result.results[0].status,"lease_lost");
+ assert.equal(result.limitReached,false);
+ assert.equal(calls.claims,1);
+ assert.equal(calls.finishes,0);
+});
