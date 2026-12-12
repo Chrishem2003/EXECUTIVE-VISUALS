@@ -8,7 +8,7 @@ import { getLatestWorkflowRunId, normalizeWorkflowRunHistory } from "../core/wor
 
 type SavedWorkflow={id:string;projectId?:string|null;name:string;revision:number;graph?:WorkflowGraph;graphHash?:string};
 type WorkflowRunSummary={id:string;status:string;created_at?:string;updated_at?:string};
-type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null};
+type WorkflowAsset={id:string;name:string;mediaType:string;size:number;projectId?:string|null;durationSeconds?:number;metadata?:Record<string,unknown>};
 type WorkflowRunNode={node_id:string;status:string;error?:{code?:string;message?:string}|null;output?:{videoQuote?:{quoteId:string;requestId:string;requestHash:string;provider?:string;model?:string;operation?:string;routedProvider?:string;routedModel:string;configId?:string;estimatedCredits?:number;estimatedAmount:number;currency:string;pricingSource?:string;pricingUrl?:string;expiresAt:string;paidExecutionEnabled:boolean;cloudNode:WorkflowNode;cloudValues:Record<string,unknown>};cloudJobId?:string;status?:string;quoteId?:string;approvedMaxAmount?:number;actualAmount?:number;currency?:string;assetId?:string;asset?:string;video?:string;assetIds?:string[];provider?:string;model?:string;mimeType?:string;cloudAssetIds?:string[];assetProvenance?:Array<{assetId:string;status:string;present:boolean|null;valid:boolean;trusted:boolean;validationState:string|null;findings:string[]}>;durationSeconds?:number;transcript?:string;segments?:Array<{start:number;end:number;text:string}>;words?:Array<{start:number;end:number;word:string}>;wordCount?:number;wordLevel?:boolean;language?:string;duration?:number;subtitleAssetId?:string;cueCount?:number;sha256?:string}|null};
 type VideoCostEstimate={available:boolean;estimated:boolean;reason?:string;provider?:string;model?:string;currency?:string;amount?:number;billableSeconds?:number;breakdown?:{video:number;audio:number;references:number;minimumApplied:number};pricing?:{sourceUrl:string;observedAt:string;expiresAt:string};disclaimer?:string};
 const state:{graph:WorkflowGraph|null;workflows:SavedWorkflow[];serverRevision:number;status:"loading"|"ready"|"offline"|"auth";message:string;selectedNode:string;plan:string;latestRunId:string;runStatus:string;runNodes:WorkflowRunNode[];workflowRuns:WorkflowRunSummary[];costEstimate:VideoCostEstimate|null;assets:WorkflowAsset[]}={
@@ -98,25 +98,30 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const selectedResolution=resolutions.includes(String(config.resolution||""))?String(config.resolution):(modelReleaseBlocked?"provider_default":luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"?"720p":"provider_default");
  const modelOptions=getVideoWorkflowModelOptions(provider,model);
 
- const supportsVideoMode=model==="seedance2_5";
+ const happyWan=["happywan","happywan_prime"].includes(model);
+ const supportsVideoMode=model==="seedance2_5"||happyWan;
  const draftEnhancement=provider==="runway"&&model==="seedance2_5"&&operation==="draft-enhancement";
  const sourceVideoEnabled=luma&&operation!=="generate"||directVideoEdit&&operation==="video-to-video"||routerRunway&&operation==="video-to-video";
  const startFrameEnabled=luma&&operation==="generate"||directRunway&&operation==="generate"||routerRunway&&operation==="image-to-video";
  const draftEnabled=provider==="runway"&&model==="seedance2_5"&&operation==="generate";
  const durationMin=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model.startsWith("kling3.0_")?3:2;
- const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const durationMax=luma?10:model==="seedance2_5"||model==="kling_4"?30:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:happyWan?45:30;
  const keyframeAssetIds=Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.join(", "):"";
  const keyframeIndexes=Array.isArray(config.keyframeIndexes)?config.keyframeIndexes.join(", "):"";
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
  const videoAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
  const imageAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
+ const audioAssets=state.assets.filter(asset=>asset.mediaType.toLowerCase().startsWith("audio/"));
  const selectedKeyframes=new Set(Array.isArray(config.keyframeAssetIds)?config.keyframeAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
+ const selectedReferenceImages=Array.isArray(config.referenceAssetIds)?config.referenceAssetIds.map(String):[];
+ const selectedReferenceVideos=Array.isArray(config.referenceVideoAssetIds)?config.referenceVideoAssetIds.map(String):[];
+ const selectedReferenceAudio=Array.isArray(config.referenceAudioAssetIds)?config.referenceAudioAssetIds.map(String):[];
  return '<div class="wf-video-provider-grid"><label>Provider<select name="videoProvider"><option value="runway" '+(provider==="runway"?"selected":"")+'>Runway</option><option value="luma" '+(luma?"selected":"")+'>Luma</option></select></label><label>Model<select name="videoModel">'+modelOptions.map(value=>'<option value="'+esc(value.id)+'" '+(model===value.id?"selected":"")+(value.disabled?" disabled":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label></div>'+
  (modelReleaseBlocked?'<p class="wf-release-warning" role="status">This saved model is currently disabled by the cloud execution release gate. Choose an available model before running this workflow. Existing saved settings are preserved; no provider request will be submitted.</p>':"")+
  '<label>Operation<select name="videoOperation" '+(!(luma||directRunway||routerRunway)?"disabled":"")+'>'+operationOptions.map(value=>'<option value="'+esc(value.id)+'" '+(operation===value.id?"selected":"")+'>'+esc(value.label)+'</option>').join("")+'</select></label>'+
  '<label>Source-video mode<select name="videoMode" '+(!supportsVideoMode||operation!=="video-to-video"?"disabled ":"")+'>'+[{id:"reference",label:"Use as creative reference"},{id:"extend",label:"Extend existing footage"},{id:"edit",label:"Edit existing footage in place"}].map(value=>'<option value="'+value.id+'" '+(String(config.mode||"reference")===value.id?"selected":"")+'>'+value.label+'</option>').join("")+'</select></label>'+
- '<div class="wf-video-provider-grid"><label>Duration / output duration · seconds<input name="videoDuration" type="number" min="'+durationMin+'" max="'+durationMax+'" step="1" value="'+esc(config.durationSeconds??5)+'"></label><label>Aspect ratio<select name="videoAspectRatio">'+["16:9","9:16","1:1","4:3","3:4","21:9"].map(value=>'<option value="'+value+'" '+(String(config.aspectRatio||"16:9")===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label></div>'+
+  '<div class="wf-video-provider-grid"><label>'+(happyWan&&operation==="video-to-video"&&String(config.mode||"reference")==="extend"?"Extension duration · seconds":"Duration / output duration · seconds")+'<input name="videoDuration" type="number" min="'+durationMin+'" max="'+durationMax+'" step="1" value="'+esc(config.durationSeconds??5)+'" '+(happyWan&&operation==="video-to-video"&&String(config.mode||"reference")==="edit"?"disabled ":"")+'></label><label>Aspect ratio<select name="videoAspectRatio">'+["16:9","9:16","1:1","4:3","3:4","21:9"].map(value=>'<option value="'+value+'" '+(String(config.aspectRatio||"16:9")===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label></div>'+
  '<label>Output resolution<select name="videoResolution">'+resolutions.map(value=>'<option value="'+value+'" '+(selectedResolution===value?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+
  (provider==="runway"&&model==="seedance2_5"&&!modelReleaseBlocked?'<div data-wf-draft-enhancement '+(draftEnhancement?"":"hidden")+'><label>Completed Seedance draft cloud job ID<input name="sourceDraftJobId" value="'+esc(config.sourceDraftJobId||"")+'" maxlength="160" '+(draftEnhancement?"":"disabled ")+'placeholder="Cloud job ID shown on the succeeded draft node"></label><p>Only a succeeded 480p Seedance draft from this project, owned by you and less than seven days old, can be enhanced. Executive Visuals retrieves its original provider task ID securely and the provider reuses the prompt, references, duration, seed and audio.</p></div>':"")+
  '<label>Choose source video from this project<select name="sourceVideoAssetPicker" '+(!sourceVideoEnabled?"disabled ":"")+'><option value="">Select a private video asset…</option>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedSource===asset.id?"selected":"")+' >'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
@@ -125,7 +130,8 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  '<div class="wf-video-provider-grid"><label>Reframe crop X<input name="sourcePositionX" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="-2" max="2" step="0.01" value="'+esc(position.x_norm??0)+'"></label><label>Reframe crop Y<input name="sourcePositionY" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="-2" max="2" step="0.01" value="'+esc(position.y_norm??0)+'"></label></div>'+
  '<div class="wf-video-provider-grid"><label>Reframe crop width<input name="sourcePositionW" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="0.01" max="2" step="0.01" value="'+esc(position.w_norm??1)+'"></label><label>Reframe crop height<input name="sourcePositionH" '+(!luma||operation!=="reframe"?"disabled ":"")+'type="number" min="0.01" max="2" step="0.01" value="'+esc(position.h_norm??1)+'"></label></div>'+
  '<label>Choose first-frame image from this project<select name="startFrameAssetPicker" '+(!startFrameEnabled?"disabled ":"")+'><option value="">No first frame</option>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.startFrameAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
- '<label>Or enter private first-frame asset ID<input name="startFrameAssetId" '+(!startFrameEnabled?"disabled ":"")+'value="'+esc(config.startFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
+  '<label>Or enter private first-frame asset ID<input name="startFrameAssetId" '+(!startFrameEnabled?"disabled ":"")+'value="'+esc(config.startFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
+  (happyWan?'<div class="wf-video-provider-grid"><label>Image references · up to 50<select name="referenceAssetIds" multiple size="4" '+(operation==="video-to-video"&&String(config.mode||"reference")==="extend"?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedReferenceImages.includes(asset.id)?"selected":"")+'>'+esc(asset.name)+'</option>').join("")+'</select></label><label>Video references · up to '+(operation==="video-to-video"?"9":"10")+'<select name="referenceVideoAssetIds" multiple size="4" '+(operation==="video-to-video"&&["edit","extend"].includes(String(config.mode||"reference"))?"disabled ":"")+'>'+videoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedReferenceVideos.includes(asset.id)?"selected":"")+'>'+esc(asset.name)+'</option>').join("")+'</select></label></div><label>Audio references · up to 10<select name="referenceAudioAssetIds" multiple size="4" '+(operation==="video-to-video"&&String(config.mode||"reference")==="extend"?"disabled ":"")+'>'+audioAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedReferenceAudio.includes(asset.id)?"selected":"")+'>'+esc(asset.name)+'</option>').join("")+'</select></label><label class="wf-rights-confirm"><input type="checkbox" name="happyWanAudio" '+(config.audio===false?"":"checked")+' > Generate native audio / include supplied audio references</label>':'')+
  '<label>Private last-frame asset ID · Generate only<input name="endFrameAssetId" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(config.endFrameAssetId||"")+'" maxlength="160" placeholder="Optional project image asset ID"></label>'+
  '<label>Choose keyframe images from this project · asset-library order<select name="keyframeAssetPicker" multiple size="5" '+(!luma||operation!=="generate"?"disabled ":"")+'>'+imageAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(selectedKeyframes.has(asset.id)?"selected":"")+ '>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
  '<label>Or enter private keyframe asset IDs<input name="keyframeAssetIds" '+(!luma||operation!=="generate"?"disabled ":"")+'value="'+esc(keyframeAssetIds)+'" maxlength="12000" placeholder="Paste project image asset IDs, comma-separated"></label>'+
@@ -332,12 +338,23 @@ async function action(actionName:string,actionElement?:HTMLElement){
  if(actionName==="add-to-timeline"){
   const nodeId=String(actionElement?.dataset.wfNodeId||"");
   const node=state.runNodes.find(item=>item.node_id===nodeId);
+  const workflowNode=state.graph?.nodes.find(item=>item.id===nodeId);
+  const workflowConfig=workflowNode?.config||{};
   const cloudAssetId=String(node?.output?.cloudAssetIds?.[0]||"");
   const projectId=String(state.graph?.projectId||"");
+  const mode=String(workflowConfig.mode||"");
+  const sourceVideoAssetId=String(workflowConfig.sourceVideoAssetId||"");
+  const sourceAsset=sourceVideoAssetId?state.assets.find(item=>item.id===sourceVideoAssetId&&item.projectId===projectId):undefined;
+  const sourceMetadata=sourceAsset?.metadata||{};
+  const sourceProbe=sourceMetadata.probe&&typeof sourceMetadata.probe==="object"?sourceMetadata.probe as Record<string,unknown>:{};
+  const sourceMedia=sourceMetadata.media&&typeof sourceMetadata.media==="object"?sourceMetadata.media as Record<string,unknown>:{};
+  const sourceDurationSeconds=Number(sourceAsset?.durationSeconds??sourceMetadata.durationSeconds??sourceProbe.durationSeconds??sourceMedia.durationSeconds);
   if(!node||!cloudAssetId||!projectId){state.message="The completed workflow does not have a project-scoped private cloud video asset to hand off.";paint();return;}
+  if(mode==="extend"&&(!sourceVideoAssetId||!Number.isFinite(sourceDurationSeconds))){state.message="The HappyWan extension source and its verified duration are required for timeline composition.";paint();return;}
   window.dispatchEvent(new CustomEvent("ev:workflow-video-ready",{detail:{
-   projectId,cloudAssetId,durationSeconds:Number(node.output?.durationSeconds||5),
-   workflowRunId:state.latestRunId,provider:String(node.output?.provider||"runway"),model:String(node.output?.model||"model-router")
+   projectId,cloudAssetId,durationSeconds:Number(node.output?.durationSeconds??workflowConfig.durationSeconds??workflowConfig.duration??5),
+   workflowRunId:state.latestRunId,provider:String(node.output?.provider||"runway"),model:String(node.output?.model||"model-router"),
+   ...(mode==="extend"?{mode,sourceVideoAssetId,sourceDurationSeconds}:{})
   }}));
   state.message="Sending the verified generated video to the selected project's cloud timeline…";paint();return;
  }
@@ -390,19 +407,19 @@ document.addEventListener("submit",event=>{
   event.preventDefault();const data=new FormData(form),nodeId=String(data.get("nodeId")),node=state.graph.nodes.find(n=>n.id===nodeId);if(!node)return;
   try{const config=JSON.parse(String(data.get("config")||"{}"));if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("Configuration must be a JSON object.");if(node.kind==="voice.translate"){const targetLanguage=String(data.get("targetLanguage")||"").trim();if(!targetLanguage)throw new Error("Choose a target language.");config.targetLanguage=targetLanguage;}if(node.kind==="video.replace-audio")config.sourceRightsConfirmed=data.get("sourceRightsConfirmed")==="on";if(node.kind==="upload"&&state.graph.nodes.some(item=>item.kind==="voice.transcribe")){const sourceAssetId=String(data.get("sourceAssetId")||"").trim();if(!sourceAssetId)throw new Error("Enter the private audio asset ID before saving this transcription workflow.");config.assetId=sourceAssetId;}if(node.kind==="video.generate"){
  const provider=String(data.get("videoProvider")||"runway"),model=String(data.get("videoModel")||"model-router");
- const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
- const supportedRunway=["model-router","gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
+ const luma=provider==="luma",routerRunway=provider==="runway"&&model==="model-router",directRunway=provider==="runway"&&model!=="model-router",directVideoEdit=directRunway&&["seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","gemini_omni_flash_1.2","aleph2"].includes(model);
+ const supportedRunway=["model-router","gen4.5","seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"];
  if(!(provider==="runway"&&supportedRunway.includes(model))&&!(luma&&model==="ray-3.2"))throw new Error("Choose a supported provider/model pair.");
  const operation=luma||directRunway?String(data.get("videoOperation")||"generate"):routerRunway?String(data.get("videoOperation")||"text-to-video"):"generate";
  if(!(luma?["generate","edit","reframe"].includes(operation):directRunway?(operation==="generate"||directVideoEdit&&(operation==="video-to-video"||model==="seedance2_5"&&operation==="draft-enhancement")):routerRunway?["text-to-video","image-to-video","video-to-video"].includes(operation):operation==="generate"))throw new Error("Choose a supported operation for the selected Runway model.");
  const durationSeconds=Number(data.get("videoDuration")||5);
  const minDuration=luma&&operation==="generate"?5:model==="seedance2_5"?4:model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"||model.startsWith("kling3.0_")?3:2;
- const maxDuration=luma?10:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:30;
+ const maxDuration=luma?10:model==="happywan"||model==="happywan_prime"?45:model==="seedance2_5"||model==="kling_4"?30:model==="kling_4_flash"?20:model==="gemini_omni_flash_1.2"?15:model.startsWith("kling3.0_")?15:model==="gen4.5"?10:["happywan","happywan_prime"].includes(model)?45:30;
  if(!Number.isInteger(durationSeconds)||durationSeconds<minDuration||durationSeconds>maxDuration||
     luma&&operation==="generate"&&![5,10].includes(durationSeconds))throw new Error("Duration is outside the selected provider/model's supported range.");
  config.provider=provider;config.model=model;config.durationSeconds=durationSeconds;
  config.aspectRatio=String(data.get("videoAspectRatio")||"16:9");
- config.resolution=String(data.get("videoResolution")||(luma?"720p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
+ config.resolution=String(data.get("videoResolution")||(luma?"720p":model==="happywan"||model==="happywan_prime"?"720p":model==="seedance2_5"?"1080p":model==="kling_4"||model==="kling_4_flash"||model==="gemini_omni_flash_1.2"?"720p":"provider_default"));
  config.rightsConfirmed=data.get("rightsConfirmed")==="on";
  if(luma||directRunway||routerRunway)config.operation=operation;else delete config.operation;
  if(operation==="draft-enhancement"){
@@ -415,6 +432,9 @@ document.addEventListener("submit",event=>{
  const startFrameAssetId=String(data.get("startFrameAssetPicker")||data.get("startFrameAssetId")||"").trim(),endFrameAssetId=String(data.get("endFrameAssetId")||"").trim();
  const pickedKeyframeIds=data.getAll("keyframeAssetPicker").map(value=>String(value).trim()).filter(Boolean);
  const assetText=(pickedKeyframeIds.length?pickedKeyframeIds.join(","):String(data.get("keyframeAssetIds")||"").trim()),indexText=String(data.get("keyframeIndexes")||"").trim();
+ const referenceAssetIds=data.getAll("referenceAssetIds").map(value=>String(value).trim()).filter(Boolean);
+ const referenceVideoAssetIds=data.getAll("referenceVideoAssetIds").map(value=>String(value).trim()).filter(Boolean);
+ const referenceAudioAssetIds=data.getAll("referenceAudioAssetIds").map(value=>String(value).trim()).filter(Boolean);
  if(luma){
   if(operation==="generate"){
    if(sourceVideoAssetId)throw new Error("Clear the source-video asset ID when generating a new video.");
@@ -450,15 +470,30 @@ document.addEventListener("submit",event=>{
    }
   }
  }else if(directRunway){
+  if(model==="happywan"||model==="happywan_prime"){
+   const refImages=data.getAll("referenceAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   const refVideos=data.getAll("referenceVideoAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   const refAudio=data.getAll("referenceAudioAssetIds").map(value=>String(value).trim()).filter(Boolean);
+   config.referenceAssetIds=refImages;config.referenceVideoAssetIds=refVideos;config.referenceAudioAssetIds=refAudio;
+   config.audio=data.get("happyWanAudio")==="on";
+   const durationOf=(asset:WorkflowAsset|undefined)=>{const meta=asset?.metadata||{};const probe=meta.probe&&typeof meta.probe==="object"?meta.probe as Record<string,unknown>:{};const media=meta.media&&typeof meta.media==="object"?meta.media as Record<string,unknown>:{};const value=asset?.durationSeconds??meta.durationSeconds??probe.durationSeconds??media.durationSeconds;return Number.isFinite(Number(value))?Number(value):undefined;};
+   const sourceAsset=state.assets.find(asset=>asset.id===sourceVideoAssetId);
+   const probedSourceDuration=durationOf(sourceAsset);
+   if(probedSourceDuration!==undefined)config.sourceDurationSeconds=probedSourceDuration;else delete config.sourceDurationSeconds;
+   const videoDurations=refVideos.map(id=>durationOf(state.assets.find(asset=>asset.id===id)));
+   if(videoDurations.length&&videoDurations.every(value=>value!==undefined))config.referenceVideoSeconds=videoDurations.reduce((sum,value)=>sum+(value||0),0);else delete config.referenceVideoSeconds;
+   const audioDurations=refAudio.map(id=>durationOf(state.assets.find(asset=>asset.id===id)));
+   if(audioDurations.length&&audioDurations.every(value=>value!==undefined))config.referenceAudioSeconds=audioDurations.reduce((sum,value)=>sum+(value||0),0);else delete config.referenceAudioSeconds;
+  }else{delete config.referenceAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;delete config.audio;delete config.sourceDurationSeconds;delete config.referenceVideoSeconds;delete config.referenceAudioSeconds;}
   if(operation==="video-to-video"){
    if(!sourceVideoAssetId)throw new Error("Choose a private source-video asset from this project.");
    if(config.rightsConfirmed!==true)throw new Error("Confirm rights to use the source video before saving this operation.");
    if(startFrameAssetId||endFrameAssetId||assetText||indexText)throw new Error("Source-video transformations cannot be combined with first/last frame or keyframe inputs.");
    config.sourceVideoAssetId=sourceVideoAssetId;
-   if(["seedance2_5","gemini_omni_flash_1.2"].includes(model)){
+   if(["seedance2_5","happywan","happywan_prime","gemini_omni_flash_1.2"].includes(model)){
     config.mode=String(data.get("videoMode")||"reference");
-    if(config.mode==="edit")config.duration="auto";
-    else if(config.mode==="extend")config.duration=durationSeconds;
+    if(config.mode==="edit"){config.duration="auto";delete config.durationSeconds;}
+    else if(config.mode==="extend"){config.duration=durationSeconds;config.durationSeconds=durationSeconds;}
     else delete config.duration;
    }else delete config.mode;
    delete config.startFrameAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
@@ -466,8 +501,23 @@ document.addEventListener("submit",event=>{
    if(sourceVideoAssetId)throw new Error("Clear the source-video asset when generating from text or a first frame.");
    if(startFrameAssetId&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use the first-frame image before saving.");
    if(startFrameAssetId)config.startFrameAssetId=startFrameAssetId;else delete config.startFrameAssetId;
+   if(model==="happywan"||model==="happywan_prime")delete config.mode;
    delete config.sourceVideoAssetId;delete config.endFrameAssetId;delete config.keyframeAssetIds;delete config.keyframeIndexes;
   }
+  if(["happywan","happywan_prime"].includes(model)){
+   const mode=operation==="video-to-video"?String(config.mode||"reference"):"reference";
+   const maxVideos=operation==="video-to-video"?9:10;
+   if(referenceAssetIds.length>50||referenceVideoAssetIds.length>maxVideos||referenceAudioAssetIds.length>10)throw new Error("HappyWan references exceed the documented per-type limits.");
+   const roleIds=[...referenceAssetIds,...referenceVideoAssetIds,...referenceAudioAssetIds,...(sourceVideoAssetId?[sourceVideoAssetId]:[]),...(startFrameAssetId?[startFrameAssetId]:[])];
+   if(new Set(roleIds).size!==roleIds.length)throw new Error("A HappyWan source or reference asset cannot be assigned to more than one media role.");
+   if(operation==="video-to-video"&&mode==="edit"&&referenceVideoAssetIds.length)throw new Error("HappyWan edit mode accepts image and audio references, but no additional videos.");
+   if(operation==="video-to-video"&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw new Error("HappyWan extend mode accepts no additional references.");
+   if(startFrameAssetId&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&referenceAssetIds.length+1>50)throw new Error("HappyWan image-to-video references, including the first frame, cannot exceed 50 images.");
+   if((referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length)&&config.rightsConfirmed!==true)throw new Error("Confirm rights to use every HappyWan reference asset before saving.");
+   config.referenceAssetIds=referenceAssetIds;config.referenceVideoAssetIds=referenceVideoAssetIds;config.referenceAudioAssetIds=referenceAudioAssetIds;
+   config.audio=data.get("happyWanAudio")==="on";
+   if(!config.audio&&referenceAudioAssetIds.length)throw new Error("Disable native audio only when no reference-audio clips are attached.");
+  }else{delete config.referenceAssetIds;delete config.referenceVideoAssetIds;delete config.referenceAudioAssetIds;}
   if(model==="seedance2_5"&&data.get("videoDraft")==="on"){
    if(config.resolution!=="1080p")throw new Error("Seedance draft previews enhance to 1080p. Select 1080p for draft mode; use a separate full generation for 4K.");
    config.draft=true;
@@ -527,8 +577,20 @@ document.addEventListener("change",event=>{
   const modelValue=model?.value||"model-router";
   const luma=provider==="luma",routerRunway=provider==="runway"&&modelValue==="model-router",directRunway=provider==="runway"&&modelValue!=="model-router",modelBlocked=provider==="runway"&&isVideoWorkflowModelReleaseBlocked(modelValue);
   const operation=luma||directRunway?(operationSelect?.value||"generate"):routerRunway?(operationSelect?.value||"text-to-video"):"generate";
-  const supportsVideoMode=["seedance2_5","gemini_omni_flash_1.2"].includes(modelValue);
+  const supportsVideoMode=["seedance2_5","happywan","happywan_prime","gemini_omni_flash_1.2"].includes(modelValue);
   if(videoMode)videoMode.disabled=!supportsVideoMode||(operationSelect?.value||"generate")!=="video-to-video";
+  const happyWan=["happywan","happywan_prime"].includes(modelValue);
+  const currentMode=videoMode?.value||"reference";
+  const durationInput=form?.querySelector<HTMLInputElement>('[name="videoDuration"]');
+  if(durationInput)durationInput.disabled=happyWan&&operation==="video-to-video"&&currentMode==="edit";
+  const referenceImages=form?.querySelector<HTMLSelectElement>('[name="referenceAssetIds"]');
+  const referenceVideos=form?.querySelector<HTMLSelectElement>('[name="referenceVideoAssetIds"]');
+  const referenceAudio=form?.querySelector<HTMLSelectElement>('[name="referenceAudioAssetIds"]');
+  if(referenceImages)referenceImages.disabled=!happyWan||operation==="video-to-video"&&currentMode==="extend";
+  if(referenceVideos)referenceVideos.disabled=!happyWan||operation==="video-to-video"&&["edit","extend"].includes(currentMode);
+  if(referenceAudio)referenceAudio.disabled=!happyWan||operation==="video-to-video"&&currentMode==="extend";
+  const happyWanAudioToggle=form?.querySelector<HTMLInputElement>('[name="happyWanAudio"]');
+  if(happyWanAudioToggle)happyWanAudioToggle.disabled=!happyWan;
   const operationValues=modelBlocked?[{id:"generate",label:"Generate new video"}]:getVideoWorkflowOperationOptions(provider,modelValue);
   const directVideoEdit=directRunway&&operationValues.some(value=>value.id==="video-to-video");
   if(operationSelect){
@@ -561,10 +623,11 @@ document.addEventListener("change",event=>{
    modelValue==="kling_4_flash"?["720p"]:modelValue==="gemini_omni_flash_1.2"?["360p","720p","1080p","4k"]:modelValue.startsWith("kling3.0_")?["provider_default"]:
    modelValue==="gen4.5"?["provider_default","720p","1080p","4k"]:["provider_default","480p","720p","1080p"];
   const activeMode=videoMode?.value||"reference";
+  const happyWanSourceMode=["happywan","happywan_prime"].includes(modelValue)&&activeOperation==="video-to-video";
   const geminiSourceMode=modelValue==="gemini_omni_flash_1.2"&&activeOperation==="video-to-video";
   if(resolution)resolution.disabled=false;
   if(aspectRatio)aspectRatio.disabled=geminiSourceMode&&activeMode!=="reference";
-  if(duration)duration.disabled=geminiSourceMode&&activeMode==="edit";
+  if(duration)duration.disabled=(geminiSourceMode||happyWanSourceMode)&&activeMode==="edit";
   if(resolution){
    const previous=resolution.value;
    const fallback=luma?"720p":modelValue==="seedance2_5"?"1080p":modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue==="gemini_omni_flash_1.2"?"720p":"provider_default";
@@ -573,11 +636,18 @@ document.addEventListener("change",event=>{
   }
   if(duration){
    const min=luma&&activeOperation==="generate"?5:modelValue==="seedance2_5"?4:modelValue==="kling_4"||modelValue==="kling_4_flash"||modelValue.startsWith("kling3.0_")?3:2;
-   const max=luma?10:modelValue==="seedance2_5"||modelValue==="kling_4"?30:modelValue==="kling_4_flash"?20:modelValue==="gemini_omni_flash_1.2"?15:modelValue.startsWith("kling3.0_")?15:modelValue==="gen4.5"?10:30;
+   const max=luma?10:modelValue==="seedance2_5"||modelValue==="kling_4"?30:modelValue==="kling_4_flash"?20:modelValue==="gemini_omni_flash_1.2"?15:modelValue.startsWith("kling3.0_")?15:modelValue==="gen4.5"?10:["happywan","happywan_prime"].includes(modelValue)?45:30;
    duration.min=String(min);duration.max=String(max);duration.step="1";
    if(Number(duration.value)<min)duration.value=String(min);
    else if(Number(duration.value)>max)duration.value=String(max);
   }
+  const happyWanModel=["happywan","happywan_prime"].includes(modelValue);
+  const happyWanImages=form?.querySelector<HTMLSelectElement>('[name="referenceAssetIds"]');
+  const happyWanVideos=form?.querySelector<HTMLSelectElement>('[name="referenceVideoAssetIds"]');
+  const happyWanAudio=form?.querySelector<HTMLSelectElement>('[name="referenceAudioAssetIds"]');
+  if(happyWanImages)happyWanImages.disabled=!happyWanModel||activeOperation==="video-to-video"&&activeMode==="extend";
+  if(happyWanVideos)happyWanVideos.disabled=!happyWanModel||activeOperation==="video-to-video"&&activeMode!=="reference";
+  if(happyWanAudio)happyWanAudio.disabled=!happyWanModel||activeOperation==="video-to-video"&&activeMode==="extend";
  }
  if(target.name==="videoDraft"){
   const form=target.closest<HTMLFormElement>("#wf-config-form");

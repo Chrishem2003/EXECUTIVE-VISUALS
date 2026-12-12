@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,11 +16,12 @@ import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaWorkflowQuoteAdapter } from "./luma-workflow-quote-adapter.mjs";
 import { createCloudReviewRepository } from "./cloud-reviews.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
+import { estimateRunwayVideoCredits } from "./runway-video-pricing.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
-const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
+const DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["gen4.5","seedance2_5","happywan","happywan_prime","kling_4","kling_4_flash","kling3.0_standard","kling3.0_pro","kling3.0_4k","gemini_omni_flash_1.2","aleph2"]);
 const DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS=new Set(["kling_4_flash","gemini_omni_flash_1.2"]);
 const isDisabledDirectRunwayWorkflowModel=model=>DISABLED_DIRECT_RUNWAY_WORKFLOW_MODELS.has(String(model||""));
 const directRunwayConfigId=model=>"runway-direct-"+String(model).replace(/[^a-z0-9]+/gi,"-").toLowerCase();
@@ -29,6 +30,39 @@ function directRunwayEnabled(env,model){
  return DIRECT_RUNWAY_WORKFLOW_MODELS.has(model)&&env.CLOUD_WORKER_ENABLED==="true"&&env.CLOUD_VIDEO_WORKER_ENABLED==="true"&&
   env.VIDEO_GATEWAY_ENABLED==="true"&&env.VIDEO_GATEWAY_ALLOW_REMOTE==="true"&&env.RUNWAY_VIDEO_ALLOW_REMOTE==="true"&&
   Boolean(env.RUNWAY_API_KEY||env.RUNWAYML_API_SECRET)&&allowlist.includes(model);
+}
+async function validateDirectRunwayReferenceAssets(assets,ownerId,projectId,input={}){
+ if(typeof assets?.get!=="function")return false;
+ const groups=[
+  {ids:input.referenceAssetIds||input.referenceImageAssetIds||[],kind:"image"},
+  {ids:input.referenceVideoAssetIds||[],kind:"video"},
+  {ids:input.referenceAudioAssetIds||[],kind:"audio"}
+ ];
+ for(const group of groups){
+  if(!Array.isArray(group.ids))return false;
+  for(const assetId of group.ids){
+   const asset=await assets.get({ownerId,assetId});
+   const mediaType=String(asset?.mediaType||"").toLowerCase();
+   const typeOk=group.kind==="image"?["image/jpeg","image/png","image/webp"].includes(mediaType):mediaType.startsWith(group.kind+"/");
+   if(!asset||asset.id!==assetId||(asset.projectId||null)!==projectId||!typeOk||
+      !Number.isSafeInteger(asset.size)||asset.size<1||asset.size>250*1024*1024||
+      !/^[a-f0-9]{64}$/i.test(asset.sha256||""))return false;
+  }
+ }
+ return true;
+}
+function enrichHappyWanWorkflowRequest(workflowRequest,metadata){
+ const input={...workflowRequest.input};
+ delete input.requestHash;
+ if(input.sourceVideoAssetId){
+  if(!metadata?.sourceMetadata||!Number.isFinite(metadata.sourceMetadata.durationSeconds))throw Object.assign(new Error("HappyWan source duration metadata is unavailable."),{code:"VIDEO_SOURCE_METADATA_INVALID"});
+  input.sourceDurationSeconds=metadata.sourceMetadata.durationSeconds;
+ }else delete input.sourceDurationSeconds;
+ input.referenceVideoSeconds=Number(metadata?.referenceVideoSeconds||0);
+ input.referenceAudioSeconds=Number(metadata?.referenceAudioSeconds||0);
+ const requestHash=createHash("sha256").update(JSON.stringify(input)).digest("hex");
+ const frozenInput=Object.freeze({...input,requestHash});
+ return Object.freeze({...workflowRequest,requestHash,input:frozenInput});
 }
 async function validateDirectRunwayFrameAsset(assets,ownerId,projectId,assetId){
  if(!assetId)return true;
@@ -391,7 +425,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     try{
      const requestId=String(body.requestId||"");
      const quoteNode=await prepareSeedanceDraftEnhancementNode(body.node,ownerId,projectId);
-     const workflowRequest=createVideoWorkflowCloudRequest({node:quoteNode,values:body.values||{},projectId,requestId});
+     let workflowRequest=createVideoWorkflowCloudRequest({node:quoteNode,values:body.values||{},projectId,requestId});
      if(workflowRequest.provider==="runway"&&isDisabledDirectRunwayWorkflowModel(workflowRequest.model))return response(422,{error:{code:"VIDEO_WORKFLOW_MODEL_DISABLED",message:"This model is not approved for governed cloud execution. Choose a released model; no quote, reservation or provider task was created."}});
      const directRunway=workflowRequest.provider==="runway"&&DIRECT_RUNWAY_WORKFLOW_MODELS.has(workflowRequest.model);
      const quoteAdapter=workflowRequest.provider==="luma"?lumaWorkflowAdapter:directRunway?null:workflowRouterAdapter;
@@ -399,55 +433,69 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      if(workflowRequest.provider==="luma"&&!await validateLumaFrameAssets(ownerId,projectId,workflowRequest.input))
       return response(422,{error:{code:"LUMA_WORKFLOW_FRAME_ASSET_INVALID",message:"Luma frame inputs must be verified private image assets in this exact project."}});
      if(directRunway&&!await validateDirectRunwayFrameAsset(service.assets,ownerId,projectId,workflowRequest.input.startFrameAssetId))
-      return response(422,{error:{code:"RUNWAY_WORKFLOW_FRAME_ASSET_INVALID",message:"Seedance and Kling first frames must be verified private image assets in this exact project."}});
-     let sourceMetadata=null;
+      return response(422,{error:{code:"RUNWAY_WORKFLOW_FRAME_ASSET_INVALID",message:"The first frame must be a verified private image asset in this exact project."}});
+     const happyWanDirect=directRunway&&["happywan","happywan_prime"].includes(workflowRequest.model);
+if(happyWanDirect&&!await validateDirectRunwayReferenceAssets(service.assets,ownerId,projectId,workflowRequest.input))
+      return response(422,{error:{code:"RUNWAY_WORKFLOW_REFERENCE_ASSET_INVALID",message:"HappyWan references must be verified private assets of the correct media type in this exact project."}});
+     let sourceMetadata=null, happyWanReferenceMetadata=null;
      const metadataSourceAssetId=workflowRequest.input.sourceVideoAssetId||workflowRequest.input.sourceDraftVideoAssetId;
-     if(metadataSourceAssetId){
+     if(happyWanDirect){
+      if(typeof sourceResolver?.resolveHappyWanReferenceMetadata!=="function")return response(503,{error:{code:"VIDEO_SOURCE_METADATA_UNAVAILABLE",message:"HappyWan quotes require server-side private source and reference media probes."}});
+      happyWanReferenceMetadata=await sourceResolver.resolveHappyWanReferenceMetadata({ownerId,projectId,sourceVideoAssetId:metadataSourceAssetId||null,
+       referenceVideoAssetIds:workflowRequest.input.referenceVideoAssetIds||[],referenceAudioAssetIds:workflowRequest.input.referenceAudioAssetIds||[]});
+      sourceMetadata=happyWanReferenceMetadata.sourceMetadata;
+      if(metadataSourceAssetId&&(!sourceMetadata||sourceMetadata.ownerId!==ownerId||sourceMetadata.projectId!==projectId||sourceMetadata.assetId!==metadataSourceAssetId||
+         !String(sourceMetadata.mediaType||"").startsWith("video/")||!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<2||sourceMetadata.durationSeconds>45))
+       return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"HappyWan source video must be a verified project asset between 2 and 45 seconds."}});
+      if(metadataSourceAssetId&&workflowRequest.input.sourceDurationSeconds!==undefined&&(!Number.isFinite(workflowRequest.input.sourceDurationSeconds)||Math.abs(workflowRequest.input.sourceDurationSeconds-sourceMetadata.durationSeconds)>0.05))
+       return response(422,{error:{code:"VIDEO_SOURCE_METADATA_MISMATCH",message:"HappyWan source duration must match the server-probed private asset metadata."}});
+      if(workflowRequest.input.referenceVideoSeconds!==undefined&&Math.abs(workflowRequest.input.referenceVideoSeconds-happyWanReferenceMetadata.referenceVideoSeconds)>0.05)
+       return response(422,{error:{code:"VIDEO_REFERENCE_METADATA_MISMATCH",message:"HappyWan reference video duration must match server-probed asset metadata."}});
+      if(workflowRequest.input.referenceAudioSeconds!==undefined&&Math.abs(workflowRequest.input.referenceAudioSeconds-happyWanReferenceMetadata.referenceAudioSeconds)>0.05)
+       return response(422,{error:{code:"VIDEO_REFERENCE_METADATA_MISMATCH",message:"HappyWan reference audio duration must match server-probed asset metadata."}});
+      workflowRequest=enrichHappyWanWorkflowRequest(workflowRequest,happyWanReferenceMetadata);
+     }else if(metadataSourceAssetId){
       if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"VIDEO_SOURCE_METADATA_UNAVAILABLE",message:"Video source quotes require a server-side private source metadata probe."}});
       sourceMetadata=await sourceResolver.resolveMetadata({ownerId,projectId,assetId:metadataSourceAssetId});
       if(!sourceMetadata||sourceMetadata.ownerId!==ownerId||sourceMetadata.projectId!==projectId||sourceMetadata.assetId!==metadataSourceAssetId||
-         !String(sourceMetadata.mediaType||"").startsWith("video/")||!Number.isFinite(sourceMetadata.durationSeconds)||
-         sourceMetadata.durationSeconds<2||sourceMetadata.durationSeconds>30){
+         !String(sourceMetadata.mediaType||"").startsWith("video/")||!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<2||sourceMetadata.durationSeconds>30)
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"The source video must be a verified project asset between 2 and 30 seconds."}});
-      }
-      if(!directRunway&&Math.ceil(sourceMetadata.durationSeconds)!==workflowRequest.input.durationSeconds){
+      if(!directRunway&&Math.ceil(sourceMetadata.durationSeconds)!==workflowRequest.input.durationSeconds)
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_MISMATCH",message:"Video-to-video duration must match the server-probed source duration rounded up to whole seconds."}});
-      }
-      if(workflowRequest.model==="seedance2_5"&&(!Number.isSafeInteger(sourceMetadata.width)||!Number.isSafeInteger(sourceMetadata.height)||Math.min(sourceMetadata.width,sourceMetadata.height)<480)){
+      if(workflowRequest.model==="seedance2_5"&&(!Number.isSafeInteger(sourceMetadata.width)||!Number.isSafeInteger(sourceMetadata.height)||Math.min(sourceMetadata.width,sourceMetadata.height)<480))
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"Seedance 2.5 source video must be at least 480p."}});
-      }
       if(workflowRequest.model==="gemini_omni_flash_1.2"){
-       const mode=workflowRequest.input.mode||"reference";
-       const maxSourceSeconds=mode==="extend"?30:10;
-       if(!["reference","extend","edit"].includes(mode)||!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<=0||
-          sourceMetadata.durationSeconds>maxSourceSeconds||mode==="edit"&&sourceMetadata.durationSeconds>=10){
+       const mode=workflowRequest.input.mode||"reference"; const maxSourceSeconds=mode==="extend"?30:10;
+       if(!["reference","extend","edit"].includes(mode)||!Number.isFinite(sourceMetadata.durationSeconds)||sourceMetadata.durationSeconds<=0||sourceMetadata.durationSeconds>maxSourceSeconds||mode==="edit"&&sourceMetadata.durationSeconds>=10)
         return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"Gemini Omni 1.2 reference sources must be at most 10 seconds, edit sources must be under 10 seconds, and extend sources must be at most 30 seconds."}});
-       }
       }
       if(["kling_4","kling_4_flash"].includes(workflowRequest.model)){
-       const aspect=sourceMetadata.width/sourceMetadata.height;
-       const maxSourceSeconds=workflowRequest.model==="kling_4_flash"?21:30;
-       if(sourceMetadata.durationSeconds<3||sourceMetadata.durationSeconds>maxSourceSeconds||
-          !Number.isSafeInteger(sourceMetadata.width)||!Number.isSafeInteger(sourceMetadata.height)||Math.min(sourceMetadata.width,sourceMetadata.height)<700||
-          !Number.isFinite(sourceMetadata.frameRate)||sourceMetadata.frameRate<24||sourceMetadata.frameRate>60||
-          aspect<0.4||aspect>2.5){
+       const aspect=sourceMetadata.width/sourceMetadata.height; const maxSourceSeconds=workflowRequest.model==="kling_4_flash"?21:30;
+       if(sourceMetadata.durationSeconds<3||sourceMetadata.durationSeconds>maxSourceSeconds||!Number.isSafeInteger(sourceMetadata.width)||!Number.isSafeInteger(sourceMetadata.height)||Math.min(sourceMetadata.width,sourceMetadata.height)<700||
+          !Number.isFinite(sourceMetadata.frameRate)||sourceMetadata.frameRate<24||sourceMetadata.frameRate>60||aspect<0.4||aspect>2.5)
         return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"Kling source video must meet its model-specific duration, 700px, 24–60 fps and aspect-ratio requirements."}});
-       }
       }
      }
      let estimate;
-     if(directRunway){
+     if(happyWanDirect){
       const input=workflowRequest.input;
-      const priced=estimateVideoGenerationCost({
-       provider:"runway",model:workflowRequest.model,operation:workflowRequest.operation,
-       durationSeconds:workflowRequest.operation==="video-to-video"&&(
-        workflowRequest.model==="kling_4"||workflowRequest.model==="aleph2"||
-        ["seedance2_5","gemini_omni_flash_1.2"].includes(workflowRequest.model)&&input.mode==="edit"
-       )?Math.ceil(sourceMetadata.durationSeconds):input.durationSeconds,outputFormat:"mp4",resolution:input.resolution,
-       audio:input.audio,inputVideoSeconds:sourceMetadata?.durationSeconds||0,
-       hasStartFrame:Boolean(input.startFrameAssetId),
-       inputType:input.sourceVideoAssetId||input.sourceDraftVideoAssetId?"video":input.startFrameAssetId?"image":"text"
-      });
+      const mode=input.mode||"reference";
+      const durationSeconds=workflowRequest.operation==="video-to-video"&&mode==="edit"?sourceMetadata.durationSeconds:input.durationSeconds;
+      const priced=estimateRunwayVideoCredits({model:workflowRequest.model,durationSeconds,resolution:input.resolution||"720p",audio:input.audio,
+       inputVideoSeconds:sourceMetadata?.durationSeconds||0,referenceVideoSeconds:happyWanReferenceMetadata?.referenceVideoSeconds||0,
+       referenceImageCount:(input.referenceAssetIds||[]).length,referenceAudioCount:(input.referenceAudioAssetIds||[]).length,
+       referenceAudioSeconds:happyWanReferenceMetadata?.referenceAudioSeconds||0,
+       inputType:input.sourceVideoAssetId?"video":input.startFrameAssetId?"image":"text",pricingDate:new Date().toISOString().slice(0,10)});
+      const reservedCredits=Math.ceil(priced.estimatedCredits);
+      estimate={provider:"runway",model:workflowRequest.model,estimatedCredits:reservedCredits,estimatedUsd:Number((reservedCredits*0.01).toFixed(6)),
+       currency:"USD",billable:false,pricingSource:priced.pricingSource||"runway_happywan_published_rate_card",pricingUrl:"https://dev.runway.com/learn/happywan-api"};
+     }else if(directRunway){
+      const input=workflowRequest.input;
+      const priced=estimateVideoGenerationCost({provider:"runway",model:workflowRequest.model,operation:workflowRequest.operation,
+       durationSeconds:workflowRequest.operation==="video-to-video"&&(workflowRequest.model==="kling_4"||workflowRequest.model==="aleph2"||
+        ["seedance2_5","gemini_omni_flash_1.2"].includes(workflowRequest.model)&&input.mode==="edit")?Math.ceil(sourceMetadata.durationSeconds):input.durationSeconds,
+       outputFormat:"mp4",resolution:input.resolution,audio:input.audio,inputVideoSeconds:sourceMetadata?.durationSeconds||0,
+       hasStartFrame:Boolean(input.startFrameAssetId),inputType:input.sourceVideoAssetId||input.sourceDraftVideoAssetId?"video":input.startFrameAssetId?"image":"text"});
       estimate={provider:"runway",model:workflowRequest.model,estimatedCredits:Math.ceil(priced.credits),
        estimatedUsd:Number((Math.ceil(priced.credits)*0.01).toFixed(6)),currency:priced.currency,billable:false,
        pricingSource:"runway_direct_model_list_price",pricingUrl:"https://docs.dev.runwayml.com/guides/pricing/"};
@@ -455,13 +503,9 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       const prepared=await quoteAdapter.prepareInput(workflowRequest.input,{job:{owner_id:ownerId,project_id:projectId},sourceMetadata});
       estimate=await quoteAdapter.preflight(prepared,{sourceMetadata});
      }
-     if(!estimate||estimate.billable!==false||estimate.currency!=="USD"||
-        !Number.isFinite(estimate.estimatedUsd)||estimate.estimatedUsd<=0||
-        !Number.isSafeInteger(estimate.estimatedCredits)||estimate.estimatedCredits<=0||
-        typeof estimate.model!=="string"||!estimate.model.trim()||
-        typeof estimate.provider!=="string"||!estimate.provider.trim()){
-      return response(503,{error:{code:"VIDEO_WORKFLOW_QUOTE_INVALID",message:"The provider dry-run did not return a verifiable non-billable quote."}});
-     }
+     if(!estimate||estimate.billable!==false||estimate.currency!=="USD"||!Number.isFinite(estimate.estimatedUsd)||estimate.estimatedUsd<=0||
+        !Number.isSafeInteger(estimate.estimatedCredits)||estimate.estimatedCredits<=0||typeof estimate.model!=="string"||!estimate.model.trim()||
+        typeof estimate.provider!=="string"||!estimate.provider.trim())return response(503,{error:{code:"VIDEO_WORKFLOW_QUOTE_INVALID",message:"The provider dry-run did not return a verifiable non-billable quote."}});
      const quoteId=randomUUID();
      const expiresAt=new Date(Date.now()+5*60*1000).toISOString();
      const quoteRecord=await request("rpc/record_video_workflow_quote",{method:"POST",body:{
@@ -508,7 +552,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     if(!approvalNote||approvalNote.length>1000)return response(400,{error:{code:"VIDEO_WORKFLOW_APPROVAL_NOTE_INVALID",message:"Approval note must contain 1 to 1,000 characters."}});
     try{
      const approvalNode=await prepareSeedanceDraftEnhancementNode(body.node,ownerId,projectId);
-     const workflowRequest=createVideoWorkflowCloudRequest({node:approvalNode,values:body.values||{},projectId,requestId});
+     let workflowRequest=createVideoWorkflowCloudRequest({node:approvalNode,values:body.values||{},projectId,requestId});
      if(workflowRequest.provider==="runway"&&isDisabledDirectRunwayWorkflowModel(workflowRequest.model))return response(422,{error:{code:"VIDEO_WORKFLOW_MODEL_DISABLED",message:"This model is not approved for governed cloud execution. No budget reservation or provider task was created."}});
      const isLuma=workflowRequest.provider==="luma";
      const directRunway=workflowRequest.provider==="runway"&&DIRECT_RUNWAY_WORKFLOW_MODELS.has(workflowRequest.model);
@@ -524,28 +568,60 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       return response(422,{error:{code:"RUNWAY_WORKFLOW_FRAME_ASSET_INVALID",message:"The first frame must remain a verified private image asset in this exact project."}});
      if(isLuma&&!await validateLumaFrameAssets(ownerId,projectId,workflowRequest.input))
       return response(422,{error:{code:"LUMA_WORKFLOW_FRAME_ASSET_INVALID",message:"Luma frame inputs must remain verified private image assets in this exact project."}});
+     const happyWanDirect=directRunway&&["happywan","happywan_prime"].includes(workflowRequest.model);
+     let happyWanQuote=null;
+     if(happyWanDirect){
+      const quoteRows=await request("video_workflow_quotes?select=id,owner_id,project_id,request_id,request_hash,provider,model,operation,routed_provider,routed_model,estimated_credits,estimated_amount,currency,config_id,pricing_source,state,expires_at&id=eq."+encodeURIComponent(quoteId)+"&owner_id=eq."+encodeURIComponent(ownerId)+"&project_id=eq."+encodeURIComponent(projectId)+"&limit=1");
+      happyWanQuote=Array.isArray(quoteRows)?quoteRows[0]:null;
+      if(!happyWanQuote||happyWanQuote.id!==quoteId||happyWanQuote.owner_id!==ownerId||happyWanQuote.project_id!==projectId||happyWanQuote.request_id!==requestId||
+         happyWanQuote.provider!=="runway"||happyWanQuote.model!==workflowRequest.model||happyWanQuote.operation!==workflowRequest.operation||
+         happyWanQuote.currency!=="USD"||happyWanQuote.config_id!==configId||happyWanQuote.pricing_source!=="runway_happywan_published_rate_card"||
+         !["quoted","consumed"].includes(String(happyWanQuote.state||""))||happyWanQuote.state==="quoted"&&Date.parse(happyWanQuote.expires_at)<=Date.now())
+       return response(409,{error:{code:"VIDEO_WORKFLOW_QUOTE_MISMATCH",message:"The HappyWan quote is missing, expired or does not match this project and model. Request a fresh quote."}});
+     }
+     if(happyWanDirect&&!await validateDirectRunwayReferenceAssets(service.assets,ownerId,projectId,workflowRequest.input))
+      return response(422,{error:{code:"RUNWAY_WORKFLOW_REFERENCE_ASSET_INVALID",message:"HappyWan references must remain verified private assets in this exact project."}});
      const approvalMetadataSourceId=workflowRequest.input.sourceVideoAssetId||workflowRequest.input.sourceDraftVideoAssetId;
-     if(approvalMetadataSourceId){
+     if(happyWanDirect){
+      if(typeof sourceResolver?.resolveHappyWanReferenceMetadata!=="function")return response(503,{error:{code:"VIDEO_SOURCE_METADATA_UNAVAILABLE",message:"HappyWan approval requires private source and reference media probes."}});
+      const metadata=await sourceResolver.resolveHappyWanReferenceMetadata({ownerId,projectId,sourceVideoAssetId:approvalMetadataSourceId||null,
+       referenceVideoAssetIds:workflowRequest.input.referenceVideoAssetIds||[],referenceAudioAssetIds:workflowRequest.input.referenceAudioAssetIds||[]});
+      if(approvalMetadataSourceId&&(!metadata.sourceMetadata||metadata.sourceMetadata.ownerId!==ownerId||metadata.sourceMetadata.projectId!==projectId||
+         metadata.sourceMetadata.assetId!==approvalMetadataSourceId||!Number.isFinite(metadata.sourceMetadata.durationSeconds)||
+         metadata.sourceMetadata.durationSeconds<2||metadata.sourceMetadata.durationSeconds>45||
+         workflowRequest.input.sourceDurationSeconds!==undefined&&(!Number.isFinite(workflowRequest.input.sourceDurationSeconds)||Math.abs(workflowRequest.input.sourceDurationSeconds-metadata.sourceMetadata.durationSeconds)>0.05)))
+       return response(422,{error:{code:"VIDEO_SOURCE_METADATA_MISMATCH",message:"HappyWan source duration must still match the server-probed private asset metadata."}});
+      if(workflowRequest.input.referenceVideoSeconds!==undefined&&Math.abs(workflowRequest.input.referenceVideoSeconds-metadata.referenceVideoSeconds)>0.05||
+         workflowRequest.input.referenceAudioSeconds!==undefined&&Math.abs(workflowRequest.input.referenceAudioSeconds-metadata.referenceAudioSeconds)>0.05)
+       return response(422,{error:{code:"VIDEO_REFERENCE_METADATA_MISMATCH",message:"HappyWan reference media duration changed after the quote was created."}});
+      workflowRequest=enrichHappyWanWorkflowRequest(workflowRequest,metadata);
+      const input=workflowRequest.input,mode=input.mode||"reference";
+      const durationSeconds=workflowRequest.operation==="video-to-video"&&mode==="edit"?metadata.sourceMetadata.durationSeconds:input.durationSeconds;
+      const priced=estimateRunwayVideoCredits({model:workflowRequest.model,durationSeconds,resolution:input.resolution||"720p",audio:input.audio,
+       inputVideoSeconds:metadata.sourceMetadata?.durationSeconds||0,referenceVideoSeconds:metadata.referenceVideoSeconds||0,
+       referenceImageCount:(input.referenceAssetIds||[]).length,referenceAudioCount:(input.referenceAudioAssetIds||[]).length,
+       referenceAudioSeconds:metadata.referenceAudioSeconds||0,
+       inputType:input.sourceVideoAssetId?"video":input.startFrameAssetId?"image":"text",pricingDate:new Date().toISOString().slice(0,10)});
+      const expectedCredits=Math.ceil(priced.estimatedCredits),expectedAmount=Number((expectedCredits*0.01).toFixed(6));
+      if(!happyWanQuote||happyWanQuote.request_hash!==workflowRequest.requestHash||happyWanQuote.routed_provider!=="runway"||
+         happyWanQuote.routed_model!==workflowRequest.model||Number(happyWanQuote.estimated_credits)!==expectedCredits||
+         Math.abs(Number(happyWanQuote.estimated_amount)-expectedAmount)>0.000001)
+       return response(409,{error:{code:"VIDEO_WORKFLOW_QUOTE_STALE",message:"HappyWan pricing or probed media metadata changed; create a fresh quote before approval."}});
+     }else if(approvalMetadataSourceId){
       if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"VIDEO_SOURCE_METADATA_UNAVAILABLE",message:"Video source approval requires a private server-side source metadata probe."}});
       const metadata=await sourceResolver.resolveMetadata({ownerId,projectId,assetId:approvalMetadataSourceId});
       if(!metadata||metadata.ownerId!==ownerId||metadata.projectId!==projectId||metadata.assetId!==approvalMetadataSourceId||
-         !String(metadata.mediaType||"").startsWith("video/")||!Number.isFinite(metadata.durationSeconds)||
-         metadata.durationSeconds<2||metadata.durationSeconds>30){
+         !String(metadata.mediaType||"").startsWith("video/")||!Number.isFinite(metadata.durationSeconds)||metadata.durationSeconds<2||metadata.durationSeconds>30)
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"The source video must remain a verified project asset between 2 and 30 seconds."}});
-      }
       if(workflowRequest.model==="gemini_omni_flash_1.2"){
-       const mode=workflowRequest.input.mode||"reference";
-       const maxSourceSeconds=mode==="extend"?30:10;
-       if(!["reference","extend","edit"].includes(mode)||!Number.isFinite(metadata.durationSeconds)||metadata.durationSeconds<=0||
-          metadata.durationSeconds>maxSourceSeconds||mode==="edit"&&metadata.durationSeconds>=10){
+       const mode=workflowRequest.input.mode||"reference";const maxSourceSeconds=mode==="extend"?30:10;
+       if(!["reference","extend","edit"].includes(mode)||metadata.durationSeconds>maxSourceSeconds||mode==="edit"&&metadata.durationSeconds>=10)
         return response(422,{error:{code:"VIDEO_SOURCE_METADATA_INVALID",message:"Gemini Omni 1.2 reference sources must be at most 10 seconds, edit sources must be under 10 seconds, and extend sources must be at most 30 seconds."}});
-       }
       }
-      if(!directRunway&&Math.ceil(metadata.durationSeconds)!==workflowRequest.input.durationSeconds){
+      if(!directRunway&&Math.ceil(metadata.durationSeconds)!==workflowRequest.input.durationSeconds)
        return response(422,{error:{code:"VIDEO_SOURCE_METADATA_MISMATCH",message:"Video-to-video duration must match the current server-probed source duration."}});
-      }
      }
-     const prepared=quoteAdapter?await quoteAdapter.prepareInput(workflowRequest.input,{job:{owner_id:ownerId,project_id:projectId}}):workflowRequest.input;
+          const prepared=quoteAdapter?await quoteAdapter.prepareInput(workflowRequest.input,{job:{owner_id:ownerId,project_id:projectId}}):workflowRequest.input;
      if(!prepared||typeof prepared!=="object"||Array.isArray(prepared))return response(503,{error:{code:"VIDEO_INPUT_ASSET_RESOLUTION_FAILED",message:"Private workflow inputs could not be revalidated for approval."}});
      const input={...workflowRequest.input,workflowQuoteId:quoteId,workflowRequestId:requestId,approvedMaxAmount};
      if(typeof workflowNodeDispatch==="function"&&workflowNodeDispatchEnabled()===true){
@@ -555,7 +631,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
          storedQuote.request_id!==requestId||storedQuote.request_hash!==workflowRequest.requestHash||
          storedQuote.provider!==workflowRequest.provider||storedQuote.model!==workflowRequest.model||
          storedQuote.operation!==workflowRequest.operation||storedQuote.currency!=="USD"||
-         storedQuote.config_id!==configId||storedQuote.pricing_source!=="runway_model_router_dry_run"||
+         storedQuote.config_id!==configId||storedQuote.pricing_source!==(happyWanDirect?"runway_happywan_published_rate_card":"runway_model_router_dry_run")||
          storedQuote.routed_provider!=="runway"||
          typeof storedQuote.routed_model!=="string"||!storedQuote.routed_model.trim()||
          !Number.isSafeInteger(Number(storedQuote.estimated_credits))||Number(storedQuote.estimated_credits)<1||

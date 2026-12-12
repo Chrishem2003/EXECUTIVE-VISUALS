@@ -559,3 +559,118 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
   );
   assert.equal(fetched, false);
 });
+
+test("HappyWan resolves private source, image, video and audio references with 45-second media probes",async()=>{
+ const ids={source:"33333333-3333-4333-8333-333333333333",image:"44444444-4444-4444-8444-444444444444",
+  video:"55555555-5555-4555-8555-555555555555",audio:"66666666-6666-4666-8666-666666666666"};
+ const media={source:"video/mp4",image:"image/png",video:"video/mp4",audio:"audio/mpeg"};
+ const records=Object.fromEntries(Object.entries(ids).map(([key,id])=>[id,{
+  id,ownerId:OWNER,projectId:PROJECT,name:key+"."+({source:"mp4",image:"png",video:"mp4",audio:"mp3"}[key]),
+  mediaType:media[key],size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+id+"/original"
+ }]));
+ const resolver=createRunwaySourceAssetResolver({
+  assets:{
+   async get({assetId}){return records[assetId]||null;},
+   async createSignedUrl({assetId}){const asset=records[assetId];return{asset,url:"https://storage.example.com/storage/v1/object/sign/private/"+assetId+"?token=x"};}
+  },
+  supabaseUrl:"https://storage.example.com",
+  fetchImpl:async url=>{
+   const assetId=new URL(url).pathname.split("/").pop();
+   const asset=records[assetId];
+   return new Response(bytes,{status:200,headers:{"content-type":asset.mediaType,"content-length":String(bytes.length)}});
+  },
+  execFileImpl:(_path,args,_options,callback)=>{
+   if(args.includes("format=duration"))callback(null,JSON.stringify({format:{duration:"20"}}));
+   else callback(null,JSON.stringify({format:{duration:"40"},streams:[{codec_type:"video",width:1920,height:1080,nb_read_frames:"1200",avg_frame_rate:"30/1",r_frame_rate:"30/1"}]}));
+  }
+ });
+ const prepared=await resolver.prepare({provider:"runway",model:"happywan",operation:"video-to-video",projectId:PROJECT,
+  sourceVideoAssetId:ids.source,sourceDurationSeconds:40,mode:"reference",durationSeconds:5,
+  referenceAssetIds:[ids.image],referenceVideoAssetIds:[ids.video],referenceAudioAssetIds:[ids.audio],
+  referenceVideoSeconds:40,referenceAudioSeconds:20},{job:{owner_id:OWNER}});
+ assert.equal(prepared.sourceMetadata.durationSeconds,40);
+ assert.equal(prepared.sourceVideo.mimeType,"video/mp4");
+ assert.equal(prepared.referenceImages.length,1);
+ assert.equal(prepared.referenceVideos[0].durationSeconds,40);
+ assert.equal(prepared.referenceAudio[0].durationSeconds,20);
+ assert.equal(prepared.referenceVideoSeconds,40);
+ assert.equal(prepared.referenceAudioSeconds,20);
+ const quoteMetadata=await resolver.resolveHappyWanReferenceMetadata({ownerId:OWNER,projectId:PROJECT,
+  sourceVideoAssetId:ids.source,referenceVideoAssetIds:[ids.video],referenceAudioAssetIds:[ids.audio]});
+ assert.equal(quoteMetadata.sourceMetadata.durationSeconds,40);
+ assert.equal(quoteMetadata.referenceVideoSeconds,40);
+ assert.equal(quoteMetadata.referenceAudioSeconds,20);
+});
+test("HappyWan image-to-video combines a first frame with typed references in reference mode",async()=>{
+ const imageId="44444444-4444-4444-8444-444444444444";
+ const videoId="55555555-5555-4555-8555-555555555555";
+ const audioId="66666666-6666-4666-8666-666666666666";
+ const records={
+  [imageId]:{id:imageId,ownerId:OWNER,projectId:PROJECT,name:"first.png",mediaType:"image/png",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+imageId+"/original"},
+  [videoId]:{id:videoId,ownerId:OWNER,projectId:PROJECT,name:"motion.mp4",mediaType:"video/mp4",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+videoId+"/original"},
+  [audioId]:{id:audioId,ownerId:OWNER,projectId:PROJECT,name:"voice.mp3",mediaType:"audio/mpeg",size:bytes.length,storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+audioId+"/original"}
+ };
+ const resolver=createRunwaySourceAssetResolver({assets:{
+  async get({assetId}){return records[assetId]||null;},
+  async createSignedUrl({assetId}){const asset=records[assetId];return{asset,url:"https://storage.example.com/storage/v1/object/sign/private/"+assetId+"?token=x"};}
+ },supabaseUrl:"https://storage.example.com",fetchImpl:async url=>{const id=new URL(url).pathname.split("/").pop();return new Response(bytes,{status:200,headers:{"content-type":records[id].mediaType,"content-length":String(bytes.length)}});},
+ execFileImpl:(_path,args,_options,callback)=>args.includes("format=duration")?callback(null,JSON.stringify({format:{duration:"20"}})):callback(null,JSON.stringify({format:{duration:"40"},streams:[{codec_type:"video",width:1920,height:1080,nb_read_frames:"1200",avg_frame_rate:"30/1",r_frame_rate:"30/1"}]}))});
+ const prepared=await resolver.prepare({provider:"runway",model:"happywan",operation:"image-to-video",projectId:PROJECT,
+  startFrameAssetId:imageId,referenceVideoAssetIds:[videoId],referenceAudioAssetIds:[audioId],referenceVideoSeconds:40,referenceAudioSeconds:20},
+  {job:{owner_id:OWNER}});
+ assert.equal(prepared.imageReferenceMode,true);
+ assert.equal(prepared.referenceImages.length,1);
+ assert.equal(prepared.referenceVideos[0].durationSeconds,40);
+ assert.equal(prepared.referenceAudio[0].durationSeconds,20);
+ assert.equal(prepared.firstFrame,undefined);
+});
+test("HappyWan rejects source clips and reference media beyond the 45-second input limits",async()=>{
+ const source=fixture({execFileImpl:(_path,_args,_options,callback)=>callback(null,JSON.stringify({
+  format:{duration:"46"},streams:[{codec_type:"video",width:1920,height:1080,nb_read_frames:"1380",avg_frame_rate:"30/1",r_frame_rate:"30/1"}]
+ }))});
+ await assert.rejects(()=>source.resolver.resolveMetadata({ownerId:OWNER,projectId:PROJECT,assetId:ASSET,maxDurationSeconds:45}),
+  error=>error.code==="VIDEO_INPUT_ASSET_PROBE_INVALID");
+});
+
+
+test("HappyWan rejects non-numeric and stale quoted source/reference duration evidence",async()=>{
+ const ids={
+  source:"33333333-3333-4333-8333-333333333333",
+  video:"55555555-5555-4555-8555-555555555555",
+  audio:"66666666-6666-4666-8666-666666666666"
+ };
+ const records=Object.fromEntries(Object.entries(ids).map(([key,id])=>[id,{
+  id,ownerId:OWNER,projectId:PROJECT,name:key+"."+({source:"mp4",video:"mp4",audio:"mp3"}[key]),
+  mediaType:key==="audio"?"audio/mpeg":"video/mp4",size:bytes.length,
+  storageBucket:"executive-visuals-media",objectPath:PROJECT+"/"+id+"/original"
+ }]));
+ const cases=[
+  ["sourceDurationSeconds",undefined],
+  ["sourceDurationSeconds","not-a-number"],
+  ["sourceDurationSeconds",39.8],
+  ["referenceVideoSeconds",undefined],
+  ["referenceVideoSeconds","not-a-number"],
+  ["referenceVideoSeconds",39.8],
+  ["referenceAudioSeconds",undefined],
+  ["referenceAudioSeconds","not-a-number"],
+  ["referenceAudioSeconds",19.8]
+ ];
+ for(const [field,value] of cases){
+  const resolver=createRunwaySourceAssetResolver({assets:{
+   async get({assetId}){return records[assetId]||null;},
+   async createSignedUrl({assetId}){const asset=records[assetId];return{asset,url:"https://storage.example.com/storage/v1/object/sign/private/"+assetId+"?token=x"};}
+  },supabaseUrl:"https://storage.example.com",
+  fetchImpl:async url=>{const id=new URL(url).pathname.split("/").pop();return new Response(bytes,{status:200,headers:{
+   "content-type":records[id].mediaType,"content-length":String(bytes.length)
+  }});},
+  execFileImpl:(_path,args,_options,callback)=>args.includes("format=duration")
+   ?callback(null,JSON.stringify({format:{duration:"20"}}))
+   :callback(null,JSON.stringify({format:{duration:"40"},streams:[{codec_type:"video",width:1920,height:1080,nb_read_frames:"1200",avg_frame_rate:"30/1",r_frame_rate:"30/1"}]}))
+  });
+  await assert.rejects(()=>resolver.prepare({provider:"runway",model:"happywan",operation:"video-to-video",projectId:PROJECT,
+   sourceVideoAssetId:ids.source,sourceDurationSeconds:40,mode:"reference",durationSeconds:5,
+   referenceVideoAssetIds:[ids.video],referenceAudioAssetIds:[ids.audio],
+   referenceVideoSeconds:40,referenceAudioSeconds:20,[field]:value
+  },{job:{owner_id:OWNER}}),error=>error.code==="VIDEO_INPUT_ASSET_PROBE_INVALID");
+ }
+});

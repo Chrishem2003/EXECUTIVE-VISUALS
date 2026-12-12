@@ -18,7 +18,7 @@ import { assessDeliveryEvidence } from "../core/delivery-evidence";
 import { analyzeCreativeTraceability, readCreativeTrace } from "../core/creative-traceability";
 import { appendCreativeDecision, readCreativeDecisionHistory } from "../core/creative-decision-ledger";
 import { compareTimelineVariants, createTimelineVariant, type TimelineVariantComparison } from "../core/timeline-variants";
-import { addClip, addMarker, addTrack, createGeneratedVideoClip, createTimeline, evaluateSpeedCurve, integrateSpeedCurve, moveClip, moveTrack, moveSpeedKeyframe, removeClip, removeTrack, normalizeAudioMasteringSettings, rational, splitClip, toOpenTimelineIo, trimClip, validateTimeline, type EditorialTimeline, type TimelineTrack, type SpeedKeyframe } from "../core/timeline";
+import { addClip, addMarker, addTrack, createGeneratedVideoClip, createWorkflowVideoExtensionClips, createTimeline, evaluateSpeedCurve, integrateSpeedCurve, moveClip, moveTrack, moveSpeedKeyframe, removeClip, removeTrack, normalizeAudioMasteringSettings, rational, splitClip, toOpenTimelineIo, trimClip, validateTimeline, type EditorialTimeline, type TimelineTrack, type SpeedKeyframe } from "../core/timeline";
 import { clampTimelineFrame, frameToTimelineSeconds, getTimelinePlaybackFrame, timelineDurationSeconds, selectTimelinePreviewAsset, isTimelinePreviewUrlFresh, shouldRetryTimelinePreviewUrl, shouldFallbackToTimelineSourcePreview, timelineClipPreviewFilter, timelineClipPreviewEffectValues, directionalVideoTransitionPreviewStyle } from "../core/timeline-playback";
 import { TimelineRecoveryStore, assessTimelineRecovery, checksumTimeline, requestPersistentBrowserStorage, timelineRecoveryKey, type TimelineRecoveryDraft } from "../core/timeline-recovery";
 import { createTimelineHistory, createTimelineHistoryOperation, applyTimelineHistoryOperation, recordTimelineHistory, redoTimelineHistory, undoTimelineHistory, type TimelineHistory } from "../core/timeline-history-operations";
@@ -876,7 +876,7 @@ export async function createCloudTimelineFromDocument(projectId:string,timeline:
  await loadVariantComparison();paint();
 }
 
-export async function addWorkflowVideoToCloudTimeline(input:{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string}){
+export async function addWorkflowVideoToCloudTimeline(input:{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string;mode?:string;sourceVideoAssetId?:string;sourceDurationSeconds?:number}){
  const projectId=String(input.projectId||"").trim(),cloudAssetId=String(input.cloudAssetId||"").trim();
  if(!projectId||!cloudAssetId)throw new Error("A saved cloud project and generated cloud asset are required.");
  const durationSeconds=Number(input.durationSeconds);
@@ -897,6 +897,22 @@ export async function addWorkflowVideoToCloudTimeline(input:{projectId:string;cl
   state.cloudTimelines=[saved.timeline,...state.cloudTimelines.filter(item=>item.id!==saved.timeline.id)];
  }
  if(timeline.projectId!==projectId)throw new Error("The open timeline belongs to a different cloud project.");
+ const extensionMode=input.mode==="extend";
+ let sourceAsset:Asset|undefined,sourceDurationSeconds=0;
+ if(extensionMode){
+  const sourceVideoAssetId=String(input.sourceVideoAssetId||"").trim();
+  if(!sourceVideoAssetId||sourceVideoAssetId===cloudAssetId)throw new Error("HappyWan extension handoff requires the original private source-video asset.");
+  sourceAsset=state.assets.find(item=>item.id===sourceVideoAssetId);
+  if(!sourceAsset||sourceAsset.projectId!==projectId||!sourceAsset.mediaType.toLowerCase().startsWith("video/"))throw new Error("The original HappyWan source video is not available in this project's private asset library.");
+  const metadata=sourceAsset.metadata||{};
+  const probe=metadata.probe&&typeof metadata.probe==="object"?metadata.probe as Record<string,unknown>:{};
+  const media=metadata.media&&typeof metadata.media==="object"?metadata.media as Record<string,unknown>:{};
+  const probed=Number(metadata.durationSeconds??probe.durationSeconds??media.durationSeconds??input.sourceDurationSeconds);
+  if(!Number.isFinite(probed)||probed<2||probed>45)throw new Error("HappyWan extension requires verified 2–45 second source duration metadata.");
+  if(Number.isFinite(Number(input.sourceDurationSeconds))&&Math.abs(probed-Number(input.sourceDurationSeconds))>0.05)throw new Error("The source-video duration changed after the workflow was approved. Refresh the workflow and create a new quote.");
+  sourceDurationSeconds=probed;
+  if(sourceDurationSeconds+durationSeconds>90)throw new Error("The original source plus HappyWan extension exceeds the 90-second combined limit.");
+ }
  const existing=timeline.tracks.flatMap(track=>track.clips.map(clip=>({trackId:track.id,clip}))).find(item=>item.clip.assetId===cloudAssetId);
  if(existing){state.selectedTrack=existing.trackId;state.selectedClipId=existing.clip.id;state.message="This generated video is already on the open timeline.";paint();return {timelineId:timeline.id,clipId:existing.clip.id,alreadyPresent:true};}
  let videoTrack=timeline.tracks.find(track=>track.kind==="video"&&!track.locked);
@@ -908,6 +924,22 @@ export async function addWorkflowVideoToCloudTimeline(input:{projectId:string;cl
  const endFrame=timeline.tracks.flatMap(track=>track.clips).reduce((end,clip)=>Math.max(end,
   Math.round(clip.timelineStart.value/clip.timelineStart.rate*fps)+Math.round(clip.duration.value/clip.duration.rate*fps)),0);
  const clipId=crypto.randomUUID();
+ if(extensionMode&&sourceAsset){
+  const pair=createWorkflowVideoExtensionClips({
+   sourceClipId:crypto.randomUUID(),sourceAssetId:sourceAsset.id,sourceName:sourceAsset.name,sourceDurationSeconds,
+   extensionClipId:clipId,extensionAssetId:asset.id,extensionName:asset.name,extensionDurationSeconds:durationSeconds,
+   frameRate:timeline.frameRate,startFrame:endFrame,
+   metadata:{workflowRunId:String(input.workflowRunId||""),provider:String(input.provider||"runway"),model:String(input.model||"happywan"),cloudAssetId,sourceVideoAssetId:sourceAsset.id}
+  });
+  const previous=state.timeline?structuredClone(state.timeline):null,previousHistory=state.timelineHistory;
+  recordUndo();
+  try{
+   state.timeline=addClip(addClip(timeline,videoTrack.id,pair.sourceClip),videoTrack.id,pair.extensionClip);commitUndo("Add HappyWan extension sequence");
+   state.selectedTrack=videoTrack.id;state.selectedClipId=clipId;await persist();
+   state.message="HappyWan extension inserted as a contiguous source + generated segment sequence. The original source asset remains unchanged; load Preview to review the combined timeline.";
+   paint();return {timelineId:timeline.id,clipId,sourceClipId:pair.sourceClip.id,alreadyPresent:false};
+  }catch(error){if(previous)state.timeline=previous;state.timelineHistory=previousHistory;cancelPendingTimelineEdit();throw error;}
+ }
  const clip=createGeneratedVideoClip({
   id:clipId,assetId:asset.id,name:asset.name,durationSeconds,frameRate:timeline.frameRate,startFrame:endFrame,
   metadata:{workflowRunId:String(input.workflowRunId||""),provider:String(input.provider||"runway"),model:String(input.model||"model-router"),cloudAssetId,cloudSha256:String(asset.sha256||"")}
@@ -2041,7 +2073,7 @@ window.addEventListener("beforeunload",()=>releaseTimelinePreview());
 window.addEventListener("ev:assets-updated",()=>{releaseTimelinePreview();void refresh().then(paint).catch(error=>{state.message=error.message;paint();});});
 
 window.addEventListener("ev:workflow-video-ready",event=>{
- const detail=(event as CustomEvent<{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string}>).detail;
+ const detail=(event as CustomEvent<{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string;mode?:string;sourceVideoAssetId?:string;sourceDurationSeconds?:number}>).detail;
  if(!detail)return;
  void addWorkflowVideoToCloudTimeline(detail).catch(error=>{
   state.message=error instanceof Error?error.message:"Generated video could not be added to the cloud timeline.";

@@ -460,7 +460,7 @@ test("HappyWan and HappyWan Prime expose exact native-audio text-to-video profil
   assert.equal(model.minDurationSeconds,2);
   assert.equal(model.maxDurationSeconds,45);
   assert.deepEqual(model.resolutions,["provider_default","480p","720p","1080p"]);
-  assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+  assert.deepEqual(model.inputModes,["text-to-video","image-to-video","video-to-video"]);
   assert.deepEqual(model.audioModes,["generated","none","reference"]);
   assert.equal(model.referenceVideos,true);
   assert.equal(model.referenceAudio,true);
@@ -468,7 +468,7 @@ test("HappyWan and HappyWan Prime expose exact native-audio text-to-video profil
   assert.equal(model.maxReferenceVideos,10);
   assert.equal(model.maxReferenceAudio,10);
   const caps=getRunwayVideoCapabilities(id);
-  assert.equal(caps.videoToVideo,false,"video-to-video remains outside this text/image adapter batch");
+  assert.equal(caps.videoToVideo,true,"HappyWan video-to-video is implemented by the durable adapter");
   assert.equal(caps.referenceImages,true);
   assert.equal(caps.referenceVideos,true);
   assert.equal(caps.referenceAudio,true);
@@ -482,8 +482,8 @@ test("HappyWan text-to-video maps exact resolution ratios, native audio and type
  const payload=buildRunwayVideoPayload({
   model:"happywan",prompt:"A lighthouse at dusk",durationSeconds:45,aspectRatio:"16:9",resolution:"1080p",audio:false,
   references:[{uri:"https://assets.example.test/character.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4"}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3"}]
+  referenceVideos:[{type:"video",uri:"runway://uploads/previous-shot.mp4",durationSeconds:8}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/ambience.mp3",durationSeconds:6}]
  });
  assert.deepEqual(payload,{
   model:"happywan",ratio:"1920:1080",promptText:"A lighthouse at dusk",duration:45,audio:false,
@@ -510,8 +510,8 @@ test("HappyWan image-to-video supports first frames, image references and mixed 
  const refs=buildRunwayImageToVideoPayload({
   model:"happywan_prime",prompt:"Use the references for the character and sound",promptImage:[
    {uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}
-  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/voice.mp3"}],audio:true,
+  ],referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:8}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/voice.mp3",durationSeconds:6}],audio:true,
   durationSeconds:10,aspectRatio:"21:9",resolution:"1080p"
  });
  assert.deepEqual(refs.promptImage,[{uri:"https://assets.example.test/character.png"},{uri:"runway://uploads/product.png"}]);
@@ -562,8 +562,8 @@ test("Runway text-to-video submission forwards HappyWan typed multimodal referen
  };
  await submitRunwayVideoTask({model:"happywan_prime",prompt:"A cinematic product launch",durationSeconds:5,aspectRatio:"16:9",resolution:"720p",
   audio:true,references:[{uri:"https://assets.example.test/product.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
-  referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3"}],fetchImpl});
+  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:6}],
+  referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3",durationSeconds:4}],fetchImpl});
  assert.equal(calls[0].url,"https://api.dev.runwayml.com/v1/text_to_video");
  assert.deepEqual(calls[0].body,{model:"happywan_prime",ratio:"1280:720",promptText:"A cinematic product launch",duration:5,audio:true,
   references:[{uri:"https://assets.example.test/product.png"}],
@@ -577,10 +577,93 @@ test("HappyWan accepts bounded media data URIs and rejects wrong media types",()
  const video="data:video/mp4;base64,"+"A".repeat(32);
  const audio="data:audio/mpeg;base64,"+"A".repeat(32);
  const payload=buildRunwayVideoPayload({model:"happywan",prompt:"Use the supplied media",references:[{uri:image}],
-  referenceVideos:[{type:"video",uri:video}],referenceAudio:[{type:"audio",uri:audio}]});
+  referenceVideos:[{type:"video",uri:video,durationSeconds:6}],referenceAudio:[{type:"audio",uri:audio,durationSeconds:4}]});
  assert.equal(payload.references[0].uri,image);
  assert.equal(payload.referenceVideos[0].uri,video);
  assert.equal(payload.referenceAudio[0].uri,audio);
  assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"Wrong type",referenceVideos:[{type:"video",uri:audio}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
  assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"Wrong type",referenceAudio:[{type:"audio",uri:video}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+
+test("HappyWan video-to-video reference mode uses source video, output duration, ratios and typed references",()=>{
+ const body=buildRunwayVideoToVideoPayload({model:"happywan",videoUri:"runway://ephemeral/source.mp4",
+  prompt:"Use the source as motion context",mode:"reference",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p",
+  sourceDurationSeconds:8,audio:false,references:[{uri:"runway://ephemeral/style.png"}],
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/guide.mp4",durationSeconds:10}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/voice.mp3",durationSeconds:5}]});
+ assert.deepEqual(body,{model:"happywan",promptVideo:"runway://ephemeral/source.mp4",promptText:"Use the source as motion context",
+  mode:"reference",duration:5,ratio:"1920:1080",audio:false,
+  references:[{uri:"runway://ephemeral/style.png"}],
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/guide.mp4"}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/voice.mp3"}]});
+});
+test("HappyWan video edit omits duration and uses auto resolution while allowing image/audio references",()=>{
+ const body=buildRunwayVideoToVideoPayload({model:"happywan_prime",videoUri:"runway://ephemeral/source.mp4",
+  prompt:"Change the weather to a light snowfall",mode:"edit",resolution:"720p",sourceDurationSeconds:8,
+  references:[{uri:"runway://ephemeral/snow.png"}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/sound.mp3",durationSeconds:4}]});
+ assert.equal(body.mode,"edit");
+ assert.equal(body.ratio,"auto_720p");
+ assert.equal(Object.hasOwn(body,"duration"),false);
+ assert.deepEqual(body.references,[{uri:"runway://ephemeral/snow.png"}]);
+ assert.deepEqual(body.referenceAudio,[{type:"audio",uri:"runway://ephemeral/sound.mp3"}]);
+ assert.equal(Object.hasOwn(body,"referenceVideos"),false);
+});
+test("HappyWan video extend uses only source clip and requested new duration",()=>{
+ const body=buildRunwayVideoToVideoPayload({model:"happywan",videoUri:"runway://ephemeral/source.mp4",
+  prompt:"Continue the camera move through the doorway",mode:"extend",durationSeconds:20,
+  resolution:"480p",sourceDurationSeconds:8});
+ assert.deepEqual(body,{model:"happywan",promptVideo:"runway://ephemeral/source.mp4",
+  promptText:"Continue the camera move through the doorway",mode:"extend",duration:20,ratio:"auto_480p"});
+});
+test("HappyWan video-to-video rejects unsupported references, missing duration metadata and invalid modes",()=>{
+ const base={model:"happywan",videoUri:"runway://ephemeral/source.mp4",prompt:"Edit the clip",sourceDurationSeconds:8};
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"edit",durationSeconds:5}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"extend",durationSeconds:5,references:[{uri:"runway://ephemeral/i.png"}]}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"extend"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"reference",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4"}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"edit",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4",durationSeconds:5}]}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"other"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({model:"happywan",videoUri:"runway://ephemeral/source.mp4",prompt:"Edit"}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoToVideoPayload({...base,mode:"reference",referenceVideos:[{type:"video",uri:"runway://ephemeral/v.mp4",durationSeconds:30},{type:"video",uri:"runway://ephemeral/v2.mp4",durationSeconds:20}]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+
+test("HappyWan and HappyWan Prime advertise both first- and last-frame keyframes",()=>{
+ for(const model of ["happywan","happywan_prime"]){
+  const caps=getRunwayVideoCapabilities(model);
+  assert.equal(caps.startFrame,true);
+  assert.equal(caps.endFrame,true);
+  assert.equal(caps.videoToVideo,true);
+  assert.equal(caps.referenceImages,true);
+  assert.equal(caps.referenceVideos,true);
+  assert.equal(caps.referenceAudio,true);
+ }
+});
+
+test("HappyWan text and image reference modes require probed durations and enforce combined media limits",()=>{
+ const base={model:"happywan",prompt:"Use the supplied references",durationSeconds:10,
+  references:[{uri:"runway://ephemeral/style.png"}]};
+ assert.throws(()=>buildRunwayVideoPayload({...base,referenceVideos:[{type:"video",uri:"runway://ephemeral/motion.mp4"}]}),
+  e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({...base,referenceAudio:[{type:"audio",uri:"runway://ephemeral/voice.mp3"}]}),
+  e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({...base,referenceVideos:[
+  {type:"video",uri:"runway://ephemeral/a.mp4",durationSeconds:30},
+  {type:"video",uri:"runway://ephemeral/b.mp4",durationSeconds:20}
+ ]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({...base,referenceAudio:[
+  {type:"audio",uri:"runway://ephemeral/a.mp3",durationSeconds:30},
+  {type:"audio",uri:"runway://ephemeral/b.mp3",durationSeconds:20}
+ ]}),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayVideoPayload({...base,durationSeconds:45,
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/a.mp4",durationSeconds:46}]}),
+  e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ assert.throws(()=>buildRunwayImageToVideoPayload({model:"happywan",prompt:"Animate these references",
+  promptImage:[{uri:"runway://ephemeral/style.png"}],durationSeconds:10,
+  referenceVideos:[{type:"video",uri:"runway://ephemeral/motion.mp4"}]}),
+  e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+ const valid=buildRunwayVideoPayload({...base,referenceVideos:[{type:"video",uri:"runway://ephemeral/motion.mp4",durationSeconds:20}],
+  referenceAudio:[{type:"audio",uri:"runway://ephemeral/voice.mp3",durationSeconds:45}]});
+ assert.deepEqual(valid.referenceVideos,[{type:"video",uri:"runway://ephemeral/motion.mp4"}]);
+ assert.deepEqual(valid.referenceAudio,[{type:"audio",uri:"runway://ephemeral/voice.mp3"}]);
 });

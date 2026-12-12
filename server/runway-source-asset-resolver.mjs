@@ -11,6 +11,12 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/mp4", "audio/wav", "audio/wave", "audio/x-wav", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac"]);
 const SEEDANCE_AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/wav", "audio/wave", "audio/x-wav", "audio/aac", "audio/x-aac", "audio/flac", "audio/x-flac"]);
 const fail = (message, code) => Object.assign(new Error(message), { code });
+function assertQuotedDurationEvidence(value, actual, label) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 ||
+      !Number.isFinite(actual) || Math.abs(value - actual) > 0.05) {
+    throw fail("HappyWan " + label + " duration evidence is missing, invalid or changed after the workflow quote was created.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+  }
+}
 
 function parseRate(value) {
   const match = String(value || "").match(/^(\d+)\/(\d+)$/);
@@ -137,7 +143,7 @@ export function createRunwaySourceAssetResolver({
     return { asset, bytes, url: url.toString() };
   }
 
-  async function probeVideo(bytes) {
+  async function probeVideo(bytes, maxDurationSeconds = 30) {
     const dir = await mkdtemp(join(tmpdir(), "ev-runway-probe-"));
     const file = join(dir, "source-video");
     try {
@@ -161,7 +167,7 @@ export function createRunwaySourceAssetResolver({
       if (!Number.isSafeInteger(frameCount) || frameCount < 1) {
         frameCount = frameRate ? Math.ceil(frameRate * durationSeconds) : NaN;
       }
-      if (!video || !Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 30 ||
+      if (!video || !Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > maxDurationSeconds ||
           !Number.isInteger(width) || width < 16 || width > 8192 ||
           !Number.isInteger(height) || height < 16 || height > 8192 ||
           !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > 100000) {
@@ -184,7 +190,7 @@ export function createRunwaySourceAssetResolver({
     }
   }
 
-  async function probeAudioDuration(bytes) {
+  async function probeAudioDuration(bytes, maxDurationSeconds = 30) {
     const dir = await mkdtemp(join(tmpdir(), "ev-runway-audio-probe-"));
     const file = join(dir, "reference-audio");
     try {
@@ -198,8 +204,8 @@ export function createRunwaySourceAssetResolver({
         });
       });
       const duration = Number(JSON.parse(String(output))?.format?.duration);
-      if (!Number.isFinite(duration) || duration <= 0 || duration > 30) {
-        throw fail("Each Seedance reference audio clip must be no longer than 30 seconds.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+      if (!Number.isFinite(duration) || duration <= 0 || duration > maxDurationSeconds) {
+        throw fail("Reference audio duration exceeds the selected model profile limit.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
       }
       return duration;
     } catch (error) {
@@ -215,6 +221,78 @@ export function createRunwaySourceAssetResolver({
       const job = context.job || {};
       const ownerId = job.owner_id;
       const projectId = input?.projectId || null;
+      if (["happywan","happywan_prime"].includes(input?.model) && ["text-to-video","image-to-video","video-to-video"].includes(input?.operation)) {
+        const imageIds=input.referenceImageAssetIds??input.referenceAssetIds??[];
+        const videoIds=input.referenceVideoAssetIds??[];
+        const audioIds=input.referenceAudioAssetIds??(input.referenceAudioAssetId?[input.referenceAudioAssetId]:[]);
+        const sourceVideoId=input.operation==="video-to-video"?(input.sourceVideoAssetId||null):null;
+        const mode=sourceVideoId?(input.mode||"reference"):null;
+        if(!Array.isArray(imageIds)||imageIds.length>50||new Set(imageIds).size!==imageIds.length||
+           !Array.isArray(videoIds)||videoIds.length>(sourceVideoId?9:10)||new Set(videoIds).size!==videoIds.length||
+           !Array.isArray(audioIds)||audioIds.length>10||new Set(audioIds).size!==audioIds.length){
+          throw fail("HappyWan reference assets exceed the model-specific count limits.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        }
+        if(sourceVideoId&&!["reference","edit","extend"].includes(mode))throw fail("HappyWan source-video mode must be reference, edit or extend.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        if(input.operation==="video-to-video"&&!sourceVideoId)throw fail("HappyWan video-to-video requires a project-scoped source video.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+        if(input.operation!=="video-to-video"&&sourceVideoId)throw fail("A HappyWan source video is only valid for video-to-video.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        if(sourceVideoId&&mode==="extend"&&(imageIds.length||videoIds.length||audioIds.length))throw fail("HappyWan extend mode accepts no additional references.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        if(sourceVideoId&&mode==="edit"&&videoIds.length)throw fail("HappyWan edit mode does not accept additional video references.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        const referenceImages=[],referenceVideos=[],referenceAudio=[];
+        let firstFrame=null,sourceVideo=null,sourceMetadata=null;
+        const startFrameId=input.operation==="image-to-video"?(input.startFrameAssetId||null):null;
+        if(input.operation==="image-to-video"&&!startFrameId)throw fail("HappyWan image-to-video requires a project-scoped first-frame image.","VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
+        const imageReferenceMode=input.operation==="image-to-video"&&Boolean(imageIds.length||videoIds.length||audioIds.length);
+        if(startFrameId&&imageIds.includes(startFrameId))throw fail("HappyWan first frame cannot be repeated in the image reference list.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+        if(startFrameId){
+          const first=await resolveAsset({ownerId,projectId,assetId:startFrameId,kinds:"image"});
+          if(imageReferenceMode)referenceImages.push({buffer:first.bytes,filename:first.asset.name,mimeType:first.asset.mediaType});
+          else firstFrame={buffer:first.bytes,filename:first.asset.name,mimeType:first.asset.mediaType};
+        }
+        for(const assetId of imageIds){
+          const image=await resolveAsset({ownerId,projectId,assetId,kinds:"image"});
+          referenceImages.push({buffer:image.bytes,filename:image.asset.name,mimeType:image.asset.mediaType});
+        }
+        if(sourceVideoId){
+          const source=await resolveAsset({ownerId,projectId,assetId:sourceVideoId,kinds:"video"});
+          sourceMetadata=await probeVideo(source.bytes,45);
+          if(sourceMetadata.durationSeconds<2)throw fail("HappyWan source video must be at least 2 seconds long.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+          if(sourceVideoId||input.sourceDurationSeconds!==undefined)assertQuotedDurationEvidence(input.sourceDurationSeconds,sourceMetadata.durationSeconds,"source video");
+          sourceVideo={buffer:source.bytes,filename:source.asset.name,mimeType:source.asset.mediaType};
+        }
+        let referenceVideoSeconds=0;
+        for(const assetId of videoIds){
+          const video=await resolveAsset({ownerId,projectId,assetId,kinds:"video"});
+          const metadata=await probeVideo(video.bytes,45);
+          if(metadata.durationSeconds<2)throw fail("HappyWan video references must be at least 2 seconds long.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+          referenceVideoSeconds+=metadata.durationSeconds;
+          referenceVideos.push({buffer:video.bytes,filename:video.asset.name,mimeType:video.asset.mediaType,durationSeconds:metadata.durationSeconds});
+        }
+        let referenceAudioSeconds=0;
+        for(const assetId of audioIds){
+          const audio=await resolveAsset({ownerId,projectId,assetId,kinds:"audio"});
+          const durationSeconds=await probeAudioDuration(audio.bytes,45);
+          if(durationSeconds<2)throw fail("HappyWan audio references must be at least 2 seconds long.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+          referenceAudioSeconds+=durationSeconds;
+          referenceAudio.push({buffer:audio.bytes,filename:audio.asset.name,mimeType:audio.asset.mediaType,durationSeconds});
+        }
+        if(referenceVideoSeconds>45||referenceAudioSeconds>45)throw fail("HappyWan video and audio references are each limited to 45 seconds combined.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+        if(videoIds.length||input.referenceVideoSeconds!==undefined)assertQuotedDurationEvidence(input.referenceVideoSeconds,referenceVideoSeconds,"reference video");
+        if(audioIds.length||input.referenceAudioSeconds!==undefined)assertQuotedDurationEvidence(input.referenceAudioSeconds,referenceAudioSeconds,"reference audio");
+        if(sourceVideoId&&sourceMetadata&&mode==="edit"&&sourceMetadata.durationSeconds*2>90)throw fail("HappyWan edit source and output exceed the 90-second combined limit.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+        if(sourceVideoId&&sourceMetadata&&mode!=="edit"){
+          const duration=Number(input.durationSeconds);
+          if(!Number.isInteger(duration)||duration<2||duration>45||sourceMetadata.durationSeconds+duration>90)
+            throw fail("HappyWan source plus requested output duration exceeds the 90-second combined limit.","VIDEO_INPUT_ASSET_PROBE_INVALID");
+        }
+        return {...input,
+          ...(sourceVideo?{sourceVideo,sourceMetadata}:{}),
+          ...(referenceImages.length?{referenceImages}:{}),
+          ...(referenceVideos.length?{referenceVideos,referenceVideoSeconds}:{}),
+          ...(referenceAudio.length?{referenceAudio,referenceAudioSeconds}:{}),
+          ...(imageReferenceMode?{imageReferenceMode:true}:{}),
+          ...(firstFrame?{firstFrame}:{})
+        };
+      }
       if (input?.model === "seedance2_5" && ["text-to-video", "image-to-video"].includes(input?.operation)) {
         const imageIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const videoIds = input.referenceVideoAssetIds ?? [];
@@ -397,9 +475,9 @@ export function createRunwaySourceAssetResolver({
       }
       return input;
     },
-    async resolveMetadata({ ownerId, projectId = null, assetId } = {}) {
+    async resolveMetadata({ ownerId, projectId = null, assetId, maxDurationSeconds = 30 } = {}) {
       const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "video" });
-      const metadata = await probeVideo(resolved.bytes);
+      const metadata = await probeVideo(resolved.bytes,maxDurationSeconds);
       return {
         ownerId,
         projectId,
@@ -407,6 +485,36 @@ export function createRunwaySourceAssetResolver({
         mediaType: resolved.asset.mediaType,
         ...metadata
       };
+    },
+    async resolveHappyWanReferenceMetadata({ ownerId, projectId = null, sourceVideoAssetId = null, referenceVideoAssetIds = [], referenceAudioAssetIds = [] } = {}) {
+      if (!Array.isArray(referenceVideoAssetIds) || referenceVideoAssetIds.length > (sourceVideoAssetId ? 9 : 10) || new Set(referenceVideoAssetIds).size !== referenceVideoAssetIds.length ||
+          !Array.isArray(referenceAudioAssetIds) || referenceAudioAssetIds.length > 10 || new Set(referenceAudioAssetIds).size !== referenceAudioAssetIds.length) {
+        throw fail("HappyWan reference media exceeds the model-specific count limits.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      let sourceMetadata = null;
+      if (sourceVideoAssetId) {
+        const source = await resolveAsset({ ownerId, projectId, assetId: sourceVideoAssetId, kinds: "video" });
+        sourceMetadata = Object.freeze({ ownerId, projectId, assetId: sourceVideoAssetId, mediaType: source.asset.mediaType, ...await probeVideo(source.bytes, 45) });
+        if (sourceMetadata.durationSeconds < 2) throw fail("HappyWan source video must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+      }
+      const videos = []; let referenceVideoSeconds = 0;
+      for (const assetId of referenceVideoAssetIds) {
+        const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "video" });
+        const metadata = await probeVideo(resolved.bytes, 45);
+        if (metadata.durationSeconds < 2) throw fail("HappyWan video references must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+        referenceVideoSeconds += metadata.durationSeconds;
+        videos.push(Object.freeze({ assetId, mediaType: resolved.asset.mediaType, durationSeconds: metadata.durationSeconds }));
+      }
+      const audios = []; let referenceAudioSeconds = 0;
+      for (const assetId of referenceAudioAssetIds) {
+        const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "audio" });
+        const durationSeconds = await probeAudioDuration(resolved.bytes, 45);
+        if (durationSeconds < 2) throw fail("HappyWan audio references must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+        referenceAudioSeconds += durationSeconds;
+        audios.push(Object.freeze({ assetId, mediaType: resolved.asset.mediaType, durationSeconds }));
+      }
+      if (referenceVideoSeconds > 45 || referenceAudioSeconds > 45) throw fail("HappyWan video and audio references are each limited to 45 seconds combined.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+      return Object.freeze({ ownerId, projectId, sourceMetadata, videos: Object.freeze(videos), audios: Object.freeze(audios), referenceVideoSeconds, referenceAudioSeconds });
     },
     async resolveReferenceVideoMetadata({ ownerId, projectId = null, assetIds } = {}) {
       if (!Array.isArray(assetIds) || assetIds.length > 10 || new Set(assetIds).size !== assetIds.length) {
