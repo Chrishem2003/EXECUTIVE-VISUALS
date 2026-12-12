@@ -6,6 +6,8 @@ const actor="123e4567-e89b-42d3-a456-426614174000";
 const project="223e4567-e89b-42d3-a456-426614174000";
 const workflowId="323e4567-e89b-42d3-a456-426614174000";
 const runId="423e4567-e89b-42d3-a456-426614174000";
+const runOwner="523e4567-e89b-42d3-a456-426614174000";
+const projectMember="623e4567-e89b-42d3-a456-426614174000";
 const graph={id:workflowId,projectId:project,nodes:[{id:"prompt",kind:"prompt",config:{text:"Hello"},outputs:[{id:"text"}]}],edges:[]};
 function fixture({assetRepository=null,getExecutionCapabilities=null,planTarget=(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:["prompt"],reusedNodeIds:[]})}={}){
  const calls=[];
@@ -20,7 +22,7 @@ function fixture({assetRepository=null,getExecutionCapabilities=null,planTarget=
  const executionApplication={
   async create(input){calls.push(["execute",input]);return {status:202,body:{runId:input.runId,status:"queued",snapshotHash:input.snapshotHash}};},
   async list(input){calls.push(["runs",input]);return {status:200,body:{runs:[]}};},
-  async get(input){calls.push(["run",input]);return {status:200,body:{run:{id:runId,ownerId:actor,projectId:project},nodes:[{nodeId:"approval",status:"awaiting_approval"}]}};},
+  async get(input){calls.push(["run",input]);return {status:200,body:{run:{id:runId,ownerId:runOwner,projectId:project},nodes:[{nodeId:"approval",status:"awaiting_approval"}]}};},
   async approve(input){calls.push(["approve",input]);return {status:202,body:{status:"queued"}};},
   async cancel(input){calls.push(["cancel",input]);return {status:202,body:{status:"cancellation_requested"}};}
  };
@@ -152,4 +154,26 @@ test("does not publish an unverified durable capability manifest",async()=>{
  const result=await f.api.handle({method:"GET",path:"/api/workflows/capabilities",user:{id:actor}});
  assert.equal(result.status,503);
  assert.equal(result.body.error.code,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE");
+});
+
+test("project members can inspect and approve another creator's durable run without changing run ownership",async()=>{
+ const f=fixture();
+ const listed=await f.api.handle({method:"GET",path:"/api/workflows/"+workflowId+"/runs",user:{id:projectMember}});
+ assert.equal(listed.status,200);
+ assert.deepEqual(f.calls.find(item=>item[0]==="runs")[1],{workflowId,actorId:projectMember,projectId:project});
+ const read=await f.api.handle({method:"GET",path:"/api/workflow-runs/"+runId,user:{id:projectMember}});
+ assert.equal(read.status,200);
+ assert.deepEqual(f.calls.find(item=>item[0]==="run")[1],{runId,actorId:projectMember});
+ const approved=await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/approve",user:{id:projectMember},
+  headers:{"idempotency-key":"member-approval-001"},readJson:async()=>({nodeId:"approval"})});
+ assert.equal(approved.status,202);
+ assert.deepEqual(f.calls.find(item=>item[0]==="approve")[1],{
+  runId,actorId:projectMember,ownerId:runOwner,projectId:project,nodeId:"approval",approvalKey:"member-approval-001"
+ });
+ const cancelled=await f.api.handle({method:"POST",path:"/api/workflow-runs/"+runId+"/cancel",user:{id:projectMember},
+  readJson:async()=>({idempotencyKey:"member-cancel-001"})});
+ assert.equal(cancelled.status,202);
+ assert.deepEqual(f.calls.find(item=>item[0]==="cancel")[1],{
+  runId,actorId:projectMember,cancellationKey:"member-cancel-001"
+ });
 });

@@ -260,3 +260,39 @@ test("reads immutable financial quote context only through the active worker lea
  assert.match(call.sql,/get_workflow_financial_settlement_context_v1/);
  assert.deepEqual(call.values,[id,"worker-1",lease,runId]);
 });
+
+
+test("resolves project run scope without loading private node history",async()=>{
+ let call;
+ const scope={id:runId,workflowId,ownerId:id,projectId,status:"queued"};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{scope}]};}}});
+ assert.deepEqual(await repository.getScope({runId}),{runId,workflowId,ownerId:id,projectId,status:"queued"});
+ assert.match(call.sql,/get_workflow_execution_scope_v1/);
+ assert.deepEqual(call.values,[runId]);
+ const missing=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{scope:null}]})}});
+ assert.equal(await missing.getScope({runId}),null);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{scope:{...scope,projectId:"not-a-uuid"}}]})}});
+ await assert.rejects(invalid.getScope({runId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+});
+
+test("loads project-scoped execution only through the matching project RPC",async()=>{
+ let call;
+ const execution={run:{id:runId,workflowId,ownerId:id,projectId,revision:2,snapshotHash:hash,snapshot,status:"running"},nodes:[{nodeId:"prompt",status:"completed"}]};
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{execution}]};}}});
+ assert.deepEqual(await repository.getForProject({runId,projectId}),execution);
+ assert.match(call.sql,/get_workflow_execution_for_project_v1/);
+ assert.deepEqual(call.values,[runId,projectId]);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{execution:{...execution,run:{...execution.run,projectId:workflowId}}}]})}});
+ await assert.rejects(invalid.getForProject({runId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+});
+
+test("lists project executions across owners with a strict project and workflow boundary",async()=>{
+ let call;
+ const runs=[{id:runId,workflowId,ownerId:id,projectId,workflowRevision:2,snapshotHash:hash,snapshot,status:"completed",created_at:"2026-12-08T10:00:00.000Z"}];
+ const repository=createNeonWorkflowExecutionRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{executions:runs}]};}}});
+ assert.deepEqual(await repository.listForProject({workflowId,projectId}),runs);
+ assert.match(call.sql,/list_workflow_executions_for_project_v1/);
+ assert.deepEqual(call.values,[workflowId,projectId]);
+ const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...runs[0],projectId:workflowId}]}]})}});
+ await assert.rejects(invalid.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+});

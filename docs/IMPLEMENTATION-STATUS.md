@@ -748,3 +748,14 @@ This is a runnable worker entry point, not a deployed worker. Do not set the ena
 - Added the helper declarations and wired the filter controls to the existing workspace event delegation.
 - Corrected head: `47a546a909b813dbd7fb6ac36c542a21853c27c4`. Fresh exact-head CI is pending.
 - The Cloudflare deployment workflow's production deployment and explanation steps were skipped in the initial PR run; the build step failed before deployment credentials were evaluated. No production deployment occurred.
+
+
+## Batch 498 — project-scoped durable workflow history
+
+- Added additive Neon migration `0031_project_scoped_workflow_execution_reads.sql` with three restricted API-only functions: run ownership/project scope lookup, project-bound run plus node-history read, and bounded newest-first workflow history across all run creators in the authorized project.
+- Added repository methods that validate every project/workflow/run identity and reject malformed or cross-project database receipts.
+- Updated the Neon execution application so it first resolves minimal run scope, authorizes the requesting actor against the Supabase project-membership repository, and only then loads node history. Listing now uses the authorized project scope rather than filtering to the requesting member's owner ID.
+- Updated cancellation to retain the original run owner identity while recording the authenticated requesting actor; reviewer approval continues to use the distinct approver identity and run owner identity.
+- Added application/repository/API tests for multi-member run history, project-bound reads, reviewer approval and cancellation identity.
+- Extended the disposable PostgreSQL 17 workflow integration job to apply migration 0031 and verify two different owners' runs appear in one project history, wrong-project reads return no data, and only the API role can call the read RPCs without direct table access.
+- This is source-controlled code and disposable CI only. Migration 0031 has not been applied to hosted Neon; no staging restart, production deployment, data migration, provider call, billing mutation or paid resource was performed. Exact-head CI and browser acceptance are pending.
