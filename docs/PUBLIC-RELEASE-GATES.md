@@ -233,3 +233,35 @@ The quality and Google Drive workflows previously filtered pull requests to `mai
 ## Approval rule
 
 A green GitHub build is necessary but not sufficient. Public release requires a dedicated isolated backend, ordinary user authentication, durable private media storage, verified backups, hosted end-to-end tests and an explicit owner approval of recurring infrastructure/provider costs.
+
+
+## Continued implementation checkpoint — 12 December 2026
+
+This checkpoint records feature-branch progress separately from mainline and production acceptance.
+
+### Verified feature-branch integrations
+
+- HappyWan native audio (Batch 257) and the HappyWan edit/extend, reference validation, rights attestation and keyframe stack (Batch 258/274) are integrated into their stacked feature branches.
+- HeyGen identity/voice readiness and invalid-consent-clock protections (Batch 276) are integrated into the canonical Neon workflow feature branch.
+- ElevenLabs webhook replay-window clock validation (Batch 277) is integrated into the canonical Neon workflow feature branch.
+- Nano Banana 3 capability/pricing contracts (Batch 254) are integrated into the mixed-media feature branch.
+- Vector Studio print-to-PDF export (Batch 275), ElevenLabs private audio publication integrity (Batch 273), and earlier provider/storage receipt checks are integrated into the canonical workflow feature branch.
+
+### Active exact-head verification
+
+- Batch 278 adds a bounded webhook drain for queued events and expired leases; exact-head CI is pending.
+- Batch 279 refreshes the pinned FFmpeg CI artifact and binary revision check; exact-head CI is pending.
+- The separate HappyWan, vector and provider feature branches remain feature-only until their full integration and acceptance gates are complete.
+
+### Mainline and live acceptance boundaries
+
+- The canonical Neon workflow stack PR #1276 remains a draft targeting `main`. It is not approved for merge in this checkpoint.
+- PR #1519 remains a draft for explicitly confirmed private staging storage round-trip acceptance. The manual isolated-staging write/read/delete has not been represented as completed.
+- No production deployment, production migration, paid provider generation or production database change was performed in this implementation session.
+- Latest production deployment state has not been independently re-verified. Do not infer it from feature-branch CI or merge commits.
+
+### Remaining release blockers
+
+The mainline workflow executor/data-source cutover, isolated staging storage round-trip and tenant-isolation acceptance, backup/restore exercise, monitoring alerts, dedicated worker deployment, billing/webhook live verification, and full authenticated customer journey still require their own evidence and approvals.
+
+**Public release decision remains NOT APPROVED.** A green feature-branch CI run is not production acceptance.
