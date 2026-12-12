@@ -1,3 +1,52 @@
+# Current release status — 12 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint distinguishes mainline source, open implementation PRs, CI evidence and live staging acceptance. A green CI run is not proof that hosted storage, provider execution, billing or the customer journey works in staging.
+
+**Verified GitHub main:** `4e1fb15b4ef6471e0d21c72b5c4034ec35862940` (read 12 December 2026). **Production deployment:** not re-verified in this checkpoint; do not infer deployment from the GitHub SHA.
+
+## Mainline and open implementation truth
+
+- The mainline release documentation was stale at 8 December. This checkpoint supersedes that date without deleting historical audit notes below.
+- The canonical Supabase-workflow + Neon-durable-execution integration remains open and unmerged in [PR #1276](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1276). It is a draft integration branch, not a staging-accepted executor cutover.
+- [Issue #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains the end-to-end cutover blocker. The active mainline executor and all dependent workspace, asset-authorization and usage-accounting paths must be reconciled to one durable source of truth; do not claim completion from isolated repository/RPC tests.
+- [PR #1503](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1503) is merged and contains a queue-isolation compatibility guard. It does not itself complete the executor cutover.
+- [PR #1575](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1575) carries precise audio readiness blockers through the canvas capability manifest. It is open and based on the unmerged workflow integration branch; it is not mainline or hosted audio acceptance.
+- [PR #1457](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1457) contains runtime-owned Aleph 2.0 transformation composition and private-output read-back verification. It remains draft; the exact-head workflow-run lookup returned no runs. Do not claim exact-head CI or a live transformation.
+- [PR #1519](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1519) has successful exact-head code checks for its isolated private-storage acceptance workflow, but the manual staging write/read-back acceptance has not been run. The PR remains draft and unmerged.
+- [PR #1461](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1461) reports successful Quality, Financial Intelligence and Billing checks for its OTIO concurrency work. It remains open; this is not live staging acceptance or proof that the complete conform workflow is customer-live.
+- [PR #1521](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1521) adds provider-neutral mixed-media edit and image-output contracts. It does not establish provider adapter availability or execution readiness.
+- [PR #1580](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1580) is merged and refreshes the Runway Dev Seedance 2.5 pricing evidence while keeping published estimates non-billable and ineligible for settlement. [PR #1583](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1583) and [PR #1585](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1585) add reference-video padding, duration validation and automatic-duration budget estimation; they are open and exact-head CI is still running. These pricing changes do not activate provider execution or customer billing.
+- [Issue #1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196) remains the productization tracker. A capability is complete only when the customer UI, domain/API path, authorization, persistence, regression tests and required staging evidence all agree.
+
+## Release blockers
+
+1. Complete one canonical workflow lifecycle across definition, run/node state, approval, cancellation, recovery, workspace context, asset authorization and usage/financial accounting. No SQLite fallback or dual-write.
+2. Prove durable worker lease heartbeat/fencing, retries, duplicate delivery, cancellation, crash recovery and atomic finalization.
+3. Complete private object-storage round-trip, cleanup, tenant isolation, signed access and revocation on the canonical staging service.
+4. Complete real Aleph 2.0 dependency composition, source validation, full-stream media QA, private output publication and provider actual-cost/customer-credit reconciliation.
+5. Complete the end-to-end customer journey: brief → storyboard → approved generation → private assets → timeline → finishing/QC → client review → delivery receipt.
+6. Complete Paddle/Pesapal sandbox and webhook/entitlement reconciliation, backup/restore rehearsal and operational alert delivery.
+7. Reconcile release docs and customer-facing readiness labels with exact-head CI and manual staging evidence.
+
+## Competitive product direction
+
+Current public product references reinforce that customers expect connected planning, generation, editing, reusable brand/character context, sound and team review—not isolated model buttons. Runway's public changelog describes integrated workflows, editing, audio and campaign tools; Luma's official API information describes multi-keyframe video workflows (up to 16 keyframes), video-to-video modification and reframe. Executive Visuals should differentiate through an auditable brief-to-approved-deliverable operating system, verified provider routing, rights/consent/provenance controls and measurable project economics—not by copying competitor branding or claiming unsupported model access.
+
+References: [Runway changelog](https://runway.com/changelog), [Luma API information](https://lumalabs.ai/llm-info).
+
+## Safety and deployment boundary
+
+- Preserve the existing production + one canonical staging service architecture and all existing resources.
+- Use staging-only verification. Do not restart the canonical Free staging service to attempt historical SQLite recovery.
+- No production deploy, production schema change, shared database migration, secrets mutation, paid infrastructure, provider spend, live checkout, destructive cleanup or merge is authorized by this checkpoint.
+- Historical SQLite recovery remains separate: accept only an independently verified WAL-consistent backup or independently verified host-support recovery path.
+- Keep provider, upload and billing gates fail-closed until their own approval and acceptance requirements pass.
+- Mark every capability separately as **merged**, **CI verified**, **staging accepted** or **production accepted**. Never substitute one state for another.
+
+Historical checkpoints below are retained for audit context; this dated section supersedes their older "current" labels.
+
+---
+
 # Current release status — 8 December 2026
 
 **Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
