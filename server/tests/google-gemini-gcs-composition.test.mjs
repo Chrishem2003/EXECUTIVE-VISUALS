@@ -122,7 +122,7 @@ test("uses the governed source repository by default and exposes scoped source r
         name: "files/gcs-file-456",
         uri: "https://generativelanguage.googleapis.com/v1beta/files/gcs-file-456",
         mimeType: "video/mp4", sizeBytes: "1024", state: "ACTIVE",
-        expirationTime: "2026-11-25T00:00:00.000Z"
+        expirationTime: "2027-01-25T00:00:00.000Z"
       }] });
       throw new Error("Unexpected provider request: " + url);
     }
