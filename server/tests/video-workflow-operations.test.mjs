@@ -93,3 +93,9 @@ test("main Video Studio uses the shared operation policy for source-video edits"
   assert.match(app, /getVideoWorkflowOperationOptions\("runway",id\)\.some\(value=>value\.id==="video-to-video"\)/);
   assert.match(app, /if\(runwayVideoEdit&&!sourceVideoAssetId\)throw new Error\("Choose a private project source video for this edit operation\."\)/);
 });
+
+test("HappyWan models expose generate and all source-video transformation modes",()=>{
+ for(const model of ["happywan","happywan_prime"]){
+  assert.deepEqual(getVideoWorkflowOperationOptions("runway",model).map(option=>option.id),["generate","video-to-video"]);
+ }
+});
