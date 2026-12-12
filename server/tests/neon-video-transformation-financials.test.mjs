@@ -17,7 +17,7 @@ const lease={jobId,workerId:"worker-transform",leaseToken};
 const plan={id:planId};
 const task={id:taskId};
 const adapter={id:"runway:aleph2",provider:"runway",model:"aleph2"};
-const approval={approvedBudgetMicros:2_000_000,currency:"USD"};
+const approval={approvedBudgetMicros:2_000_000,currency:"USD",approvedCustomerCredits:200,estimatedCustomerCredits:100,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100};
 function quote({currency,amountMicros}){
  if(currency!=="USD"||!Number.isSafeInteger(amountMicros)||amountMicros<0)throw Object.assign(new Error("invalid"),{code:"VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID"});
  return Math.ceil(amountMicros*100/1_000_000);
@@ -62,7 +62,7 @@ test("settles verified actual provider cost with the same customer-credit policy
   settlement_id:settlementId,ledger_entry_id:ledgerId,balance:650,adjustment:50,replayed:false
  }]});
  const result=await financials.settle({job,taskId,providerTaskId:"provider-task-1",provider:"runway",model:"aleph2",
-  actualCostMicros:1_500_000,currency:"USD",evidenceReference:"usage-evidence-1",evidenceId:"usage-evidence-1",lease});
+  actualCostMicros:1_500_000,currency:"USD",customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100,evidenceReference:"usage-evidence-1",evidenceId:"usage-evidence-1",lease});
  assert.equal(result.settled,true);
  assert.equal(result.settlementId,settlementId);
  assert.equal(result.ledgerEntryId,ledgerId);
@@ -79,7 +79,7 @@ test("supports fully refunded provider cost as a zero-credit settlement",async()
   settlement_id:settlementId,ledger_entry_id:null,balance:500,adjustment:200,replayed:false
  }]});
  const result=await financials.settle({job,taskId,providerTaskId:"provider-task-1",provider:"runway",model:"aleph2",
-  actualCostMicros:0,currency:"USD",evidenceReference:"fully-refunded",evidenceId:"fully-refunded",lease});
+  actualCostMicros:0,currency:"USD",customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100,evidenceReference:"fully-refunded",evidenceId:"fully-refunded",lease});
  assert.equal(result.actualCredits,0);
  assert.equal(result.ledgerEntryId,null);
  assert.equal(calls[0].values[7],0);

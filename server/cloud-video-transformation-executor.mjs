@@ -110,7 +110,9 @@ export function createCloudVideoTransformationExecutor({
     throw fail("Completed transformation task is missing its private output, cost or QA evidence.","TRANSFORMATION_TASK_LEDGER_CORRUPT");
    return {planId:plan.id,taskId:task.id,providerTaskId:task.providerTaskId||null,
     outputAsset:{id:task.outputAssetId},actualCostMicros:task.actualCostMicros,currency:task.currency,
-    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,provider:task.provider,model:task.model,replayed:true};
+    costEvidenceId:task.costEvidenceId,qaEvidenceId:task.qaEvidenceId,
+    customerCreditPolicyVersion:approval.customerCreditPolicyVersion,customerCreditsPerUsd:approval.customerCreditsPerUsd,
+    provider:task.provider,model:task.model,replayed:true};
   }
   if(task.state==="failed"&&task.errorCode==="PROVIDER_TASK_ABSENCE_CONFIRMED"){
    const error=fail("Two-person-approved provider absence closed this attempt; any reserved customer credits were released through the immutable settlement ledger.","PROVIDER_TASK_ABSENCE_CONFIRMED");
@@ -119,11 +121,16 @@ export function createCloudVideoTransformationExecutor({
    throw error;
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
-  const customerCreditQuote=input.customerCreditQuote||{};
+  const customerCreditQuote={
+   credits:approval.approvedCustomerCredits,
+   creditsPerUsd:approval.customerCreditsPerUsd,
+   policyVersion:approval.customerCreditPolicyVersion,
+   issuedAt:approval.approvedAt||null
+  };
   if(requirePreflight&&(!Number.isSafeInteger(customerCreditQuote.credits)||customerCreditQuote.credits<1||
      !Number.isSafeInteger(customerCreditQuote.creditsPerUsd)||customerCreditQuote.creditsPerUsd<1||
      typeof customerCreditQuote.policyVersion!=="string"||!customerCreditQuote.policyVersion.trim()))
-   throw fail("A server-calculated customer-credit reservation quote is required before transformation execution.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+   throw fail("The approved customer-credit quote snapshot is required before transformation execution.","VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
   if(requirePreflight){
    await ensureLease(lease,signal);
    await reserveCustomerCredits({job,plan,task,adapter,approval,customerCreditQuote,lease});
@@ -256,6 +263,7 @@ export function createCloudVideoTransformationExecutor({
   onProgress(100);
   return {planId:plan.id,taskId:task.id,providerTaskId,provider:adapter.provider||approval.adapterId.split(":")[0],
    model:adapter.model||approval.capability,outputAsset:{id:published.id},actualCostMicros:cost.actualCostMicros,
-   currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,replayed:false};
+   currency:cost.currency,costEvidenceId:cost.evidenceId,qaEvidenceId:qa.evidenceId,
+   customerCreditPolicyVersion:approval.customerCreditPolicyVersion,customerCreditsPerUsd:approval.customerCreditsPerUsd,replayed:false};
  };
 }

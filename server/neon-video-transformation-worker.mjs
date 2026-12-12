@@ -179,6 +179,7 @@ export function createNeonVideoTransformationWorker({
       ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,taskId:result.taskId,
       providerTaskId:result.providerTaskId,provider:result.provider,model:result.model,
       actualCostMicros:result.actualCostMicros,currency:result.currency,
+      customerCreditPolicyVersion:result.customerCreditPolicyVersion,customerCreditsPerUsd:result.customerCreditsPerUsd,
       evidenceReference:result.costEvidenceId,evidenceId:result.costEvidenceId,evidenceType:"provider_task_cost",
       idempotencyKey:"video-transformation:"+result.taskId,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})
      });

@@ -28,9 +28,9 @@ const luma={
   aspectRatios:["16:9"],resolutions:["720p"],referenceImages:false,audioModes:["none"],durationsSeconds:[5,10],operations:["generate"]}]
 };
 const pricing=[
- {provider:"runway",model:"seedance2_5",currency:"USD",sourceUrl:"https://pricing.example.test/runway",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",ratesPerSecond:{"720p":0.12}},
- {provider:"runway",model:"kling_4",currency:"USD",sourceUrl:"https://pricing.example.test/kling",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",ratesPerSecond:{"720p":0.08}},
- {provider:"fal",model:"fal-ai/wan/v2.7/text-to-video",currency:"USD",sourceUrl:"https://pricing.example.test/fal",observedAt:"2026-11-01T00:00:00Z",expiresAt:"2026-12-01T00:00:00Z",ratesPerSecond:{"720p":0.1}}
+ {provider:"runway",model:"seedance2_5",currency:"USD",sourceUrl:"https://pricing.example.test/runway",observedAt:"2026-11-27T00:00:00Z",expiresAt:"2026-12-15T00:00:00Z",ratesPerSecond:{"720p":0.12}},
+ {provider:"runway",model:"kling_4",currency:"USD",sourceUrl:"https://pricing.example.test/kling",observedAt:"2026-11-27T00:00:00Z",expiresAt:"2026-12-15T00:00:00Z",ratesPerSecond:{"720p":0.08}},
+ {provider:"fal",model:"fal-ai/wan/v2.7/text-to-video",currency:"USD",sourceUrl:"https://pricing.example.test/fal",observedAt:"2026-11-27T00:00:00Z",expiresAt:"2026-12-15T00:00:00Z",ratesPerSecond:{"720p":0.1}}
 ];
 
 test("ranks verified compatible models by current source-attributed cost without submitting jobs",()=>{

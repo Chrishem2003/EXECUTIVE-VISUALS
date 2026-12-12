@@ -16,7 +16,8 @@ const worker={jobId:job,workerId:"worker-a",leaseToken:lease};
 const approved={id:plan,ownerId:owner,projectId:project,sourceAssetId:source,operation:"object_replace",
  prompt:"Replace the red car with a blue car",durationSeconds:5,referenceAssetIds:[],preservation:["timing","camera_motion"],
  status:"approved",requestHash:hash,approval:{id:"approval-1",approvedAt:"2026-12-01T00:00:00Z",
- estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}};
+ estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace",
+ estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
 
 test("creates tenant-scoped transformation plans using immutable request hashes and idempotency",async()=>{
  let call;
@@ -43,9 +44,12 @@ test("rejects malformed plan identity, hash, duration and reference lists before
 });
 
 test("approval requires a bounded estimate, covering budget and valid currency",async()=>{
- let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan:approved}]};}}});
+ function creditPolicy({currency,amountMicros}){if(currency!=="USD")throw new Error("USD only");return Math.ceil(amountMicros*100/1_000_000);}
+ Object.defineProperties(creditPolicy,{creditsPerUsd:{value:100},policyVersion:{value:"neon-customer-credit-v1"}});
+ let call;const repository=createNeonVideoTransformationRepository({quoteCustomerCredits:creditPolicy,pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan:approved}]};}}});
  assert.equal((await repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"})).status,"approved");
- assert.match(call.sql,/approve_video_transformation_plan_v1/);
+ assert.match(call.sql,/approve_video_transformation_plan_v2/);
+ assert.equal(call.values[7],1);assert.equal(call.values[8],1);assert.equal(call.values[9],"neon-customer-credit-v1");assert.equal(call.values[10],100);
  await assert.rejects(repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:201,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}),/covering budget/);
 });
 

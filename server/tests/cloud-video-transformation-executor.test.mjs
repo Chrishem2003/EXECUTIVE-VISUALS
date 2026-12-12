@@ -17,7 +17,8 @@ function fixture(overrides={}){
   durationSeconds:5,referenceAssetIds:[],preservation:["camera_motion","timing","composition","source_audio"],
   rightsConfirmed:true,subjectConsentConfirmed:false,requestHash:"a".repeat(64),
   approval:{approvedAt:"2026-12-01T00:00:00.000Z",adapterId:"test-adapter",capability:"test-model",
-   estimatedCostMicros:100,budgetApprovedMicros:200,approvedBudgetMicros:200,currency:"USD"}};
+   estimatedCostMicros:100,budgetApprovedMicros:200,approvedBudgetMicros:200,currency:"USD",
+   estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
