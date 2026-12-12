@@ -53,6 +53,7 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
  const sourceDurationSeconds=sourceVideoAssetId&&sourceDurationValue!=null?Number(sourceDurationValue):undefined;
  if(sourceVideoAssetId&&sourceDurationSeconds!==undefined&&(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>45))throw fail("HappyWan source duration metadata must be between 2 and 45 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  const mode=sourceVideoAssetId?String(config.mode||"reference"):undefined;
+ if(!sourceVideoAssetId&&config.mode!==undefined)throw fail("HappyWan reference, edit and extend modes require a connected source video.","VIDEO_WORKFLOW_CLOUD_OPERATION_MISMATCH");
  if(sourceVideoAssetId&&!['reference','edit','extend'].includes(mode))throw fail("HappyWan video mode must be reference, edit or extend.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="extend"&&(referenceAssetIds.length||referenceVideoAssetIds.length||referenceAudioAssetIds.length))throw fail("HappyWan extend mode accepts no additional references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
  if(sourceVideoAssetId&&mode==="edit"&&referenceVideoAssetIds.length)throw fail("HappyWan edit mode accepts image and audio references, but no additional video references.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
@@ -83,7 +84,8 @@ function createHappyWanWorkflowRequest({values,config,projectId,requestId,model}
   referenceAssetIds,referenceVideoAssetIds,referenceAudioAssetIds,
   ...(referenceVideoSeconds!==undefined?{referenceVideoSeconds}:{}),...(referenceAudioSeconds!==undefined?{referenceAudioSeconds}:{}),
   ...(sourceVideoAssetId?{sourceVideoAssetId}:{}),...(startFrameAssetId?{startFrameAssetId}:{})});
- const requestInput=sourceVideoAssetId&&mode==="edit"?((value)=>{const copy={...value};delete copy.durationSeconds;return copy;})(normalized):normalized;
+ const requestWithRights={...normalized,rightsConfirmed:config.rightsConfirmed===true};
+ const requestInput=sourceVideoAssetId&&mode==="edit"?((value)=>{const copy={...value};delete copy.durationSeconds;return copy;})(requestWithRights):requestWithRights;
  const requestHash=createHash("sha256").update(JSON.stringify(requestInput)).digest("hex");
  const input=deepFreeze({...requestInput,requestHash});
  return deepFreeze({provider:"runway",model,operation,requestId,projectId:projectId.trim(),requestHash,input});
