@@ -63,7 +63,7 @@ test("composes caller-readable GCS object verification with Gemini registration 
           name: "files/gcs-file-123",
           uri: "https://generativelanguage.googleapis.com/v1beta/files/gcs-file-123",
           mimeType: "video/mp4", sizeBytes: "1024", state: "ACTIVE",
-          expirationTime: "2026-11-25T00:00:00.000Z"
+          expirationTime: "2027-01-25T00:00:00.000Z"
         }] });
       }
       throw new Error("Unexpected provider request: " + url);
