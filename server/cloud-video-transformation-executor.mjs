@@ -130,6 +130,7 @@ export function createCloudVideoTransformationExecutor({
   }
   if(["failed","cancelled"].includes(task.state))throw fail("This transformation attempt is terminal; create a newly approved attempt.","TRANSFORMATION_TASK_TERMINAL");
   let providerTaskId=task.providerTaskId||null;
+  let submissionMetadata=null;
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
