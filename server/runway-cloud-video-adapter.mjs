@@ -12,6 +12,13 @@ const RATIOS = Object.freeze({
   "21:9": "1584:672"
 });
 const fail = (message, code) => Object.assign(new Error(message), { code });
+const submissionReceipt = (submitted, extra = {}) => {
+  const providerCreatedAt = typeof submitted?.createdAt === "string" ? Date.parse(submitted.createdAt) : NaN;
+  const submittedAt = Number.isFinite(providerCreatedAt)
+    ? new Date(providerCreatedAt).toISOString()
+    : new Date().toISOString();
+  return { ...extra, submittedAt };
+};
 const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const UPLOAD_TYPES = Object.freeze({
   "video/mp4": ".mp4",
@@ -472,7 +479,7 @@ export function createRunwayCloudVideoAdapter({
           method: "POST", submission: true,
           body: { model: "seedance2_5", draftTaskId: taskId(input.draftTaskId) }
         });
-        return { taskId: taskId(submitted.id), status: "queued", metadata: { operation: "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId } };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted, { operation: "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId }) };
       }
       if (input.operation === "video-to-hdr") {
         if (selectedModel !== "ruby" || !isRunwayUri(input.videoUri)) {
@@ -484,7 +491,7 @@ export function createRunwayCloudVideoAdapter({
           method: "POST", submission: true,
           body: { model: "ruby", videoUri: input.videoUri, outputFormat }
         });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
       if (input.operation === "video-upscale") {
         if (selectedModel !== "magnific_video_upscaler_creative" || !isRunwayUri(input.videoUri)) {
@@ -512,7 +519,7 @@ export function createRunwayCloudVideoAdapter({
             ...(typeof input.fpsBoost === "boolean" ? { fpsBoost: input.fpsBoost } : {})
           }
         });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
       if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
         const promptLimit = selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
@@ -596,15 +603,19 @@ export function createRunwayCloudVideoAdapter({
           ...(typeof idempotencyKey==="string"?["ev_task:"+idempotencyKey]:[])
         ]:[];
         const submitted = await request("/video_to_video", { method: "POST", submission: true, body, tags });
-        return selectedModel === "aleph2"
-          ? { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: submitted.createdAt || new Date().toISOString() } }
-          : { taskId: taskId(submitted.id), status: "queued" };
+        return {
+          taskId: taskId(submitted.id),
+          provider: "runway",
+          model: selectedModel,
+          status: "queued",
+          metadata: submissionReceipt(submitted)
+        };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
         await assertActualCostReady();
         const submitted = await request(requestPlan.endpoint, { method: "POST", submission: true, body: requestPlan.body });
-        return { taskId: taskId(submitted.id), status: "queued", metadata: { submittedAt: new Date().toISOString() } };
+        return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
       }
 
       if (input.operation && !["text-to-video", "image-to-video"].includes(input.operation)) {
@@ -677,7 +688,7 @@ export function createRunwayCloudVideoAdapter({
         submission: true,
         body: payload
       });
-      return { taskId: taskId(submitted.id), status: "queued" };
+      return { taskId: taskId(submitted.id), provider: "runway", model: selectedModel, status: "queued", metadata: submissionReceipt(submitted) };
     },
 
     async getStatus(providerTaskId) {
@@ -687,12 +698,17 @@ export function createRunwayCloudVideoAdapter({
       if (task.id !== id || typeof task.status !== "string") {
         throw fail("Runway task status response does not match the persisted task.", "RUNWAY_INVALID_RESPONSE");
       }
-      if (task.status === "PENDING" || task.status === "THROTTLED") return { status: "queued" };
-      if (task.status === "RUNNING") return { status: "running" };
-      if (task.status === "FAILED") {
-        return { status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" };
+      if (Object.prototype.hasOwnProperty.call(task, "model") &&
+          (typeof task.model !== "string" || task.model !== selectedModel)) {
+        throw fail("Runway task status model does not match the selected provider adapter.", "RUNWAY_TASK_MODEL_MISMATCH");
       }
-      if (task.status === "CANCELED" || task.status === "CANCELLED") return { status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" };
+      const taskIdentity = { taskId: id, provider: "runway", model: selectedModel };
+      if (task.status === "PENDING" || task.status === "THROTTLED") return { ...taskIdentity, status: "queued" };
+      if (task.status === "RUNNING") return { ...taskIdentity, status: "running" };
+      if (task.status === "FAILED") {
+        return { ...taskIdentity, status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" };
+      }
+      if (task.status === "CANCELED" || task.status === "CANCELLED") return { ...taskIdentity, status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" };
       if (task.status !== "SUCCEEDED") throw fail("Runway returned an unsupported task state.", "RUNWAY_INVALID_RESPONSE");
       if (!Array.isArray(task.output) || task.output.length < 1 || task.output.length > 10) {
         throw fail("Runway completed without a bounded output URL collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
@@ -706,7 +722,7 @@ export function createRunwayCloudVideoAdapter({
       })) {
         throw fail("Runway returned an unsafe or duplicate output URL.", "VIDEO_OUTPUT_URL_REJECTED");
       }
-      return { status: "succeeded", taskId: id, outputUrls, provider: "runway", model: selectedModel };
+      return { ...taskIdentity, status: "succeeded", outputUrls };
     },
 
     async cancel(providerTaskId) {

@@ -13,8 +13,8 @@ const job = {
   input: { provider: "runway", model: "gen4.5", requestHash, prompt: "Test prompt" },
   estimated_cost: { amount: 2, currency: "USD" }
 };
-const succeeded = { taskId, status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
-function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded,
+const succeeded = { status: "succeeded", outputUrls: ["https://cdn.example.test/output.mp4"] };
+function fixture({ state = "prepared", submitError = null, recordResult = true, status = succeeded, rawStatus = false, submission = null,
   metadata = {}, submittedMetadata = {}, cost = { amount: 0.75, currency: "USD", evidenceReference: "provider-invoice:line-9", actualCredits: 12 },
   costError = null, ingestError = null, creditError = null } = {}) {
   const calls = [];
@@ -33,8 +33,8 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
   };
   const adapter = {
     provider: "runway", model: "gen4.5", minimumPollIntervalMs: 5000,
-    async submit(input, context) { calls.push(["submit", input.requestHash, context?.job?.id, context?.job?.owner_id]); if (submitError) throw submitError; return { taskId, status: "queued", metadata: submittedMetadata }; },
-    async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return status; }
+    async submit(input, context) { calls.push(["submit", input.requestHash, context?.job?.id, context?.job?.owner_id]); if (submitError) throw submitError; return submission || { taskId, provider: adapter.provider, model: adapter.model, status: "queued", metadata: submittedMetadata }; },
+    async getStatus(id, context) { calls.push(["poll", id, context?.job?.id, context?.workerId]); if (status instanceof Error) throw status; return rawStatus ? status : { taskId: id, provider: adapter.provider, model: adapter.model, ...status }; }
   };
   return {
     calls, ledger, adapter,
@@ -43,6 +43,71 @@ function fixture({ state = "prepared", submitError = null, recordResult = true, 
     resolveActualCost: async value => { calls.push(["cost", value.providerTaskId, value.submissionMetadata]); if (costError) throw costError; return cost; }
   };
 }
+
+test("cloud executor rejects a provider status receipt for a different persisted task ID", async () => {
+  const f = fixture({ rawStatus: true, status: { ...succeeded, taskId: "423e4567-e89b-42d3-a456-426614174000" } });
+  await assert.rejects(
+    executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+    error => error.code === "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH"
+  );
+  assert.equal(f.calls.some(call => call[0] === "cost"), false);
+  assert.equal(f.calls.some(call => call[0] === "ingest"), false);
+});
+
+test("cloud executor rejects provider or model identity mismatches before billing and ingestion", async () => {
+  for (const identity of [
+    { provider: "fal", model: "gen4.5" },
+    { provider: "runway", model: "seedance2_5" },
+    { provider: "runway" },
+    { model: "gen4.5" }
+  ]) {
+    const f = fixture({ rawStatus: true, status: { ...succeeded, ...identity } });
+    await assert.rejects(
+      executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+      error => error.code === "VIDEO_PROVIDER_TASK_RECEIPT_MISMATCH"
+    );
+    assert.equal(f.calls.some(call => call[0] === "cost"), false);
+    assert.equal(f.calls.some(call => call[0] === "ingest"), false);
+  }
+});
+
+test("cloud executor quarantines a submission whose provider or model receipt is mismatched or missing", async () => {
+  for (const submission of [
+    { taskId, provider: "fal", model: "gen4.5", status: "queued" },
+    { taskId, provider: "runway", model: "seedance2_5", status: "queued" },
+    { taskId, status: "queued" }
+  ]) {
+    const f = fixture({ submission });
+    await assert.rejects(
+      executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f }),
+      error => error.code === "VIDEO_SUBMISSION_REQUIRES_RECONCILIATION"
+    );
+    assert.equal(f.calls.some(call => call[0] === "record"), false);
+    assert.equal(f.calls.some(call => call[0] === "poll"), false);
+    assert.equal(f.calls.filter(call => call[0] === "unknown").length, 1);
+    assert.equal(f.calls.find(call => call[0] === "unknown")[3], "PROVIDER_SUBMISSION_RECEIPT_INVALID");
+  }
+});
+
+
+test("recovered execution uses the persisted submission-ledger timestamp for billing", async () => {
+  const submittedAt = "2026-12-11T12:34:56.000Z";
+  const f = fixture({ state: "submitted", metadata: { acceptedStatus: "queued", submittedAt } });
+  await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
+  const costCall = f.calls.find(call => call[0] === "cost");
+  assert.equal(costCall[2].submittedAt, submittedAt);
+  assert.equal(f.calls.some(call => call[0] === "submit"), false, "recovery must not issue a second provider submission");
+});
+
+test("new provider submission persists its accepted timestamp before cost reconciliation", async () => {
+  const submittedAt = "2026-12-11T12:34:56.000Z";
+  const f = fixture({ submittedMetadata: { submittedAt } });
+  await executeCloudVideoGenerationJob({ job, workerId: "worker-1", ...f });
+  const record = f.calls.find(call => call[0] === "record");
+  const costCall = f.calls.find(call => call[0] === "cost");
+  assert.equal(record[4].submittedAt, submittedAt);
+  assert.equal(costCall[2].submittedAt, submittedAt);
+});
 
 test("cloud executor submits once, records task, verifies cost and ingests private outputs", async () => {
   const f = fixture();
@@ -169,9 +234,9 @@ test("cloud executor rejects unsafe provider polling intervals", async () => {
 });
 
 test("cloud executor quarantines failed Veo tasks until potentially billable usage is reconciled", async () => {
-  const f = fixture({ state: "submitted", status: {
-    taskId, status: "failed", failure: "Input moderation rejected the task.",
-    failureCode: "RUNWAY_TASK_FAILED"
+  const f = fixture({ state: "submitted", rawStatus: true, status: {
+    taskId, provider: "runway", model: "veo3.1", status: "failed",
+    failure: "Input moderation rejected the task.", failureCode: "RUNWAY_TASK_FAILED"
   }});
   const veoJob = { ...job, input: { ...job.input, model: "veo3.1" } };
   const veoAdapter = { ...f.adapter, model: "veo3.1" };

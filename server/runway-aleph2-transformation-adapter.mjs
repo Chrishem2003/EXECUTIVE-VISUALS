@@ -116,14 +116,24 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   },
   async poll({taskId,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 polling was cancelled.","JOB_CANCELLED");
-   const result=await runwayAdapter.getStatus(textValue(taskId,"a provider task ID",200));
-   const status=String(result?.status||"").toLowerCase();
-   return {...result,taskId:result?.taskId||taskId,status:STATUS_MAP[status]||"UNKNOWN",jobId:job?.id};
+   const expectedTaskId=textValue(taskId,"a provider task ID",200);
+   const result=await runwayAdapter.getStatus(expectedTaskId);
+   if(!result||typeof result!=="object"||Array.isArray(result)||result.taskId!==expectedTaskId||
+      result.provider!=="runway"||result.model!=="aleph2")
+    throw fail("Runway Aleph2 status response does not match the exact submitted provider task, provider and model.","RUNWAY_TASK_IDENTITY_MISMATCH");
+   const rawStatus=String(result.status||"").toLowerCase();
+   if(!Object.hasOwn(STATUS_MAP,rawStatus))
+    throw fail("Runway Aleph2 returned an unsupported task state.","RUNWAY_TASK_STATUS_INVALID");
+   return {...result,taskId:expectedTaskId,status:STATUS_MAP[rawStatus],jobId:job?.id};
   },
   async download({taskId,result,job,signal}={}){
    if(signal?.aborted)throw fail("Runway Aleph2 output ingestion was cancelled.","JOB_CANCELLED");
-   if(!result||result.status!=="SUCCEEDED"||!Array.isArray(result.outputUrls)||result.outputUrls.length<1||result.outputUrls.some(value=>{try{const url=new URL(value);return url.protocol!=="https:"||url.username||url.password;}catch{return true;}}))
-    throw fail("Runway Aleph2 completed without a verified output URL.","VIDEO_TRANSFORM_OUTPUT_MISSING");
+   const expectedTaskId=textValue(taskId,"a provider task ID",200);
+   if(!result||result.taskId!==expectedTaskId||result.provider!=="runway"||result.model!=="aleph2")
+    throw fail("Runway Aleph2 output receipt does not match the exact submitted provider task, provider and model.","RUNWAY_TASK_IDENTITY_MISMATCH");
+   if(result.status!=="SUCCEEDED"||!Array.isArray(result.outputUrls)||result.outputUrls.length<1||result.outputUrls.length>10||
+      new Set(result.outputUrls).size!==result.outputUrls.length||result.outputUrls.some(value=>{try{const url=new URL(value);return url.protocol!=="https:"||url.username||url.password||url.port||url.hash;}catch{return true;}}))
+    throw fail("Runway Aleph2 completed without a bounded, unique and verified output URL collection.","VIDEO_TRANSFORM_OUTPUT_MISSING");
    for(const outputUrl of result.outputUrls){if(await validateOutputUrl(outputUrl,{providerTaskId:taskId,job})!==true)throw fail("Runway output URL failed the configured host allowlist.","VIDEO_TRANSFORM_OUTPUT_URL_REJECTED");}
    const ingestion=await runwayAdapter.ingestOutputs({
     job,

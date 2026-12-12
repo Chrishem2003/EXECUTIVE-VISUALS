@@ -12,7 +12,7 @@ function fixture(){
   provider:"runway",model:"aleph2",
   async prepareInput(input,context){calls.push(["prepare",input,context]);return{videoUri:"runway://ephemeral/video",keyframes:input.keyframes.map(frame=>({uri:"runway://ephemeral/frame",at:frame.at}))};},
   async submit(prepared){calls.push(["submit",prepared]);return{taskId:"provider-task-1",status:"queued",metadata:{submittedAt:"2026-12-01T10:00:00.000Z"}};},
-  async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
+  async getStatus(taskId){calls.push(["poll",taskId]);return{taskId,status:"succeeded",provider:"runway",model:"aleph2",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(input){calls.push(["ingest",input]);return{privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",
   ownerId:job.owner_id,projectId:job.project_id,objectPath:job.project_id+"/66666666-6666-4666-8666-666666666666/original.mp4",
   mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:true}]};},
@@ -95,6 +95,33 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
  assert.equal(ingestionCall.input.provider,"runway");
  assert.equal(ingestionCall.input.model,"aleph2");
 });
+
+
+test("rejects provider polling responses that change task, provider, model or status identity",async()=>{
+ const {adapter,runwayAdapter}=fixture();
+ runwayAdapter.getStatus=async()=>({taskId:"different-task",status:"succeeded",provider:"runway",model:"aleph2",outputUrls:["https://cdn.runway.example/output.mp4"]});
+ await assert.rejects(()=>adapter.poll({taskId:"provider-task-1",job}),{code:"RUNWAY_TASK_IDENTITY_MISMATCH"});
+ runwayAdapter.getStatus=async()=>({taskId:"provider-task-1",status:"succeeded",provider:"fal",model:"aleph2",outputUrls:["https://cdn.runway.example/output.mp4"]});
+ await assert.rejects(()=>adapter.poll({taskId:"provider-task-1",job}),{code:"RUNWAY_TASK_IDENTITY_MISMATCH"});
+ runwayAdapter.getStatus=async()=>({taskId:"provider-task-1",status:"succeeded",provider:"runway",model:"gen4.5",outputUrls:["https://cdn.runway.example/output.mp4"]});
+ await assert.rejects(()=>adapter.poll({taskId:"provider-task-1",job}),{code:"RUNWAY_TASK_IDENTITY_MISMATCH"});
+ runwayAdapter.getStatus=async()=>({taskId:"provider-task-1",status:"mystery",provider:"runway",model:"aleph2",outputUrls:[]});
+ await assert.rejects(()=>adapter.poll({taskId:"provider-task-1",job}),{code:"RUNWAY_TASK_STATUS_INVALID"});
+});
+
+test("rejects output ingestion when the result receipt belongs to another provider task",async()=>{
+ const {adapter,calls}=fixture();
+ await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
+  taskId:"different-task",provider:"runway",model:"aleph2",status:"SUCCEEDED",
+  outputUrls:["https://cdn.runway.example/output.mp4"]
+ }}),{code:"RUNWAY_TASK_IDENTITY_MISMATCH"});
+ await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
+  taskId:"provider-task-1",provider:"runway",model:"gen4.5",status:"SUCCEEDED",
+  outputUrls:["https://cdn.runway.example/output.mp4"]
+ }}),{code:"RUNWAY_TASK_IDENTITY_MISMATCH"});
+ assert.equal(calls.some(call=>call[0]==="ingest"),false,"mismatched task receipts must not reach private ingestion");
+});
+
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
  const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
@@ -114,7 +141,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
  const blocked=createRunwayAleph2TransformationAdapter({runwayAdapter:{...runwayAdapter,assertActualCostReady:undefined},capabilities,validateOutputUrl:async()=>true});
  await assert.rejects(()=>blocked.preflight({requestHash:"a".repeat(64),plan:{durationSeconds:8}}),{code:"RUNWAY_TASK_BILLING_DISABLED"});
  const {adapter}=fixture();
- const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
+ const result=await adapter.download({taskId:"provider-task-1",job,result:{taskId:"provider-task-1",provider:"runway",model:"aleph2",status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
  assert.equal(result.assetIds[0],"66666666-6666-4666-8666-666666666666");
 });
 test("routes authoritative cost resolution only to the selected adapter",async()=>{
@@ -129,12 +156,12 @@ test("rejects provider output outside the configured host allowlist and non-priv
  const {runwayAdapter}=fixture();
  const adapter=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>false,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>adapter.download({taskId:"provider-task-1",job,result:{
-  status:"SUCCEEDED",outputUrls:["https://untrusted.example/output.mp4"]
+  taskId:"provider-task-1",provider:"runway",model:"aleph2",status:"SUCCEEDED",outputUrls:["https://untrusted.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_URL_REJECTED"});
  runwayAdapter.ingestOutputs=async()=>({privateObjects:[{assetId:"66666666-6666-4666-8666-666666666666",ownerId:job.owner_id,projectId:job.project_id,objectPath:"bad/path",mediaType:"video/mp4",byteSize:100,sha256:"a".repeat(64),originalName:"output.mp4",private:false}]});
  const allowed=createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl:async()=>true,preflightQuote:async()=>({verified:true})});
  await assert.rejects(()=>allowed.download({taskId:"provider-task-1",job,result:{
-  status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
+  taskId:"provider-task-1",provider:"runway",model:"aleph2",status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]
  }}),{code:"VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED"});
 });
 

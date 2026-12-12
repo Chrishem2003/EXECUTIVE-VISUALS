@@ -177,6 +177,8 @@ export function createCloudVideoTransformationExecutor({
   for(let attempt=0;attempt<maxPolls;attempt++){
    await ensureLease(lease,signal);
    result=await adapter.poll({taskId:providerTaskId,signal});
+   if(!result||result.taskId!==providerTaskId||result.provider!==adapter.provider||result.model!==adapter.model)
+    throw fail("Transformation poll receipt does not match the exact submitted provider task, provider and model.","VIDEO_TRANSFORM_PROVIDER_IDENTITY_MISMATCH");
    providerState=String(result?.status||"").toUpperCase();
    if(providerState==="SUCCEEDED")break;
    if(["FAILED","CANCELLED","CANCELED"].includes(providerState)){
@@ -197,6 +199,8 @@ export function createCloudVideoTransformationExecutor({
   await ensureLease(lease,signal);
   const output=await adapter.download({taskId:providerTaskId,result,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
+  if(output.providerTaskId!==providerTaskId||output.provider!==adapter.provider||output.model!==adapter.model)
+   throw fail("Transformation output receipt does not match the exact submitted provider task, provider and model.","VIDEO_TRANSFORM_PROVIDER_IDENTITY_MISMATCH");
   const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id,
    jobId:job.id,planId:plan.id,taskId:task.id,providerTaskId,requestHash});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())

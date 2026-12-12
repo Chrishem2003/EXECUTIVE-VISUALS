@@ -89,7 +89,8 @@ test("submits one Gen-4.5 text-to-video task using the pinned API version", asyn
     provider: "runway", model: "gen4.5", prompt: "A cinematic sunrise",
     durationSeconds: 5, aspectRatio: "16:9"
   });
-  assert.deepEqual(result, { taskId: id, status: "queued" });
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.equal(call.url, "https://api.dev.runwayml.com/v1/text_to_video");
   assert.equal(call.options.method, "POST");
   assert.equal(call.options.headers.authorization, "Bearer runway-test-key");
@@ -99,12 +100,105 @@ test("submits one Gen-4.5 text-to-video task using the pinned API version", asyn
   });
 });
 
+
+test("persists the provider-created timestamp for every supported Runway submission family", async () => {
+  const providerCreatedAt = "2026-12-11T09:14:15.000Z";
+  const cases = [
+    { model: "gen4.5", input: { operation: "text-to-video", prompt: "A sunrise", durationSeconds: 5 } },
+    { model: "ruby", input: { operation: "video-to-hdr", videoUri: "runway://ephemeral/source", outputFormat: "hdr10" } },
+    { model: "magnific_video_upscaler_creative", input: { operation: "video-upscale", videoUri: "runway://ephemeral/source", resolution: "2k" } },
+    { model: "aleph2", input: { operation: "video-to-video", videoUri: "runway://ephemeral/source", prompt: "Transform the scene" } },
+    { model: "veo3.1", input: { operation: "text-to-video", prompt: "A sunrise", durationSeconds: 4 } },
+    { model: "seedance2_5", input: { operation: "text-to-video", prompt: "Enhance preview", durationSeconds: 8, resolution: "1080p", draftTaskId: "223e4567-e89b-42d3-a456-426614174000" } }
+  ];
+  for (const scenario of cases) {
+    const adapter = createRunwayCloudVideoAdapter({
+      ...base,
+      model: scenario.model,
+      fetchImpl: async () => new Response(JSON.stringify({ id, createdAt: providerCreatedAt }), { status: 200 })
+    });
+    const result = await adapter.submit({ provider: "runway", model: scenario.model, ...scenario.input });
+    assert.equal(result.metadata?.submittedAt, providerCreatedAt, scenario.model);
+  }
+});
+
+test("captures a local receipt timestamp when Runway omits createdAt", async () => {
+  const before = Date.now();
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify({ id }), { status: 200 })
+  });
+  const result = await adapter.submit({
+    provider: "runway", model: "gen4.5", operation: "text-to-video",
+    prompt: "A cinematic sunrise", durationSeconds: 5
+  });
+  const timestamp = Date.parse(result.metadata?.submittedAt);
+  assert.ok(Number.isFinite(timestamp));
+  assert.ok(timestamp >= before && timestamp <= Date.now());
+});
+
+test("rejects a provider task status whose model differs from the selected adapter", async () => {
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify({ id, model: "seedance2_5", status: "RUNNING" }))
+  });
+  await assert.rejects(
+    () => adapter.getStatus(id),
+    error => error.code === "RUNWAY_TASK_MODEL_MISMATCH"
+  );
+});
+
+test("accepts an exact provider task model receipt and preserves compatibility when model is omitted", async () => {
+  let current = { id, model: "gen4.5", status: "RUNNING" };
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify(current))
+  });
+  assert.deepEqual(await adapter.getStatus(id), {
+    taskId: id, provider: "runway", model: "gen4.5", status: "running"
+  });
+  current = { id, status: "RUNNING" };
+  assert.deepEqual(await adapter.getStatus(id), {
+    taskId: id, provider: "runway", model: "gen4.5", status: "running"
+  });
+});
+
+test("rejects a provider task status whose model differs from the selected adapter", async () => {
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify({ id, model: "seedance2_5", status: "RUNNING" }))
+  });
+  await assert.rejects(
+    () => adapter.getStatus(id),
+    error => error.code === "RUNWAY_TASK_MODEL_MISMATCH"
+  );
+});
+
+test("accepts an exact provider task model receipt and preserves compatibility when model is omitted", async () => {
+  let current = { id, model: "gen4.5", status: "RUNNING" };
+  const adapter = createRunwayCloudVideoAdapter({
+    ...base,
+    fetchImpl: async () => new Response(JSON.stringify(current))
+  });
+  assert.deepEqual(await adapter.getStatus(id), {
+    taskId: id, provider: "runway", model: "gen4.5", status: "running"
+  });
+  current = { id, status: "RUNNING" };
+  assert.deepEqual(await adapter.getStatus(id), {
+    taskId: id, provider: "runway", model: "gen4.5", status: "running"
+  });
+});
+
 test("maps queued, running and succeeded task states and exposes only HTTPS output URLs", async () => {
   let current = { id, status: "PENDING" };
   const adapter = createRunwayCloudVideoAdapter({ ...base, fetchImpl: async () => new Response(JSON.stringify(current)) });
-  assert.equal((await adapter.getStatus(id)).status, "queued");
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "queued" });
   current = { id, status: "RUNNING" };
-  assert.equal((await adapter.getStatus(id)).status, "running");
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "running" });
+  current = { id, status: "FAILED" };
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "failed", failure: "Runway task failed.", failureCode: "RUNWAY_TASK_FAILED" });
+  current = { id, status: "CANCELED" };
+  assert.deepEqual(await adapter.getStatus(id), { taskId: id, provider: "runway", model: "gen4.5", status: "canceled", failure: "Runway task was canceled.", failureCode: "RUNWAY_TASK_CANCELED" });
   current = { id, status: "SUCCEEDED", output: [output] };
   assert.deepEqual(await adapter.getStatus(id), {
     status: "succeeded", taskId: id, outputUrls: [output], provider: "runway", model: "gen4.5"
@@ -264,7 +358,8 @@ test("prepares an authorized source and submits a durable Magnific video-upscale
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/upscale-source");
   const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(submitted, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: submitted.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_upscale"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
@@ -322,7 +417,8 @@ test("prepares an owner-scoped first frame and submits Gen-4.5 image-to-video", 
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.promptImageUri, "runway://ephemeral/first-frame");
   const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(submitted, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: submitted.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/image_to_video"));
   assert.ok(post);
   assert.equal(JSON.parse(post.options.body).promptImage, "runway://ephemeral/first-frame");
@@ -357,7 +453,9 @@ test("prepares an authorized SDR source and submits a durable Ruby HDR task", as
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/hdr-source");
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  const result = await adapter.submit(prepared);
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: "ruby", status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_hdr"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
@@ -380,7 +478,8 @@ test("submits Seedance 2.5 text-to-video through the durable worker adapter with
     prompt: "A cinematic dawn over a quiet city", durationSeconds: 8,
     aspectRatio: "16:9", resolution: "720p"
   });
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(submitted, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: submitted.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   assert.equal(call.url, "https://api.dev.runwayml.com/v1/text_to_video");
   assert.deepEqual(JSON.parse(call.options.body), {
     model: "seedance2_5", promptText: "A cinematic dawn over a quiet city",
@@ -402,7 +501,8 @@ test("submits Seedance 2.5 draft text-to-video at the fixed 480p preview tier", 
     prompt: "A cinematic dawn over a quiet city", durationSeconds: 8,
     aspectRatio: "16:9", resolution: "480p", draft: true
   });
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(submitted, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: submitted.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   assert.equal(call.url, "https://api.dev.runwayml.com/v1/text_to_video");
   assert.deepEqual(JSON.parse(call.options.body), {
     model: "seedance2_5", promptText: "A cinematic dawn over a quiet city",
@@ -441,7 +541,9 @@ test("prepares a private first frame and submits Seedance 2.5 image-to-video", a
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.deepEqual(prepared.promptImageKeyframes, [{ uri: "runway://ephemeral/seedance-first-frame", position: "first" }]);
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  const result = await adapter.submit(prepared);
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.equal(call.url, "https://api.dev.runwayml.com/v1/image_to_video");
   assert.deepEqual(JSON.parse(call.options.body), {
     model: "seedance2_5", promptText: "Animate the approved product frame",
@@ -596,7 +698,9 @@ test("Seedance 2.5 reference video-to-video validates and uploads a private sour
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/seedance-source");
   assert.equal(prepared.sourceMetadata.width, 1920);
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  const result = await adapter.submit(prepared);
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.deepEqual(submitted, {
     model: "seedance2_5", videoUri: "runway://ephemeral/seedance-source",
     promptText: "Continue the same cinematic scene", mode: "reference",
@@ -637,7 +741,9 @@ test("Gemini Omni 1.2 edit mode submits an owner-resolved source with automatic 
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/gemini-source");
   assert.equal(prepared.sourceMetadata.durationSeconds, 8.4);
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  const result = await adapter.submit(prepared);
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.deepEqual(submitted, {
     model: "gemini_omni_flash_1.2", videoUri: "runway://ephemeral/gemini-source",
     promptText: "Replace the background with a quiet coastal road", mode: "edit", duration: "auto", resolution: "720p"
@@ -716,7 +822,9 @@ test("Gemini Omni 1.2 accepts an authorized first frame through the durable imag
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.promptImageUri, "runway://ephemeral/gemini-first-frame");
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  const result = await adapter.submit(prepared);
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.deepEqual(submitted, {
     model: "gemini_omni_flash_1.2", promptText: "Animate the approved opening frame",
     promptImage: "runway://ephemeral/gemini-first-frame", ratio: "1080:1920", duration: 5
@@ -799,7 +907,9 @@ test("Kling 4 video-to-video submits a private source after validating source me
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/kling-source");
-  assert.deepEqual(await adapter.submit(prepared), { taskId: id, status: "queued" });
+  const result = await adapter.submit(prepared);
+  assert.deepEqual(result, { taskId: id, provider: "runway", model: adapter.model, status: "queued", metadata: { submittedAt: result.metadata.submittedAt } });
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.deepEqual(body, {
     model: "kling_4", videoUri: "runway://ephemeral/kling-source",
     promptText: "Replace the background with a studio"
@@ -817,7 +927,8 @@ test("Kling 3.0 durable worker submits a multi-shot task without a top-level pro
  });
  const multiPrompt=[{prompt:"A wide establishing shot of a forest",duration:5},{prompt:"A close-up of a bird taking flight",duration:5}];
  const result=await adapter.submit({provider:"runway",model:"kling3.0_pro",operation:"text-to-video",prompt:"",multiPrompt,aspectRatio:"16:9"});
- assert.deepEqual(result,{taskId:id,status:"queued"});
+ assert.deepEqual(result,{taskId:id,provider:"runway",model:"kling3.0_pro",status:"queued",metadata:{submittedAt:result.metadata.submittedAt}});
+ assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
  assert.deepEqual(submitted,{model:"kling3.0_pro",ratio:"1920:1080",providerSettings:{multiPrompt,shotType:"customize"}});
 });
 
@@ -836,7 +947,8 @@ for (const mode of ["extend","edit"]) {
    videoUri:"runway://ephemeral/seedance-source",prompt:"Make the scene more cinematic",
    mode,duration:"auto"
   });
-  assert.deepEqual(result,{taskId:id,status:"queued"});
+  assert.deepEqual(result,{taskId:id,provider:"runway",model:"seedance2_5",status:"queued",metadata:{submittedAt:result.metadata.submittedAt}});
+  assert.ok(Number.isFinite(Date.parse(result.metadata.submittedAt)));
   assert.deepEqual(submitted,{
    model:"seedance2_5",videoUri:"runway://ephemeral/seedance-source",
    promptText:"Make the scene more cinematic",mode,duration:"auto"

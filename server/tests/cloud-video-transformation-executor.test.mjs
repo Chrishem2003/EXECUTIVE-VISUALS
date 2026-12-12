@@ -19,16 +19,18 @@ function fixture(overrides={}){
   approval:{approvedAt:"2026-12-01T00:00:00.000Z",adapterId:"test-adapter",capability:"test-model",
    estimatedCostMicros:100,budgetApprovedMicros:200,approvedBudgetMicros:200,currency:"USD"}};
  const task={id:"77777777-7777-4777-8777-777777777777",state:"reserved"};
+ const submissionReceipts=[];
+ const costCalls=[];
  const adapter={provider:"test-provider",model:"test-model",
   capabilities:{operations:["object_replace"],preserves:["camera_motion","timing","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4,maxKeyframes:5},
   submit:async()=>{calls.push("submit");return {taskId:"provider-task-1",submittedAt:"2026-12-01T00:00:00.000Z"};},
-  poll:async()=>{calls.push("poll");return {status:"SUCCEEDED"};},
-  download:async()=>{calls.push("download");return {bytes:Buffer.from("video")};}};
+  poll:async({taskId}={})=>{calls.push("poll");return {taskId,provider:"test-provider",model:"test-model",status:"SUCCEEDED"};},
+  download:async({taskId}={})=>{calls.push("download");return {providerTaskId:taskId,provider:"test-provider",model:"test-model",bytes:Buffer.from("video")};}};
  const tasks={
   reserveSubmission:async()=>{calls.push("reserve");return task;},
   markSubmitting:async()=>{calls.push("submitting");return true;},
-  markSubmitted:async()=>{calls.push("submitted");return true;},
-  get:async()=>({providerSubmittedAt:"2026-12-01T00:00:00.000Z"}),
+  markSubmitted:async(_id,details)=>{calls.push("submitted");submissionReceipts.push(details);task.providerSubmittedAt=details.providerSubmittedAt;return true;},
+  get:async()=>({providerSubmittedAt:task.providerSubmittedAt}),
   markSubmissionUnknown:async()=>{calls.push("unknown");return true;},
   markProcessing:async()=>{calls.push("processing");return true;},
   markFailed:async(_id,details)=>{calls.push(["failed",details]);return true;},
@@ -41,11 +43,11 @@ function fixture(overrides={}){
    publish:async()=>{calls.push("publish");return {id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,private:true};}
   },
   visualQa:{inspect:async()=>({passed:true,evidenceId:"qa-evidence-1"})},
-  resolveActualCost:async()=>({actualCostMicros:125,currency:"USD",evidenceId:"cost-evidence-1"}),
+  resolveActualCost:async details=>{costCalls.push(details);return {actualCostMicros:125,currency:"USD",evidenceId:"cost-evidence-1"};},
   adapters:{"test-adapter":adapter},assertLease:async()=>true,sleepImpl:async()=>{},pollIntervalMs:1000,maxPolls:2,
   ...overrides
  };
- return {execute:createCloudVideoTransformationExecutor(dependencies),calls,dependencies,plan};
+ return {execute:createCloudVideoTransformationExecutor(dependencies),calls,dependencies,plan,submissionReceipts,costCalls};
 }
 
 test("executes approved transformations with lease fencing, visual QA, exact cost and private publication",async()=>{
@@ -57,6 +59,58 @@ test("executes approved transformations with lease fencing, visual QA, exact cos
  assert.equal(calls.includes("submit"),true);
  assert.equal(calls.includes("publish"),true);
  assert.equal(calls.some(x=>Array.isArray(x)&&x[0]==="succeeded"),true);
+});
+
+
+
+
+test("persists the exact Runway submission receipt before polling and reuses it for actual-cost reconciliation",async()=>{
+ const acceptedAt="2026-12-11T17:45:12.345Z";
+ const {execute,dependencies,submissionReceipts,costCalls}=fixture();
+ dependencies.adapters["test-adapter"].submit=async()=>({
+  taskId:"provider-task-receipt",metadata:{submittedAt:acceptedAt}
+ });
+ let pollSawPersistedReceipt=false;
+ dependencies.adapters["test-adapter"].poll=async({taskId}={})=>{
+  pollSawPersistedReceipt=true;
+  assert.equal(submissionReceipts[0]?.providerSubmittedAt,acceptedAt);
+  return {taskId,provider:"test-provider",model:"test-model",status:"SUCCEEDED"};
+ };
+ await execute({job});
+ assert.equal(pollSawPersistedReceipt,true);
+ assert.equal(submissionReceipts.length,1);
+ assert.equal(submissionReceipts[0].providerTaskId,"provider-task-receipt");
+ assert.equal(submissionReceipts[0].providerSubmittedAt,acceptedAt);
+ assert.equal(costCalls.length,1);
+ assert.equal(costCalls[0].providerSubmittedAt,acceptedAt);
+ assert.equal(costCalls[0].task.providerSubmittedAt,acceptedAt);
+});
+
+test("rejects provider poll receipts with mismatched task, provider or model before download",async()=>{
+ const invalidReceipts=[
+  {taskId:"other-task",provider:"test-provider",model:"test-model",status:"SUCCEEDED"},
+  {taskId:"provider-task-1",provider:"other-provider",model:"test-model",status:"SUCCEEDED"},
+  {taskId:"provider-task-1",provider:"test-provider",model:"other-model",status:"SUCCEEDED"}
+ ];
+ for(const receipt of invalidReceipts){
+  const {execute,calls,dependencies}=fixture();
+  dependencies.adapters["test-adapter"].poll=async()=>receipt;
+  await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_IDENTITY_MISMATCH"});
+  assert.equal(calls.includes("download"),false);
+  assert.equal(calls.includes("publish"),false);
+ }
+});
+
+test("rejects mismatched private output receipts before QA or publication",async()=>{
+ const {execute,calls,dependencies}=fixture();
+ let qaCalls=0;
+ dependencies.adapters["test-adapter"].download=async()=>({
+  providerTaskId:"different-task",provider:"test-provider",model:"test-model",bytes:Buffer.from("video")
+ });
+ dependencies.visualQa.inspect=async()=>{qaCalls++;return{passed:true,evidenceId:"qa-evidence-1"};};
+ await assert.rejects(()=>execute({job}),{code:"VIDEO_TRANSFORM_PROVIDER_IDENTITY_MISMATCH"});
+ assert.equal(qaCalls,0);
+ assert.equal(calls.includes("publish"),false);
 });
 
 test("holds provider acceptance for reconciliation when the submission timestamp is missing",async()=>{
