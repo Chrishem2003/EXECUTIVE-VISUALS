@@ -205,3 +205,21 @@ test("Seedance 2.5 reference audio and image counts are accepted without per-ref
   referenceAudioCount: 11, pricingDate: date
  }), e => e.code === "RUNWAY_PRICE_INVALID_INPUT");
 });
+
+test("prices HappyWan output and input/reference video at the documented tier rates",()=>{
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"1080p",pricingDate:date}).estimatedCredits,100);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"480p",inputVideoSeconds:5,pricingDate:date}).estimatedCredits,50);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceVideoSeconds:5,referenceImageCount:50,referenceAudioCount:10,pricingDate:date}).estimatedCredits,100);
+});
+test("prices HappyWan Prime at its separate output and input-video rates",()=>{
+ assert.equal(estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution:"1080p",pricingDate:date}).estimatedCredits,140);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution:"720p",inputVideoSeconds:5,pricingDate:date}).estimatedCredits,112);
+ assert.equal(estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution:"480p",referenceVideoSeconds:5,pricingDate:date}).estimatedCredits,54.4);
+});
+test("HappyWan pricing enforces 45-second clips, combined input/output limits and reference caps",()=>{
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:46,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:45,inputVideoSeconds:46,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:2,inputVideoSeconds:45,resolution:"720p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceImageCount:51,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution:"720p",referenceAudioCount:11,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
