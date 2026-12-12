@@ -82,3 +82,18 @@ test("requested audio without explicit inclusion or surcharge is rejected by the
  assert.equal(audio.status,422);
  assert.equal(audio.body.error.code,"PROVIDER_VIDEO_AUDIO_PRICING_UNRESOLVED");
 });
+
+
+test("admin API rejects malformed, blank and non-string persisted rate-card expiries",async()=>{
+ for(const effective_to of ["not-a-date","", "   ",123]){
+  const service=api(async(url)=>{
+   const target=String(url);
+   if(target.includes("/platform_admins?"))return json([{role:"owner"}]);
+   if(target.includes("/ai_model_price_catalog?"))return json([{...row,effective_to}]);
+   throw new Error("Unexpected request: "+target);
+  });
+  const result=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-card-estimates",ownerId:owner,body:request});
+  assert.equal(result.status,422);
+  assert.equal(result.body.error.code,"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED");
+ }
+});
