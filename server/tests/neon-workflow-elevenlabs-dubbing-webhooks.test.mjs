@@ -177,3 +177,26 @@ test("bounded drain records retry and reconciliation outcomes without treating t
  assert.deepEqual(calls.finishes.map(item=>item.state),["queued","reconciliation_required"]);
  assert.equal(result.limitReached,false);
 });
+
+test("worker does not acknowledge completed provider output before durable settlement",async()=>{
+ for(const completion of [
+  {status:"completed",settled:false,assetId:"private-asset"},
+  {status:"completed",assetId:"private-asset"},
+  {status:"completed",settled:null,assetId:"private-asset"}
+ ]){
+  const {worker,calls}=workerHarness(completion);
+  const result=await worker.runCycle();
+  assert.equal(result.status,"reconciliation_required");
+  assert.equal(result.finished,true);
+  assert.equal(calls.finish[0].state,"reconciliation_required");
+  assert.equal(calls.finish[0].errorCode,"ELEVENLABS_DUBBING_COMPLETION_UNSETTLED");
+ }
+});
+
+test("worker acknowledges completed output only with explicit settlement confirmation",async()=>{
+ const {worker,calls}=workerHarness({status:"completed",settled:true,assetId:"private-asset"});
+ const result=await worker.runCycle();
+ assert.equal(result.status,"processed");
+ assert.equal(calls.finish[0].state,"processed");
+ assert.equal(calls.finish[0].errorCode,null);
+});
