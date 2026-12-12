@@ -172,7 +172,10 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/to executive_visuals_worker_login/i);
  assert.match(timestampMigration,/add column if not exists provider_submitted_at timestamptz/i);
  assert.match(timestampMigration,/p_provider_submitted_at is null/i);
- assert.match(timestampMigration,/provider_submitted_at=coalesce\(p_provider_submitted_at,provider_submitted_at\)/i);
+ assert.match(timestampMigration,/provider_submitted_at=case when p_next_state='submitted' then coalesce\(provider_submitted_at,p_provider_submitted_at\) else provider_submitted_at end/i);
+ assert.match(timestampMigration,/p_provider_submitted_at<t\.created_at-interval '5 minutes'/i);
+ assert.match(timestampMigration,/p_provider_submitted_at>clock_timestamp\(\)\+interval '1 minute'/i);
+ assert.match(timestampMigration,/t\.provider_submitted_at is not null and t\.provider_submitted_at<>p_provider_submitted_at/i);
  assert.match(timestampMigration,/revoke all on function executive_visuals\.transition_video_transformation_task_v1/i);
  assert.match(timestampMigration,/to executive_visuals_worker_login/i);
 });
