@@ -43,9 +43,12 @@ test("rejects malformed plan identity, hash, duration and reference lists before
 });
 
 test("approval requires a bounded estimate, covering budget and valid currency",async()=>{
- let call;const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan:approved}]};}}});
+ function creditPolicy({currency,amountMicros}){if(currency!=="USD")throw new Error("USD only");return Math.ceil(amountMicros*100/1_000_000);}
+ Object.defineProperties(creditPolicy,{creditsPerUsd:{value:100},policyVersion:{value:"neon-customer-credit-v1"}});
+ let call;const repository=createNeonVideoTransformationRepository({quoteCustomerCredits:creditPolicy,pool:{query:async(sql,values)=>{call={sql,values};return{rows:[{plan:approved}]};}}});
  assert.equal((await repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"})).status,"approved");
- assert.match(call.sql,/approve_video_transformation_plan_v1/);
+ assert.match(call.sql,/approve_video_transformation_plan_v2/);
+ assert.equal(call.values[7],1);assert.equal(call.values[8],1);assert.equal(call.values[9],"neon-customer-credit-v1");assert.equal(call.values[10],100);
  await assert.rejects(repository.approvePlan({planId:plan,ownerId:owner,estimatedCostMicros:201,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}),/covering budget/);
 });
 
