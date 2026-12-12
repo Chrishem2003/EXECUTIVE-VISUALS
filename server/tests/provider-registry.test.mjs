@@ -427,3 +427,17 @@ test("Nano Banana 3 does not appear under unrelated Gemini or generic image gate
  const generic=getProviderCatalog({IMAGE_GATEWAY_PROVIDER:"openai-compatible",IMAGE_GATEWAY_URL:"https://gateway.example.test/v1",IMAGE_GATEWAY_MODEL:"image-model"});
  assert.deepEqual(generic.providers.find(item=>item.id==="image").availableModels,[]);
 });
+
+test("HappyWan and HappyWan Prime appear as explicit Runway model profiles without bypassing allowlist readiness",()=>{
+ const catalog=getProviderCatalog({VIDEO_GATEWAY_PROVIDER:"runway"});
+ const video=catalog.providers.find(item=>item.id==="video");
+ for(const id of ["happywan","happywan_prime"]){
+  const model=video.availableModels.find(item=>item.id===id);
+  assert.ok(model,"model must be discoverable");
+  assert.equal(model.available,false);
+  assert.equal(model.executionVerified,false);
+  assert.equal(model.minDurationSeconds,2);
+  assert.equal(model.maxDurationSeconds,45);
+  assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+ }
+});
