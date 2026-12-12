@@ -163,6 +163,33 @@ async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,s
     return decisions;
   }catch(error){throw blocked(error?.message||"Identity consent does not authorize this workflow operation.",error?.code||"IDENTITY_PERMISSION_REQUIRED");}
 }
+
+async function prepareIdentityConsentAudit({decisions,persistCheckpoint,checkpointOutput}={}){
+  if(decisions===null)return {identityConsent:null,persistCheckpoint,checkpointOutput};
+  if(!Array.isArray(decisions)||decisions.length===0){
+    throw blocked("Identity authorization did not produce a verifiable consent decision.","IDENTITY_AUDIT_INVALID");
+  }
+  if(typeof persistCheckpoint!=="function"){
+    throw blocked("Identity-based provider execution requires a durable consent-audit checkpoint before submission.","IDENTITY_AUDIT_CHECKPOINT_REQUIRED");
+  }
+  const identityConsent=decisions.map(decision=>({
+    profileId:decision.profileId,scope:decision.scope,basis:decision.basis,
+    ...(decision.evidenceReference?{evidenceReference:decision.evidenceReference}:{}),
+    ...(decision.expiresAt?{expiresAt:decision.expiresAt}:{})
+  }));
+  const previous=object(checkpointOutput)?checkpointOutput:{};
+  let current={...previous,identityConsent,identityConsentState:"verified"};
+  await persistCheckpoint(current);
+  const persistWithConsent=async value=>{
+    if(!object(value))throw blocked("Identity-aware provider checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_OUTPUT_INVALID");
+    const next={...current,...value,identityConsent,identityConsentState:"verified"};
+    await persistCheckpoint(next);
+    current=next;
+    return next;
+  };
+  return {identityConsent,persistCheckpoint:persistWithConsent,checkpointOutput:current};
+}
+
 function requiredText(value,label,max=50000){
   if(typeof value!=="string"||!value.trim()||value.length>max)throw blocked(label+" is missing or invalid.","WORKFLOW_AUDIO_INPUT_INVALID");
   return value.trim();
@@ -297,17 +324,18 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="video.translate"){
       if(!translationAdapter)throw blocked("Governed HeyGen video translation is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
-      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scopes:["face-animation","voice"],additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
+      const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scopes:["face-animation","voice"],additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
+      const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
       const estimate=requiredEstimate(config.estimate);
-      if(typeof persistCheckpoint!=="function")throw blocked("Video translation requires a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
+      if(typeof identityAudit.persistCheckpoint!=="function")throw blocked("Video translation requires a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       const sourceAssetId=requiredText(config.sourceAssetId??values.sourceVideoAssetId??values.sourceVideo??values.assetId??values.video??values.media,"Private source video asset ID",160);
       const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages:[];
       if(!targetLanguages.length||targetLanguages.length>12||targetLanguages.some(language=>typeof language!=="string"||!language.trim()))
         throw blocked("Video translation requires between 1 and 12 explicit target languages.","WORKFLOW_VIDEO_TRANSLATION_LANGUAGES_REQUIRED");
       const result=await translationAdapter.createTranslation({ownerId,projectId,sourceAssetId,targetLanguages,
         inputLanguage:config.inputLanguage,mode:config.mode||"speed",sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,
-        estimate,signal,idempotencyKey,job,run,node,financialContext,
-        onSubmitting:async detail=>persistCheckpoint({submissionState:"submitting",provider:"heygen",model:"video-translation",
+        estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,
+        onSubmitting:async detail=>identityAudit.persistCheckpoint({submissionState:"submitting",provider:"heygen",model:"video-translation",
           operation:"video.translate",requestHash:detail.requestHash})});
       if(!object(result)||result.provider!=="heygen"||!Array.isArray(result.translationIds)||
         result.translationIds.length!==targetLanguages.length||result.translationIds.some(id=>typeof id!=="string"||!id.trim()))
@@ -326,8 +354,9 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           sourceAssetId,subtitleAssetIds:result.subtitleAssetIds||[],actualAmounts:result.actualAmounts||[],
           evidenceIds:result.evidenceIds,evidenceReferences:result.evidenceReferences,settlementId:result.settlementId,
           settlementReference:result.settlementReference,actualAmount:result.actualAmount,currency:result.currency,
-          submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true});
-        await persistCheckpoint(output);
+          submissionState:"completed",financialState:"settled",settled:true,replayed:result.replayed===true,
+          ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+        await identityAudit.persistCheckpoint(output);
       }else{
         if(result.status!=="queued"||result.submissionState!=="submitted"||result.financialState!=="reserved")
           throw blocked("HeyGen translation was not durably journaled as a reserved asynchronous task.","WORKFLOW_VIDEO_TRANSLATION_TASK_UNVERIFIED");
@@ -335,29 +364,35 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         Object.assign(output,{status:"queued",provider:"heygen",model:"video-translation",operation:"video.translate",
           translationIds:result.translationIds,targetLanguages:result.targetLanguages,sourceAssetId,
           submissionState:"submitted",financialState:"reserved",reservationId:result.reservationId||null,
-          replayed:result.replayed===true});
-        await persistCheckpoint(output);
+          replayed:result.replayed===true,...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+        await identityAudit.persistCheckpoint(output);
         throw Object.assign(new Error("HeyGen video translation is processing; workflow execution will resume after each language task is reconciled."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
       }
     }else if(node.kind==="video.generate"){
       if(!videoAdapter)throw blocked("Governed Runway video execution is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_ADAPTER_NOT_READY");
       workflowScope(job,run);
-      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,
+      const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,
         scopes:["face-animation"],additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
+      const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
       const result=await videoAdapter.execute({node,values,job,run,financialContext,
-        idempotencyKey,checkpointOutput,persistCheckpoint,signal,assertLease});
+        idempotencyKey,checkpointOutput:identityAudit.checkpointOutput,persistCheckpoint:identityAudit.persistCheckpoint,
+        identityConsent:identityAudit.identityConsent,signal,assertLease});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         typeof result.providerTaskId!=="string"||typeof result.evidenceReference!=="string"||
         !Number.isFinite(result.actualAmount)||result.currency!=="USD"){
         throw blocked("Video provider output was not privately ingested and financially reconciled.","WORKFLOW_VIDEO_RESULT_UNVERIFIED");
       }
       output=outputFor(node,result.assetIds[0]);
-      Object.assign(output,{...result,asset:result.assetIds[0],assetId:result.assetIds[0],video:result.assetIds[0],assets:result.assetIds});
+      Object.assign(output,{...result,asset:result.assetIds[0],assetId:result.assetIds[0],video:result.assetIds[0],assets:result.assetIds,
+        ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
     }else if(node.kind==="image.generate"){
       if(!imageAdapter)throw blocked("Governed image generation is not registered in this worker. No provider request was made.","WORKFLOW_IMAGE_ADAPTER_NOT_READY");
       workflowScope(job,run);
-      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"likeness",additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
-      const result=await imageAdapter.execute({node,values,job,run,financialContext,idempotencyKey,checkpointOutput,persistCheckpoint,signal,assertLease});
+      const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"likeness",additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
+      const identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
+      const result=await imageAdapter.execute({node,values,job,run,financialContext,idempotencyKey,
+        checkpointOutput:identityAudit.checkpointOutput,persistCheckpoint:identityAudit.persistCheckpoint,
+        identityConsent:identityAudit.identityConsent,signal,assertLease});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         result.assetIds.length>10||result.assetIds.some(id=>!UUID.test(String(id)))||
         typeof result.provider!=="string"||!result.provider.trim()||typeof result.model!=="string"||!result.model.trim()||
@@ -367,7 +402,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         throw blocked("Image output was not privately ingested and financially reconciled.","WORKFLOW_IMAGE_RESULT_UNVERIFIED");
       }
       output=outputFor(node,result.assetIds[0]);
-      Object.assign(output,{...result,asset:result.assetIds[0],assetId:result.assetIds[0],image:result.assetIds[0],assets:result.assetIds});
+      Object.assign(output,{...result,asset:result.assetIds[0],assetId:result.assetIds[0],image:result.assetIds[0],assets:result.assetIds,
+        ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
     }else if(node.kind==="knowledge.search"){
       if(typeof workspaceContext!=="function")throw blocked("Supabase project workspace context is not configured in this worker.","WORKFLOW_WORKSPACE_CONTEXT_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
@@ -385,21 +421,26 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
-      if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.dubbing.create")await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"voice",additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
-      else if(config.identityUseScopes!==undefined||values.identityUseScopes!==undefined)throw blocked("Sound-effect generation does not accept identity-use scopes; use a voice or identity-enabled media operation instead.","IDENTITY_SCOPE_NOT_APPLICABLE");
+      let identityAudit={identityConsent:null,persistCheckpoint,checkpointOutput};
+      if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.dubbing.create"){
+        const identityDecisions=await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"voice",additionalScopes:config.identityUseScopes!==undefined?config.identityUseScopes:values.identityUseScopes,signal});
+        identityAudit=await prepareIdentityConsentAudit({decisions:identityDecisions,persistCheckpoint,checkpointOutput});
+      }else if(config.identityUseScopes!==undefined||values.identityUseScopes!==undefined)throw blocked("Sound-effect generation does not accept identity-use scopes; use a voice or identity-enabled media operation instead.","IDENTITY_SCOPE_NOT_APPLICABLE");
       const estimate=requiredEstimate(config.estimate);
-      if(typeof persistCheckpoint!=="function")throw blocked("Audio provider nodes require a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
+      if(typeof identityAudit.persistCheckpoint!=="function")throw blocked("Audio provider nodes require a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
         const voiceId=requiredText(config.voiceId,"Authorized voice ID",100);
         const result=await audioAdapter.generateSpeech({ownerId,projectId,text,voiceId,
-          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+          modelId:config.modelId,outputFormat:config.outputFormat,settings:object(config.settings)?config.settings:{},estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,
+          onSubmitting:async detail=>{if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!verifiedAudioReceipt(result)){
           throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
         output=outputFor(node,result.assetId);
-        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
-        if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
+        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,
+          ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+        if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint(output);
       }else if(node.kind==="audio.sound_effect.generate"){
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
         const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
@@ -409,26 +450,29 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           throw blocked("Sound-effect output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
         output=outputFor(node,result.assetId);
-        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
-        if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
+        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,
+          ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+        if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint(output);
       }else{
         const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
-          sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+          sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,identityConsent:identityAudit.identityConsent,onSubmitting:async detail=>{if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
           !["queued","completed"].includes(result.status)||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
         }
         if(result.status==="completed"){
           output=outputFor(node,result.assetId);
-          Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true});
-          if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
+          Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true,
+            ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})});
+          if(typeof identityAudit.persistCheckpoint==="function")await identityAudit.persistCheckpoint(output);
         }else{
           output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
-          Object.assign(output,{status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,submissionState:"submitted"},result.replayed===true?{replayed:true}:{});
-          if(typeof persistCheckpoint!=="function")throw blocked("Queued dubbing requires a durable workflow submission checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
-          await persistCheckpoint(output);
+          Object.assign(output,{status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,submissionState:"submitted",
+            ...(identityAudit.identityConsent?{identityConsent:identityAudit.identityConsent}: {})},result.replayed===true?{replayed:true}:{});
+          if(typeof identityAudit.persistCheckpoint!=="function")throw blocked("Queued dubbing requires a durable workflow submission checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
+          await identityAudit.persistCheckpoint(output);
           throw Object.assign(new Error("ElevenLabs dubbing is still processing; workflow execution will resume after provider completion."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
         }
       }
