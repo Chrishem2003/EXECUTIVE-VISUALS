@@ -116,9 +116,14 @@ function workflowScope(job,run){
   }
   return {ownerId:jobOwner,projectId:jobProject};
 }
-async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope,signal}={}){
+async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope,scopes,signal}={}){
   const profileId=String(config?.identityProfileId??values?.identityProfileId??"").trim();
   if(!profileId)return null;
+  const requiredScopes=scopes??[scope];
+  if(!Array.isArray(requiredScopes)||requiredScopes.length===0||
+     requiredScopes.some(value=>typeof value!=="string"||!value.trim())){
+    throw blocked("Identity-based execution requires an explicit, non-empty list of permitted use scopes.","IDENTITY_SCOPE_INVALID");
+  }
   if(typeof workspaceContext!=="function")throw blocked("Supabase project workspace context is required to verify identity consent before provider execution.","WORKFLOW_WORKSPACE_CONTEXT_NOT_READY");
   const {ownerId,projectId}=workflowScope(job,run);
   let context;
@@ -128,8 +133,11 @@ async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,s
   const matches=(Array.isArray(context.document.characters)?context.document.characters:[])
     .filter(profile=>String(profile?.id??"").trim()===profileId);
   if(matches.length!==1)throw blocked("The selected identity profile is missing or ambiguous in this project workspace.","IDENTITY_PROFILE_NOT_FOUND");
-  try{return assertIdentityUseAllowed(matches[0],scope);}
-  catch(error){throw blocked(error?.message||"Identity consent does not authorize this workflow operation.",error?.code||"IDENTITY_PERMISSION_REQUIRED");}
+  try{
+    const decisions=[];
+    for(const requiredScope of [...new Set(requiredScopes)])decisions.push(assertIdentityUseAllowed(matches[0],requiredScope));
+    return decisions;
+  }catch(error){throw blocked(error?.message||"Identity consent does not authorize this workflow operation.",error?.code||"IDENTITY_PERMISSION_REQUIRED");}
 }
 function requiredText(value,label,max=50000){
   if(typeof value!=="string"||!value.trim()||value.length>max)throw blocked(label+" is missing or invalid.","WORKFLOW_AUDIO_INPUT_INVALID");
@@ -309,7 +317,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="video.generate"){
       if(!videoAdapter)throw blocked("Governed Runway video execution is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_ADAPTER_NOT_READY");
       workflowScope(job,run);
-      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"face-animation",signal});
+      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,
+        scopes:config.identityUseScopes===undefined?["face-animation"]:config.identityUseScopes,signal});
       const result=await videoAdapter.execute({node,values,job,run,financialContext,
         idempotencyKey,checkpointOutput,persistCheckpoint,signal,assertLease});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
