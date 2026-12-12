@@ -180,12 +180,16 @@ export function createNeonVideoTransformationWorker({
     }catch{
      throw fail("Customer-credit settlement could not be confirmed; the completed transformation will be replayed against the same idempotency key.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
     }
-    if(!settlement||settlement.settled!==true||typeof settlement.ledgerEntryId!=="string"||!settlement.ledgerEntryId.trim())
-     throw fail("Customer-credit settlement did not return an idempotent ledger receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
+    if(!settlement||settlement.settled!==true||
+       !(typeof settlement.settlementReceiptId==="string"&&settlement.settlementReceiptId.trim())&&
+       !(typeof settlement.ledgerEntryId==="string"&&settlement.ledgerEntryId.trim())||
+       settlement.ledgerEntryId!==null&&settlement.ledgerEntryId!==undefined&&typeof settlement.ledgerEntryId!=="string")
+     throw fail("Customer-credit settlement did not return a verified durable receipt.","TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED");
     await assertQueueLease();
     const output={planId:result.planId,taskId:result.taskId,providerTaskId:result.providerTaskId||null,
      outputAssetId:result.outputAsset?.id,actualCostMicros:result.actualCostMicros,currency:result.currency,
-     qaEvidenceId:result.qaEvidenceId,customerCreditLedgerEntryId:settlement.ledgerEntryId,replayed:result.replayed===true};
+     qaEvidenceId:result.qaEvidenceId,customerCreditSettlementReceiptId:settlement.settlementReceiptId||settlement.ledgerEntryId,
+     customerCreditLedgerEntryId:settlement.ledgerEntryId||null,replayed:result.replayed===true};
     if(!UUID.test(String(output.outputAssetId||"")))throw fail("Transformation output asset receipt is invalid.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
     if(await queue.finish(job.id,workerId,"succeeded",output,null,job.lease_token)!==true)
      return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
