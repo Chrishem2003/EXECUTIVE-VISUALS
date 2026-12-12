@@ -23,10 +23,10 @@ function fixture({ready=false,write=true,read=true,approve=true,execution=null,c
   async list(input){calls.push(["list",input]);return[];},
   async listForProject(input){calls.push(["listForProject",input]);return[];},
   async getScope(input){calls.push(["getScope",input]);return {runId:run,workflowId:workflow,ownerId:execution?.run?.ownerId||owner,projectId:execution?.run?.projectId===undefined?project:execution.run.projectId,status:execution?.run?.status||"awaiting_approval"};},
-  async getForProject(input){calls.push(["getForProject",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
-    nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
-  async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval"},
-    nodes:[{nodeId:"prompt",status:"completed"},{nodeId:"approval",status:"awaiting_approval"}]};},
+  async getForProject(input){calls.push(["getForProject",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval",snapshot},
+    nodes:[{nodeId:"prompt",nodeIndex:0,status:"completed",attempt:1},{nodeId:"approval",nodeIndex:1,status:"awaiting_approval",attempt:1},{nodeId:"media",nodeIndex:2,status:"pending",attempt:0}]};},
+  async get(input){calls.push(["get",input]);return execution||{run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval",snapshot},
+    nodes:[{nodeId:"prompt",nodeIndex:0,status:"completed",attempt:1},{nodeId:"approval",nodeIndex:1,status:"awaiting_approval",attempt:1},{nodeId:"media",nodeIndex:2,status:"pending",attempt:0}]};},
   async resumeAfterApproval(input){calls.push(["resume",input]);return{jobId:job,status:"queued",replayed:false};},
   async cancel(input){calls.push(["cancel",input]);return cancelResult||{runId:run,jobId:job,status:"cancellation_requested",cancellationRequested:true,replayed:false,reason:"cancellation_requested"};}
  };
@@ -121,6 +121,42 @@ test("approval resume requires readiness, reviewer authorization, pending checkp
  assert.equal(call.approvalOutput.approvedBy,actor);
  assert.equal(call.approvalOutput.approvedAt,"2026-11-30T12:00:00.000Z");
  assert.equal(call.approvalKey,"approval-request-01");
+});
+
+test("approval rejects ambiguous, misindexed and snapshot-detached durable checkpoints before mutation",async()=>{
+ const baseExecution={run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval",snapshot},nodes:[
+  {nodeId:"prompt",nodeIndex:0,status:"completed",attempt:1},
+  {nodeId:"approval",nodeIndex:1,status:"awaiting_approval",attempt:1},
+  {nodeId:"media",nodeIndex:2,status:"pending",attempt:0}
+ ]};
+ const cases=[
+  {execution:{...baseExecution,nodes:baseExecution.nodes.map(n=>n.nodeId==="media"?{...n,status:"awaiting_approval"}:n)},code:"NEON_WORKFLOW_APPROVAL_AMBIGUOUS"},
+  {execution:{...baseExecution,nodes:baseExecution.nodes.map(n=>n.nodeId==="approval"?{...n,nodeIndex:2}:n)},code:"NEON_WORKFLOW_APPROVAL_READ_INVALID"},
+  {execution:{run:{...baseExecution.run,snapshot:{...snapshot,nodes:snapshot.nodes.filter(n=>n.id!=="approval")}},nodes:baseExecution.nodes},code:"NEON_WORKFLOW_APPROVAL_READ_INVALID"}
+ ];
+ for(const item of cases){
+  const f=fixture({ready:true,execution:item.execution});
+  const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-02"});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,item.code);
+  assert.equal(f.calls.some(call=>call[0]==="resume"),false);
+ }
+});
+
+test("approval refuses non-approval nodes and paid video quote nodes until their dedicated approval path exists",async()=>{
+ for(const [kind,expected,status] of [["image.generate","APPROVAL_NODE_KIND_INVALID",409],["video.generate","NEON_VIDEO_WORKFLOW_RESUME_NOT_READY",503]]){
+  const runSnapshot={...snapshot,nodes:snapshot.nodes.map(node=>node.id==="approval"?{...node,kind}:node)};
+  const execution={run:{id:run,ownerId:owner,projectId:project,status:"awaiting_approval",snapshot:runSnapshot},nodes:[
+   {nodeId:"prompt",nodeIndex:0,status:"completed",attempt:1},
+   {nodeId:"approval",nodeIndex:1,status:"awaiting_approval",attempt:1},
+   {nodeId:"media",nodeIndex:2,status:"pending",attempt:0}
+  ]};
+  const f=fixture({ready:true,execution});
+  const result=await f.app.approve({runId:run,actorId:actor,ownerId:owner,projectId:project,nodeId:"approval",approvalKey:"approval-request-03"});
+  assert.equal(result.status,status);
+  assert.equal(result.body.error.code,expected);
+  assert.equal(f.calls.some(call=>call[0]==="resume"),false);
+ }
 });
 
 test("approval is blocked for unauthorized actors, non-pending runs and invalid keys",async()=>{
