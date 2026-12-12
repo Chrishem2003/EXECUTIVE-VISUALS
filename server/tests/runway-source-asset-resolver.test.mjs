@@ -597,7 +597,7 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
   let fetched = false;
   const asset = {
     id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
-    mediaType: "video/mp4", size: bytes.length,
+    mediaType: "video/mp4", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex"),
     storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
