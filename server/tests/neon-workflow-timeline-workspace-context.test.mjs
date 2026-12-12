@@ -21,6 +21,29 @@ test("reads the canonical Core PostgreSQL project workspace without mutating it"
  assert.deepEqual(calls,[["project",owner,project],["workspace",owner,project]]);
 });
 
+test("fails closed when the canonical workspace revision is missing or invalid",async()=>{
+ const invalidRevisions=[undefined,null,-1,1.5,Number.MAX_SAFE_INTEGER+1,"12",NaN,Infinity];
+ for(const revision of invalidRevisions){
+  const repository={
+   async getProject(){return{id:project,ownerId:owner};},
+   async readWorkspaceDocument(){return{projectId:project,revision,document:{timelineDocuments:{}}};}
+  };
+  const resolve=createNeonWorkflowTimelineWorkspaceContext({repository});
+  assert.equal(await resolve({ownerId:owner,projectId:project}),null,
+   `workspace revision ${String(revision)} must not be silently replaced with revision 0`);
+ }
+});
+
+test("accepts an explicit zero revision but never synthesizes one",async()=>{
+ const repository={
+  async getProject(){return{id:project,ownerId:owner};},
+  async readWorkspaceDocument(){return{projectId:project,revision:0,document:{timelineDocuments:{}}};}
+ };
+ const resolve=createNeonWorkflowTimelineWorkspaceContext({repository});
+ const result=await resolve({ownerId:owner,projectId:project});
+ assert.equal(result.revision,0);
+});
+
 test("does not read workspace documents for an inaccessible project",async()=>{
  let reads=0;
  const repository={async getProject(){return null;},async readWorkspaceDocument(){reads++;return null;}};
