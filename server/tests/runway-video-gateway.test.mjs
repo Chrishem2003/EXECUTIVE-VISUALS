@@ -567,7 +567,7 @@ test("Runway text-to-video submission forwards HappyWan typed multimodal referen
  assert.equal(calls[0].url,"https://api.dev.runwayml.com/v1/text_to_video");
  assert.deepEqual(calls[0].body,{model:"happywan_prime",ratio:"1280:720",promptText:"A cinematic product launch",duration:5,audio:true,
   references:[{uri:"https://assets.example.test/product.png"}],
-  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4",durationSeconds:8}],
+  referenceVideos:[{type:"video",uri:"runway://uploads/motion.mp4"}],
   referenceAudio:[{type:"audio",uri:"runway://uploads/music.mp3"}]});
  for(const [k,v] of Object.entries({VIDEO_GATEWAY_ENABLED:original.enabled,VIDEO_GATEWAY_ALLOW_REMOTE:original.remote,RUNWAYML_API_SECRET:original.key}))if(v===undefined)delete process.env[k];else process.env[k]=v;
 });
