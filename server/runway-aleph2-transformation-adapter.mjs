@@ -52,8 +52,8 @@ function validateCapabilities(capabilities){
  * and billing evidence remain delegated to the configured Runway adapter.
  *
  * download() ingests provider output into private staging storage. The worker's
- * mediaIO.publish() must then register/promote the inspected private asset into
- * workflow_assets and return an owner/project-scoped private receipt.
+ * mediaIO.publish() must verify the ingested private asset in the canonical
+ * private asset catalog and return an owner/project-scoped private receipt.
  */
 export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities,validateOutputUrl,preflightQuote=null,id="runway:aleph2"}={}){
  textValue(id,"a stable adapter ID",80);
@@ -70,17 +70,21 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
    if(typeof runwayAdapter.assertActualCostReady!=="function")
     throw fail("Aleph 2.0 requires the configured terminal task-cost evidence resolver before submission.","RUNWAY_TASK_BILLING_DISABLED");
    await runwayAdapter.assertActualCostReady();
-   if(typeof preflightQuote==="function")return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});
    const plan=context?.plan||{};
+   const outputFormat=plan.outputFormat||"mp4";
+   if(outputFormat!=="mp4")throw fail("Aleph 2.0 currently publishes MP4 only; quote and provider submission formats must match.","VIDEO_TRANSFORM_OUTPUT_FORMAT_UNSUPPORTED");
+   if(typeof preflightQuote==="function")return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id,outputFormat:"mp4"});
    return createRunwayAleph2PreflightQuote({
     adapterId:id,requestHash:context?.requestHash,durationSeconds:plan.durationSeconds,
-    outputFormat:plan.outputFormat||"mp4",
+    outputFormat:"mp4",
     width:context?.sourceMetadata?.width??null,height:context?.sourceMetadata?.height??null
    });
   },
   async submit({request,prepared,job,signal,idempotencyKey,usageTag}={}){
    if(!request||!job||signal?.aborted)throw fail("Runway Aleph2 submission context is incomplete or cancelled.","VIDEO_TRANSFORM_INPUT_INVALID");
    const keyframes=Array.isArray(request.keyframes)?request.keyframes:[];
+   if(request.outputFormat!==undefined&&request.outputFormat!=="mp4")
+    throw fail("Aleph 2.0 currently publishes MP4 only; non-MP4 output formats are not enabled.","VIDEO_TRANSFORM_OUTPUT_FORMAT_UNSUPPORTED");
    if(typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>1000)
     throw fail("Aleph 2.0 requires a non-empty prompt of at most 1,000 characters.","RUNWAY_ALEPH2_PROMPT_INVALID");
    if(keyframes.length>5)
@@ -126,7 +130,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     object&&object.private===true&&object.ownerId===job?.owner_id&&object.projectId===job?.project_id&&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(object.assetId||""))&&
     typeof object.objectPath==="string"&&object.objectPath.startsWith((job.project_id||job.owner_id)+"/"+object.assetId+"/")&&
-    typeof object.mediaType==="string"&&object.mediaType.startsWith("video/")&&
+    object.mediaType==="video/mp4"&&
     Number.isSafeInteger(object.byteSize)&&object.byteSize>0&&/^[a-f0-9]{64}$/i.test(String(object.sha256||""))&&
     typeof object.originalName==="string"&&object.originalName.trim());
    if(!valid)throw fail("Runway output was not ingested into a single owner/project-scoped private object receipt.","VIDEO_TRANSFORM_OUTPUT_INGESTION_FAILED");

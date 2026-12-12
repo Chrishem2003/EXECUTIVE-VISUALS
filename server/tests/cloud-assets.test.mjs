@@ -492,3 +492,16 @@ test("queues durable cleanup when atomic publication finalization fails after up
  assert.equal(f.storageCalls.some(call=>call.op==="remove"),false,"uncertain finalization is never followed by an immediate storage delete");
  await rm(root,{recursive:true,force:true});
 });
+
+test("provides storage references only through the authorized private asset lookup",async()=>{
+ const f=fixture();
+ const publicAsset=await f.repo.get({ownerId,assetId});
+ assert.equal("storageBucket" in publicAsset,false);
+ assert.equal("objectPath" in publicAsset,false);
+ const privateAsset=await f.repo.getPrivate({ownerId,assetId});
+ assert.equal(privateAsset.id,assetId);
+ assert.equal(privateAsset.storageBucket,"executive-visuals-media");
+ assert.equal(privateAsset.objectPath,projectId+"/"+assetId+"/original.mp4");
+ const denied=fixture({authorize:async()=>false});
+ await assert.rejects(()=>denied.repo.getPrivate({ownerId,assetId}),error=>error.code==="CLOUD_ASSET_ACCESS_DENIED");
+});

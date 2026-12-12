@@ -17,6 +17,8 @@ declare
  v_downside jsonb;
  v_upside jsonb;
  v_horizon jsonb;
+ v_monthly_first jsonb;
+ v_monthly_second jsonb;
  v_replay jsonb;
  v_stale jsonb;
 begin
@@ -84,12 +86,25 @@ begin
  if (v_horizon->>'projectedClosingMinor')::bigint<>750000 then raise exception 'Week 6 must carry forward week 5 closing cash without repeating prior transactions: %',v_horizon; end if;
  select week_row.value into v_horizon from jsonb_array_elements(v_base->'weekly') week_row(value) where (week_row.value->>'week')::integer=9;
  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Week 9 must include the vendor payment exactly once: %',v_horizon; end if;
- select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
+ select monthly_row.value into v_monthly_first from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+30 and (monthly_row.value->>'periodEnd')::date>=current_date+30;
- if (v_horizon->>'projectedClosingMinor')::bigint<>750000 then raise exception 'First monthly period failed to reconcile dated cash items: %',v_horizon; end if;
- select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
+ select monthly_row.value into v_monthly_second from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+60 and (monthly_row.value->>'periodEnd')::date>=current_date+60;
- if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Second monthly period failed to reconcile cumulative cash: %',v_horizon; end if;
+ if v_monthly_first is null or v_monthly_second is null then
+  raise exception 'Monthly forecast did not cover both scheduled cashflow dates: %, %',v_monthly_first,v_monthly_second;
+ end if;
+ if v_monthly_first->>'periodStart'=v_monthly_second->>'periodStart' then
+  if (v_monthly_first->>'projectedClosingMinor')::bigint<>-450000 then
+   raise exception 'A shared calendar month must include both dated cashflow groups exactly once: %',v_monthly_first;
+  end if;
+ else
+  if (v_monthly_first->>'projectedClosingMinor')::bigint<>750000 then
+   raise exception 'First calendar month must include the dated receipt and payroll only: %',v_monthly_first;
+  end if;
+  if (v_monthly_second->>'projectedClosingMinor')::bigint<>-450000 then
+   raise exception 'Second calendar month must include the vendor payment exactly once: %',v_monthly_second;
+  end if;
+ end if;
  select scenario_row.value into v_stale from jsonb_array_elements(v_report->'scenarios') as scenario_row(value)
   where scenario_row.value->>'currency'='AAA' and scenario_row.value->>'scenario'='base';
  if (v_stale->>'positionAgeDays')::integer<=14 or v_stale->>'runwayDays' is not null then

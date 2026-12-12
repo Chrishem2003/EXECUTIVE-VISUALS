@@ -121,14 +121,21 @@ test("quarantines non-zero failed provider costs while preserving the customer-c
  assert.equal(releaseAttempted,true);
 });
 
+test("refuses to reuse the job authorization callback for provider submission",()=>{
+ const {deps}=fixture();
+ deps.authorizeSubmit=deps.authorizeJob;
+ assert.throws(()=>createNeonVideoTransformationWorker(deps),/distinct owner\/project job and provider-submit authorization callbacks/);
+});
+
 test("requires all explicit staging and remote execution gates",()=>{
  const {deps}=fixture();assert.throws(()=>createNeonVideoTransformationWorker({...deps,env:{...env,VIDEO_GATEWAY_ALLOW_REMOTE:"false"}}),/explicit staging, worker and remote-execution gates/);
 });
 
 test("executes a new approved transformation through authorized private media, provider, QA and cost steps",async()=>{
  const {worker,calls,deps}=fixture();
- const authorized=[];
+ const authorized=[],submissionAuthorized=[];
  deps.authorizeJob=async context=>{authorized.push(context.operation);return true;};
+ deps.authorizeSubmit=async context=>{submissionAuthorized.push({...context});return true;};
  deps.tasks={
   reserveSubmission:async()=>({id:taskId,state:"reserved"}),
   beginSubmission:async()=>({attemptId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",usageTag:"evjob:"+jobId,state:"dispatching",replayed:false}),
@@ -142,5 +149,9 @@ test("executes a new approved transformation through authorized private media, p
  assert.equal(result.status,"succeeded");
  for(const operation of ["execute","prepare_private_input","submit","poll","download","visual_qa","reconcile_actual_cost","publish_private_output","reserve_customer_credits","settle_customer_credits"])
   assert.equal(authorized.includes(operation),true,"missing authorization for "+operation);
+ assert.equal(submissionAuthorized.length,1,"missing separate submission authorization");
+ assert.equal(submissionAuthorized[0].operation,"submit");
+ assert.equal(submissionAuthorized[0].adapterId,"test");
+ assert.equal(submissionAuthorized[0].jobId,jobId,"submission authorization must bind the exact durable job");
  assert.equal(calls.some(x=>x[0]==="finish"),true);
 });

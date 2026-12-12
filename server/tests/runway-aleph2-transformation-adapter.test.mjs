@@ -141,3 +141,16 @@ test("resolves only owner-scoped source and keyframe buffers prepared by the Neo
  await assert.rejects(()=>resolve({keyframes:[{assetId:"55555555-5555-4555-8555-555555555555",at:3}]},{prepared,job}),
   {code:"VIDEO_TRANSFORM_KEYFRAME_PREPARATION_FAILED"});
 });
+
+test("rejects non-MP4 output before quoting or submitting so provider charges cannot diverge from the quote",async()=>{
+ const {adapter,calls}=fixture();
+ await assert.rejects(()=>adapter.preflight({
+  requestHash:"a".repeat(64),plan:{durationSeconds:8,outputFormat:"prores"}
+ }),{code:"VIDEO_TRANSFORM_OUTPUT_FORMAT_UNSUPPORTED"});
+ await assert.rejects(()=>adapter.submit({
+  request:{outputFormat:"prores"},job
+ }),{code:"VIDEO_TRANSFORM_OUTPUT_FORMAT_UNSUPPORTED"});
+ assert.equal(calls.some(call=>call[0]==="submit"),false);
+ assert.equal(calls.some(call=>call[0]==="prepare"),false);
+ assert.equal(calls.some(call=>call[0]==="billing-ready"),true);
+});

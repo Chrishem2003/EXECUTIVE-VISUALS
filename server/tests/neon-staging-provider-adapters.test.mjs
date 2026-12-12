@@ -165,3 +165,75 @@ test("Neon provider registry refuses to start without any explicitly configured 
   });
   assert.throws(() => createNeonStagingProviderAdapters({ env: noProviderEnv, storage }), /at least one explicitly configured/);
 });
+
+
+test("composes direct Runway Aleph 2.0 transformation dependencies with private Neon media and task-cost evidence", async () => {
+  const alephEnv = {
+    ...env,
+    RUNWAY_ALEPH2_TRANSFORMATION_ENABLED: "true",
+    RUNWAY_VIDEO_ALLOW_REMOTE: "true",
+    RUNWAY_API_KEY: "runway-test-key",
+    RUNWAY_OUTPUT_HOSTS: "*.cloudfront.net"
+  };
+  delete alephEnv.FAL_VIDEO_MODEL;
+  delete alephEnv.FAL_KEY;
+  delete alephEnv.FAL_BILLING_KEY;
+  let networkCalls = 0;
+  const fetchImpl = async () => {
+    networkCalls += 1;
+    throw new Error("network must not run during Aleph 2.0 composition");
+  };
+  const storage = createNeonObjectStorage({
+    endpoint: env.NEON_STORAGE_ENDPOINT, region: env.NEON_STORAGE_REGION,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
+    bucket: env.NEON_STORAGE_BUCKET, fetchImpl
+  });
+  const result = createNeonStagingProviderAdapters({ env: alephEnv, fetchImpl, storage });
+  assert.deepEqual(result.adapters.map(adapter => adapter.provider + ":" + adapter.model), [
+    "runway:aleph2"
+  ]);
+  assert.equal(result.transformationDependencies.adapters[0].id, "runway:aleph2");
+  assert.equal(typeof result.transformationDependencies.authorizeJob, "function");
+  assert.equal(typeof result.transformationDependencies.authorizeSubmit, "function");
+  assert.notEqual(result.transformationDependencies.authorizeJob, result.transformationDependencies.authorizeSubmit);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "poll", adapterId: "runway:aleph2" }), false);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({ operation: "submit", adapterId: "runway:other" }), false);
+  assert.equal(await result.transformationDependencies.authorizeSubmit({
+    operation: "submit", adapterId: "runway:aleph2",
+    ownerId: "22222222-2222-4222-8222-222222222222",
+    projectId: "33333333-3333-4333-8333-333333333333"
+  }), false, "provider dispatch must include the durable job identity");
+  assert.equal(typeof result.transformationDependencies.mediaIO.prepareInput, "function");
+  assert.equal(typeof result.transformationDependencies.mediaIO.publish, "function");
+  assert.equal(typeof result.transformationDependencies.mediaIO.discardUnpublished, "function");
+  assert.equal(typeof result.transformationDependencies.visualQa.inspect, "function");
+  assert.equal(typeof result.transformationDependencies.resolveActualCost, "function");
+  assert.equal(typeof result.transformationDependencies.preflight, "function");
+  assert.equal(result.readiness.transformation.model, "aleph2");
+  assert.equal(result.readiness.transformation.billing, "terminal-task-cost");
+  assert.equal(networkCalls, 0);
+});
+
+test("Aleph 2.0 Neon registration refuses missing output host allowlist and remote opt-in", () => {
+  const alephEnv = {
+    ...env,
+    RUNWAY_ALEPH2_TRANSFORMATION_ENABLED: "true",
+    RUNWAY_VIDEO_ALLOW_REMOTE: "true",
+    RUNWAY_API_KEY: "runway-test-key"
+  };
+  delete alephEnv.FAL_VIDEO_MODEL;
+  delete alephEnv.FAL_KEY;
+  delete alephEnv.FAL_BILLING_KEY;
+  const storage = createNeonObjectStorage({
+    endpoint: env.NEON_STORAGE_ENDPOINT, region: env.NEON_STORAGE_REGION,
+    accessKeyId: env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: env.NEON_STORAGE_SECRET_ACCESS_KEY,
+    bucket: env.NEON_STORAGE_BUCKET,
+    fetchImpl: async () => { throw new Error("not called"); }
+  });
+  assert.throws(() => createNeonStagingProviderAdapters({ env: alephEnv, storage }), /RUNWAY_OUTPUT_HOSTS/);
+  assert.throws(() => createNeonStagingProviderAdapters({
+    env: { ...alephEnv, RUNWAY_OUTPUT_HOSTS: "*.cloudfront.net", RUNWAY_VIDEO_ALLOW_REMOTE: "false" }, storage
+  }), /explicit remote gate/);
+});
