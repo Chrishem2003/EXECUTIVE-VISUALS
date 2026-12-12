@@ -97,7 +97,12 @@ export function createNeonWorkflowElevenLabsWebhookWorker({
    }
    await heartbeatWork;
    if(leaseLost)return Object.freeze({claimed:true,finished:false,status:"lease_lost",eventId:event.id});
-   await repository.finishWebhook({eventId:event.id,workerId,claimToken:event.claimToken,state,errorCode,retrySeconds});
+   try{
+    await repository.finishWebhook({eventId:event.id,workerId,claimToken:event.claimToken,state,errorCode,retrySeconds});
+   }catch(error){
+    if(error?.code==="WORKFLOW_DUBBING_WEBHOOK_LEASE_LOST")return Object.freeze({claimed:true,finished:false,status:"lease_lost",eventId:event.id});
+    throw error;
+   }
    return Object.freeze({claimed:true,finished:state==="processed"||state==="reconciliation_required",status:state,eventId:event.id,errorCode,result});
   }finally{clearInterval(heartbeat);await heartbeatWork;}
  }
