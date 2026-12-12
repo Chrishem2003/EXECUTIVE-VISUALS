@@ -1338,3 +1338,10 @@ test("resolves and uploads HappyWan text-to-video references with explicit media
   referenceVideos:[{type:"video",uri:"runway://ephemeral/happywan-text-2"}],
   referenceAudio:[{type:"audio",uri:"runway://ephemeral/happywan-text-3"}]});
 });
+
+test("keeps HappyWan video-to-video edit and extend disabled until the durable source lineage adapter is implemented",async()=>{
+ let calls=0;
+ const adapter=createRunwayCloudVideoAdapter({...base,model:"happywan",fetchImpl:async()=>{calls++;return new Response(JSON.stringify({id}),{status:200});}});
+ await assert.rejects(()=>adapter.submit({provider:"runway",model:"happywan",operation:"video-to-video",prompt:"Edit the source",videoUri:"runway://ephemeral/source"}),error=>error.code==="RUNWAY_INPUT_INVALID");
+ assert.equal(calls,0);
+});
