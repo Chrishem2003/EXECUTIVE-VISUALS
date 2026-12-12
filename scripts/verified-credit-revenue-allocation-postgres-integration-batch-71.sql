@@ -98,12 +98,11 @@ begin
     v_pending_reservation,100,
     '{"provider":"runway","evidenceType":"provider_invoice","evidenceId":"batch71-pending-job-invoice"}'
   );
-  -- Place the paid reservation in its verified November reporting period; CI executes in a later month.
+  -- Pin the paid reservation to its verified November reporting period; CI runs in later months.
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-11-22T09:00:00Z' where id=v_paid_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
      set created_at='2026-11-22T09:00:00Z' where reservation_id=v_paid_reservation;
-
   -- Move the second settled job into December to verify cumulative source rounding across reporting periods.
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-12-01T00:00:00Z' where id=v_pending_reservation;
