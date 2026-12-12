@@ -35,10 +35,11 @@ function makeRuntimeOptions({fetchImpl=globalThis.fetch,assets={},storage={},dub
   fetchImpl
  });
  const optionsPromise=factory({storage:{
-  upload:async(...args)=>{calls.push(["upload",...args.slice(0,1)]);return{};},
+  bucket:"executive-visuals-media",
+  upload:async(path,payload,contentType)=>{calls.push(["upload",path]);return{bucket:"executive-visuals-media",path,size:payload.length,sha256:createHash("sha256").update(payload).digest("hex"),contentType};},
   createSignedUrl:async()=> "https://storage.test/signed",
-  verifyObject:async()=>({verified:true}),
-  remove:async()=>({removed:true}),
+  verifyObject:async(path,expected)=>{calls.push(["verify",path,expected]);return{bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};},
+  remove:async path=>{calls.push(["remove",path]);return{removed:true};},
   ...storage
  },workflowAssets:{
   register:async input=>{calls.push(["register",input]);return{assetId:input.assetId};},
@@ -119,9 +120,65 @@ test("publishes audio only through the tenant-scoped private asset registry and 
  assert.equal(published.mediaType,"audio/mpeg");
  assert.equal(published.byteSize,bytes.length);
  assert.equal(calls.filter(x=>x[0]==="upload").length,1);
+ assert.equal(calls.filter(x=>x[0]==="verify").length,1);
  assert.equal(calls.filter(x=>x[0]==="register").length,1);
+ assert.equal(calls.filter(x=>x[0]==="remove").length,0);
  const resolved=await options.resolveSourceAsset({assetId,ownerId,projectId});
  assert.deepEqual(resolved.buffer,bytes);
  assert.equal(resolved.durationSeconds,12);
  assert.equal(resolved.filename,"source.mp3");
+});
+
+
+test("ElevenLabs audio publication rejects mismatched upload receipts before readback and registration",async()=>{
+ const bytes=Buffer.from("ID3private-audio"),sha256=createHash("sha256").update(bytes).digest("hex");
+ const invalidReceipts=[
+  {bucket:"production-media",path:"PATH",size:bytes.length,sha256,contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"wrong/path",size:bytes.length,sha256,contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length+1,sha256,contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256:"f".repeat(64),contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256,contentType:"application/octet-stream"},
+  true,null
+ ];
+ for(const invalid of invalidReceipts){
+  const events=[];
+  const {optionsPromise,calls}=makeRuntimeOptions({storage:{
+   upload:async(path,payload,contentType)=>{events.push(["upload",path]);if(invalid===true||invalid===null)return invalid;return{...invalid,path:invalid.path==="PATH"?path:invalid.path};},
+   verifyObject:async()=>{events.push(["verify"]);return{verified:true};},
+   remove:async path=>{events.push(["remove",path]);return{removed:true};}
+  }});
+  const options=await optionsPromise;
+  await assert.rejects(()=>options.publishAudioAsset({ownerId,projectId,jobId,runId,nodeId:"speech-1",
+   buffer:bytes,mediaType:"audio/mpeg",extension:"mp3",metadata:{operation:"speech"}}),
+   error=>error.code==="ELEVENLABS_PRIVATE_ASSET_REQUIRED");
+  assert.equal(events.some(x=>x[0]==="verify"),false,"bad upload receipts must stop before readback");
+  assert.equal(events.some(x=>x[0]==="remove"),true,"untrusted uploaded bytes must be cleaned up");
+  assert.equal(calls.some(x=>x[0]==="register"),false,"unverified audio must never become a project asset");
+ }
+});
+
+test("ElevenLabs audio publication rejects mismatched storage readback receipts before registration",async()=>{
+ const bytes=Buffer.from("ID3private-audio"),sha256=createHash("sha256").update(bytes).digest("hex");
+ const invalidReceipts=[
+  {bucket:"production-media",path:"PATH",size:bytes.length,sha256,contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"wrong/path",size:bytes.length,sha256,contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length+1,sha256,contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256:"f".repeat(64),contentType:"audio/mpeg"},
+  {bucket:"executive-visuals-media",path:"PATH",size:bytes.length,sha256,contentType:"application/octet-stream"},
+  true,null
+ ];
+ for(const invalid of invalidReceipts){
+  const events=[];
+  const {optionsPromise,calls}=makeRuntimeOptions({storage:{
+   verifyObject:async(path)=>{events.push(["verify",path]);if(invalid===true||invalid===null)return invalid;return{...invalid,path:invalid.path==="PATH"?path:invalid.path};},
+   remove:async path=>{events.push(["remove",path]);return{removed:true};}
+  }});
+  const options=await optionsPromise;
+  await assert.rejects(()=>options.publishAudioAsset({ownerId,projectId,jobId,runId,nodeId:"speech-1",
+   buffer:bytes,mediaType:"audio/mpeg",extension:"mp3",metadata:{operation:"speech"}}),
+   error=>error.code==="ELEVENLABS_PRIVATE_ASSET_REQUIRED");
+  assert.equal(events.some(x=>x[0]==="verify"),true);
+  assert.equal(events.some(x=>x[0]==="remove"),true,"failed readback must trigger orphan cleanup");
+  assert.equal(calls.some(x=>x[0]==="register"),false,"unverified audio must never become a project asset");
+ }
 });
