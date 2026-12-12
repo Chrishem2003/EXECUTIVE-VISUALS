@@ -33,7 +33,7 @@ export function createNeonTransformationApi({repository,authorizeProjectWrite,au
   async create({ownerId,body,idempotencyKey}={}){
    if(!UUID.test(String(ownerId||"")))throw fail("Authentication is required.","AUTH_REQUIRED",401);
    if(!object(body))throw fail("Transformation request must be a JSON object.","TRANSFORMATION_BODY_INVALID");
-   const allowed=new Set(["projectId","sourceAssetId","operation","prompt","durationSeconds","referenceAssetIds","preservation","rightsConfirmed","subjectConsentConfirmed","idempotencyKey"]);
+   const allowed=new Set(["projectId","sourceAssetId","operation","prompt","durationSeconds","referenceAssetIds","keyframes","preservation","rightsConfirmed","subjectConsentConfirmed","idempotencyKey"]);
    if(Object.keys(body).some(key=>!allowed.has(key)))throw fail("Transformation request contains an unsupported field.","TRANSFORMATION_FIELD_UNSUPPORTED");
    const {projectId,sourceAssetId,operation}=body;
    if(!UUID.test(String(projectId||""))||!UUID.test(String(sourceAssetId||"")))throw fail("Project and source asset IDs must be UUIDs.","TRANSFORMATION_INPUT_INVALID");
@@ -46,6 +46,15 @@ export function createNeonTransformationApi({repository,authorizeProjectWrite,au
    if(operation==="person_replace"&&body.subjectConsentConfirmed!==true)throw fail("Explicit subject consent is required for person replacement.","SUBJECT_CONSENT_REQUIRED",403);
    const refs=body.referenceAssetIds===undefined?[]:body.referenceAssetIds;
    if(!Array.isArray(refs)||refs.length>4||refs.some(id=>!UUID.test(String(id)))||new Set(refs).size!==refs.length)throw fail("Use at most four unique UUID reference assets.","REFERENCE_ASSET_INVALID");
+   const keyframes=body.keyframes===undefined?[]:body.keyframes;
+   if(!Array.isArray(keyframes)||keyframes.length>5||
+      keyframes.some((frame,index)=>!object(frame)||Object.keys(frame).some(key=>!["assetId","at"].includes(key))||
+       !UUID.test(String(frame.assetId||""))||typeof frame.at!=="number"||!Number.isFinite(frame.at)||
+       frame.at<0||frame.at>=body.durationSeconds||(index>0&&frame.at<=keyframes[index-1].at))||
+      new Set(keyframes.map(frame=>frame.assetId)).size!==keyframes.length) {
+    throw fail("Use at most five unique image keyframes with strictly increasing timestamps in seconds inside the source duration.","TRANSFORMATION_KEYFRAME_INVALID");
+   }
+   if(keyframes.length&&refs.length)throw fail("Keyframes cannot be combined with reference images for this transformation.","TRANSFORMATION_KEYFRAME_REFERENCE_CONFLICT");
    const preservation=body.preservation===undefined?[]:body.preservation;
    if(!Array.isArray(preservation)||preservation.length>10||preservation.some(value=>!PRESERVATION.has(value))||new Set(preservation).size!==preservation.length)throw fail("One or more preservation constraints are unsupported or duplicated.","TRANSFORMATION_PRESERVATION_INVALID");
    const key=String(idempotencyKey??body.idempotencyKey??"").trim();
@@ -56,10 +65,15 @@ export function createNeonTransformationApi({repository,authorizeProjectWrite,au
     const reference=await resolveAsset({ownerId,projectId,assetId:referenceId});
     if(!reference||reference.projectId!==projectId||!String(reference.mediaType||"").startsWith("image/"))throw fail("Every reference must be an authorized image asset in this project.","REFERENCE_ASSET_INVALID",422);
    }
-   const payload={projectId,sourceAssetId,operation,prompt,durationSeconds:body.durationSeconds,referenceAssetIds:refs,preservation,rightsConfirmed:true,subjectConsentConfirmed:body.subjectConsentConfirmed===true};
+   for(const frame of keyframes){
+    const image=await resolveAsset({ownerId,projectId,assetId:frame.assetId});
+    if(!image||image.projectId!==projectId||!String(image.mediaType||"").startsWith("image/"))
+     throw fail("Every keyframe must be an authorized image asset in this project.","TRANSFORMATION_KEYFRAME_INVALID",422);
+   }
+   const payload={projectId,sourceAssetId,operation,prompt,durationSeconds:body.durationSeconds,referenceAssetIds:refs,keyframes,preservation,rightsConfirmed:true,subjectConsentConfirmed:body.subjectConsentConfirmed===true};
    const requestHash=createHash("sha256").update(canonical(payload)).digest("hex");
    const created=await repository.createPlan({id:randomUUID(),ownerId,projectId,sourceAssetId,operation,prompt,
-    durationSeconds:body.durationSeconds,referenceAssetIds:refs,preservation,rightsConfirmed:true,
+    durationSeconds:body.durationSeconds,referenceAssetIds:refs,keyframes,preservation,rightsConfirmed:true,
     subjectConsentConfirmed:body.subjectConsentConfirmed===true,requestHash,idempotencyKey:key});
    const plan=await repository.get(created.planId,{ownerId});
    if(!plan)throw fail("Durable transformation plan creation was not confirmed by read-after-write.","NEON_VIDEO_TRANSFORMATION_INVALID_RECEIPT",503);
