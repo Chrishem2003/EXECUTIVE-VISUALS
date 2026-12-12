@@ -483,6 +483,36 @@ export function createRunwaySourceAssetResolver({
         ...metadata
       };
     },
+    async resolveHappyWanReferenceMetadata({ ownerId, projectId = null, sourceVideoAssetId = null, referenceVideoAssetIds = [], referenceAudioAssetIds = [] } = {}) {
+      if (!Array.isArray(referenceVideoAssetIds) || referenceVideoAssetIds.length > (sourceVideoAssetId ? 9 : 10) || new Set(referenceVideoAssetIds).size !== referenceVideoAssetIds.length ||
+          !Array.isArray(referenceAudioAssetIds) || referenceAudioAssetIds.length > 10 || new Set(referenceAudioAssetIds).size !== referenceAudioAssetIds.length) {
+        throw fail("HappyWan reference media exceeds the model-specific count limits.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+      }
+      let sourceMetadata = null;
+      if (sourceVideoAssetId) {
+        const source = await resolveAsset({ ownerId, projectId, assetId: sourceVideoAssetId, kinds: "video" });
+        sourceMetadata = await probeVideo(source.bytes, 45);
+        if (sourceMetadata.durationSeconds < 2) throw fail("HappyWan source video must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+      }
+      const videos = []; let referenceVideoSeconds = 0;
+      for (const assetId of referenceVideoAssetIds) {
+        const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "video" });
+        const metadata = await probeVideo(resolved.bytes, 45);
+        if (metadata.durationSeconds < 2) throw fail("HappyWan video references must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+        referenceVideoSeconds += metadata.durationSeconds;
+        videos.push(Object.freeze({ assetId, mediaType: resolved.asset.mediaType, durationSeconds: metadata.durationSeconds }));
+      }
+      const audios = []; let referenceAudioSeconds = 0;
+      for (const assetId of referenceAudioAssetIds) {
+        const resolved = await resolveAsset({ ownerId, projectId, assetId, kinds: "audio" });
+        const durationSeconds = await probeAudioDuration(resolved.bytes, 45);
+        if (durationSeconds < 2) throw fail("HappyWan audio references must be at least 2 seconds long.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+        referenceAudioSeconds += durationSeconds;
+        audios.push(Object.freeze({ assetId, mediaType: resolved.asset.mediaType, durationSeconds }));
+      }
+      if (referenceVideoSeconds > 45 || referenceAudioSeconds > 45) throw fail("HappyWan video and audio references are each limited to 45 seconds combined.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
+      return Object.freeze({ ownerId, projectId, sourceMetadata, videos: Object.freeze(videos), audios: Object.freeze(audios), referenceVideoSeconds, referenceAudioSeconds });
+    },
     async resolveReferenceVideoMetadata({ ownerId, projectId = null, assetIds } = {}) {
       if (!Array.isArray(assetIds) || assetIds.length > 10 || new Set(assetIds).size !== assetIds.length) {
         throw fail("Seedance accepts up to 10 distinct reference videos.", "VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
