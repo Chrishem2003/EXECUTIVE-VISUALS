@@ -53,9 +53,17 @@ export function createCloudVideoWorkerProcess({
   let lastCycleAt = null;
   let lastRecoveryAt = null;
   let lastErrorCode = null;
+  let startedAt = null;
+  let stoppedAt = null;
+  let lastEventAt = null;
+  let lastEventType = null;
 
   function emit(event, details = {}) {
-    try { onEvent(Object.freeze({ type: eventPrefix + "." + event, at: new Date(now()).toISOString(), ...details })); } catch {}
+    const at = new Date(now()).toISOString();
+    const type = eventPrefix + "." + event;
+    lastEventAt = at;
+    lastEventType = type;
+    try { onEvent(Object.freeze({ ...details, type, at })); } catch {}
   }
 
   async function wait(ms) {
@@ -125,8 +133,10 @@ export function createCloudVideoWorkerProcess({
     running = true;
     stopRequested = false;
     nextRecoveryAt = 0;
-    loopPromise = run().finally(() => { running = false; loopPromise = null; });
+    startedAt = new Date(now()).toISOString();
+    stoppedAt = null;
     emit("started");
+    loopPromise = run().finally(() => { running = false; loopPromise = null; });
     return Object.freeze({ started: true });
   }
 
@@ -137,6 +147,8 @@ export function createCloudVideoWorkerProcess({
     if (wakeSleep) wakeSleep();
     const active = loopPromise;
     if (active) await active;
+    nextRecoveryAt = 0;
+    stoppedAt = new Date(now()).toISOString();
     emit("stopped", { cycles, failures, stopRequested });
     return Object.freeze({ stopped: true, cycles, failures });
   }
@@ -146,6 +158,8 @@ export function createCloudVideoWorkerProcess({
     stop,
     status: () => Object.freeze({
       running, cycles, claimed, finished, recovered, failures, stopRequested,
+      eventPrefix, startedAt, stoppedAt, lastEventAt, lastEventType,
+      nextRecoveryAt: nextRecoveryAt > 0 ? new Date(nextRecoveryAt).toISOString() : null,
       lastCycleAt, lastRecoveryAt, lastErrorCode
     })
   });

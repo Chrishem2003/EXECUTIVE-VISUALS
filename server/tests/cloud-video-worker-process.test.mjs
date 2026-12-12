@@ -122,3 +122,58 @@ test("worker process rejects malformed event namespaces", () => {
     assert.throws(() => createCloudVideoWorkerProcess({ worker, eventPrefix }), /eventPrefix/);
   }
 });
+
+test("worker status exposes a bounded lifecycle snapshot and emits start before recovery", async () => {
+  const events = [];
+  let clock = Date.parse("2026-12-08T18:00:00.000Z");
+  const process = createCloudVideoWorkerProcess({
+    worker: {
+      async recoverExpired() { return 1; },
+      async runCycle() { return { claimed: false, finished: false, status: "idle" }; }
+    },
+    eventPrefix: "workflow.worker",
+    recoveryIntervalMs: 5000,
+    sleep: () => new Promise(() => {}),
+    now: () => clock++,
+    onEvent: event => events.push(event)
+  });
+  process.start();
+  await tick();
+  const running = process.status();
+  assert.equal(running.eventPrefix, "workflow.worker");
+  assert.equal(running.startedAt, "2026-12-08T18:00:00.000Z");
+  assert.equal(running.stoppedAt, null);
+  assert.equal(running.lastEventType, "workflow.worker.cycle_completed");
+  assert.equal(running.lastEventAt !== null, true);
+  assert.equal(running.nextRecoveryAt !== null, true);
+  assert.equal(events[0].type, "workflow.worker.started");
+  assert.equal(events[1].type, "workflow.worker.recovery_completed");
+  assert.equal(events[2].type, "workflow.worker.cycle_completed");
+  const stopped = await process.stop();
+  assert.equal(stopped.stopped, true);
+  const final = process.status();
+  assert.equal(final.running, false);
+  assert.equal(final.stoppedAt !== null, true);
+  assert.equal(final.lastEventType, "workflow.worker.stopped");
+  assert.equal(final.nextRecoveryAt, null);
+});
+
+test("worker status returns a snapshot that cannot mutate internal lifecycle state", async () => {
+  const process = createCloudVideoWorkerProcess({
+    worker: {
+      async recoverExpired() { return 0; },
+      async runCycle() { return { claimed: false, finished: false }; }
+    },
+    eventPrefix: "workflow.worker",
+    sleep: () => new Promise(() => {})
+  });
+  process.start();
+  await tick();
+  const snapshot = process.status();
+  assert.throws(() => { snapshot.cycles = 999; }, TypeError);
+  assert.throws(() => { snapshot.eventPrefix = "video.worker"; }, TypeError);
+  const current = process.status();
+  assert.notEqual(current.cycles, 999);
+  assert.equal(current.eventPrefix, "workflow.worker");
+  await process.stop();
+});
