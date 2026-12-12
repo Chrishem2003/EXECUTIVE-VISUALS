@@ -638,3 +638,17 @@ test("rejects conflicting configured and connected identity profiles before work
  assert.equal(workspaceCalls,0);
  assert.equal(providerCalls,0);
 });
+
+
+test("malformed identity profile record IDs are blocked before provider execution",async()=>{
+ let providerCalls=0;
+ const imageAdapter={supported:true,async execute(){providerCalls++;return{
+  provider:"gemini",model:"model",assetIds:[assetId],actualAmount:0.02,currency:"USD",
+  evidenceReference:"image-receipt",evidenceId:"image-evidence"};}};
+ const execute=createNeonWorkflowNodeExecutor({imageAdapter,
+  workspaceContext:async()=>({document:{characters:[{id:123,consent:{kind:"fictional"}}]}})});
+ await assert.rejects(()=>execute({node:{id:"image-malformed-profile-id",kind:"image.generate",
+  config:{identityProfileId:"123"}},job,run}),
+  error=>error.code==="IDENTITY_PROFILE_INVALID"&&error.blocked===true);
+ assert.equal(providerCalls,0);
+});
