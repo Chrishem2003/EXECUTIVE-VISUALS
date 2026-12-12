@@ -1280,3 +1280,37 @@ test("cloud job status and cancellation can be served by the gated Neon workflow
  assert.equal(cancelled.status,409);
  assert.deepEqual(calls,[]);
 });
+
+test("HappyWan Video Studio quote and approval bind server-probed 40-second edit source and exact credit ceiling",async()=>{
+ const sourceVideoAssetId="623e4567-e89b-42d3-a456-426614174000";
+ const runwaySourceResolver={async resolveHappyWanReferenceMetadata({ownerId,projectId:pid,sourceVideoAssetId:id}){
+  return{sourceMetadata:id?{ownerId,projectId:pid,assetId:id,mediaType:"video/mp4",durationSeconds:40}:null,
+   referenceVideoSeconds:0,referenceAudioSeconds:0};
+ }};
+ const env={RUNWAY_MODEL_ROUTER_ENABLED:"true",CLOUD_WORKER_ENABLED:"true",CLOUD_VIDEO_WORKER_ENABLED:"true",
+  RUNWAY_VIDEO_ALLOW_REMOTE:"true",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_VIDEO_MODELS:"happywan",RUNWAY_API_KEY:"test-runway-key"};
+ const f=setup({env,runwaySourceResolver});
+ const node={kind:"video.generate",config:{provider:"runway",model:"happywan",operation:"video-to-video",
+  mode:"edit",sourceVideoAssetId,rightsConfirmed:true,resolution:"720p",aspectRatio:"16:9",audio:true}};
+ const values={prompt:"Transform the source clip into a cinematic night scene"};
+ const requestId="happywan-edit-40s-quote";
+ const quote=await f.api.handle({method:"POST",path:"/api/cloud/workflows/video/quote",ownerId,body:{projectId,requestId,node,values}});
+ assert.equal(quote.status,200,JSON.stringify(quote.body));
+ assert.equal(quote.body.quote.model,"happywan");
+ assert.equal(quote.body.quote.operation,"video-to-video");
+ assert.equal(quote.body.quote.estimatedCredits,800);
+ assert.equal(quote.body.quote.estimatedAmount,8);
+ assert.equal(quote.body.quote.pricingSource,"runway_happywan_published_rate_card");
+ assert.equal(f.storedQuote.request_hash,quote.body.quote.requestHash);
+ const approved=await f.api.handle({method:"POST",path:"/api/cloud/workflows/video/approve",ownerId,
+  body:{projectId,requestId,quoteId:quote.body.quote.id,node,values,confirmed:true,approvedMaxAmount:8}});
+ assert.equal(approved.status,202,JSON.stringify(approved.body));
+ const approvalCall=f.calls.find(call=>call[0]==="fetch"&&call[1].endsWith("/rpc/approve_and_enqueue_video_workflow"));
+ const approvalArgs=JSON.parse(approvalCall[2].body);
+ assert.equal(approvalArgs.p_request_hash,quote.body.quote.requestHash);
+ assert.equal(approvalArgs.p_input.sourceDurationSeconds,40);
+ assert.equal(Object.hasOwn(approvalArgs.p_input,"durationSeconds"),false);
+ assert.equal(approvalArgs.p_input.mode,"edit");
+ assert.equal(approvalArgs.p_input.workflowQuoteId,quote.body.quote.id);
+});
