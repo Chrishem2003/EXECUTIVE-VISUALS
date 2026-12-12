@@ -295,4 +295,19 @@ test("lists project executions across owners with a strict project and workflow 
  assert.deepEqual(call.values,[workflowId,projectId]);
  const invalid=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[{...runs[0],projectId:workflowId}]}]})}});
  await assert.rejects(invalid.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+ for(const malformed of [
+  {...runs[0],workflowId:projectId},
+  {...runs[0],projectId:workflowId},
+  {...runs[0],snapshot:null},
+  null
+ ]){
+  const rejected=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:[malformed]}]})}});
+  await assert.rejects(rejected.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+ }
+ const wrongShape=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:{id:runId}}]})}});
+ await assert.rejects(wrongShape.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+ const oversized=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:Array.from({length:51},(_,index)=>({...runs[0],id:index===0?runId:projectId}))}]})}});
+ await assert.rejects(oversized.listForProject({workflowId,projectId}),error=>error.code==="NEON_WORKFLOW_INVALID_RECEIPT");
+ const empty=createNeonWorkflowExecutionRepository({pool:{query:async()=>({rows:[{executions:null}]})}});
+ assert.deepEqual(await empty.listForProject({workflowId,projectId}),[]);
 });
