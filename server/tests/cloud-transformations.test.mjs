@@ -151,7 +151,7 @@ test("cloud transformation drafts accept up to five private project-scoped times
   {assetId:reference,at:0},{assetId:reference2,at:0.2},{assetId:reference3,at:0.45},
   {assetId:reference4,at:0.7},{assetId:reference5,at:1}
  ];
- const created=await f.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...f.body,keyframes},idempotencyKey:"cloud-transform-keyframes"});
+ const created=await f.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...f.body,referenceAssetIds:[],keyframes},idempotencyKey:"cloud-transform-keyframes"});
  assert.equal(created.status,201);
  assert.deepEqual(created.body.plan.keyframes,keyframes);
 });
@@ -162,13 +162,13 @@ test("cloud transformation keyframes reject mixed references, invalid order, mor
  assert.equal(mixedResult.status,400);
  assert.equal(mixedResult.body.error.code,"TRANSFORMATION_KEYFRAME_INVALID");
  const order=fixture();
- const orderResult=await order.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...order.body,keyframes:[{assetId:reference,at:0.5},{assetId:reference2,at:0.4}]},idempotencyKey:"cloud-transform-keyframe-order"});
+ const orderResult=await order.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...order.body,referenceAssetIds:[],keyframes:[{assetId:reference,at:0.5},{assetId:reference2,at:0.4}]},idempotencyKey:"cloud-transform-keyframe-order"});
  assert.equal(orderResult.status,400);
  const limit=fixture();
- const limitResult=await limit.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...limit.body,keyframes:Array.from({length:6},(_,index)=>({assetId:[reference,reference2,reference3,reference4,reference5,reference][index],at:index/5}))},idempotencyKey:"cloud-transform-keyframe-limit"});
+ const limitResult=await limit.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...limit.body,referenceAssetIds:[],keyframes:Array.from({length:6},(_,index)=>({assetId:[reference,reference2,reference3,reference4,reference5,reference][index],at:index/5}))},idempotencyKey:"cloud-transform-keyframe-limit"});
  assert.equal(limitResult.status,400);
  const scope=fixture();
- const scopeResult=await scope.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...scope.body,keyframes:[{assetId:otherReference,at:0}]},idempotencyKey:"cloud-transform-keyframe-scope"});
+ const scopeResult=await scope.api.handle({method:"POST",path:"/api/cloud/transformations",ownerId:owner,body:{...scope.body,referenceAssetIds:[],keyframes:[{assetId:otherReference,at:0}]},idempotencyKey:"cloud-transform-keyframe-scope"});
  assert.equal(scopeResult.status,422);
  assert.equal(scopeResult.body.error.code,"TRANSFORMATION_KEYFRAME_ASSET_INVALID");
 });

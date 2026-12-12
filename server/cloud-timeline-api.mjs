@@ -699,11 +699,11 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      if(!row.approved_at||!row.approved_by)return response(409,{error:{code:"TRANSFORMATION_APPROVAL_REQUIRED",message:"Approve the plan and budget before submission."}});
      if(row.status==="queued"&&row.input?.execution)return response(200,{plan:mapTransformation(row),idempotentReplay:true,providerRequestsSubmitted:false});
      if(row.status!=="awaiting_approval")return response(409,{error:{code:"TRANSFORMATION_STATE_CONFLICT",message:"Only an approved, not-yet-submitted transformation can be dispatched."}});
-     if(typeof transformationDispatch!=="function")return response(503,{error:{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE",message:"The verified transformation-to-video queue bridge is not configured. No provider request or charge was made."}});
-     if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"TRANSFORMATION_SOURCE_PROBE_UNAVAILABLE",message:"Authenticated private source probing is unavailable. No provider request or charge was made."}});
      const readiness=buildTransformationReadinessReport(await transformationReadiness({ownerId,projectId:row.project_id,planId:row.id,operation:row.input?.operation}));
-     if(readiness.canSubmit!==true)return response(409,{error:{code:"TRANSFORMATION_READINESS_BLOCKED",message:"One or more verified execution gates are not ready. No provider request or charge was made.",missing:readiness.missing},readiness});
-     let sourceMetadata;
+      if(readiness.canSubmit!==true)return response(409,{error:{code:"TRANSFORMATION_READINESS_BLOCKED",message:"One or more verified execution gates are not ready. No provider request or charge was made.",missing:readiness.missing},readiness});
+      if(typeof transformationDispatch!=="function")return response(503,{error:{code:"TRANSFORMATION_ADAPTER_UNAVAILABLE",message:"The verified transformation-to-video queue bridge is not configured. No provider request or charge was made."}});
+      if(typeof sourceResolver?.resolveMetadata!=="function")return response(503,{error:{code:"TRANSFORMATION_SOURCE_PROBE_UNAVAILABLE",message:"Authenticated private source probing is unavailable. No provider request or charge was made."}});
+      let sourceMetadata;
      try{sourceMetadata=await sourceResolver.resolveMetadata({ownerId,projectId:row.project_id,assetId:row.input?.sourceAssetId});}
      catch(error){return response(error?.code==="CLOUD_ASSET_NOT_FOUND"||error?.code==="CLOUD_ASSET_ACCESS_DENIED"?404:422,{error:{code:error?.code||"TRANSFORMATION_SOURCE_PROBE_FAILED",message:"The private source video could not be verified. No provider request or charge was made."}});}
      const dispatched=await transformationDispatch({ownerId,projectId:row.project_id,plan:mapTransformation(row),sourceMetadata});
