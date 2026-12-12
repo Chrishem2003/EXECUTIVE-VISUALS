@@ -16,7 +16,8 @@ const worker={jobId:job,workerId:"worker-a",leaseToken:lease};
 const approved={id:plan,ownerId:owner,projectId:project,sourceAssetId:source,operation:"object_replace",
  prompt:"Replace the red car with a blue car",durationSeconds:5,referenceAssetIds:[],preservation:["timing","camera_motion"],
  status:"approved",requestHash:hash,approval:{id:"approval-1",approvedAt:"2026-12-01T00:00:00Z",
- estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace"}};
+ estimatedCostMicros:100,approvedBudgetMicros:200,currency:"USD",adapterId:"adapter-a",capability:"object_replace",
+ estimatedCustomerCredits:1,approvedCustomerCredits:1,customerCreditPolicyVersion:"neon-customer-credit-v1",customerCreditsPerUsd:100}};
 
 test("creates tenant-scoped transformation plans using immutable request hashes and idempotency",async()=>{
  let call;
