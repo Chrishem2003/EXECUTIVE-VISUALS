@@ -65,7 +65,7 @@ export function listRunwayVideoModels(){
     return {
       id,label:profile.label,minDurationSeconds:profile.minDurationSeconds,
       maxDurationSeconds:profile.maxDurationSeconds,aspectRatios:[...profile.aspectRatios],
-      resolutions:[...profile.resolutions],execution:"async",inputModes:["kling_4_flash","gemini_omni_flash_1.2"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
+      resolutions:[...profile.resolutions],execution:"async",inputModes:["happywan","happywan_prime","kling_4_flash","gemini_omni_flash_1.2"].includes(id)?["text-to-video","image-to-video","video-to-video"]:["text-to-video","image-to-video"],
       videoToVideo:capabilities.videoToVideo,referenceImages:capabilities.referenceImages,
       referenceVideos:capabilities.referenceVideos,referenceAudio:capabilities.referenceAudio,
       maxReferenceImages:capabilities.maxReferenceImages,maxReferenceVideos:capabilities.maxReferenceVideos,
@@ -79,7 +79,7 @@ export function getRunwayVideoCapabilities(model=process.env.RUNWAY_VIDEO_MODEL|
   if(!profile)return Object.freeze({negativePrompt:false,seed:false,startFrame:false,endFrame:false,motionReference:false,videoToVideo:false,referenceImages:false,referenceVideos:false,referenceAudio:false,maxReferenceImages:0,maxReferenceVideos:0,maxReferenceAudio:0,audioModes:[],aspectRatios:[],resolutions:[],minDurationSeconds:0,maxDurationSeconds:0});
   return Object.freeze({
     negativePrompt:false,seed:false,startFrame:true,endFrame:false,motionReference:false,
-    videoToVideo:id==="aleph2"||["kling_4_flash","gemini_omni_flash_1.2"].includes(id),
+    videoToVideo:id==="aleph2"||["happywan","happywan_prime","kling_4_flash","gemini_omni_flash_1.2"].includes(id),
     referenceImages:id!=="kling_4_flash",
     referenceVideos:id==="seedance2_5"||happyWan,
     referenceAudio:id==="seedance2_5"||happyWan,
@@ -414,7 +414,7 @@ export async function uploadRunwayEphemeralAsset({
   return Object.freeze({ runwayUri, filename: safeName, mimeType: type, byteSize: buffer.length, expiresInHours: 24 });
 }
 
-const VIDEO_TO_VIDEO_MODELS = new Set(["aleph2"]);
+const VIDEO_TO_VIDEO_MODELS = new Set(["aleph2","happywan","happywan_prime"]);
 const RUNWAY_UPLOAD_URI = /^runway:\/\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]{1,4980}$/;
 
 function assertRunwayUploadUri(value, label) {
@@ -443,6 +443,55 @@ export function buildRunwayVideoToVideoPayload({
     throw fail("The selected Runway model has no verified video-to-video adapter profile.", "VIDEO_GATEWAY_UNSUPPORTED_MODEL");
   }
   const source = assertRunwayUploadUri(videoUri, "Source video");
+  if (["happywan","happywan_prime"].includes(id)) {
+    const text = typeof prompt === "string" ? prompt.trim() : "";
+    if (!text || text.length > 25000) throw fail("HappyWan video-edit prompts must contain 1 to 25,000 characters.", "VIDEO_GATEWAY_INVALID_INPUT");
+    const selectedMode = mode || "reference";
+    if (!["reference","edit","extend"].includes(selectedMode)) throw fail("HappyWan video mode must be reference, edit or extend.", "VIDEO_GATEWAY_INVALID_INPUT");
+    if (!Number.isFinite(sourceDurationSeconds) || sourceDurationSeconds < 2 || sourceDurationSeconds > 45) {
+      throw fail("HappyWan source videos must be probed and between 2 and 45 seconds.", "VIDEO_GATEWAY_INVALID_INPUT");
+    }
+    if (outputFormat !== "mp4") throw fail("HappyWan private video ingestion currently supports MP4 output only.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    if (audio !== undefined && typeof audio !== "boolean") throw fail("HappyWan audio must be a boolean when supplied.", "VIDEO_GATEWAY_INVALID_INPUT");
+    const tier = resolution === "provider_default" ? "720p" : resolution;
+    if (!["480p","720p","1080p"].includes(tier)) throw fail("HappyWan video edits require a 480p, 720p or 1080p quality tier.", "VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    const images = Array.isArray(references) ? references : [];
+    const videos = Array.isArray(referenceVideos) ? referenceVideos : [];
+    const audios = Array.isArray(referenceAudio) ? referenceAudio : [];
+    if (images.length > 50 || videos.length > 9 || audios.length > 10) throw fail("HappyWan video-to-video references exceed the documented limits.", "VIDEO_GATEWAY_INVALID_INPUT");
+    const imageRefs = images.map((item,index)=>Object.freeze({uri:assertRunwayUploadUri(item?.uri,"Image reference "+(index+1))}));
+    const videoRefs = videos.map((item,index)=>{
+      if(item?.type!=="video"||!Number.isFinite(item.durationSeconds)||item.durationSeconds<2||item.durationSeconds>45)
+        throw fail("HappyWan video references require type video and a 2–45 second probed duration.","VIDEO_GATEWAY_INVALID_INPUT");
+      return Object.freeze({type:"video",uri:assertRunwayUploadUri(item.uri,"Video reference "+(index+1)),durationSeconds:item.durationSeconds});
+    });
+    const audioRefs = audios.map((item,index)=>{
+      if(item?.type!=="audio"||!Number.isFinite(item.durationSeconds)||item.durationSeconds<2||item.durationSeconds>45)
+        throw fail("HappyWan audio references require type audio and a 2–45 second probed duration.","VIDEO_GATEWAY_INVALID_INPUT");
+      return Object.freeze({type:"audio",uri:assertRunwayUploadUri(item.uri,"Audio reference "+(index+1)),durationSeconds:item.durationSeconds});
+    });
+    const videoSeconds=videoRefs.reduce((sum,item)=>sum+item.durationSeconds,0);
+    const audioSeconds=audioRefs.reduce((sum,item)=>sum+item.durationSeconds,0);
+    if(videoSeconds>45||audioSeconds>45)throw fail("HappyWan video and audio reference collections are each limited to 45 seconds combined.","VIDEO_GATEWAY_INVALID_INPUT");
+    if(selectedMode==="edit"&&durationSeconds!==undefined)throw fail("HappyWan edit mode follows the source duration and must not include a duration field.","VIDEO_GATEWAY_INVALID_INPUT");
+    if(selectedMode==="extend"&&(imageRefs.length||videoRefs.length||audioRefs.length))throw fail("HappyWan extend mode accepts only the source video and prompt, without other references.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    if(selectedMode==="edit"&&videoRefs.length)throw fail("HappyWan edit mode accepts image and audio references, but not additional video references.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    const duration=selectedMode==="edit"?undefined:(durationSeconds===undefined?5:durationSeconds);
+    if(duration!==undefined&&(!Number.isInteger(duration)||duration<2||duration>45))throw fail("HappyWan reference and extend durations must be whole seconds from 2 to 45.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    if(selectedMode!=="edit"&&sourceDurationSeconds+duration>90)throw fail("HappyWan source video plus output duration cannot exceed 90 seconds.","VIDEO_GATEWAY_INVALID_INPUT");
+    if(selectedMode==="edit"&&sourceDurationSeconds*2>90)throw fail("HappyWan edit output length cannot exceed the 90-second combined input/output limit.","VIDEO_GATEWAY_INVALID_INPUT");
+    const ratio=selectedMode==="reference"?ratioFor(id,aspectRatio,tier):"auto_"+tier;
+    if(!ratio)throw fail("No verified HappyWan output ratio mapping exists for this aspect ratio and quality tier.","VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+    return Object.freeze({
+      model:id,promptVideo:source,promptText:text,mode:selectedMode,
+      ...(duration!==undefined?{duration}:{}),ratio,
+      ...(audio!==undefined?{audio}:{}),
+      ...(imageRefs.length?{references:Object.freeze(imageRefs)}:{}),
+      ...(videoRefs.length?{referenceVideos:Object.freeze(videoRefs.map(({type,uri})=>({type,uri})))}:{}),
+      ...(audioRefs.length?{referenceAudio:Object.freeze(audioRefs.map(({type,uri})=>({type,uri})))}:{})
+    });
+  }
+
   const text = typeof prompt === "string" ? prompt.trim() : "";
   if (!text || text.length > 1000) {
     throw fail("Video-edit prompts must contain 1 to 1000 characters.", "VIDEO_GATEWAY_INVALID_INPUT");
@@ -490,6 +539,7 @@ export async function editRunwayVideo({
   prompt,
   keyframes = [],
   outputFormat = "mp4",
+  mode, durationSeconds, aspectRatio="16:9", resolution="provider_default", audio, references=[], referenceVideos=[], referenceAudio=[], sourceDurationSeconds,
   fetchImpl = fetch,
   sleepImpl = sleep,
   now = Date.now
@@ -521,7 +571,7 @@ export async function editRunwayVideo({
       }
     }
   }
-  const payload = buildRunwayVideoToVideoPayload({ model, videoUri: resolvedVideoUri, prompt, keyframes: resolvedKeyframes, outputFormat });
+  const payload = buildRunwayVideoToVideoPayload({ model, videoUri: resolvedVideoUri, prompt, keyframes: resolvedKeyframes, outputFormat, mode, durationSeconds, aspectRatio, resolution, audio, references, referenceVideos, referenceAudio, sourceDurationSeconds });
   const headers = { authorization: "Bearer " + key, "content-type": "application/json", "X-Runway-Version": API_VERSION };
   const submitted = await requestJson(API_BASE + "/video_to_video", {
     method: "POST", headers, body: JSON.stringify(payload), timeoutMs: 30000, fetchImpl
