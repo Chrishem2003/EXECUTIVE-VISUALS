@@ -89,17 +89,53 @@ test("releases only verified pre-submission reservations and never fabricates a 
  const {financials,calls}=fixture({"release_unsubmitted_video_transformation_credits_v1":[{
   release_id:settlementId,released:true,balance:1000
  }]});
- const result=await financials.releaseUnsubmitted({job,lease,code:"RUNWAY_REJECTED_BEFORE_TASK"});
+ const result=await financials.releaseVerified({job,lease,code:"RUNWAY_REJECTED_BEFORE_TASK"});
  assert.equal(result.released,true);
  assert.equal(result.releaseId,settlementId);
  assert.equal(JSON.parse(calls[0].values[5]).evidenceType,"verified_no_submission");
 });
 
-test("reports all required migration and RPC readiness signals",async()=>{
- const {financials}=fixture({"get_video_transformation_financial_readiness_v1":[{
-  reservation_table_ready:true,cost_ledger_ready:true,settlement_receipt_ready:true,
-  reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true
+
+test("records final provider cost for failed tasks and accounts for budget overruns",async()=>{
+ const {financials,calls}=fixture({"record_video_transformation_terminal_cost_v1":[{
+  cost_receipt_id:settlementId,actual_amount_micros:2_500_000,budget_overrun_micros:500_000,replayed:false
  }]});
+ const result=await financials.recordTerminalCost({job,taskId,providerTaskId:"provider-task-1",provider:"runway",model:"aleph2",
+  providerStatus:"failed",actualCostMicros:2_500_000,currency:"USD",evidenceReference:"task-cost-evidence",
+  evidenceId:"task-cost-evidence",lease});
+ assert.equal(result.recorded,true);
+ assert.equal(result.costReceiptId,settlementId);
+ assert.equal(result.actualCostMicros,2_500_000);
+ assert.equal(result.budgetOverrunMicros,500_000);
+ const proof=JSON.parse(calls[0].values[7]);
+ assert.equal(proof.evidenceType,"provider_task_cost");
+ assert.equal(proof.status,"failed");
+ assert.equal(proof.providerTaskId,"provider-task-1");
+});
+
+test("releases a failed task reservation only when final provider cost is exactly zero",async()=>{
+ const {financials,calls}=fixture({
+  "release_unsubmitted_video_transformation_credits_v1":[{release_id:null,released:false,balance:800}],
+  "release_zero_cost_failed_video_transformation_credits_v1":[{release_id:settlementId,released:true,balance:1000,replayed:false}]
+ });
+ const result=await financials.releaseVerified({job,lease,code:"VIDEO_TRANSFORM_PROVIDER_FAILED",taskId});
+ assert.equal(result.released,true);
+ assert.equal(result.releaseId,settlementId);
+ assert.equal(result.reason,"verified_zero_provider_cost");
+ assert.equal(calls.length,2);
+ assert.equal(JSON.parse(calls[1].values[5]).evidenceType,"verified_zero_provider_cost");
+});
+
+test("reports all required migration and RPC readiness signals",async()=>{
+ const {financials}=fixture({
+  "get_video_transformation_financial_readiness_v1":[{
+   reservation_table_ready:true,cost_ledger_ready:true,settlement_receipt_ready:true,
+   reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true
+  }],
+  "get_video_transformation_failure_reconciliation_readiness_v1":[{
+   cost_record_rpc_ready:true,zero_cost_release_rpc_ready:true,cost_recorded_state_ready:true,multi_action_receipts_ready:true
+  }]
+ });
  const result=await financials.checkReadiness();
  assert.equal(result.ready,true);
 });

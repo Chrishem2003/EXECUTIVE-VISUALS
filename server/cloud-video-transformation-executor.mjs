@@ -26,7 +26,7 @@ const sleep=(ms,signal)=>new Promise((resolve,reject)=>{
  * provider URLs as durable asset URLs.
  */
 export function createCloudVideoTransformationExecutor({
- plans,tasks,mediaIO,visualQa,resolveActualCost,adapters,
+ plans,tasks,mediaIO,visualQa,resolveActualCost,recordTerminalCost=null,adapters,
  assertLease,reserveCustomerCredits=null,requirePreflight=false,sleepImpl=sleep,pollIntervalMs=5000,maxPolls=120
 }={}){
  const required=[
@@ -38,7 +38,7 @@ export function createCloudVideoTransformationExecutor({
  for(const [target,method] of required)if(typeof target?.[method]!=="function")
   throw new Error("Transformation executor is missing required "+method+" dependency.");
  if(typeof resolveActualCost!=="function"||typeof assertLease!=="function"||!adapters||typeof adapters!=="object"||
-    requirePreflight&&typeof reserveCustomerCredits!=="function")
+    requirePreflight&&(typeof reserveCustomerCredits!=="function"||typeof recordTerminalCost!=="function"))
   throw new Error("Transformation executor requires exact cost, lease, adapter and customer-credit reservation contracts.");
  if(!Number.isInteger(pollIntervalMs)||pollIntervalMs<1000||pollIntervalMs>60000||
     !Number.isInteger(maxPolls)||maxPolls<1||maxPolls>720)
@@ -124,6 +124,21 @@ export function createCloudVideoTransformationExecutor({
    await ensureLease(lease,signal);
   }
   let providerTaskId=task.providerTaskId||null;
+  const recordAndFail=async({providerResult,cost,code,message}={})=>{
+   if(requirePreflight){
+    await ensureLease(lease,signal);
+    await recordTerminalCost({
+     taskId:task.id,providerTaskId,provider:adapter.provider||approval.adapterId,model:adapter.model||approval.capability,
+     providerStatus:String(providerResult?.status||"").toLowerCase(),actualCostMicros:cost.actualCostMicros,currency:cost.currency,
+     evidenceReference:cost.evidenceReference||cost.evidenceId,evidenceId:cost.evidenceId
+    });
+   }
+   await ensureLease(lease,signal);
+   if(await tasks.markFailed(task.id,{code,providerStatus:String(providerResult?.status||"").toUpperCase(),
+    actualCostMicros:cost.actualCostMicros,currency:cost.currency,costEvidenceId:cost.evidenceId},lease)!==true)
+    throw fail("Terminal provider cost was recorded but task failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
+   throw fail(message,code);
+  };
   if(["submitting","submission_unknown"].includes(task.state)&&!providerTaskId)
    throw fail("Provider submission outcome is uncertain; reconcile it before another provider request.","VIDEO_GATEWAY_SUBMISSION_UNKNOWN");
   if(!providerTaskId){
@@ -164,8 +179,13 @@ export function createCloudVideoTransformationExecutor({
    providerState=String(result?.status||"").toUpperCase();
    if(providerState==="SUCCEEDED")break;
    if(["FAILED","CANCELLED","CANCELED"].includes(providerState)){
-    await ensureLease(lease,signal);if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_PROVIDER_"+providerState},lease)!==true)throw fail("Provider failure could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
-    throw fail("Transformation provider ended with "+providerState+".","VIDEO_TRANSFORM_PROVIDER_FAILED");
+    const failureCost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
+     providerTaskId,result,request,task:result});
+    if(!failureCost||!Number.isSafeInteger(failureCost.actualCostMicros)||failureCost.actualCostMicros<0||
+       failureCost.currency!=="USD"||typeof failureCost.evidenceId!=="string"||!failureCost.evidenceId.trim())
+     throw fail("Exact terminal provider cost evidence is unavailable; customer credits remain reserved.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+    await recordAndFail({providerResult:result,cost:failureCost,code:"VIDEO_TRANSFORM_PROVIDER_FAILED",
+     message:"Transformation provider ended with "+providerState+"; final provider cost was recorded."});
    }
    if(!["PENDING","QUEUED","RUNNING","PROCESSING","THROTTLED"].includes(providerState))
     throw fail("Transformation provider returned an unknown task state.","VIDEO_TRANSFORM_PROVIDER_STATE_INVALID");
@@ -174,21 +194,22 @@ export function createCloudVideoTransformationExecutor({
    await sleepImpl(pollIntervalMs,signal);
   }
   if(providerState!=="SUCCEEDED")throw fail("Transformation provider polling limit was reached; the task remains recoverable.","VIDEO_TRANSFORM_POLL_LIMIT");
+  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,
+   providerTaskId,result,request,task:result});
+  if(!cost||!Number.isSafeInteger(cost.actualCostMicros)||cost.actualCostMicros<0||
+     cost.currency!=="USD"||typeof cost.evidenceId!=="string"||!cost.evidenceId.trim())
+   throw fail("Exact provider actual-cost evidence is unavailable; output was not published.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  if(cost.actualCostMicros>approval.approvedBudgetMicros){
+   await recordAndFail({providerResult:result,cost,code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED",
+    message:"Actual provider cost exceeded the approved budget; final cost was recorded and output was not published."});
+  }
   await ensureLease(lease,signal);
   const output=await adapter.download({taskId:providerTaskId,result,signal});
   if(!output)throw fail("Transformation provider output could not be retrieved.","VIDEO_TRANSFORM_OUTPUT_MISSING");
   const qa=await visualQa.inspect({request,source:prepared.sourceAsset,output,ownerId:job.owner_id,projectId:job.project_id});
   if(qa?.passed!==true||typeof qa.evidenceId!=="string"||!qa.evidenceId.trim())
-   throw fail("Visual QA did not produce an explicit passing evidence record; output was not published.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-  const cost=await resolveActualCost({adapterId:approval.adapterId,model:adapter.model||approval.capability,providerTaskId,result,request});
-  if(!cost||!Number.isSafeInteger(cost.actualCostMicros)||cost.actualCostMicros<0||
-     cost.currency!==approval.currency||typeof cost.evidenceId!=="string"||!cost.evidenceId.trim())
-   throw fail("Exact provider actual-cost evidence is unavailable; output was not published.","VIDEO_TRANSFORM_COST_UNVERIFIED");
-  if(cost.actualCostMicros>approval.approvedBudgetMicros){
-   await ensureLease(lease,signal);
-   if(await tasks.markFailed(task.id,{code:"VIDEO_TRANSFORM_BUDGET_EXCEEDED",actualCostMicros:cost.actualCostMicros,costEvidenceId:cost.evidenceId},lease)!==true)throw fail("Budget overrun could not be persisted under the active lease.","CLOUD_WORKER_LEASE_LOST");
-   throw fail("Actual provider cost exceeded the approved budget; output was not published.","VIDEO_TRANSFORM_BUDGET_EXCEEDED");
-  }
+   await recordAndFail({providerResult:result,cost,code:"VIDEO_TRANSFORM_VISUAL_QA_FAILED",
+    message:"Visual QA did not pass; final provider cost was recorded and output was not published."});
   await ensureLease(lease,signal);
   const published=await mediaIO.publish({ownerId:job.owner_id,projectId:job.project_id,sourceAssetId:plan.sourceAssetId,
    idempotencyKey:task.id,output,metadata:{transformationPlanId:plan.id,taskId:task.id,requestHash,providerTaskId,qaEvidenceId:qa.evidenceId,costEvidenceId:cost.evidenceId}});

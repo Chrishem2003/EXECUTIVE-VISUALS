@@ -480,6 +480,8 @@ test("composes a separately gated Neon transformation worker and dispatches only
   if(sql.includes("workflow_assets"))return{rows:[{table_ready:true,register_ready:true,get_ready:true,quarantine_ready:true}]};
   if(sql.includes("get_video_transformation_financial_readiness_v1"))return{rows:[{reservation_table_ready:true,cost_ledger_ready:true,
    settlement_receipt_ready:true,reserve_rpc_ready:true,settle_rpc_ready:true,release_rpc_ready:true}]};
+  if(sql.includes("get_video_transformation_failure_reconciliation_readiness_v1"))return{rows:[{cost_record_rpc_ready:true,
+   zero_cost_release_rpc_ready:true,cost_recorded_state_ready:true,multi_action_receipts_ready:true}]};
   if(sql.includes("get_video_financial_readiness_v1"))return{rows:[{schema_ready:true,credit_ledger_ready:true,budget_ready:true,
    cost_ledger_ready:true,customer_credit_settlement_ready:true}]};
   if(sql.includes("atomic_video_enqueue")||sql.includes("to_regprocedure"))return{rows:[{atomic_video_enqueue_ready:true}]};

@@ -6,7 +6,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const RETRYABLE=new Set([
  "NEON_VIDEO_TRANSFORMATION_DATABASE_ERROR","VIDEO_TRANSFORM_POLL_LIMIT",
  "VIDEO_GATEWAY_TIMEOUT","VIDEO_GATEWAY_UNAVAILABLE","RUNWAY_UNAVAILABLE","RUNWAY_SERVER_ERROR",
- "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED","VIDEO_PROVIDER_POLL_DEFERRED"
+ "TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED","VIDEO_PROVIDER_POLL_DEFERRED","NEON_TRANSFORMATION_FINANCIAL_DATABASE_ERROR"
 ]);
 const QUARANTINE=new Set([
  "VIDEO_GATEWAY_SUBMISSION_UNKNOWN","RUNWAY_SUBMISSION_UNKNOWN","TRANSFORMATION_PLAN_SCOPE_INVALID",
@@ -40,7 +40,7 @@ function requiredFunction(value,label){if(typeof value!=="function")throw new Er
 function requiredText(value,label,max=128){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error("Transformation worker "+label+" is invalid.");return value;}
 
 export function createNeonVideoTransformationWorker({
- queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,reserveCustomerCredits,settleCustomerCredits,releaseCustomerCredits,
+ queue,plans,tasks,mediaIO,visualQa,adapters,resolveActualCost,recordTerminalCost,reserveCustomerCredits,settleCustomerCredits,releaseCustomerCredits,
  authorizeJob,authorizeSubmit=authorizeJob,workerId,env=process.env,leaseSeconds=90,heartbeatIntervalMs=15000,
  deferSeconds=30,onEvent=()=>{},setIntervalImpl=setInterval,clearIntervalImpl=clearInterval
 }={}){
@@ -61,6 +61,7 @@ export function createNeonVideoTransformationWorker({
   [visualQa,"inspect","visual QA"]
  ])if(typeof target?.[method]!=="function")throw new Error("Transformation worker requires "+label+".");
  requiredFunction(resolveActualCost,"authoritative actual-cost evidence");
+ requiredFunction(recordTerminalCost,"durable terminal provider-cost recording");
  requiredFunction(reserveCustomerCredits,"pre-submission customer-credit reservation");
  requiredFunction(settleCustomerCredits,"idempotent customer-credit settlement");
  requiredFunction(releaseCustomerCredits,"verified no-submission customer-credit release");
@@ -155,9 +156,15 @@ export function createNeonVideoTransformationWorker({
       throw fail("Customer-credit reservation authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
      return reserveCustomerCredits({...args,job});
     };
+    const guardedTerminalCost=async args=>{
+     await assertQueueLease();
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"record_terminal_provider_cost"})!==true)
+      throw fail("Terminal provider-cost recording authorization failed.","VIDEO_TENANT_AUTHORIZATION_DENIED");
+     return recordTerminalCost({...args,job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token})});
+    };
     const execute=createCloudVideoTransformationExecutor({
      plans,tasks,mediaIO:guardedMediaIO,visualQa:guardedVisualQa,resolveActualCost:guardedCostResolver,
-     reserveCustomerCredits:guardedCreditReservation,adapters:guardedAdapters,
+     reserveCustomerCredits:guardedCreditReservation,recordTerminalCost:guardedTerminalCost,adapters:guardedAdapters,
      assertLease:context=>plans.assertLease(context),requirePreflight:true
     });
     const result=await execute({job,signal:controller.signal,onProgress:progress=>onEvent({type:"video.transformation.progress",jobId:job.id,progress})});
@@ -193,21 +200,26 @@ export function createNeonVideoTransformationWorker({
     if(leaseLost||controller.signal.aborted||error?.code==="CLOUD_WORKER_LEASE_LOST")return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     const code=typeof error?.code==="string"?error.code.slice(0,100):"VIDEO_TRANSFORMATION_FAILED";
     const message=String(error?.message||"Video transformation failed.").slice(0,500);
+    let creditRelease={released:false};
     try{
-     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_unsubmitted_customer_credits"})===true){
-      const released=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
-      if(released?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:released.releaseId||null});
+     if(await authorizeJob({ownerId:job.owner_id,projectId:job.project_id,jobId:job.id,operation:"release_verified_customer_credits"})===true){
+      creditRelease=await releaseCustomerCredits({job,lease:Object.freeze({jobId:job.id,workerId,leaseToken:job.lease_token}),code});
+      if(creditRelease?.released===true)onEvent({type:"video.transformation.credits_released",jobId:job.id,releaseId:creditRelease.releaseId||null});
      }
     }catch{
      const deferred=await queue.defer(job.id,workerId,job.lease_token,deferSeconds,{code:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED",message:"Customer-credit release could not be confirmed; retrying safely."});
      if(deferred===true)return {claimed:true,finished:true,status:"queued",jobId:job.id,reason:"TRANSFORMATION_CUSTOMER_SETTLEMENT_UNRESOLVED"};
      return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
     }
-    if(QUARANTINE.has(code)){
-     const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{code,message});
+    if(QUARANTINE.has(code)||(code==="VIDEO_TRANSFORM_PROVIDER_FAILED"&&creditRelease?.released!==true)){
+     const quarantineCode=code==="VIDEO_TRANSFORM_PROVIDER_FAILED"?"VIDEO_TRANSFORM_CUSTOMER_RESOLUTION_REQUIRED":code;
+     const quarantineMessage=code==="VIDEO_TRANSFORM_PROVIDER_FAILED"&&creditRelease?.released!==true
+      ?message+" Final provider cost is recorded; the non-zero customer-credit hold requires explicit review."
+      :message;
+     const quarantined=await queue.quarantine(job.id,workerId,job.lease_token,{code:quarantineCode,message:quarantineMessage});
      if(quarantined!==true)return {claimed:true,finished:false,reason:"lease_lost",jobId:job.id};
-     onEvent({type:"video.transformation.quarantined",jobId:job.id,code});
-     return {claimed:true,finished:true,status:"blocked",jobId:job.id,reason:code};
+     onEvent({type:"video.transformation.quarantined",jobId:job.id,code:quarantineCode});
+     return {claimed:true,finished:true,status:"blocked",jobId:job.id,reason:quarantineCode};
     }
     if(error?.retryable===true||RETRYABLE.has(code)){
      const delay=Number.isInteger(error?.retryAfterSeconds)&&error.retryAfterSeconds>=5&&error.retryAfterSeconds<=900?error.retryAfterSeconds:deferSeconds;
