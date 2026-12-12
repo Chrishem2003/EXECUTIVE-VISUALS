@@ -117,7 +117,7 @@ test("readiness requires the durable plan and task tables plus all lifecycle RPC
   plans_ready:true,tasks_ready:true,create_plan_ready:true,approve_plan_ready:true,reserve_task_ready:true,
   transition_task_ready:true,succeed_task_ready:true,get_task_ready:true,
   submission_table_ready:true,submission_conflicts_ready:true,begin_submission_ready:true,provider_receipt_ready:true,
-  submission_unknown_ready:true,get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true
+  submission_unknown_ready:true,get_submission_receipt_ready:true,submission_reject_ready:true,submission_unique_task_ready:true,operator_reconciliation_ready:true
  }]})}});
  assert.equal((await repository.checkReadiness()).ready,true);
  const missing=createNeonVideoTransformationRepository({pool:{query:async()=>({rows:[{plans_ready:true,tasks_ready:false}]})}});
@@ -194,4 +194,66 @@ test("reconciles a persisted accepted provider receipt after a crash before task
  assert.equal(receipt.providerTaskId,"provider-task-after-crash");
  assert.equal(calls.some(x=>x.sql.includes("get_video_transformation_submission_receipt_v1")),true);
  assert.equal(calls.some(x=>x.sql.includes("transition_video_transformation_task_v1")),true);
+});
+
+
+test("automatically attaches a two-person-approved provider task to the original recovered transformation",async()=>{
+ const calls=[];let taskReads=0;
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"submission_unknown",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_submission_receipt_v1"))return{rows:[{
+   attempt_id:"923e4567-e89b-42d3-a456-426614174000",provider:"runway",model:"aleph2",
+   usage_tag:"evjob:"+job,state:"unknown",provider_task_id:null,conflict_count:"0"
+  }]};
+  if(sql.includes("reconcile_approved_video_transformation_submission_v1"))return{rows:[{
+   reconciled:true,receipt_id:"923e4567-e89b-42d3-a456-426614174000",
+   provider_task_id:"provider-task-found-by-operator",provider:"runway",model:"aleph2",replayed:false
+  }]};
+  if(sql.includes("get_video_transformation_task_v1")){
+   taskReads++;
+   return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,
+    state:taskReads===1?"submission_unknown":"submitted",
+    providerTaskId:taskReads===1?null:"provider-task-found-by-operator",
+    provider:taskReads===1?null:"runway",model:taskReads===1?null:"aleph2"}}]};
+  }
+  throw new Error("Unexpected SQL: "+sql);
+ }}});
+ const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(receipt.state,"submitted");
+ assert.equal(receipt.providerTaskId,"provider-task-found-by-operator");
+ assert.equal(receipt.provider,"runway");
+ assert.equal(receipt.model,"aleph2");
+ const reconcile=calls.find(x=>x.sql.includes("reconcile_approved_video_transformation_submission_v1"));
+ assert.deepEqual(reconcile.values,[job,task,"worker-a",lease,owner,project]);
+ assert.equal(calls.some(x=>x.sql.includes("begin_video_transformation_submission_v1")),false);
+ assert.equal(calls.some(x=>x.sql.includes("record_video_transformation_provider_receipt_v1")),false);
+});
+
+test("keeps ambiguous submissions held when no approved provider-task review exists",async()=>{
+ const calls=[];
+ const repository=createNeonVideoTransformationRepository({pool:{query:async(sql,values)=>{
+  calls.push({sql,values});
+  if(sql.includes("reserve_video_transformation_task_v1"))return{rows:[{task_id:task,state:"submission_unknown",provider_task_id:null,output_asset_id:null}]};
+  if(sql.includes("get_video_transformation_task_v1"))return{rows:[{task:{id:task,jobId:job,ownerId:owner,projectId:project,state:"submission_unknown"}}]};
+  if(sql.includes("get_video_transformation_submission_receipt_v1"))return{rows:[{
+   attempt_id:"923e4567-e89b-42d3-a456-426614174000",provider:"runway",model:"aleph2",
+   usage_tag:"evjob:"+job,state:"unknown",provider_task_id:null,conflict_count:"0"
+  }]};
+  if(sql.includes("reconcile_approved_video_transformation_submission_v1"))return{rows:[{
+   reconciled:false,receipt_id:null,provider_task_id:null,provider:null,model:null,replayed:false
+  }]};
+  throw new Error("Unexpected SQL: "+sql);
+ }}});
+ const receipt=await repository.tasks.reserveSubmission({planId:plan,ownerId:owner,projectId:project,requestHash:hash,lease:worker});
+ assert.equal(receipt.state,"submission_unknown");
+ assert.equal(receipt.providerTaskId,null);
+ assert.equal(calls.some(x=>x.sql.includes("begin_video_transformation_submission_v1")),false);
+});
+
+test("approved provider reconciliation requires the exact worker lease context",async()=>{
+ let calls=0;const repository=createNeonVideoTransformationRepository({pool:{query:async()=>{calls++;return{rows:[]};}}});
+ await assert.rejects(()=>repository.tasks.reconcileApprovedSubmission(task,worker),
+  error=>error.code==="NEON_VIDEO_TRANSFORMATION_LEASE_CONTEXT_MISSING");
+ assert.equal(calls,0);
 });
