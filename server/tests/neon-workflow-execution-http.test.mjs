@@ -145,3 +145,67 @@ test("workflow cancellation fails closed without durable read or cancel adapters
  assert.equal(result.body.error.code,"NEON_WORKFLOW_CANCELLATION_UNAVAILABLE");
 });
 
+
+
+test("rejects malformed durable list envelopes instead of returning empty history",async()=>{
+ for(const body of [{runs:null},{runs:{}},{runs:[{...baseRun,snapshot:{}}]},{runs:Array.from({length:51},()=>baseRun)}]){
+  const result=await listNeonWorkflowRuns({durable:{async list(){return{status:200,body};}},workflowId:baseRun.workflowId,actorId:ownerId,projectId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_LIST_INVALID");
+ }
+});
+
+test("rejects malformed durable execution envelopes and node checkpoints",async()=>{
+ for(const body of [{run:baseRun},{run:{...baseRun,snapshot:{nodes:null}},nodes:[node]},{run:baseRun,nodes:[null]},{run:baseRun,nodes:[{...node,nodeId:""}]}]){
+  const result=await getNeonWorkflowRun({durable:{async get(){return{status:200,body};}},runId,actorId:ownerId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+ }
+});
+
+test("approval fails closed for ambiguous pending nodes and malformed snapshot references",async()=>{
+ const secondNode={...node,nodeId:"approval-2",nodeIndex:1};
+ const cases=[
+  {run:{...baseRun,snapshot:{...baseRun.snapshot,nodes:[...baseRun.snapshot.nodes,{id:"approval-2",kind:"approval"}]}},nodes:[node,secondNode],code:"NEON_WORKFLOW_APPROVAL_AMBIGUOUS"},
+  {run:{...baseRun,snapshot:{...baseRun.snapshot,nodes:[]}},nodes:[node],code:["NEON_WORKFLOW_READ_INVALID","NEON_WORKFLOW_APPROVAL_NODE_INVALID"]}
+ ];
+ for(const scenario of cases){
+  let approvals=0;
+  const result=await approveNeonWorkflowRun({durable:{async get(){return{status:200,body:{run:scenario.run,nodes:scenario.nodes}};},async approve(){approvals++;throw new Error("must not approve");}},runId,actorId:ownerId,approvalKey:"approval-key-123"});
+  assert.equal(result.status,503);
+  assert.ok((Array.isArray(scenario.code)?scenario.code:[scenario.code]).includes(result.body.error.code),`unexpected approval failure code: ${result.body.error.code}`);
+  assert.equal(approvals,0);
+ }
+});
+
+test("cancellation refuses malformed durable read scopes before calling cancel",async()=>{
+ let calls=0;
+ const result=await cancelNeonWorkflowRun({durable:{
+  async get(){return{status:200,body:{run:{...baseRun,projectId:null},nodes:[]}};},
+  async cancel(){calls++;return{status:202,body:{}};}
+ },runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+ assert.equal(calls,0);
+});
+
+
+test("list refuses records that escape the requested workflow or project scope",async()=>{
+ for(const run of [{...baseRun,workflowId:ownerId},{...baseRun,projectId:ownerId}]){
+  const result=await listNeonWorkflowRuns({durable:{async list(){return{status:200,body:{runs:[run]}};}},workflowId:baseRun.workflowId,actorId:ownerId,projectId});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"NEON_WORKFLOW_LIST_INVALID");
+ }
+});
+
+test("approval endpoint only resumes a checkpoint whose immutable node kind is approval",async()=>{
+ let calls=0;
+ const run={...baseRun,snapshot:{nodes:[{id:"approval-1",kind:"prompt"}]}};
+ const result=await approveNeonWorkflowRun({durable:{
+  async get(){return{status:200,body:{run,nodes:[node]}};},
+  async approve(){calls++;return{status:202,body:{}};}
+ },runId,actorId:ownerId,approvalKey:"approval-key-123"});
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"APPROVAL_NODE_KIND_INVALID");
+ assert.equal(calls,0);
+});
