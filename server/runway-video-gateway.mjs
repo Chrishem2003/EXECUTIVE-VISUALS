@@ -5,7 +5,7 @@ const MODEL_PROFILES=Object.freeze({
   "gen4.5":Object.freeze({label:"Runway Gen-4.5",minDurationSeconds:2,maxDurationSeconds:10,aspectRatios:["16:9","9:16"],resolutions:["provider_default"],defaultResolution:"provider_default"}),
   "gemini_omni_flash_1.2":Object.freeze({label:"Gemini Omni Flash 1.2",minDurationSeconds:3,maxDurationSeconds:15,aspectRatios:["16:9","9:16"],resolutions:["provider_default","360p","720p","1080p","4k"],defaultResolution:"720p"}),
   "seedance2_5":Object.freeze({label:"Seedance 2.5",minDurationSeconds:4,maxDurationSeconds:30,aspectRatios:["21:9","16:9","4:3","1:1","3:4","9:16"],resolutions:["provider_default","480p","720p","1080p","4k"],defaultResolution:"720p"}),
-  "happywan":Object.freeze({label:"HappyWan",minDurationSeconds:2,maxDurationSeconds:45,aspectRatios:["21:9","16:9","4:3","1:1","3:4","9:16"],resolutions:["480p","720p","1080p"],defaultResolution:"720p"}),
+  "happywan":Object.freeze({label:"HappyWan",minDurationSeconds:2,maxDurationSeconds:45,aspectRatios:["21:9","16:9","4:3","1:1","3:4","9:16"],resolutions:["provider_default","480p","720p","1080p"],defaultResolution:"720p"}),
   "happywan_prime":Object.freeze({label:"HappyWan Prime",minDurationSeconds:2,maxDurationSeconds:45,aspectRatios:["21:9","16:9","4:3","1:1","3:4","9:16"],resolutions:["480p","720p","1080p"],defaultResolution:"720p"}),
   "kling_4":Object.freeze({label:"Kling 4.0",minDurationSeconds:3,maxDurationSeconds:30,aspectRatios:["16:9","9:16","1:1","21:9"],resolutions:["provider_default","720p","1080p"],defaultResolution:"720p"}),
   "kling_4_flash":Object.freeze({label:"Kling 4.0 Flash",minDurationSeconds:3,maxDurationSeconds:20,aspectRatios:["16:9","9:16","1:1","21:9"],resolutions:["provider_default","720p"],defaultResolution:"720p"}),
