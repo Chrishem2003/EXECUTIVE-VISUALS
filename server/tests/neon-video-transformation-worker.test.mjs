@@ -38,7 +38,7 @@ function fixture(overrides={}){
   markSubmitting:async()=>true,markSubmitted:async()=>true,markSubmissionUnknown:async()=>true,
   markProcessing:async()=>true,markFailed:async()=>true,markSucceeded:async()=>true};
  const adapter={provider:"test-provider",model:"test-model",capabilities:{operations:["object_replace"],preserves:["timing","camera_motion","composition","source_audio"],maxDurationSeconds:30,maxReferenceImages:4},
-  submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video"})};
+  submit:async()=>({taskId:"provider-task"}),poll:async()=>({status:"SUCCEEDED"}),download:async()=>({bytes:"video",privateObjects:[{assetId:outputId}]})};
  const deps={queue,plans:{get:async()=>plan,assertLease:async()=>true},tasks,
   mediaIO:{prepareInput:async()=>({sourceAsset:{id:"88888888-8888-4888-8888-888888888888",ownerId:owner,projectId:project,media_type:"video/mp4"}}),
    publish:async()=>({id:outputId,ownerId:owner,projectId:project,private:true}),
@@ -221,7 +221,7 @@ test("accepts a durable private-storage cleanup-outbox receipt after visual QA f
  deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
  deps.mediaIO.discardUnpublished=async args=>{
   calls.push(["cleanup-outbox",args.reason]);
-  return{deleted:false,storageRemoved:false,cleanupPending:true};
+  return{assetId:outputId,deleted:true,storageRemoved:false,cleanupPending:true};
  };
  const result=await createNeonVideoTransformationWorker(deps).runCycle();
  assert.equal(result.status,"blocked");
@@ -229,4 +229,31 @@ test("accepts a durable private-storage cleanup-outbox receipt after visual QA f
  assert.equal(calls.some(call=>call[0]==="cleanup-outbox"&&call[1]==="qa_failed"),true);
  assert.equal(calls.some(call=>call[0]==="finish"&&call[3]==="succeeded"),false);
  assert.equal(calls.some(call=>call[0]==="quarantine"),true);
+});
+
+test("rejects cleanup-outbox receipts that are not bound to the exact tombstoned output asset",async()=>{
+ for(const receipt of [
+  {deleted:true,storageRemoved:false,cleanupPending:true},
+  {assetId:"77777777-7777-4777-8777-777777777777",deleted:true,storageRemoved:false,cleanupPending:true},
+  {assetId:outputId,deleted:false,storageRemoved:false,cleanupPending:true},
+  {assetId:outputId,deleted:true,storageRemoved:false,cleanupPending:false}
+ ]){
+  const {deps}=fixture();
+  deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+  deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+  deps.mediaIO.discardUnpublished=async()=>receipt;
+  const result=await createNeonVideoTransformationWorker(deps).runCycle();
+  assert.equal(result.status,"blocked");
+  assert.equal(result.reason,"VIDEO_TRANSFORM_OUTPUT_CLEANUP_FAILED");
+ }
+});
+
+test("accepts immediate cleanup only when the exact output asset is confirmed removed",async()=>{
+ const {deps}=fixture();
+ deps.tasks.reserveSubmission=async()=>({id:taskId,state:"reserved"});
+ deps.visualQa.inspect=async()=>({passed:false,evidenceId:"qa-failed"});
+ deps.mediaIO.discardUnpublished=async()=>({assetId:outputId,deleted:true,storageRemoved:true,cleanupPending:false});
+ const result=await createNeonVideoTransformationWorker(deps).runCycle();
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"VIDEO_TRANSFORM_VISUAL_QA_FAILED");
 });

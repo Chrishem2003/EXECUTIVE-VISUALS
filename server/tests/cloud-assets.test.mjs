@@ -13,7 +13,7 @@ const bytes=new Uint8Array([1,2,3,4]);
 const config={url:"https://example.supabase.co",serviceRoleKey:"private-service-key"};
 const leaseContext={jobId:"523e4567-e89b-42d3-a456-426614174000",workerId:"worker-test-1",leaseToken:"623e4567-e89b-42d3-a456-426614174000"};
 function response(body,status=200){return{ok:status>=200&&status<300,status,async text(){return JSON.stringify(body);}};}
-function fixture({authorize=async()=>true,insertResponse=null,removeError=false,uploadFileReceipt=null,verifiedObjectReceipt=null,verifiedObjectError=null,cleanupRows=[],uploadReceiptInvalid=false,finalizationError=null,publicationCleanupClaimError=null,deletePatchMode="normal",quotaError=null,storageUsageResponse=[{global_bytes:4,global_asset_count:1,owner_bytes:4,owner_asset_count:1,max_total_bytes:786432000,max_owner_bytes:536870912,remaining_total_bytes:786431996,remaining_owner_bytes:536870908}]}={}) {
+function fixture({authorize=async()=>true,insertResponse=null,removeError=false,cleanupEnqueueError=false,cleanupEnqueueResponse=null,uploadFileReceipt=null,verifiedObjectReceipt=null,verifiedObjectError=null,cleanupRows=[],uploadReceiptInvalid=false,finalizationError=null,publicationCleanupClaimError=null,deletePatchMode="normal",quotaError=null,storageUsageResponse=[{global_bytes:4,global_asset_count:1,owner_bytes:4,owner_asset_count:1,max_total_bytes:786432000,max_owner_bytes:536870912,remaining_total_bytes:786431996,remaining_owner_bytes:536870908}]}={}) {
  const calls=[],storageCalls=[];let publicationReservation=null,publicationAsset=null,removeFails=removeError,deletePatchAttempted=false;
  const storage={
   async upload(path,data,type){storageCalls.push({op:"upload",path,data,type});return{bucket:uploadReceiptInvalid?"wrong-bucket":"executive-visuals-media",path,size:data.byteLength,contentType:type};},
@@ -28,6 +28,8 @@ function fixture({authorize=async()=>true,insertResponse=null,removeError=false,
   if(url.includes("/rpc/get_asset_storage_usage"))return response(storageUsageResponse);
   if(url.includes("/assets?")&&options.method==="POST"&&quotaError)return response({message:quotaError,details:"configured storage cap reached"},400);
   if(url.includes("/asset_storage_cleanup")){
+   if(options.method==="POST"&&cleanupEnqueueError)return response({message:"cleanup outbox unavailable"},503);
+   if(options.method==="POST"&&cleanupEnqueueResponse!==null)return response(cleanupEnqueueResponse);
    if(options.method==="POST")return response([{id:"cleanup-1",...JSON.parse(options.body)}]);
    if(options.method==="PATCH")return response([{id:"cleanup-1"}]);
    return response(cleanupRows);
@@ -223,6 +225,37 @@ test("soft deletion remains private and exposes cleanup pending if object remova
  const f=fixture({removeError:true});
  const result=await f.repo.softDelete({ownerId,assetId});
  assert.equal(result.deleted,true);assert.equal(result.cleanupPending,true);
+});
+
+test("reports cleanup-record failure separately when tombstoned object removal and outbox enqueue both fail",async()=>{
+ const f=fixture({removeError:true,cleanupEnqueueError:true});
+ const result=await f.repo.softDelete({ownerId,assetId});
+ assert.equal(result.deleted,true);
+ assert.equal(result.storageRemoved,false);
+ assert.equal(result.cleanupPending,true);
+ assert.equal(result.cleanupRecordFailed,true);
+ assert.equal(f.calls.some(call=>call.url.includes("/asset_storage_cleanup")&&call.options.method==="POST"),true);
+});
+
+test("does not accept an empty cleanup outbox upsert response as durable enqueue confirmation",async()=>{
+ const f=fixture({removeError:true,cleanupEnqueueResponse:[]});
+ const result=await f.repo.softDelete({ownerId,assetId});
+ assert.equal(result.deleted,true);
+ assert.equal(result.storageRemoved,false);
+ assert.equal(result.cleanupPending,true);
+ assert.equal(result.cleanupRecordFailed,true);
+});
+
+test("does not accept a cleanup outbox receipt for a different object path",async()=>{
+ const f=fixture({removeError:true,cleanupEnqueueResponse:[{
+  id:"cleanup-1",storage_bucket:"executive-visuals-media",
+  object_path:projectId+"/"+assetId+"/different.mp4",completed_at:null
+ }]});
+ const result=await f.repo.softDelete({ownerId,assetId});
+ assert.equal(result.deleted,true);
+ assert.equal(result.storageRemoved,false);
+ assert.equal(result.cleanupPending,true);
+ assert.equal(result.cleanupRecordFailed,true);
 });
 
 test("confirms a concurrent tombstone before attempting physical deletion",async()=>{
