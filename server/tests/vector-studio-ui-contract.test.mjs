@@ -86,3 +86,16 @@ test("Vector Studio saves and loads editable documents through authenticated pri
  assert.ok(core.includes("/api/workflow-assets/"),"vector save and load must use authenticated workflow asset routes");
  assert.match(workspace,/private Neon asset storage/);
 });
+
+
+test("Vector Studio exposes print-ready PDF export without replacing SVG or PNG source exports",()=>{
+ assert.match(workspace,/data-vector-action="export-svg"/);
+ assert.match(workspace,/data-vector-action="export-png"/);
+ assert.match(workspace,/data-vector-action="export-pdf"/);
+ assert.match(workspace,/function exportPdf\(\)/);
+ assert.match(workspace,/window\.print\(\)/);
+ assert.match(workspace,/data-vector-pdf-export/);
+ assert.match(workspace,/@media print/);
+ assert.match(workspace,/Choose Save as PDF in the browser print dialog/);
+ assert.match(workspace,/afterprint/);
+});
