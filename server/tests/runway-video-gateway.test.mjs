@@ -493,7 +493,7 @@ test("HappyWan text-to-video maps exact resolution ratios, native audio and type
  });
  const prime=buildRunwayVideoPayload({model:"happywan_prime",prompt:"A lighthouse at dusk",durationSeconds:5,aspectRatio:"9:16",resolution:"480p"});
  assert.equal(prime.ratio,"480:854");
- assert.equal(prime.audio,true);
+ assert.equal(Object.hasOwn(prime,"audio"),false,"native audio defaults to on at the provider when no explicit toggle is sent");
 });
 test("HappyWan text-to-video rejects unsupported duration, reference counts, media types and prompt sizes",()=>{
  assert.throws(()=>buildRunwayVideoPayload({model:"happywan",prompt:"A scene",durationSeconds:46}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
