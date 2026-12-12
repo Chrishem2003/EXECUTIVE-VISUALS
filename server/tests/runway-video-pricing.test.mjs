@@ -223,3 +223,31 @@ test("uses the current official Runway Dev pricing source and December 11 Seedan
   assert.equal(fiveSecond4k.estimatedCredits,550);
   assert.equal(fiveSecond4k.estimatedUsd,5.5);
 });
+
+
+test("Seedance 2.5 pads 2-to-under-4-second reference videos before applying the input rate",()=>{
+  const padded=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:2.5,pricingDate:"2026-12-11"
+  });
+  assert.equal(padded.estimatedCredits,213.75);
+  assert.equal(padded.estimatedUsd,2.1375);
+  assert.match(padded.formula,/4.25s billable reference video/);
+  assert.equal(padded.billable,false);
+  assert.equal(padded.settlementEligible,false);
+
+  const boundary=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:4,pricingDate:"2026-12-11"
+  });
+  assert.equal(boundary.estimatedCredits,210);
+  assert.throws(()=>estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:1.99,pricingDate:"2026-12-11"
+  }),error=>error.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("Seedance 2.5 applies the 30-second combined input cap after reference-video padding",()=>{
+  const capped=estimateRunwayVideoCredits({
+    model:"seedance2_5",durationSeconds:5,resolution:"720p",inputVideoSeconds:27,referenceVideoSeconds:3,pricingDate:"2026-12-11"
+  });
+  assert.equal(capped.estimatedCredits,600);
+  assert.match(capped.formula,/min\(30s, 27s input \+ 4.25s billable reference video\)/);
+});
