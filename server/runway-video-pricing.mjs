@@ -161,9 +161,15 @@ export function estimateRunwayVideoCredits(options={}) {
         "480p":{output:20,input:10}, "720p":{output:30,input:15}, "1080p":{output:68,input:34}, "4k":{output:110,input:57}
       };
       const rate=rates[resolution(outputResolution,Object.keys(rates))];
-      const billableInput=Math.min(30,inputVideo+referenceVideo);
+      if(referenceVideo>0&&referenceVideo<2) {
+        throw fail("Seedance 2.5 reference videos must be at least 2 seconds long.","RUNWAY_PRICE_INVALID_INPUT");
+      }
+      // Runway pads reference videos from 2 seconds up to (but not including)
+      // 4 seconds to 4.25 seconds before applying the input-video rate.
+      const billableReferenceVideo=referenceVideo>=2&&referenceVideo<4?4.25:referenceVideo;
+      const billableInput=Math.min(30,inputVideo+billableReferenceVideo);
       credits=Math.max(80,duration*rate.output+billableInput*rate.input);
-      formula="max(80 credit minimum, "+duration+"s × "+rate.output+" + min(30s, input+reference video) × "+rate.input+")";
+      formula="max(80 credit minimum, "+duration+"s × "+rate.output+" + min(30s, "+inputVideo+"s input + "+billableReferenceVideo+"s billable reference video) × "+rate.input+")";
       break;
     }
     case "grok_imagine_1_5":
