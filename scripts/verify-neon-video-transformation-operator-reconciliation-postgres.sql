@@ -25,7 +25,8 @@ insert into executive_visuals.jobs(
 insert into executive_visuals.video_transformation_plans(
  id,owner_id,project_id,source_asset_id,operation,prompt,duration_seconds,reference_asset_ids,
  preservation,rights_confirmed,subject_consent_confirmed,request_hash,idempotency_key,status,
- estimated_cost_micros,approved_budget_micros,currency,adapter_id,capability,approval_id,approved_at
+ estimated_cost_micros,approved_budget_micros,currency,adapter_id,capability,approval_id,approved_at,
+ estimated_customer_credits,approved_customer_credits,customer_credit_policy_version,customer_credits_per_usd
 ) values(
  'f1000004-1000-4000-8000-000000000004',
  'f1000001-1000-4000-8000-000000000001',
@@ -34,7 +35,7 @@ insert into executive_visuals.video_transformation_plans(
  'object_replace','Replace the red car with a blue car',5,'[]'::jsonb,'["timing"]'::jsonb,
  true,false,repeat('a',64),'batch206-recovery-test','approved',
  100,200,'USD','runway:aleph2','object_replace',
- 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',clock_timestamp()
+ 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',clock_timestamp(),50,100,'neon-customer-credit-v1',500000
 );
 
 insert into executive_visuals.video_transformation_tasks(
@@ -110,7 +111,7 @@ insert into executive_visuals.video_transformation_plans(
  'object_replace','Replace the red car with a blue car',5,'[]'::jsonb,'["timing"]'::jsonb,
  true,false,repeat('d',64),'batch206-absence-test','approved',
  100,200,'USD','runway:aleph2','object_replace',
- 'f200000d-2000-4000-8000-00000000000d',clock_timestamp()
+ 'f200000d-2000-4000-8000-00000000000d',clock_timestamp(),50,100,'neon-customer-credit-v1',500000
 );
 
 insert into executive_visuals.video_transformation_tasks(
