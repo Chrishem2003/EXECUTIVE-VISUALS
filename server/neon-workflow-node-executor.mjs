@@ -117,8 +117,22 @@ function workflowScope(job,run){
   return {ownerId:jobOwner,projectId:jobProject};
 }
 async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope,scopes,signal}={}){
-  const profileId=String(config?.identityProfileId??values?.identityProfileId??"").trim();
-  if(!profileId)return null;
+  const configuredProfileId=config?.identityProfileId;
+  const connectedProfileId=values?.identityProfileId;
+  if(configuredProfileId!==undefined&&configuredProfileId!==null&&typeof configuredProfileId!=="string"){
+    throw blocked("Identity profile selection must be a string identifier.","IDENTITY_PROFILE_INVALID");
+  }
+  if(connectedProfileId!==undefined&&connectedProfileId!==null&&typeof connectedProfileId!=="string"){
+    throw blocked("Connected identity profile selection must be a string identifier.","IDENTITY_PROFILE_INVALID");
+  }
+  const profileId=(typeof configuredProfileId==="string"&&configuredProfileId.trim()
+    ?configuredProfileId:connectedProfileId??"").trim();
+  if(!profileId){
+    if(config?.identityUseScopes!==undefined||values?.identityUseScopes!==undefined){
+      throw blocked("Identity-use scopes cannot be requested without selecting a project identity profile.","IDENTITY_PROFILE_REQUIRED");
+    }
+    return null;
+  }
   const requiredScopes=scopes??[scope];
   if(!Array.isArray(requiredScopes)||requiredScopes.length===0||
      requiredScopes.some(value=>typeof value!=="string"||!value.trim())){
