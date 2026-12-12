@@ -13,8 +13,8 @@ const workerId="workflow-worker-test";
 const graph={nodes:[{id:"a",kind:"prompt"},{id:"b",kind:"transform"}],edges:[{sourceNodeId:"a",targetNodeId:"b"}]};
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 
-function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true}),scheduleInterval=setInterval,cancelInterval=clearInterval}={}){
- const calls={claims:0,quarantines:[],runStates:[],nodeStates:[],executions:[]};
+function fixture({authorized=true,leaseValid=true,finishResult=true,cancelled=false,run=undefined,checkpoints=undefined,snapshot=graph,executeNode=async({node})=>({nodeId:node.id,ok:true}),scheduleInterval=setInterval,cancelInterval=clearInterval}={}){
+ const calls={claims:0,quarantines:[],finishes:[],runStates:[],nodeStates:[],executions:[]};
  const snapshotHash=createHash("sha256").update(stableJson(snapshot)).digest("hex");
  const rows=(checkpoints||snapshot.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0,output:null}))).map(x=>({...x}));
  const execution={run:{id:runId,jobId,workflowId:owner,ownerId:owner,projectId:project,revision:1,snapshotHash,snapshot,status:"queued",...(run||{})},nodes:rows};
@@ -24,6 +24,7 @@ function fixture({authorized=true,leaseValid=true,cancelled=false,run=undefined,
   async renew(){return leaseValid;},async assertLease(){return leaseValid;},
   async cancellationRequested(){return typeof cancelled==="function"?cancelled():cancelled;},
   async quarantine(...args){calls.quarantines.push(args);return true;},
+  async finish(...args){calls.finishes.push(args);return finishResult;},
   async recover(){return 0;}
  };
  const repository={
@@ -87,6 +88,8 @@ test("executes graph nodes in dependency order and checkpoints every output",asy
  assert.deepEqual(f.rows.map(x=>x.status),["completed","completed"]);
  assert.equal(f.calls.nodeStates.filter(x=>x.status==="completed").length,2);
  assert.equal(f.calls.runStates.at(-1).status,"completed");
+ assert.equal(f.calls.finishes.length,1);
+ assert.deepEqual(f.calls.finishes[0],[jobId,workerId,"succeeded",{workflowRunId:runId,status:"completed"},null,lease]);
 });
 
 test("skips unselected conditional branches and all downstream descendants without executing them",async()=>{
@@ -148,8 +151,8 @@ test("pauses durably at approval nodes and never executes downstream nodes",asyn
  f.rows.splice(0,f.rows.length,...approvalGraph.nodes.map((node,index)=>({nodeId:node.id,nodeIndex:index,status:"pending",attempt:0})));
  let executions=0;
  const worker=createNeonWorkflowWorker({workerId,queue:{
-  ...f.workerQueue,claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,
-  quarantine:async()=>true,recover:async()=>0
+  ...f.queue,claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,
+  quarantine:async()=>true,finish:async(...args)=>{f.calls.finishes.push(args);return true;},recover:async()=>0
  },repository:{
   get:async()=>f.execution,
   setRunState:async x=>{f.calls.runStates.push(x);return true;},
@@ -161,6 +164,8 @@ test("pauses durably at approval nodes and never executes downstream nodes",asyn
  assert.equal(executions,0);
  assert.equal(f.calls.nodeStates.at(-1).status,"awaiting_approval");
  assert.equal(f.calls.runStates.at(-1).status,"awaiting_approval");
+ assert.equal(f.calls.finishes.at(-1)[2],"succeeded");
+ assert.deepEqual(f.calls.finishes.at(-1)[3],{workflowRunId:runId,status:"awaiting_approval"});
 });
 
 test("does not persist outputs after the worker loses its fencing lease",async()=>{
@@ -203,7 +208,7 @@ test("retries a node left running by a crashed worker with the same stable idemp
  const f=fixture({checkpoints:[{nodeId:"a",status:"running",attempt:1},{nodeId:"b",status:"pending",attempt:0}]});
  const keys=[];
  const worker=createNeonWorkflowWorker({workerId,queue:{
-  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,finish:async(...args)=>{f.calls.finishes.push(args);return true;},recover:async()=>0
  },repository:f.workerRepository||{
   get:async()=>f.execution,
   setRunState:async x=>{f.calls.runStates.push(x);return true;},
@@ -223,7 +228,7 @@ test("honors the immutable execution plan instead of executing excluded graph no
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  const executed=[];
  const worker=createNeonWorkflowWorker({workerId,queue:{
-  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,finish:async(...args)=>{f.calls.finishes.push(args);return true;},recover:async()=>0
  },repository:{
   get:async()=>f.execution,
   setRunState:async x=>{f.calls.runStates.push(x);return true;},
@@ -241,6 +246,7 @@ test("persists cancellation and exits without executing any node",async()=>{
  assert.equal(f.calls.runStates.at(-1).status,"cancelled");
  assert.ok(f.calls.nodeStates.length>0);
  assert.ok(f.calls.nodeStates.every(input=>input.status==="skipped"));
+ assert.equal(f.calls.finishes.at(-1)[2],"cancelled");
 });
 
 test("restores reused skipped-node outputs outside the selected execution order",async()=>{
@@ -257,7 +263,7 @@ test("restores reused skipped-node outputs outside the selected execution order"
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  let context;
  const worker=createNeonWorkflowWorker({workerId,queue:{
-  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,finish:async(...args)=>{f.calls.finishes.push(args);return true;},recover:async()=>0
  },repository:{
   get:async()=>f.execution,
   setRunState:async()=>true,
@@ -278,7 +284,7 @@ test("accepts the same immutable snapshot after PostgreSQL JSONB key-order norma
  f.execution.run.snapshotHash=createHash("sha256").update(stableJson(original)).digest("hex");
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  const worker=createNeonWorkflowWorker({workerId,queue:{
-  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,finish:async(...args)=>{f.calls.finishes.push(args);return true;},recover:async()=>0
  },repository:{
   get:async()=>f.execution,setRunState:async()=>true,
   setNodeState:async()=>true
@@ -295,7 +301,7 @@ test("completes a no-op run when every included node is already reused",async()=
  f.job.input.snapshotHash=f.execution.run.snapshotHash;
  let executed=0;
  const worker=createNeonWorkflowWorker({workerId,queue:{
-  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,recover:async()=>0
+  claim:async()=>f.job,renew:async()=>true,assertLease:async()=>true,cancellationRequested:async()=>false,quarantine:async()=>true,finish:async(...args)=>{f.calls.finishes.push(args);return true;},recover:async()=>0
  },repository:{get:async()=>f.execution,setRunState:async()=>true,setNodeState:async()=>true},
  authorizeJob:async()=>true,executeNode:async()=>{executed++;return{};}});
  const result=await worker.runCycle();
@@ -322,6 +328,7 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  assert.equal(result.status,"blocked");
  assert.equal(f.rows[0].status,"blocked");
  assert.equal(f.rows[0].error.code,"WORKFLOW_VIDEO_ADAPTER_NOT_READY");
+ assert.equal(f.calls.finishes.at(-1)[2],"failed");
 });
 
 test("executes a tenant-scoped private reference through the worker and checkpoints only its internal asset ID",async()=>{
@@ -401,6 +408,13 @@ test("routes successful terminal execution through lease-fenced financial settle
  assert.equal(f.calls.runStates.at(-1).status,"running");
 });
 
+test("does not report workflow completion when the queue lease-fenced finish is rejected",async()=>{
+ const f=fixture({finishResult:false});
+ await assert.rejects(f.worker.runCycle(),error=>error.code==="WORKFLOW_LEASE_LOST");
+ assert.equal(f.execution.run.status,"completed","the run may have committed, but the queue lease fence must not be reported as completed");
+ assert.equal(f.calls.finishes.length,1);
+});
+
 test("rejects an incomplete financial settlement resolver before terminal state mutation",async()=>{
  const f=fixture();
  f.repository.finalizeFinancials=async()=>{throw new Error("must not be called");};
@@ -428,6 +442,7 @@ test("defers a running workflow node without losing its provider submission chec
  assert.equal(deferred.length,1);
  assert.equal(deferred[0][0],jobId);
  assert.equal(deferred[0][3],15);
+ assert.equal(f.calls.finishes.length,0,"deferred jobs must retain their lease transition via defer, not terminal finish");
 });
 
 
