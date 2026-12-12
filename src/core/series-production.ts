@@ -84,15 +84,25 @@ export type GeneratedStoryboardAsset = {
  mediaType:string;
  metadata?:Record<string,unknown>;
 };
+export type GeneratedStoryboardShotReceipt = {
+ approvalId?:string;
+ shotIndex:number;
+ shotId?:string|null;
+ storyboardShotId?:string|null;
+ status?:string;
+ outputAssetIds?:readonly string[];
+};
+/** Match completed provider outputs to the exact approved storyboard shot order. */
 export function matchGeneratedStoryboardAssets<T extends GeneratedStoryboardAsset>(
  shots:readonly EpisodeShot[],
  assets:readonly T[],
  approvalId:string,
- projectId:string
+ projectId:string,
+ shotReceipts:readonly GeneratedStoryboardShotReceipt[]=[]
 ):Array<{shot:EpisodeShot;asset:T;shotIndex:number}>{
  if(!approvalId.trim()||!projectId.trim())throw new Error("A cloud project and approved production are required to match generated shots.");
  if(!shots.length)throw new Error("The storyboard contains no shots to place on the timeline.");
- const byIndex=new Map<number,T>();
+ const byIndex=new Map<number,{asset:T;outputIndex:number}>();
  for(const asset of assets){
   const metadata=asset.metadata||{};
   if(metadata.operation!=="video.generate"||metadata.approvalId!==approvalId)continue;
@@ -100,12 +110,34 @@ export function matchGeneratedStoryboardAssets<T extends GeneratedStoryboardAsse
   const shotIndex=Number(metadata.shotIndex);
   if(!Number.isInteger(shotIndex)||shotIndex<0||shotIndex>=shots.length)throw new Error("A generated storyboard asset has an invalid shot index.");
   if(!String(asset.mediaType||"").startsWith("video/"))throw new Error("A generated storyboard output is not a video asset.");
-  if(byIndex.has(shotIndex))throw new Error("More than one generated asset matches storyboard shot "+(shotIndex+1)+".");
-  byIndex.set(shotIndex,asset);
+  const outputIndex=metadata.outputIndex===undefined?0:Number(metadata.outputIndex);
+  if(!Number.isSafeInteger(outputIndex)||outputIndex<0)throw new Error("A generated storyboard asset has an invalid output index.");
+  const existing=byIndex.get(shotIndex);
+  if(existing&&existing.outputIndex===outputIndex)throw new Error("More than one generated asset matches storyboard shot "+(shotIndex+1)+" output "+(outputIndex+1)+".");
+  if(!existing||outputIndex<existing.outputIndex)byIndex.set(shotIndex,{asset,outputIndex});
+ }
+ for(let shotIndex=0;shotIndex<shots.length;shotIndex++){
+  if(byIndex.has(shotIndex))continue;
+  const receipt=shotReceipts.find(item=>item?.shotIndex===shotIndex);
+  if(!receipt)continue;
+  if(receipt.approvalId!==undefined&&receipt.approvalId!==approvalId)throw new Error("A shot receipt belongs to a different approved production.");
+  if(receipt.shotId&&receipt.shotId!==shots[shotIndex].id)throw new Error("A shot receipt does not match its storyboard shot identity.");
+  if(!["succeeded","partial","completed"].includes(String(receipt.status||"").toLowerCase()))continue;
+  const assetId=Array.isArray(receipt.outputAssetIds)?receipt.outputAssetIds[0]:undefined;
+  if(typeof assetId!=="string"||!assetId.trim())continue;
+  const asset=assets.find(item=>item.id===assetId);
+  if(!asset)throw new Error("A completed storyboard shot references a private asset that is not available in the linked cloud project.");
+  if(asset.projectId!==projectId)throw new Error("A generated storyboard asset belongs to a different cloud project.");
+  if(!String(asset.mediaType||"").startsWith("video/"))throw new Error("A generated storyboard output is not a video asset.");
+  const metadata=asset.metadata||{};
+  if(metadata.operation!==undefined&&metadata.operation!=="video.generate")throw new Error("A private output asset has conflicting generation operation lineage.");
+  if(metadata.approvalId!==undefined&&metadata.approvalId!==approvalId)throw new Error("A private output asset has conflicting approval lineage.");
+  if(metadata.shotIndex!==undefined&&Number(metadata.shotIndex)!==shotIndex)throw new Error("A private output asset has conflicting storyboard shot lineage.");
+  byIndex.set(shotIndex,{asset,outputIndex:0});
  }
  const missing=shots.map((_,index)=>index).filter(index=>!byIndex.has(index));
  if(missing.length)throw new Error("Generated video outputs are incomplete. Missing storyboard shot(s): "+missing.map(index=>index+1).join(", ")+".");
- return shots.map((shot,shotIndex)=>({shot,asset:byIndex.get(shotIndex)!,shotIndex}));
+ return shots.map((shot,shotIndex)=>({shot,asset:byIndex.get(shotIndex)!.asset,shotIndex}));
 }
 
 const BIBLE_KINDS=new Set<StoryBibleKind>(["character","location","prop","wardrobe","voice","brand-rule"]);

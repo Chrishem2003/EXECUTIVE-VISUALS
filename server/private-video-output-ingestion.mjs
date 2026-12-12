@@ -15,6 +15,32 @@ const RESPONSE_TYPES = new Set([...VIDEO_TYPES, "application/octet-stream"]);
 
 function fail(message, code) { return Object.assign(new Error(message), { code }); }
 
+function approvedShotLineage(input) {
+  const hasApprovalFields = input && typeof input === "object" && !Array.isArray(input) &&
+    (Object.hasOwn(input, "approvalId") || Object.hasOwn(input, "shotIndex") || Object.hasOwn(input, "approvalRequestHash"));
+  if (!hasApprovalFields) return Object.freeze({ operation: "video.generate" });
+  if (!UUID.test(String(input.approvalId || "")) ||
+      !Number.isSafeInteger(input.shotIndex) || input.shotIndex < 0 ||
+      !/^[a-f0-9]{64}$/.test(String(input.approvalRequestHash || "")) ||
+      !/^[a-f0-9]{64}$/.test(String(input.requestHash || "")) ||
+      typeof input.provider !== "string" || !input.provider.trim() ||
+      typeof input.model !== "string" || !input.model.trim()) {
+    throw fail("Approved video output is missing its immutable shot lineage.", "VIDEO_APPROVAL_SHOT_INPUT_INVALID");
+  }
+  if (input.storyboardShotId !== undefined &&
+      (typeof input.storyboardShotId !== "string" || !input.storyboardShotId.trim() || input.storyboardShotId.length > 128)) {
+    throw fail("Approved video output has an invalid storyboard shot reference.", "VIDEO_APPROVAL_SHOT_INPUT_INVALID");
+  }
+  return Object.freeze({
+    operation: "video.generate",
+    approvalId: input.approvalId,
+    shotIndex: input.shotIndex,
+    approvalRequestHash: input.approvalRequestHash,
+    requestHash: input.requestHash,
+    ...(input.storyboardShotId ? { storyboardShotId: input.storyboardShotId } : {})
+  });
+}
+
 /**
  * FFprobe-backed container/stream validator. Uses execFile with an argument
  * array (never a shell) and treats missing tools, malformed output and
@@ -275,6 +301,7 @@ export function createPrivateVideoOutputIngestor({
           !Array.isArray(task.outputUrls) || task.outputUrls.length < 1 || task.outputUrls.length > 10) {
         throw fail("Provider returned an invalid output collection.", "VIDEO_OUTPUT_COLLECTION_INVALID");
       }
+      const lineage = approvedShotLineage(input);
       const directory = await mkdtemp(join(tempRoot, "ev-video-output-"));
       const created = [];
       const assetIds = [];
@@ -327,6 +354,7 @@ export function createPrivateVideoOutputIngestor({
             mediaType: validation.mediaType,
             filePath: path,
             metadata: {
+              ...lineage,
               source: "video-generation",
               provider: String(input?.provider || "").slice(0, 100),
               model: String(input?.model || "").slice(0, 160),

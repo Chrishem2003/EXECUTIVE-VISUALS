@@ -16,6 +16,7 @@ export type WorkflowNodeKind =
   | "video.extract-audio" | "video.reframe" | "video.replace-audio"
   | "avatar.generate" | "voice.generate" | "voice.transcribe" | "voice.caption"
   | "voice.translate" | "voice.lipsync"
+  | "audio.speech.generate" | "audio.sound_effect.generate" | "audio.dubbing.create"
   | "llm.prompt" | "llm.analyze"
   | "utility.frame-extract" | "utility.video-stitch" | "utility.audio-add"
   | "utility.audio-extract" | "utility.reframe" | "utility.remove-background"
@@ -77,6 +78,8 @@ export interface WorkflowGraph {
   projectId: string;
   revision: number;
   name?: string;
+  /** Exact owner-scoped published Production Control Centre policy pinned into the immutable run snapshot. */
+  productionPolicy?: { policyId: string; version: string };
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
   createdAt?: string;

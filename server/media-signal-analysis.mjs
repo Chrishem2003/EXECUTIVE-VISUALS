@@ -50,6 +50,21 @@ export function parseAudioMetrics(stderr=""){
  const truePeakDbfs=tpkValues.length?Math.max(...tpkValues):truePeakSummary?Number(truePeakSummary[1]):null;
  return {clippedSamples:clipped.length?Math.max(...clipped):null,peakDbfs:peaks.length?peaks.at(-1):null,rmsDbfs:rms.length?rms.at(-1):null,integratedLufs:integrated.length?integrated.at(-1):null,truePeakDbfs};
 }
+export function parseAudioEnergySamples(stderr=""){
+ const text=String(stderr||""),samples=[];
+ const blocks=text.split(/(?=(?:\[[^\]]+\]\s*)?frame:\s*\d+\s+pts:)/g);
+ for(const block of blocks){
+  const frame=block.match(/frame:\s*(\d+)\s+pts:\s*(-?\d+)\s+pts_time:\s*(-?(?:\d+(?:\.\d*)?|\.\d+))/);
+  if(!frame)continue;
+  const read=key=>{const match=block.match(new RegExp("lavfi\\.astats\\.Overall\\."+key+"\\s*=\\s*(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)|-inf)","i"));return match?(match[1].toLowerCase()==="-inf"?-120:Number(match[1])):null;};
+  const rmsDbfs=read("RMS_level"),peakDbfs=read("Peak_level"),timeSeconds=Number(frame[3]);
+  if(!Number.isFinite(timeSeconds)||timeSeconds<0||!Number.isFinite(rmsDbfs)||rmsDbfs>0||rmsDbfs< -120)continue;
+  samples.push({frame:Number(frame[1]),pts:Number(frame[2]),timeSeconds,rmsDbfs,...(Number.isFinite(peakDbfs)&&peakDbfs<=0&&peakDbfs>=-120?{peakDbfs}:{})});
+  if(samples.length>=7200)break;
+ }
+ return samples.sort((a,b)=>a.timeSeconds-b.timeSeconds||a.frame-b.frame);
+}
+
 export function buildAudioMetricFindings(metrics={}){
  const findings=[];
  if(Number(metrics.clippedSamples)>0)findings.push({code:"AUDIO_CLIPPING",severity:"warning",clippedSamples:Number(metrics.clippedSamples),message:"Clipped audio samples were reported by the signal analyzer."});
@@ -156,4 +171,122 @@ export function buildTemporalLumaFindings({samples=[],sceneChanges=[],minJump=65
   findings.push({code:"ABRUPT_LUMINANCE_CHANGE",severity:"warning",startSeconds:item.startSeconds,endSeconds:item.endSeconds,delta:item.delta,message:"A large frame-average brightness change was detected; confirm that it is an intentional lighting or exposure transition."});
  }
  return findings.sort((a,b)=>a.startSeconds-b.startSeconds);
+}
+
+
+/**
+ * Convert detected edit points into bounded, source-relative shot intervals.
+ * This is deterministic timing analysis, not semantic scene recognition.
+ */
+export function buildSceneSegments({sceneChanges=[],durationSeconds,minSceneDurationSeconds=0.08,maxScenes=2000}={}) {
+ if(!Number.isFinite(durationSeconds)||durationSeconds<=0) return [];
+ if(!Number.isFinite(minSceneDurationSeconds)||minSceneDurationSeconds<0||minSceneDurationSeconds>10) throw new RangeError("minSceneDurationSeconds must be between 0 and 10");
+ if(!Number.isInteger(maxScenes)||maxScenes<1||maxScenes>10000) throw new RangeError("maxScenes must be an integer between 1 and 10000");
+ const candidates=[...new Set((Array.isArray(sceneChanges)?sceneChanges:[])
+  .filter(value=>Number.isFinite(value)&&value>0&&value<durationSeconds)
+  .map(value=>Number(value.toFixed(4))))].sort((a,b)=>a-b);
+ const cuts=[];
+ for(const cut of candidates){if(!cuts.length||cut-cuts[cuts.length-1]>=minSceneDurationSeconds)cuts.push(cut);}
+ const boundaries=[0,...cuts,durationSeconds],segments=[];
+ for(let index=1;index<boundaries.length;index++){
+  const startSeconds=boundaries[index-1],endSeconds=boundaries[index],duration=endSeconds-startSeconds;
+  if(duration<minSceneDurationSeconds) continue;
+  segments.push({index:segments.length+1,startSeconds,endSeconds,durationSeconds:Number(duration.toFixed(4)),representativeFrameSeconds:Number(((startSeconds+endSeconds)/2).toFixed(4)),shortShot:duration<=1.2});
+  if(segments.length>=maxScenes) break;
+ }
+ return segments;
+}
+
+export function buildSceneIntelligence({sceneChanges=[],durationSeconds,minSceneDurationSeconds=0.08,maxScenes=2000,representativeFrameLimit=100,temporalSamples=[]}={}) {
+ const segments=buildSceneSegments({sceneChanges,durationSeconds,minSceneDurationSeconds,maxScenes});
+ const durations=segments.map(item=>item.durationSeconds).sort((a,b)=>a-b);
+ const percentile=(values,p)=>values.length?values[Math.min(values.length-1,Math.ceil(values.length*p)-1)]:null;
+ const median=values=>values.length%2?values[(values.length-1)/2]:(values[values.length/2-1]+values[values.length/2])/2;
+ const rapidCutSequences=[];
+ for(let index=0;index<segments.length;){
+  if(segments[index].durationSeconds>1.2){index++;continue;}
+  let end=index+1;
+  while(end<segments.length&&segments[end].durationSeconds<=1.2)end++;
+  if(end-index>=3) rapidCutSequences.push({startSeconds:segments[index].startSeconds,endSeconds:segments[end-1].endSeconds,shotCount:end-index,durationSeconds:Number((segments[end-1].endSeconds-segments[index].startSeconds).toFixed(4))});
+  index=end;
+ }
+ const frameLimit=Number.isInteger(representativeFrameLimit)?Math.max(0,Math.min(500,representativeFrameLimit)):100;
+ return {
+  method:"ffmpeg-scene-cut-intervals",
+  semanticUnderstanding:false,
+  sceneCount:segments.length,
+  detectedCutCount:Math.max(0,segments.length-1),
+  averageShotDurationSeconds:durations.length?Number((durations.reduce((sum,value)=>sum+value,0)/durations.length).toFixed(4)):null,
+  medianShotDurationSeconds:durations.length?Number(median(durations).toFixed(4)):null,
+  p95ShotDurationSeconds:percentile(durations,0.95),
+  shortestShotDurationSeconds:durations.length?durations[0]:null,
+  longestShotDurationSeconds:durations.length?durations.at(-1):null,
+  shortShotCount:segments.filter(item=>item.shortShot).length,
+  rapidCutSequences,
+  representativeFrameTimes:segments.filter((_,index)=>index<frameLimit).map(item=>item.representativeFrameSeconds),
+  visualContinuity:buildShotVisualSignatures({segments,samples:temporalSamples}),
+  segments
+ };
+}
+
+
+/**
+ * Summarize sampled frame-average visual signals inside each detected shot.
+ * These are technical color/exposure descriptors, not semantic identity embeddings.
+ */
+export function buildShotVisualSignatures({segments=[],samples=[],boundaryGuardSeconds=0.2,minSamplesPerShot=1}={}) {
+ const ordered=(Array.isArray(samples)?samples:[]).filter(sample=>sample&&Number.isFinite(sample.timeSeconds)&&
+  Number.isFinite(sample.meanLuma)&&sample.meanLuma>=0&&sample.meanLuma<=255&&
+  Number.isFinite(sample.meanSaturation)&&Number.isFinite(sample.meanU)&&Number.isFinite(sample.meanV))
+  .sort((a,b)=>a.timeSeconds-b.timeSeconds);
+ const median=values=>{if(!values.length)return null;const sorted=[...values].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);return Number((sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2).toFixed(3));};
+ if(!Number.isInteger(minSamplesPerShot)||minSamplesPerShot<1||minSamplesPerShot>100)throw new RangeError("minSamplesPerShot must be an integer between 1 and 100");
+ const signatures=[];
+ let sampleCursor=0;
+ for(const segment of (Array.isArray(segments)?segments:[])){
+  const duration=Number(segment?.durationSeconds),start=Number(segment?.startSeconds),end=Number(segment?.endSeconds);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isFinite(duration)||duration<=0)continue;
+  const guard=Math.max(0,Math.min(Number.isFinite(boundaryGuardSeconds)?boundaryGuardSeconds:0.2,duration*0.2));
+  const innerStart=start+guard,innerEnd=end-guard;
+  while(sampleCursor<ordered.length&&ordered[sampleCursor].timeSeconds<innerStart)sampleCursor++;
+  const frames=[];
+  for(let index=sampleCursor;index<ordered.length&&ordered[index].timeSeconds<=innerEnd;index++)frames.push(ordered[index]);
+  const signature={shotIndex:segment.index,startSeconds:start,endSeconds:end,sampleCount:frames.length,available:frames.length>=minSamplesPerShot,visualSignature:null};
+  if(signature.available){
+   const lumas=frames.map(item=>Number.isFinite(item.minLuma)?item.minLuma:item.meanLuma);
+   const highs=frames.map(item=>Number.isFinite(item.maxLuma)?item.maxLuma:item.meanLuma);
+   signature.visualSignature={
+    meanLuma:median(frames.map(item=>item.meanLuma)),
+    meanSaturation:median(frames.map(item=>item.meanSaturation)),
+    meanU:median(frames.map(item=>item.meanU)),
+    meanV:median(frames.map(item=>item.meanV)),
+    minObservedLuma:lumas.reduce((minimum,value)=>Math.min(minimum,value),255),
+    maxObservedLuma:highs.reduce((maximum,value)=>Math.max(maximum,value),0)
+   };
+  }
+  signatures.push(signature);
+ }
+ const transitions=[];
+ for(let index=1;index<signatures.length;index++){
+  const previous=signatures[index-1],current=signatures[index];
+  if(!previous.available||!current.available)continue;
+  const a=previous.visualSignature,b=current.visualSignature;
+  const lumaDelta=Number((b.meanLuma-a.meanLuma).toFixed(3));
+  const saturationDelta=Number((b.meanSaturation-a.meanSaturation).toFixed(3));
+  const chromaDelta=Number(Math.hypot(b.meanU-a.meanU,b.meanV-a.meanV).toFixed(3));
+  const reviewSignals=[];
+  if(Math.abs(lumaDelta)>=35)reviewSignals.push("large-frame-average-luma-shift");
+  if(Math.abs(saturationDelta)>=22)reviewSignals.push("large-frame-average-saturation-shift");
+  if(chromaDelta>=28)reviewSignals.push("large-frame-average-chroma-shift");
+  transitions.push({fromShot:previous.shotIndex,toShot:current.shotIndex,atSeconds:current.startSeconds,lumaDelta,saturationDelta,chromaDelta,reviewSignals});
+ }
+ return {
+  method:"ffmpeg-signalstats-shot-median",
+  semanticUnderstanding:false,
+  signatureCount:signatures.filter(item=>item.available).length,
+  unavailableShotCount:signatures.filter(item=>!item.available).length,
+  transitions,
+  reviewTransitionCount:transitions.filter(item=>item.reviewSignals.length>0).length,
+  shots:signatures
+ };
 }

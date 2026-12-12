@@ -1,0 +1,39 @@
+name: Inspect Neon staging bucket CORS (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-storage-cors-inspect-staging
+  cancel-in-progress: false
+
+jobs:
+  inspect-staging-cors:
+    name: Inspect isolated staging CORS without changing it
+    if: github.ref == 'refs/heads/fix/neon-security-migration-integration-base'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: staging
+    env:
+      NEON_STORAGE_ENDPOINT: ${{ secrets.NEON_STORAGE_ENDPOINT }}
+      NEON_STORAGE_REGION: ${{ vars.NEON_STORAGE_REGION }}
+      NEON_STORAGE_ACCESS_KEY_ID: ${{ secrets.NEON_STORAGE_ACCESS_KEY_ID }}
+      NEON_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.NEON_STORAGE_SECRET_ACCESS_KEY }}
+      NEON_STORAGE_BUCKET: ${{ vars.NEON_STORAGE_BUCKET }}
+      NEON_STORAGE_CORS_ORIGIN: ${{ vars.NEON_STORAGE_CORS_ORIGIN }}
+    steps:
+      - name: Check out staging integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/neon-security-migration-integration-base
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Inspect private bucket CORS policy
+        run: npm run inspect:neon-storage-cors | tee "$GITHUB_STEP_SUMMARY"

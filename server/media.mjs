@@ -17,7 +17,7 @@ import { buildTimelineMotionFilters } from "./timeline-motion.mjs";
 import { normalizeClipSpeed, sourceDurationForTimeline, buildAtempoFilter } from "./time-remap.mjs";
 
 const defaultC2paPreserver=createC2paTransformationPreserver();
-import { parseBlackFrameEvents, parseSilenceEvents, parseAudioMetrics, parseFreezeEvents, parseSceneChangeTimes, parseTemporalLumaSamples, runOptionalSignalCheck } from "./media-signal-analysis.mjs";
+import { parseBlackFrameEvents, parseSilenceEvents, parseAudioMetrics, parseAudioEnergySamples, parseFreezeEvents, parseSceneChangeTimes, parseTemporalLumaSamples, runOptionalSignalCheck } from "./media-signal-analysis.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
 
 const ALLOWED_JOBS = new Set(["media.probe", "media.thumbnail", "media.transcode", "media.audio_extract", "media.audio_replace", "media.proxy", "media.denoise", "media.color", "media.resize", "media.interpolate", "media.upscale", "media.audio-clean", "media.audio-master", "media.ai-upscale", "media.video-ai-upscale", "timeline.render"]);
@@ -618,7 +618,7 @@ export async function executeMediaJob({ db, job, mediaRoot, activeProcesses = ne
     const result = await run("ffprobe", ["-v","error","-show_format","-show_streams","-of","json",sourcePath],30*60*1000,job.id,activeProcesses,cancelled,16000,onResourceMeasurement);
     const metadata = JSON.parse(result.stdout || "{}");
     const streams=Array.isArray(metadata.streams)?metadata.streams:[];
-    const signalAnalysis={schemaVersion:2,method:"ffmpeg-best-effort-signal-analysis",blackFrames:[],silence:[],freezes:[],sceneChanges:[],temporalLumaSamples:[],audioMetrics:null,performed:[],unavailable:[],limitations:["Black-frame and silence detection are heuristic signal checks. They cannot determine whether an intentional pause, fade, or black transition is creatively correct.","Audio clipping and loudness metrics depend on installed FFmpeg filters and are not a substitute for mastering or perceptual review.","Temporal luma and chroma samples are 8 fps global frame-average signals, not motion-compensated or local-region temporal-quality certification."]};
+    const signalAnalysis={schemaVersion:2,method:"ffmpeg-best-effort-signal-analysis",blackFrames:[],silence:[],freezes:[],sceneChanges:[],temporalLumaSamples:[],audioMetrics:null,audioEnergySamples:[],performed:[],unavailable:[],limitations:["Black-frame and silence detection are heuristic signal checks. They cannot determine whether an intentional pause, fade, or black transition is creatively correct.","Audio clipping and loudness metrics depend on installed FFmpeg filters and are not a substitute for mastering or perceptual review.","Temporal luma and chroma samples are 8 fps global frame-average signals, not motion-compensated or local-region temporal-quality certification."]};
     if(streams.some(stream=>stream.codec_type==="video")){
       const check=await runOptionalSignalCheck(()=>run("ffmpeg",["-hide_banner","-i",sourcePath,"-map","0:v:0","-vf","blackdetect=d=0.1:pix_th=0.10","-an","-f","null","-"],10*60*1000,job.id,activeProcesses,cancelled,2_000_000,onResourceMeasurement),{isCancelled:cancelled});
       if(check.status==="completed"){signalAnalysis.blackFrames=parseBlackFrameEvents(check.result.stderr);signalAnalysis.performed.push("black-frame");}
@@ -636,6 +636,11 @@ export async function executeMediaJob({ db, job, mediaRoot, activeProcesses = ne
         signalAnalysis.silence=parseSilenceEvents(check.result.stderr,Number(metadata.format?.duration)||0);
         signalAnalysis.audioMetrics=parseAudioMetrics(check.result.stderr);signalAnalysis.performed.push("silence","audio-metrics");
       } else signalAnalysis.unavailable.push({check:"audio-signal-and-metrics",reason:check.reason});
+      const energy=await runOptionalSignalCheck(()=>run("ffmpeg",["-hide_banner","-i",sourcePath,"-map","0:a:0","-af","aresample=48000,asetnsamples=n=48000:p=1,astats=metadata=1:reset=1,ametadata=print","-vn","-f","null","-"],10*60*1000,job.id,activeProcesses,cancelled,2_000_000,onResourceMeasurement),{isCancelled:cancelled});
+      if(energy.status==="completed"){
+        signalAnalysis.audioEnergySamples=parseAudioEnergySamples(energy.result.stderr);
+        signalAnalysis.performed.push("audio-energy-rms-1s");
+      } else signalAnalysis.unavailable.push({check:"audio-energy-rms",reason:energy.reason});
     }
     metadata.signalAnalysis=signalAnalysis;
     const sourceIsVideo=source.media_type.startsWith("video/"),sourceIsAudio=source.media_type.startsWith("audio/");

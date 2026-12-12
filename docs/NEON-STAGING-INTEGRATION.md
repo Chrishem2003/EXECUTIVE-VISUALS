@@ -1,6 +1,81 @@
 # Neon staging integration — guarded bootstrap
 
-**Status:** repository-side preparation only. No Neon project, branch, database, Data API, bucket, credential, or Render setting is created or changed by adding this document or workflow.
+## Current live state — 3 December 2026
+
+The connected isolated Neon project was rechecked against the live branch and database:
+
+- Project: **Executive-Visuals-Staging-Isolated** (`hidden-boat-85273783`), Free plan, PostgreSQL 18, AWS `us-east-2`.
+- Target branch: **staging** (`br-rapid-cherry-bemy096c`), Ready and default; database: `executive_visuals`.
+- Object Storage is enabled; canonical bucket `executive-visuals-media` exists and is private. Read/write storage credentials exist; no credential secret was retrieved.
+- The legacy ledger `executive_visuals.schema_migrations` recorded `0001`–`0013`. All 13 stored Git blob SHA values matched the repository migration files exactly.
+- The canonical runner ledger `executive_visuals_meta.schema_migrations` was bootstrapped with the SHA-256 checksums and original applied timestamps for `0001`–`0013`.
+- Migrations `0014`–`0023` were applied successfully on 3 December 2026, one transaction per migration, and each successful migration was recorded in the canonical ledger. The ledger now contains a continuous `0001`–`0023` history.
+- A copy-on-write, no-compute backup branch was created immediately before the migration batch: `pre-workflow-migrations-0014-0023-backup-2026-12-03` (`br-odd-shape-bei30sk3`). The Free plan's manual snapshot limit was reached, so this branch is the pre-migration rollback reference.
+- The existing API and worker login roles and their expected group memberships were verified before applying the runtime grants.
+
+**Post-migration finding — cleanup worker remains gated:** live privilege inspection found that `executive_visuals_worker_login` has direct `SELECT` access to `workflow_asset_upload_intents`, inherited from the schema's default table privileges. The cleanup worker readiness contract requires no direct `SELECT` or `DELETE` on this internal intent table; all lifecycle operations must use the lease-fenced SECURITY DEFINER RPCs. Batch 269 adds migration `0024_revoke_cleanup_worker_upload_intent_read.sql` and regression coverage. This migration is source-controlled but has **not** been applied. Do not activate the cleanup worker until 0024 is separately approved, applied and its live privilege check passes.
+
+**Runtime table-permission discovery — Batch 273:** Read-only live privilege inspection on 3 December confirmed that the API login can directly SELECT the four internal workflow tables (`workflow_assets`, `workflow_runs`, `workflow_node_runs`, `workflow_cancellation_requests`), while the worker login can SELECT all four plus `workflow_asset_upload_intents`. No direct DELETE grant was found on upload intents. This is the precise gap addressed by migrations 0024 and 0025. Both migrations remain source-controlled and unapplied; the live ledger remains at 0023.
+
+**Batch 273 implementation:** Added `scripts/verify-neon-staging-migration-target.mjs` to require the exact approved database name and Neon hostname, a direct non-pooled TLS connection, the canonical migration ledger at exactly version 0023, a contiguous history and matching SHA-256 checksums for every applied migration, and exactly versions 0024–0025 pending. Added `scripts/verify-neon-staging-runtime-privileges.mjs` to verify both runtime roles, five protected tables, no direct SELECT grants, no cleanup-worker DELETE grant on upload intents, no inherited default SELECT grants, and a final migration ledger at version 0025.
+
+The manual-only workflow `.github/workflows/neon-staging-apply-security-migrations.yml` is restricted to the staging integration branch and protected `staging` environment. It requires the typed confirmation `APPLY-0024-0025-TO-STAGING`, uses only `NEON_STAGING_DATABASE_URL_UNPOOLED` plus exact host/database allow-list variables, runs the preflight before the migration runner, and performs live privilege verification after application. It does not run on push or pull request. The workflow has **not** been dispatched; no migration has been applied by Batch 273. Do not activate the cleanup worker until both migrations and the post-apply privilege checks succeed.
+
+**Batch 276 merged — read-only storage CORS inspection:** PR #1099 adds a manual, staging-only inspection workflow for the private bucket's live CORS configuration. Its exact-head quality, PostgreSQL migration, financial and billing CI workflows all passed. The PR was merged without dispatching the inspection workflow; the live CORS policy remains uninspected and unchanged.
+
+**Batch 277 — SECURITY DEFINER search-path hardening:** A read-only live PostgreSQL 18 catalog audit found 57 SECURITY DEFINER routines in `executive_visuals`. All are owned by `executive_visuals_owner`, and none currently grants EXECUTE to PUBLIC. Twenty-seven routines set `search_path=pg_catalog, executive_visuals` without explicitly placing `pg_temp` last. Seven use an empty search path, which also does not exclude the session's temporary schema: PostgreSQL still searches `pg_temp` first unless it is explicitly listed. Twenty-three already place `pg_temp` last. Thus 34 routines need correction. PostgreSQL documents that temporary schemas are searched before ordinary schemas unless `pg_temp` is explicitly placed last; this matters for SECURITY DEFINER routines because they execute with owner privileges. See the official [CREATE FUNCTION security guidance](https://www.postgresql.org/docs/current/sql-createfunction.html).
+
+Batch 277 adds migration `0026_harden_security_definer_search_paths.sql`, which changes the 27 schema-path routines to `pg_catalog, executive_visuals, pg_temp` and the seven empty-path routines to `pg_catalog, pg_temp`, and aborts if any privileged routine remains without an explicit `pg_temp`-last path. A disposable-PostgreSQL integration check verifies every SECURITY DEFINER routine, owner identity, absence of PUBLIC EXECUTE, and safe search paths.
+
+**Runtime table-access/RLS audit — Batch 277:** A broader read-only ACL audit found that the API and worker logins also have direct `SELECT`, `INSERT` and `UPDATE` privileges on `localization_locales`, `provider_audio_submissions` and `vector_design_artifacts`. Unlike the workflow execution tables, all three have both RLS enabled and FORCE RLS, with owner-scoped `USING` and `WITH CHECK` policies bound to the backend's `app.owner_id` setting. The API and worker roles have schema USAGE but no schema CREATE, and neither has superuser, BYPASSRLS, CREATEROLE or CREATEDB. Batch 277 extends the staging verifier and disposable-PostgreSQL acceptance suite so direct runtime table access is allowed only where forced RLS and owner-scoped policies are present. The owner connection remains a separate privileged migration identity; no role attributes were changed.
+
+The migration runner now accepts an explicit maximum migration version. The original 0024–0025 workflow is capped at version 25; a separate manual-only workflow for 0026 requires the exact confirmation `APPLY-0026-TO-STAGING`, verifies the live ledger is exactly 0025 before applying, caps execution at 26, and checks the post-migration ACL and search-path posture. Neither workflow has been dispatched by Batch 277. Live Neon remains at migration 0023; migrations 0024–0026 remain unapplied. No production or paid resource is changed.
+
+**Batch 273 merged — guarded security migrations:** PR #1096 merged after all exact-head CI checks passed. The PostgreSQL 17/18 fresh-install migration suite applies migrations 0024 and 0025 on disposable CI databases and verifies their checksums and runtime ACLs. The live Neon staging ledger intentionally remains at 0023; the manual staging workflow has not been dispatched.
+
+**Batch 274 merged — real asset tenant-isolation acceptance:** PR #1097 merged after the full quality suite and PostgreSQL 17/18 migration acceptance passed. The new disposable-Postgres integration script registers two separate tenant assets through the granted RPC, switches to the actual API and worker roles, verifies owner/project-scoped list/get behavior, proves cross-tenant reads return no rows, attempts forbidden direct table reads, and checks cleanup-worker and default-privilege ACLs. These tests ran only against ephemeral CI databases. Live Neon remains unchanged; the direct SELECT privilege gap is still present until the separately gated 0024/0025 workflow is approved and dispatched.
+
+**Batch 275 — receipt-producing private-storage acceptance:** The existing round-trip script can now write its verified JSON receipt to a caller-selected temporary path using exclusive file creation and mode 0600. The manual workflow is restricted to the staging integration branch and protected `staging` environment, requires typed confirmation `RUN-STAGING-PRIVATE-STORAGE-ACCEPTANCE`, performs only a random temporary upload/read/download/cleanup in the private staging bucket, and uploads the non-secret receipt as a seven-day GitHub Actions artifact. The workflow has not been dispatched and no storage object has been created by this batch. The artifact contains the endpoint, bucket, origin and acceptance booleans, never storage credentials. After operator review, its JSON value can be supplied as `NEON_WORKFLOW_ASSET_ACCEPTANCE_RECEIPT` to the isolated staging runtime. This does not automatically update Render or deploy any service.
+
+**Object Storage CORS discovery — Batch 272:** Neon documents that a bucket provisioned through its tooling can start with a wildcard CORS rule allowing every origin, header and common method. The live bucket is confirmed private, but private bucket access and browser-origin policy are separate controls. The new manual-only workflow `.github/workflows/neon-storage-cors-configure.yml` replaces that broad rule with the exact HTTPS origin in the protected staging environment, methods GET/HEAD/PUT, and the minimum upload headers used by the signed upload contract. It requires an explicit boolean confirmation and is restricted to the staging integration branch. The workflow has **not** been dispatched; the bucket's current CORS rule has not been changed. After configuring CORS, run `neon-storage-roundtrip-acceptance.yml` to verify the actual browser preflight, create-only upload, anonymous-read denial, authenticated read-back, signed download and cleanup. See [Neon S3 compatibility — CORS](https://neon.com/docs/storage/s3-compatibility#cors).
+
+**Branch protection limitation:** Neon rejected a protection change because the Free plan's protected-branch quota is already full. The staging and backup branches remain unprotected; neither was deleted or reset. The pre-migration backup branch remains available.
+
+**Still not proven by this migration batch:** a real private-storage browser upload/download round-trip, tenant-isolation acceptance against actual storage, and live cleanup worker operation. Schema presence and unit/integration CI are not substitutes for those acceptance tests.
+
+**Render staging deployment discovery (read-only, 3 December 2026):**
+
+- The existing `executive-visuals-cloud-staging` resource is a Free **web service**, not a background worker. It is configured to follow `feat/batch-178-179-staging-integration-2026-11-30`, has auto-deploy disabled, and its latest live deployment is commit `240459efea2e78a006f6332402ba5d322d593dd1` from 30 November.
+- The Render workspace contains no dedicated Executive Visuals background-worker service and no Render Postgres instance. The current Free staging API process starts with `node server/index.mjs`; recent logs show the SQLite experimental warning and periodic SIGTERM after Free-service idle periods. The current health-response code on that deployed branch reports `database: sqlite` and `storage: local-disk`.
+- No worker startup log was found for the staging service. The optional embedded Neon worker exists in code but remains disabled by default and requires the explicit in-process/runtime/dispatch gates plus separate worker database and private-storage credentials.
+- The production `EXECUTIVE-VISUALS` service remains on `main` with auto-deploy enabled. No production service settings, environment variables or deployments were changed during this work.
+
+Do not enable the Neon runtime or worker release gates merely because migrations are present. First complete migration 0024 after approval, pass the private-storage acceptance workflow, align the Render staging branch with the verified staging integration commit, and configure the staging API and worker identities through Render's Environment page. Keep the release-ready flag false until worker startup, lease recovery and a controlled private-output round-trip have been observed.
+**Safety record:** only the approved isolated `staging` branch was changed by migrations `0014`–`0023`. No production database, Render deployment, production secrets, paid resource, bucket, or storage credential was changed. The backup branch was created before the migrations and has no compute endpoint.
+
+**Migration runner compatibility:** the runner previously used `executive_visuals_meta.schema_migrations`, while this branch had only the legacy `executive_visuals.schema_migrations` table. Batch 268 adds guarded adoption that requires a contiguous prefix, exact Git blob hashes, valid timestamps and no canonical-ledger conflicts. The verified legacy history was adopted before migrations 0014–0023 were executed.
+
+
+## Historical provisioning notes (28 November 2026 — superseded by the live state above)
+
+The active isolated project is **Executive-Visuals-Staging-Isolated**:
+
+- Neon project ID: `hidden-boat-85273783`
+- Organization ID: `org-bold-silence-63832606`
+- Region: `aws-us-east-2`
+- PostgreSQL: 18.7
+- Default branch: `staging` (`br-rapid-cherry-bemy096c`)
+- Database: `executive_visuals`
+- Read-write endpoint: `ep-floral-bird-bew4kq75`
+- Compute: fixed 0.25 CU
+- Free-plan scale-to-zero: account returned `suspend_timeout_seconds=0`, which selects the plan default; Neon documents five minutes of inactivity for Free.
+
+The branch was initially created in a new project with no parent branch. At that initial provisioning point it had no application tables; that historical condition is superseded by the live migration state recorded above. No production data was copied.
+
+**Important:** Older sections below describe the earlier Neon branch bootstrap and the legacy `executive-visuals-staging` name. Do not run the legacy bootstrap workflow against this new project. The current runtime now accepts the actual `staging` branch and binds a real pooled connection URL to the exact approved endpoint ID and database name. Runtime activation remains disabled until migrations, role grants and private storage are separately reviewed and completed.
+
+
+**Historical status at the time:** repository-side preparation only. The current live state is recorded above. No Neon project, branch, database, Data API, bucket, credential, or Render setting is created or changed by adding this document or workflow.
 
 ## Why this is manual-only
 
@@ -452,3 +527,87 @@ The Supabase quote row is marked `consumed` after a successful Neon enqueue. The
 - `server/tests/workflow-cloud-video-bridge.test.mjs` — original workflow request hash validation when the Neon ledger also stores a per-shot hash
 
 This is code-only staging integration. It does not set any Render environment variable, start a worker, apply a database migration, provision storage, or submit a paid provider request.
+
+
+## Batch 271 — tenant asset table read boundary
+
+A live privilege audit on the isolated staging branch found that the API login and worker login both had direct SELECT access to `executive_visuals.workflow_assets`. The asset service does not require direct table reads: it uses the owner/project-scoped SECURITY DEFINER functions for get/list operations. The underlying table has no row-level security policies, so direct SELECT would bypass the application service's tenant filter.
+
+Migration `0025_revoke_workflow_asset_direct_reads.sql` revokes direct SELECT from both runtime roles on `workflow_assets`, `workflow_runs`, `workflow_node_runs` and `workflow_cancellation_requests`, then asserts effective privileges are gone. The repository readiness probe now fails closed while either runtime role can directly read any of these internal workflow tables, preventing asset operations and cleanup from becoming ready until the migration is applied. The existing owner/project-scoped RPC path remains unchanged.
+
+This migration is source-controlled only and has not been applied. It requires separate approval after exact-head CI passes. It does not alter the owner role, table rows, SECURITY DEFINER functions, or any production resource.
+
+
+The separate `workflow_asset_upload_intents` table is handled by migration `0024_revoke_cleanup_worker_upload_intent_read.sql`; that migration remains unapplied as well.
+
+
+## Batch 278 — trusted-schema CREATE privilege boundary
+
+A fresh read-only audit of the live staging catalog confirmed the executive_visuals schema is usable by both runtime login roles but cannot be modified by either. Only executive_visuals_owner has schema CREATE; neither runtime login nor PUBLIC has CREATE. This is an important companion control to migration 0026: placing pg_temp last protects against temporary-object shadowing, while denying runtime schema CREATE prevents untrusted application and worker sessions from installing objects in the trusted schema itself.
+
+The post-migration verifier scripts/verify-neon-staging-security-definer-paths.mjs now also requires:
+- The owner role retains schema USAGE and CREATE.
+- Both API and worker login roles retain schema USAGE.
+- Neither runtime login role can CREATE objects in executive_visuals.
+- PUBLIC cannot CREATE objects in the trusted schema.
+
+Regression tests fail closed for every missing or excessive privilege. The existing PostgreSQL migration acceptance workflow already runs this verifier's test suite; no new production or staging workflow was enabled.
+
+**Batch 278 live snapshot:** the staging database remains at migration 0023; 34 of 57 SECURITY DEFINER routines still need the migration-0026 path correction; nine protected-table direct SELECT grants and two default SELECT grants remain until migrations 0024–0025 are applied. The canonical storage bucket remains private and empty after prior acceptance cleanup. The read-only CORS inspection workflow has not been dispatched, so live CORS correctness remains unverified. No migrations, bucket policies, objects, credentials, worker services or production resources were changed.
+
+**Render worker deployment audit — Batch 278:** Read-only inspection of the existing Render workspace found only the existing Executive Visuals web staging service and production web service; no dedicated background-worker service exists. The staging web service remains on branch feat/batch-178-179-staging-integration-2026-11-30, with auto-deploy disabled, Free plan, and last live deploy commit 240459efea2e78a006f6332402ba5d322d593dd1 from 30 November. Production remains on main and was not changed. The worker process implementation is present in source, but no worker service was created or started. A dedicated worker deployment still requires a separately reviewed infrastructure/cost plan and explicit approval.
+
+
+
+## Batch 279 — runtime role privilege and membership verification
+
+The SECURITY DEFINER post-migration verifier now checks the API and worker login roles themselves, not only their object grants. It requires both named runtime roles to exist as login-capable roles, rejects direct SUPERUSER, BYPASSRLS, CREATEDB and CREATEROLE attributes, and recursively inspects inherited PostgreSQL role memberships. Membership in the schema owner role or any role carrying one of those elevated attributes fails verification, including indirect membership chains.
+
+These checks complement the Batch 278 schema CREATE boundary: runtime roles must have schema USAGE, must not have schema CREATE, must not inherit owner/admin capabilities, and PUBLIC must not have CREATE. Regression tests cover absent/non-login runtime roles, direct privilege escalation, inherited elevated membership, and the existing schema-grant invariants.
+
+This is repository-side verifier and test work only. It does not alter live role memberships, database grants, migrations, credentials, storage, Render services, or production resources. Exact-head GitHub Actions checks are pending for commit 4efe653a8a46af44c09b133bd32e257a2636c32b.
+
+
+### Batch 280 — PostgreSQL effective role-membership semantics
+
+The runtime privilege gate now follows PostgreSQL 16+ per-membership `inherit_option` and `set_option` semantics instead of treating every catalog membership edge as automatically effective. The recursive walk carries two independent reachability flags: a path is privilege-inheriting only when every edge allows inheritance, and it is SET ROLE-reachable only when every edge allows role switching. The walk stops when neither capability remains. An effective path to the trusted schema owner or any elevated role fails closed.
+
+This avoids both false negatives (an indirectly reachable elevated role) and false positives (a catalog membership that grants neither inherited privileges nor SET ROLE access). The PostgreSQL role-membership documentation explicitly distinguishes inherited privileges from the separate SET ROLE capability: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/catalog-pg-auth-members.html.
+
+The verifier remains read-only. No live role memberships or database grants were changed.
+
+
+### Batch 281 — distinguish inherited object ownership from SET ROLE-only attributes
+
+A review against PostgreSQL's role documentation identified an important distinction in the prior verifier: attributes such as SUPERUSER, CREATEDB, CREATEROLE and BYPASSRLS are not inherited as ordinary object privileges. They require the session to SET ROLE to the role carrying the attribute. The verifier now checks those elevated attributes only along a complete SET-enabled membership chain.
+
+The trusted schema owner is checked separately: any effective inherited-privilege or SET ROLE path to `executive_visuals_owner` is rejected because that role owns trusted-schema objects. This prevents the verifier from incorrectly treating an INHERIT-only path to a role attribute as an elevation, while still rejecting effective access to the schema owner.
+
+Regression coverage now separately exercises effective owner membership and SET ROLE access to elevated role attributes. References: PostgreSQL 18 role membership and role attributes documentation: https://www.postgresql.org/docs/18/role-membership.html and https://www.postgresql.org/docs/18/role-attributes.html.
+
+The verifier remains read-only; no live grants, memberships, migrations, secrets, storage or deployments were changed.
+
+
+### Batch 282 — delegated ADMIN OPTION privilege paths
+
+The runtime-role verifier now also rejects effective SET ROLE paths to a membership that carries ADMIN OPTION over the trusted schema owner or any role with SUPERUSER, BYPASSRLS, CREATEDB or CREATEROLE. ADMIN OPTION permits a member to grant or revoke membership in the target role; it is distinct from ordinary INHERIT and SET access and must not be overlooked when reviewing runtime database identities.
+
+The check starts from each API/worker login and follows only membership chains that permit SET ROLE to the member role holding ADMIN OPTION. It then checks the target role being administered. The verifier does not flag unrelated administrative membership on ordinary, non-privileged roles.
+
+A dedicated regression test covers this delegated-administration path. References: PostgreSQL 18 pg_auth_members catalog and GRANT role-membership documentation: https://www.postgresql.org/docs/18/catalog-pg-auth-members.html and https://www.postgresql.org/docs/18/sql-grant.html.
+
+This is a read-only verification enhancement; it does not mutate role memberships or grants.
+
+
+### Batch 283 — bind trusted schema ownership to the dedicated SECURITY DEFINER owner
+
+The trusted-schema verifier now requires the `executive_visuals` schema itself to be owned by `executive_visuals_owner`. Checking only that the dedicated owner has USAGE and CREATE would not prove that the schema's ownership authority and the SECURITY DEFINER routine ownership are aligned. The verifier now checks the schema catalog owner identity directly and fails closed if another role owns the trusted schema. Regression coverage includes an unexpected schema-owner result. This is a read-only check; it does not change live schema ownership or grants.
+
+
+### Batch 284 — account for PostgreSQL ADMIN OPTION membership reachability
+
+A deeper review of PostgreSQL's own role-membership implementation found that ADMIN OPTION checks are not limited to SET ROLE paths. PostgreSQL's `is_admin_of_role` traverses membership relationships unconditionally, while `has_admin_privs_of_role` traverses inheritable memberships. The previous verifier only followed SET-enabled paths for ADMIN OPTION, which could miss an API/worker login that reaches an intermediate role through an INHERIT-only or otherwise non-SET membership path.
+
+The verifier now tracks ADMIN OPTION reachability independently from INHERIT and SET ROLE reachability and checks every direct or indirect membership path to a role carrying ADMIN OPTION over the trusted schema owner or an elevated role. Existing independent checks for ordinary inherited privileges and SET ROLE access remain unchanged. The regression contract asserts that the ADMIN OPTION check uses the separate reachability path. References: PostgreSQL 18 role membership and the PostgreSQL ACL implementation's `is_admin_of_role` / `has_admin_privs_of_role` logic: https://www.postgresql.org/docs/18/role-membership.html and https://coverage.postgresql.org/src/backend/utils/adt/acl.c.gcov.html.
+
+This remains a read-only verifier/test/documentation change; no live grants or memberships were modified.

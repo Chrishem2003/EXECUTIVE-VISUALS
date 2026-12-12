@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
+const BYTE_SHA256 = createHash("sha256").update(bytes).digest("hex");
 
 function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
   const asset = {
@@ -41,7 +43,9 @@ test("Runway source preparation reads only authorized project-scoped private ass
   assert.equal(result.sourceVideo.buffer.length, bytes.length);
   assert.equal(result.sourceVideo.mimeType, "video/mp4");
   assert.equal(calls[0][1].ownerId, OWNER);
+  assert.equal(calls[0][1].projectId, PROJECT);
   assert.equal(calls[1][1].ownerId, OWNER);
+  assert.equal(calls[1][1].projectId, PROJECT);
   assert.equal(calls[1][1].expiresIn, 300);
 });
 
@@ -489,7 +493,7 @@ test("Runway source resolver accepts only path-style signed Neon private object 
   const objectUrl = neonEndpoint + "/executive-visuals-media/" + PROJECT + "/" + ASSET + "/original.mp4?X-Amz-Signature=private";
   const asset = {
     id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
-    mediaType: "video/mp4", size: bytes.length,
+    mediaType: "video/mp4", size: bytes.length, sha256: BYTE_SHA256,
     storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
@@ -531,11 +535,68 @@ test("Runway source resolver accepts only path-style signed Neon private object 
   assert.ok(fetched.pathname.startsWith("/executive-visuals-media/" + PROJECT + "/" + ASSET + "/"));
 });
 
+
+test("Neon source resolution requires a stored SHA-256 before signing or provider delivery", async () => {
+  const asset = {
+    id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
+    mediaType: "video/mp4", size: bytes.length,
+    storageBucket: "executive-visuals-media",
+    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
+  };
+  let signed = false, fetched = false;
+  const resolver = createRunwaySourceAssetResolver({
+    assets: {
+      async get() { return asset; },
+      async createSignedUrl() { signed = true; return { asset, url: "https://br-staging.storage.c-9.us-east-2.aws.neon.tech/executive-visuals-media/" + asset.objectPath }; }
+    },
+    storageProvider: "neon",
+    neonEndpoint: "https://br-staging.storage.c-9.us-east-2.aws.neon.tech",
+    neonBucket: "executive-visuals-media",
+    fetchImpl: async () => { fetched = true; return new Response(bytes); }
+  });
+  await assert.rejects(
+    () => resolver.prepare({ operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, { job: { owner_id: OWNER } }),
+    error => error.code === "VIDEO_INPUT_ASSET_INTEGRITY_FAILED"
+  );
+  assert.equal(signed, false);
+  assert.equal(fetched, false);
+});
+
+test("Neon source signing must preserve the exact checksum and media metadata returned by lookup", async () => {
+  const asset = {
+    id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
+    mediaType: "video/mp4", size: bytes.length, sha256: BYTE_SHA256,
+    storageBucket: "executive-visuals-media",
+    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
+  };
+  let fetched = false;
+  const resolver = createRunwaySourceAssetResolver({
+    assets: {
+      async get() { return asset; },
+      async createSignedUrl() {
+        return {
+          asset: { ...asset, sha256: "b".repeat(64) },
+          url: "https://br-staging.storage.c-9.us-east-2.aws.neon.tech/executive-visuals-media/" + asset.objectPath
+        };
+      }
+    },
+    storageProvider: "neon",
+    neonEndpoint: "https://br-staging.storage.c-9.us-east-2.aws.neon.tech",
+    neonBucket: "executive-visuals-media",
+    fetchImpl: async () => { fetched = true; return new Response(bytes); }
+  });
+  await assert.rejects(
+    () => resolver.prepare({ operation: "video-to-video", projectId: PROJECT, sourceVideoAssetId: ASSET }, { job: { owner_id: OWNER } }),
+    error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
+  );
+  assert.equal(fetched, false);
+});
+
 test("Runway source resolver rejects Neon URLs outside the configured branch endpoint and bucket", async () => {
   let fetched = false;
   const asset = {
     id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
-    mediaType: "video/mp4", size: bytes.length,
+    mediaType: "video/mp4", size: bytes.length, sha256: BYTE_SHA256,
     storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };

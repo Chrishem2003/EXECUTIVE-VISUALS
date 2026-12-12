@@ -1,0 +1,207 @@
+name: Clean Neon staging migration acceptance
+on:
+  push:
+    branches:
+      - fix/neon-workflow-download-audit-batch-260
+      - feat/clean-postgres-staging-bootstrap-2026-11-30
+      - feat/neon-durable-workflow-execution-2026-11-30
+      - feat/neon-durable-workflow-worker-2026-11-30
+      - feat/governed-neon-audio-workflow-batch-181
+      - feat/neon-workflow-cancellation-batch-182
+      - feat/neon-workflow-financial-ledger-batch-245
+      - feat/neon-workflow-financial-settlement-batch-246
+    paths:
+      - "database/neon/migrations/**"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
+      - "scripts/verify-neon-staging-migration-target.mjs"
+      - "scripts/verify-neon-staging-migration-target.test.mjs"
+      - "scripts/verify-neon-staging-runtime-privileges.mjs"
+      - "scripts/verify-neon-staging-runtime-privileges.test.mjs"
+      - "scripts/verify-neon-staging-migration-workflow.test.mjs"
+      - ".github/workflows/neon-staging-apply-security-migrations.yml"
+      - ".github/workflows/neon-staging-apply-secdef-search-path.yml"
+      - "scripts/verify-neon-staging-security-definer-paths.mjs"
+      - "scripts/verify-neon-staging-security-definer-paths.test.mjs"
+      - "scripts/verify-neon-staging-secdef-workflow.test.mjs"
+      - "scripts/neon-security-definer-search-path-postgres-integration.sql"
+      - "scripts/neon-runtime-role-rls-postgres-integration.sql"
+      - "server/tests/neon-security-definer-search-path-migration.test.mjs"
+      - "server/tests/neon-runtime-role-rls-integration.test.mjs"
+      - "package.json"
+      - "server/tests/neon-runtime-role-grants-migration.test.mjs"
+      - "server/tests/neon-staging-identity.test.mjs"
+      - "server/tests/neon-staging-runtime.test.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/tests/neon-staging-storage-compatibility.test.mjs"
+      - "server/neon-workflow-execution-repository.mjs"
+      - "server/neon-workflow-execution-application.mjs"
+      - "server/neon-workflow-execution-http.mjs"
+      - "server/tests/neon-workflow-execution-http.test.mjs"
+      - "server/tests/neon-workflow-execution-repository.test.mjs"
+      - "server/tests/neon-workflow-execution-application.test.mjs"
+      - "server/tests/neon-workflow-financial-ledger.test.mjs"
+      - "server/tests/neon-workflow-financial-settlement.test.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
+      - "server/neon-staging-application-runtime.mjs"
+      - "server/tests/neon-staging-application-dispatch.test.mjs"
+      - "server/tests/neon-staging-application-runtime.test.mjs"
+      - "server/cloud-workflows.mjs"
+      - "server/tests/cloud-workflows.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
+      - "scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql"
+      - "scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs"
+      - "scripts/verify-neon-storage-roundtrip.mjs"
+      - "scripts/neon-storage-roundtrip-workflow.test.mjs"
+      - "server/tests/neon-storage-roundtrip-acceptance.test.mjs"
+      - ".github/workflows/neon-storage-roundtrip-acceptance.yml"
+      - "scripts/inspect-neon-storage-cors.mjs"
+      - "scripts/inspect-neon-storage-cors.test.mjs"
+      - ".github/workflows/neon-storage-cors-inspect.yml"
+      - "server/neon-staging-storage-compatibility.mjs"
+      - "server/index.mjs"
+      - "server/neon-staging-identity.mjs"
+      - "server/neon-workflow-node-executor.mjs"
+      - "server/neon-workflow-worker.mjs"
+      - "server/neon-workflow-asset-repository.mjs"
+      - "server/neon-staging-worker-process.mjs"
+      - "server/tests/neon-workflow-node-executor.test.mjs"
+      - "server/tests/neon-workflow-worker.test.mjs scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs"
+      - "server/tests/neon-workflow-asset-repository.test.mjs"
+      - "server/tests/neon-staging-worker-process.test.mjs"
+      - ".github/workflows/neon-clean-staging-migrations.yml"
+  pull_request:
+    branches:
+      - fix/neon-workflow-download-audit-batch-260
+      - feat/clean-postgres-staging-bootstrap-2026-11-30
+      - feat/neon-durable-workflow-execution-2026-11-30
+      - feat/neon-durable-workflow-worker-2026-11-30
+      - feat/governed-neon-audio-workflow-batch-181
+      - feat/neon-workflow-financial-gating-batch-244
+      - feat/neon-workflow-financial-ledger-batch-245
+      - feat/neon-workflow-financial-quote-immutability-batch-249
+      - feat/neon-workflow-budget-approval-resolution-batch-250
+    paths:
+      - "database/neon/migrations/**"
+      - "scripts/apply-neon-postgres-migrations.mjs"
+      - "scripts/apply-neon-postgres-migrations.test.mjs"
+      - "scripts/verify-neon-staging-migration-target.mjs"
+      - "scripts/verify-neon-staging-migration-target.test.mjs"
+      - "scripts/verify-neon-staging-runtime-privileges.mjs"
+      - "scripts/verify-neon-staging-runtime-privileges.test.mjs"
+      - "scripts/verify-neon-staging-migration-workflow.test.mjs"
+      - ".github/workflows/neon-staging-apply-security-migrations.yml"
+      - ".github/workflows/neon-staging-apply-secdef-search-path.yml"
+      - "scripts/verify-neon-staging-security-definer-paths.mjs"
+      - "scripts/verify-neon-staging-security-definer-paths.test.mjs"
+      - "scripts/verify-neon-staging-secdef-workflow.test.mjs"
+      - "scripts/neon-security-definer-search-path-postgres-integration.sql"
+      - "scripts/neon-runtime-role-rls-postgres-integration.sql"
+      - "server/tests/neon-security-definer-search-path-migration.test.mjs"
+      - "server/tests/neon-runtime-role-rls-integration.test.mjs"
+      - "package.json"
+      - "server/tests/neon-runtime-role-grants-migration.test.mjs"
+      - "server/tests/neon-staging-identity.test.mjs"
+      - "server/tests/neon-staging-runtime.test.mjs"
+      - "server/neon-staging-runtime.mjs"
+      - "server/tests/neon-staging-storage-compatibility.test.mjs"
+      - "server/neon-workflow-execution-repository.mjs"
+      - "server/neon-workflow-execution-application.mjs"
+      - "server/neon-workflow-execution-http.mjs"
+      - "server/tests/neon-workflow-execution-http.test.mjs"
+      - "server/tests/neon-workflow-execution-repository.test.mjs"
+      - "server/tests/neon-workflow-execution-application.test.mjs"
+      - "server/tests/neon-workflow-financial-ledger.test.mjs"
+      - "server/tests/neon-workflow-financial-settlement.test.mjs"
+      - "server/neon-staging-application-dispatch.mjs"
+      - "server/neon-staging-application-runtime.mjs"
+      - "server/tests/neon-staging-application-dispatch.test.mjs"
+      - "server/tests/neon-staging-application-runtime.test.mjs"
+      - "server/cloud-workflows.mjs"
+      - "server/tests/cloud-workflows.test.mjs"
+      - "scripts/neon-workflow-execution-postgres-integration.sql"
+      - "scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql"
+      - "scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs"
+      - "scripts/verify-neon-storage-roundtrip.mjs"
+      - "scripts/neon-storage-roundtrip-workflow.test.mjs"
+      - "server/tests/neon-storage-roundtrip-acceptance.test.mjs"
+      - ".github/workflows/neon-storage-roundtrip-acceptance.yml"
+      - "scripts/inspect-neon-storage-cors.mjs"
+      - "scripts/inspect-neon-storage-cors.test.mjs"
+      - ".github/workflows/neon-storage-cors-inspect.yml"
+      - "server/neon-staging-storage-compatibility.mjs"
+      - "server/index.mjs"
+      - "server/neon-staging-identity.mjs"
+      - "server/neon-workflow-node-executor.mjs"
+      - "server/neon-workflow-worker.mjs"
+      - "server/neon-workflow-asset-repository.mjs"
+      - "server/neon-staging-worker-process.mjs"
+      - "server/tests/neon-workflow-node-executor.test.mjs"
+      - "server/tests/neon-workflow-worker.test.mjs scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs"
+      - "server/tests/neon-workflow-asset-repository.test.mjs"
+      - "server/tests/neon-staging-worker-process.test.mjs"
+      - ".github/workflows/neon-clean-staging-migrations.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: clean-neon-migrations-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  fresh-install:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres-version: ["17", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres-version }}
+        env:
+          POSTGRES_USER: neon_ci
+          POSTGRES_PASSWORD: neon_ci_only
+          POSTGRES_DB: executive_visuals_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U neon_ci -d executive_visuals_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL_UNPOOLED: postgresql://neon_ci:neon_ci_only@localhost:5432/executive_visuals_ci
+      NEON_MIGRATION_SET_ROLE: executive_visuals_owner
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Test migration runner and runtime role grant contracts
+        run: node --test scripts/apply-neon-postgres-migrations.test.mjs scripts/verify-neon-staging-migration-target.test.mjs scripts/verify-neon-staging-runtime-privileges.test.mjs scripts/verify-neon-staging-security-definer-paths.test.mjs scripts/verify-neon-staging-secdef-workflow.test.mjs scripts/verify-neon-staging-migration-workflow.test.mjs server/tests/neon-security-definer-search-path-migration.test.mjs server/tests/neon-runtime-role-rls-integration.test.mjs server/tests/neon-runtime-role-grants-migration.test.mjs server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-storage-compatibility.test.mjs server/tests/neon-workflow-execution-repository.test.mjs server/tests/neon-workflow-execution-application.test.mjs server/tests/neon-staging-application-dispatch.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/cloud-workflows.test.mjs server/tests/neon-workflow-financial-ledger.test.mjs server/tests/neon-workflow-financial-settlement.test.mjs server/tests/neon-workflow-worker.test.mjs scripts/neon-workflow-asset-tenant-isolation-postgres-integration.test.mjs
+      - name: Wait for disposable PostgreSQL
+        run: |
+          for attempt in $(seq 1 30); do
+            pg_isready -d "$DATABASE_URL_UNPOOLED" && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Create least-privilege login roles required by grants
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "CREATE ROLE executive_visuals_owner NOLOGIN BYPASSRLS; CREATE ROLE executive_visuals_api_login NOLOGIN; CREATE ROLE executive_visuals_worker_login NOLOGIN; GRANT executive_visuals_owner, executive_visuals_api_login, executive_visuals_worker_login TO neon_ci; GRANT CREATE ON DATABASE executive_visuals_ci TO executive_visuals_owner;"
+      - name: Apply all numbered migrations from an empty database
+        run: node scripts/apply-neon-postgres-migrations.mjs
+      - name: Verify complete schema, migration ledger and tenant policies
+        run: |
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select version, filename, checksum_sha256 from executive_visuals_meta.schema_migrations order by version"
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select count(*) as application_tables from information_schema.tables where table_schema='executive_visuals' and table_type='BASE TABLE'"
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -c "select c.relname as tablename, c.relrowsecurity as rowsecurity, c.relforcerowsecurity as forcerowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='executive_visuals' and c.relkind='r' order by c.relname"
+      - name: Verify workflow execution creation, fencing, checkpoints and role grants
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
+      - name: Verify real workflow asset tenant isolation and runtime ACLs
+        run: psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-asset-tenant-isolation-postgres-integration.sql
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-security-definer-search-path-postgres-integration.sql
+          psql "$DATABASE_URL_UNPOOLED" -v ON_ERROR_STOP=1 -f scripts/neon-runtime-role-rls-postgres-integration.sql
+      - name: Verify idempotent rerun and checksum lock
+        run: node scripts/apply-neon-postgres-migrations.mjs

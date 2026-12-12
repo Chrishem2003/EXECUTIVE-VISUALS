@@ -28,3 +28,34 @@ test("only verified cloud database and object storage reach ready", () => {
   assert.equal(result.level, "ready");
   assert.deepEqual(result.details, []);
 });
+
+test("mixed staging reports durable cloud repositories without claiming local SQLite and disk are durable", () => {
+  const result = describePersistenceReadiness({
+    dataDirectory: "unverified",
+    database: "sqlite",
+    storage: "local-disk",
+    cloudProjectsDurable: true,
+    creativeArtifactsDurable: true,
+    cloudMediaReady: true,
+    cloudMediaStorageProvider: "neon"
+  });
+  assert.equal(result.level, "warning");
+  assert.equal(result.title, "Core application persistence is still mixed");
+  assert.match(result.message, /does not make every application record or local temporary file durable/i);
+  assert.match(result.details.join(" "), /verified durable PostgreSQL repository/);
+  assert.match(result.details.join(" "), /private media API and bucket: startup readiness passed \(neon\)/i);
+  assert.match(result.details.join(" "), /tenant-isolation and upload\/download acceptance is still required/i);
+});
+
+test("missing cloud readiness never claims a private media backend is durable", () => {
+  const result = describePersistenceReadiness({
+    dataDirectory: "unverified",
+    database: "sqlite",
+    storage: "local-disk",
+    cloudProjectsDurable: true,
+    creativeArtifactsDurable: false,
+    cloudMediaReady: false
+  });
+  assert.doesNotMatch(result.details.join(" "), /private media API and bucket/);
+  assert.doesNotMatch(result.details.join(" "), /Creative direction and storyboard artifacts: verified/);
+});

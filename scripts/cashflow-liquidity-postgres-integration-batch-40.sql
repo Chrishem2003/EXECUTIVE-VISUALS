@@ -86,10 +86,21 @@ begin
  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Week 9 must include the vendor payment exactly once: %',v_horizon; end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+30 and (monthly_row.value->>'periodEnd')::date>=current_date+30;
- if (v_horizon->>'projectedClosingMinor')::bigint<>750000 then raise exception 'First monthly period failed to reconcile dated cash items: %',v_horizon; end if;
+ -- Monthly rows are calendar buckets, while the 30/60-day horizons above are rolling windows.
+ -- Near month boundaries, current_date+30 and current_date+60 can be in the same month;
+ -- in that case the monthly bucket correctly includes the later vendor payment too.
+ if date_trunc('month',current_date+30)=date_trunc('month',current_date+60) then
+  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then
+   raise exception 'Combined calendar month failed to include all dated cash items: %',v_horizon;
+  end if;
+ else
+  if (v_horizon->>'projectedClosingMinor')::bigint<>750000 then
+   raise exception 'First calendar month failed to reconcile dated cash items: %',v_horizon;
+  end if;
+ end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+60 and (monthly_row.value->>'periodEnd')::date>=current_date+60;
- if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Second monthly period failed to reconcile cumulative cash: %',v_horizon; end if;
+ if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Later calendar month failed to reconcile cumulative cash: %',v_horizon; end if;
  select scenario_row.value into v_stale from jsonb_array_elements(v_report->'scenarios') as scenario_row(value)
   where scenario_row.value->>'currency'='AAA' and scenario_row.value->>'scenario'='base';
  if (v_stale->>'positionAgeDays')::integer<=14 or v_stale->>'runwayDays' is not null then

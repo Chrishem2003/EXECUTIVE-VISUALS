@@ -70,3 +70,42 @@ begin
 end $$;
 
 select 'NEON_QUEUE_POSTGRES_INTEGRATION_OK' as result;
+
+
+-- Batch 169: server logins receive only scoped RPC access, never direct table access.
+do $batch169$
+begin
+  if not has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.get_owned_job_v1(uuid,uuid)'::regprocedure,'execute') then
+    raise exception 'Batch 169 API role cannot execute owner-scoped job read';
+  end if;
+  if not has_function_privilege('executive_visuals_api_login',
+    'executive_visuals.list_owned_job_events_v1(uuid,uuid,integer)'::regprocedure,'execute') then
+    raise exception 'Batch 169 API role cannot execute owner-scoped event read';
+  end if;
+  if not has_function_privilege('executive_visuals_worker_login',
+    'executive_visuals.get_job_cancellation_requested_v1(uuid,text,uuid)'::regprocedure,'execute') then
+    raise exception 'Batch 169 worker role cannot execute lease-scoped cancellation read';
+  end if;
+  if has_table_privilege('executive_visuals_api_login','executive_visuals.jobs','select')
+     or has_table_privilege('executive_visuals_api_login','executive_visuals.job_events','select')
+     or has_table_privilege('executive_visuals_worker_login','executive_visuals.jobs','select')
+     or has_table_privilege('executive_visuals_worker_login','executive_visuals.job_events','select') then
+    raise exception 'Batch 169 must not grant direct queue table reads';
+  end if;
+end
+$batch169$;
+
+
+-- Exercise the new RPCs as the actual least-privilege login roles.
+begin;
+set local role executive_visuals_api_login;
+select * from executive_visuals.get_owned_job_v1(:'queue_job_id'::uuid,'dddddddd-dddd-4ddd-8ddd-dddddddddddd'::uuid);
+select * from executive_visuals.list_owned_job_events_v1(:'queue_job_id'::uuid,'dddddddd-dddd-4ddd-8ddd-dddddddddddd'::uuid,10);
+reset role;
+set local role executive_visuals_worker_login;
+select executive_visuals.get_job_cancellation_requested_v1(
+  :'queue_job_id'::uuid,'ci-neon-queue-worker',gen_random_uuid()
+) as stale_lease_cancellation_requested;
+reset role;
+rollback;
