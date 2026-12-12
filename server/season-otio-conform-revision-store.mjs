@@ -28,10 +28,20 @@ function validateTimelineEnvelope(timeline){
     throw new TypeError("A serialized OpenTimelineIO Timeline.1 snapshot is required.");
   }
   const tracks=timeline.tracks;
-  if(!tracks||typeof tracks!=="object"||tracks.OTIO_SCHEMA!=="Stack.1"||!Array.isArray(tracks.children)){
+  if(!tracks||typeof tracks!=="object"||Array.isArray(tracks)||tracks.OTIO_SCHEMA!=="Stack.1"||!Array.isArray(tracks.children)){
     throw new TypeError("The OTIO timeline must contain a valid Stack.1 track container.");
   }
-  const serialized=stableJson(timeline);
+  const validSchema=value=>typeof value==="string"&&/^[A-Za-z][A-Za-z0-9]*\.\d+$/.test(value);
+  if(!tracks.children.every(track=>track&&typeof track==="object"&&!Array.isArray(track)
+    &&typeof track.OTIO_SCHEMA==="string"&&/^Track\.\d+$/.test(track.OTIO_SCHEMA)
+    &&Array.isArray(track.children)&&track.children.every(child=>child&&typeof child==="object"&&!Array.isArray(child)
+      &&validSchema(child.OTIO_SCHEMA)))){
+    throw new TypeError("The OTIO Stack must contain versioned Track objects with versioned composable children.");
+  }
+  let serialized;
+  try{serialized=stableJson(timeline);}catch{
+    throw new TypeError("The OTIO snapshot must be JSON serializable.");
+  }
   if(typeof serialized!=="string"||Buffer.byteLength(serialized,"utf8")>20*1024*1024){
     throw new TypeError("The OTIO snapshot must be JSON serializable and no larger than 20 MiB.");
   }

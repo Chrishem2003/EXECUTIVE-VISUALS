@@ -15,7 +15,7 @@ const makePlan=()=>({
  applied:false,mediaImported:false,providerSubmitted:false,creditsReserved:false,publicationApproved:false
 });
 const timeline=(approvalId,actorId,sourceRevisionToken)=>({
- OTIO_SCHEMA:"Timeline.1",name:"Season 1",tracks:{OTIO_SCHEMA:"Stack.1",name:"tracks",children:[]},
+ OTIO_SCHEMA:"Timeline.1",name:"Season 1",tracks:{OTIO_SCHEMA:"Stack.1",name:"tracks",children:[{OTIO_SCHEMA:"Track.1",children:[]}]},
  metadata:{executive_visuals:{lastConform:{approvalId,approvedBy:actorId,approvedAt:"2026-12-06T00:00:00.000Z",sourceRevisionToken,
   actionIds:["restore_missing_shot:shot-1"],appliedInMemory:true,persisted:false}}}
 });
@@ -25,6 +25,11 @@ test("revision store validates the OTIO envelope before acquiring a database con
  const invalid=[
   {},
   {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:"invalid"}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Clip.1",children:[]}]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1"}]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1",children:[null]}]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1",children:["Clip.1"]}]}},
+  {OTIO_SCHEMA:"Timeline.1",tracks:{OTIO_SCHEMA:"Stack.1",children:[{OTIO_SCHEMA:"Track.1",children:[{}]}]}},
  ];
  for(const value of invalid){
   await assert.rejects(store.persistApprovedConform({actorId:"actor",projectId:"project",approvalId:"approval",sourceRevisionToken:"source",

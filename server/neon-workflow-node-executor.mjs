@@ -1,4 +1,5 @@
 import { searchProjectKnowledge, formatKnowledgeForWorkflow } from "./knowledge-search.mjs";
+import { assertIdentityUseAllowed } from "./identity-consent.mjs";
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const blocked=(message,code="WORKFLOW_NODE_ADAPTER_NOT_READY")=>Object.assign(new Error(message),{code,blocked:true});
 const MAX_TEXT=30000;
@@ -114,6 +115,21 @@ function workflowScope(job,run){
     throw blocked("Workflow owner and project scope must match across the claimed job and immutable run.","WORKFLOW_TENANT_SCOPE_MISMATCH");
   }
   return {ownerId:jobOwner,projectId:jobProject};
+}
+async function enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope,signal}={}){
+  const profileId=String(config?.identityProfileId??values?.identityProfileId??"").trim();
+  if(!profileId)return null;
+  if(typeof workspaceContext!=="function")throw blocked("Supabase project workspace context is required to verify identity consent before provider execution.","WORKFLOW_WORKSPACE_CONTEXT_NOT_READY");
+  const {ownerId,projectId}=workflowScope(job,run);
+  let context;
+  try{context=await workspaceContext({ownerId,projectId,signal});}
+  catch{throw blocked("The authorized Supabase workspace could not be read to verify identity consent.","WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE");}
+  if(!object(context?.document))throw blocked("The authorized Supabase workspace document is unavailable; identity-based execution is blocked.","WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE");
+  const matches=(Array.isArray(context.document.characters)?context.document.characters:[])
+    .filter(profile=>String(profile?.id??"").trim()===profileId);
+  if(matches.length!==1)throw blocked("The selected identity profile is missing or ambiguous in this project workspace.","IDENTITY_PROFILE_NOT_FOUND");
+  try{return assertIdentityUseAllowed(matches[0],scope);}
+  catch(error){throw blocked(error?.message||"Identity consent does not authorize this workflow operation.",error?.code||"IDENTITY_PERMISSION_REQUIRED");}
 }
 function requiredText(value,label,max=50000){
   if(typeof value!=="string"||!value.trim()||value.length>max)throw blocked(label+" is missing or invalid.","WORKFLOW_AUDIO_INPUT_INVALID");
@@ -293,6 +309,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="video.generate"){
       if(!videoAdapter)throw blocked("Governed Runway video execution is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_ADAPTER_NOT_READY");
       workflowScope(job,run);
+      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"face-animation",signal});
       const result=await videoAdapter.execute({node,values,job,run,financialContext,
         idempotencyKey,checkpointOutput,persistCheckpoint,signal,assertLease});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
@@ -305,6 +322,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="image.generate"){
       if(!imageAdapter)throw blocked("Governed image generation is not registered in this worker. No provider request was made.","WORKFLOW_IMAGE_ADAPTER_NOT_READY");
       workflowScope(job,run);
+      await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"likeness",signal});
       const result=await imageAdapter.execute({node,values,job,run,financialContext,idempotencyKey,checkpointOutput,persistCheckpoint,signal,assertLease});
       if(!object(result)||!Array.isArray(result.assetIds)||result.assetIds.length<1||
         result.assetIds.length>10||result.assetIds.some(id=>!UUID.test(String(id)))||
@@ -333,6 +351,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
+      if(node.kind==="voice.generate"||node.kind==="audio.speech.generate")await enforceWorkflowIdentity({workspaceContext,job,run,config,values,scope:"voice",signal});
       const estimate=requiredEstimate(config.estimate);
       if(typeof persistCheckpoint!=="function")throw blocked("Audio provider nodes require a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
