@@ -8,7 +8,7 @@ function validateImportedTimelineEnvelope(timeline){
   &&timeline.tracks.OTIO_SCHEMA==="Stack.1"
   &&Array.isArray(timeline.tracks.children)
   &&timeline.tracks.children.every(track=>track&&typeof track==="object"&&!Array.isArray(track)
-   &&/^Track\\.\\d+$/.test(track.OTIO_SCHEMA)&&Array.isArray(track.children)));
+   &&/^Track\.\d+$/.test(track.OTIO_SCHEMA)&&Array.isArray(track.children)));
 }
 function validateImportedTimelineSize(timeline){
  let serialized;
