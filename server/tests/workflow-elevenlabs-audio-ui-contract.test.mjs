@@ -10,7 +10,8 @@ test("workflow canvas exposes typed, capability-gated ElevenLabs speech, effects
   assert.ok(core.includes('"'+kind+'"'),"missing workflow kind "+kind);
   assert.ok(source.includes('kind:"'+kind+'"'),"missing canvas node "+kind);
  }
- assert.match(source,/state\.capabilityStatus==="ready"&&capability\?\.ready!==true/);
+ assert.ok(source.includes('if(state.capabilityStatus!=="ready")'));
+ assert.ok(source.includes('if(capability?.ready!==true)'));
 });
 
 test("speech configuration validates text, voice, model, format and bounded voice settings",()=>{
@@ -51,4 +52,38 @@ test("dubbing configuration is scoped to private project media and validates loc
  assert.match(source,/sourceDurationSeconds<0\.5\|\|sourceDurationSeconds>10800/);
  assert.match(source,/q\?\.model==="dubbing_v2"\?"Approve quote and start dubbing"/);
  assert.match(source,/\(q\?\.model==="eleven_text_to_sound_v2"\|\|q\?\.model==="eleven_text_to_sound_v3"\)\?"Approve quote and generate sound effect"/);
+});
+
+test("selected saved nodes show precise fail-closed runtime capability blockers",()=>{
+ assert.match(source,/function renderSelectedNodeCapability\(selected:WorkflowNode\|undefined\)/);
+ assert.match(source,/'<aside class="panel wf-inspector"><div class="eyebrow">NODE INSPECTOR<\/div><h3>Configuration<\/h3>'\+renderSelectedNodeCapability\(selected\)\+/);
+ assert.match(source,/WORKFLOW_NODE_CAPABILITY_NOT_REGISTERED/);
+ assert.match(source,/Execution blocked/);
+ assert.match(source,/NEON_WORKFLOW_PROVIDER_OPERATION_JOURNAL_NOT_READY/);
+ assert.match(source,/NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY/);
+ assert.match(source,/NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY/);
+ assert.match(source,/state\.capabilityStatus==="unavailable"/);
+});
+
+test("workflow node creation fails closed until runtime capabilities are verified",()=>{
+ assert.match(source,/if\(state\.capabilityStatus!=="ready"\)/);
+ assert.match(source,/Runtime capability status is still loading/);
+ assert.match(source,/Runtime capability status is unavailable/);
+ assert.match(source,/disabled=!ready/);
+ assert.match(source,/aria-describedby=/);
+ assert.match(source,/WORKFLOW_CAPABILITY_STATUS_PENDING/);
+ assert.match(source,/WORKFLOW_CAPABILITY_STATUS_UNAVAILABLE/);
+});
+test("workflow palette explains unavailable durable adapters across media domains",()=>{
+ for(const code of [
+  "WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_VIDEO_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_IMAGE_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_TRANSCRIPTION_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_TIMELINE_RENDER_ADAPTER_NOT_REGISTERED",
+  "WORKFLOW_EXPORT_ADAPTER_NOT_REGISTERED",
+  "NEON_WORKFLOW_PRIVATE_STORAGE_NOT_READY"
+ ]) assert.ok(source.includes(code),code+" should have actionable guidance");
+ assert.match(source,/function workflowCapabilityExplanation\(reasonCode:string\)/);
 });

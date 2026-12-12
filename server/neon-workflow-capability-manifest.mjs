@@ -13,6 +13,7 @@ export function buildNeonWorkflowCapabilityManifest(readiness) {
     privateStorageReady: workflow.privateStorageReady === true,
     workspaceContextReady: Boolean(readiness) && !blockers.includes("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"),
     audioExecutionReady: workflow.audioExecutionReady === true,
+    audioExecutionBlocker: workflow.audioExecutionBlocker,
     videoExecutionReady: workflow.videoExecutionReady === true,
     videoExecutionBlocker: workflow.videoExecutionBlocker,
     videoTranslationExecutionReady: workflow.videoTranslationExecutionReady === true,

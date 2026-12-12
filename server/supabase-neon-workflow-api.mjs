@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { validateWorkflowGraph, planWorkflowTarget } from "./workflow-validation.mjs";
 import { SupabaseWorkflowAccessError, SupabaseWorkflowRevisionConflictError } from "./supabase-workflow-repository.mjs";
+import { normalizeWorkflowCapabilities } from "../src/core/workflow-capability-contract.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -46,8 +47,9 @@ export function createSupabaseNeonWorkflowApi({
     try{capabilities=await getExecutionCapabilities({actorId});}catch{
      return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified.");
     }
-    if(!object(capabilities?.nodes))return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified.");
-    return response(200,{backend:capabilities.backend||"neon-postgres",capabilities});
+    const nodes=normalizeWorkflowCapabilities({capabilities});
+    if(!nodes)return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified.");
+    return response(200,{backend:capabilities.backend||"neon-postgres",capabilities:{...capabilities,nodes}});
    }
    if(collection){
     if(method==="GET"){
@@ -104,32 +106,32 @@ export function createSupabaseNeonWorkflowApi({
     if(!validation.valid)return response(422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}});
     const target=body.target||{kind:"all"},plan=planTarget(workflow.graph,target);
     if(!plan.valid)return response(422,{error:{code:"WORKFLOW_TARGET_INVALID",message:"Workflow run target failed validation.",issues:plan.issues}});
-    if(getExecutionCapabilities){
-     let capabilities=null;
-     try{
-      capabilities=await getExecutionCapabilities({
-       actorId,projectId:workflow.projectId,workflowId,graph:workflow.graph,plan
-      });
-     }catch{
-      return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified. No run was queued.");
-     }
-     if(!object(capabilities?.nodes))return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified. No run was queued.");
-     const unavailable=(plan.runNodeIds||[]).flatMap(nodeId=>{
-      const node=workflow.graph.nodes.find(item=>item.id===nodeId);
-      const capability=capabilities.nodes[node?.kind];
-      return capability?.ready===true?[]:[{
-       nodeId,kind:node?.kind||"unknown",
-       reasonCode:capability?.reasonCode||"WORKFLOW_NODE_KIND_NOT_REGISTERED",
-       requirement:capability?.requirement||"unknown"
-      }];
+    if(typeof getExecutionCapabilities!=="function")return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest is not configured. No run was queued.");
+    let capabilities=null;
+    try{
+     capabilities=await getExecutionCapabilities({
+      actorId,projectId:workflow.projectId,workflowId,graph:workflow.graph,plan
      });
-     if(unavailable.length)return response(422,{error:{
-      code:"WORKFLOW_NODE_CAPABILITY_UNAVAILABLE",
-      message:"This workflow contains node types that are not currently executable by the durable Neon worker. No run was queued.",
-      unavailableNodes:unavailable,
-      backend:capabilities.backend||"neon-postgres"
-     }});
+    }catch{
+     return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified. No run was queued.");
     }
+    const capabilityNodes=normalizeWorkflowCapabilities({capabilities});
+    if(!capabilityNodes)return error(503,"WORKFLOW_CAPABILITY_CHECK_UNAVAILABLE","The durable workflow executor capability manifest could not be verified. No run was queued.");
+    const unavailable=(plan.runNodeIds||[]).flatMap(nodeId=>{
+     const node=workflow.graph.nodes.find(item=>item.id===nodeId);
+     const capability=capabilityNodes[node?.kind];
+     return capability?.ready===true?[]:[{
+      nodeId,kind:node?.kind||"unknown",
+      reasonCode:capability?.reasonCode||"WORKFLOW_NODE_KIND_NOT_REGISTERED",
+      requirement:capability?.requirement||"unknown"
+     }];
+    });
+    if(unavailable.length)return response(422,{error:{
+     code:"WORKFLOW_NODE_CAPABILITY_UNAVAILABLE",
+     message:"This workflow contains node types that are not currently executable by the durable Neon worker. No run was queued.",
+     unavailableNodes:unavailable,
+     backend:capabilities.backend||"neon-postgres"
+    }});
     for(const nodeId of plan.reusedNodeIds||[]){
      const node=workflow.graph.nodes.find(item=>item.id===nodeId);
      for(const assetId of node?.lockedOutputIds||[]){
