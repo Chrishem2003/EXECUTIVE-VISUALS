@@ -10,7 +10,7 @@ test("workflow canvas exposes typed, capability-gated ElevenLabs speech, effects
   assert.ok(core.includes('"'+kind+'"'),"missing workflow kind "+kind);
   assert.ok(source.includes('kind:"'+kind+'"'),"missing canvas node "+kind);
  }
- assert.match(source,/state\.capabilityStatus==="ready"&&capability\?\.ready!==true/);
+ assert.match(source,/if\(state\.capabilityStatus!=="ready"\)/);\n assert.match(source,/if\(capability\?\.ready!==true\)/);
 });
 
 test("speech configuration validates text, voice, model, format and bounded voice settings",()=>{
