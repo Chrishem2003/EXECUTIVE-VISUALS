@@ -2517,6 +2517,21 @@ document.addEventListener("click",event=>{
  if(!form||!result)return;
  const data=new FormData(form);
  const modelSelect=form.querySelector<HTMLSelectElement>('select[name="model"]');
+ const provider=String(modelSelect?.selectedOptions[0]?.dataset.provider||""),model=String(data.get("model")||""),operation=String(data.get("operation")||"generate"),mode=String(data.get("mode")||"reference");
+ if(provider==="runway"&&["happywan","happywan_prime"].includes(model)){
+  const referenceAssetIds=data.getAll("referenceAssetIds").map(String),referenceVideoAssetIds=data.getAll("referenceVideoAssetIds").map(String),referenceAudioAssetIds=data.getAll("referenceAudioAssetIds").map(String);
+  const config={provider,model,operation,mode,sourceVideoAssetId:String(data.get("sourceVideoAssetId")||""),startFrameAssetId:String(data.get("referenceAssetId")||""),
+   ...(referenceAssetIds.length?{referenceAssetIds}:{}),...(referenceVideoAssetIds.length?{referenceVideoAssetIds}:{}),...(referenceAudioAssetIds.length?{referenceAudioAssetIds}:{}),
+   ...(operation==="video-to-video"&&mode==="edit"?{}:{durationSeconds:Number(data.get("duration")||5)}),
+   aspectRatio:String(data.get("aspectRatio")||"16:9"),resolution:String(data.get("resolution")||"720p"),audio:data.get("audio")==="on",rightsConfirmed:data.get("rightsConfirmed")==="on"};
+  button.setAttribute("aria-busy","true");(button as HTMLButtonElement).disabled=true;result.hidden=false;result.textContent="Probing private media and calculating the current HappyWan provider quote…";
+  void apiRequest<any>("/api/cloud/workflows/video/quote",{method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({projectId:getCurrentProjectId(),requestId:"preview-"+uid(),node:{kind:"video.generate",config},values:{prompt:String(data.get("prompt")||"").trim()}})})
+   .then(response=>{const quote=response.quote;if(!quote||quote.billable!==false)throw new Error("The server did not return a non-billable HappyWan estimate.");result.textContent="Verified provider estimate: "+new Intl.NumberFormat(undefined,{style:"currency",currency:"USD",maximumFractionDigits:4}).format(Number(quote.estimatedAmount))+" · "+Number(quote.estimatedCredits).toLocaleString()+" Runway credits · "+String(quote.model)+" · "+String(quote.pricingSource)+". No provider task was submitted and no customer credits were reserved.";})
+   .catch(error=>{result.textContent=error instanceof Error?error.message:"The HappyWan quote could not be calculated.";})
+   .finally(()=>{button.removeAttribute("aria-busy");(button as HTMLButtonElement).disabled=false;});
+  return;
+ }
  const payload={
   provider:String(modelSelect?.selectedOptions[0]?.dataset.provider||""),
   model:String(data.get("model")||""),
