@@ -427,9 +427,6 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   workerAuthorizeJob:workflowAuthorizeProjectWrite
    ?async({ownerId,projectId})=>workflowAuthorizeProjectWrite({ownerId,projectId})
    :null,
-  workflowWorkspaceContext:supabaseProjectAccessRepository
-   ?async({ownerId,projectId})=>supabaseProjectAccessRepository.getWorkspaceDocument({actorId:ownerId,projectId})
-   :null,
   storageOptions:{
    endpoint:process.env.NEON_STORAGE_ENDPOINT,
    region:process.env.NEON_STORAGE_REGION,

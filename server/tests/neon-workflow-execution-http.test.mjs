@@ -131,7 +131,7 @@ test("workflow creation fails closed without durable definitions and history/app
 test("workflow cancellation reads the immutable owner/project scope and delegates to Neon only",async()=>{
  let input;
  const durable={
-  async get(args){assert.deepEqual(args,{runId,actorId:ownerId});return{status:200,body:{run:baseRun,nodes:[]}};},
+  async get(args){assert.deepEqual(args,{runId,actorId:ownerId});return{status:200,body:{run:baseRun,nodes:[node]}};},
   async cancel(args){input=args;return{status:202,body:{status:"cancellation_requested",backend:"neon-postgres"}};}
  };
  const result=await cancelNeonWorkflowRun({durable,runId,actorId:ownerId,cancellationKey:"cancel-key-123"});
@@ -161,6 +161,38 @@ test("rejects malformed durable execution envelopes and node checkpoints",async(
   assert.equal(result.status,503);
   assert.equal(result.body.error.code,"NEON_WORKFLOW_READ_INVALID");
  }
+});
+
+test("durable reads validate partial-run checkpoint indexes against included-node order",async()=>{
+ const partialRun={...baseRun,snapshot:{
+  nodes:[{id:"prompt-1",kind:"prompt"},{id:"approval-1",kind:"approval"},{id:"media-1",kind:"image.generate"}],
+  edges:[],runPlan:{includedNodeIds:["approval-1","media-1"],executionOrder:["approval-1","media-1"]}
+ }};
+ const nodes=[
+  {...node,nodeId:"approval-1",nodeIndex:0},
+  {...node,nodeId:"media-1",nodeIndex:1,status:"pending",attempt:0,output:null}
+ ];
+ const result=await getNeonWorkflowRun({durable:{async get(){return{status:200,body:{run:partialRun,nodes}};}},runId,actorId:ownerId});
+ assert.equal(result.status,200,"partial checkpoints use included-node indexes, not full-graph indexes");
+ assert.deepEqual(result.body.nodes.map(item=>item.node_index),[0,1]);
+ const bad=await getNeonWorkflowRun({durable:{async get(){return{status:200,body:{run:partialRun,nodes:[{...nodes[0],nodeIndex:1},nodes[1]]}};}},runId,actorId:ownerId});
+ assert.equal(bad.status,503);
+ assert.equal(bad.body.error.code,"NEON_WORKFLOW_READ_INVALID");
+});
+
+test("approval accepts a partial-run checkpoint at its included-node index",async()=>{
+ const partialRun={...baseRun,snapshot:{
+  nodes:[{id:"prompt-1",kind:"prompt"},{id:"approval-1",kind:"approval"},{id:"media-1",kind:"image.generate"}],
+  edges:[],runPlan:{includedNodeIds:["approval-1","media-1"],executionOrder:["approval-1","media-1"]}
+ }};
+ const partialNode={...node,nodeId:"approval-1",nodeIndex:0};
+ let calls=0;
+ const result=await approveNeonWorkflowRun({durable:{
+  async get(){return{status:200,body:{run:partialRun,nodes:[partialNode,{...node,nodeId:"media-1",nodeIndex:1,status:"pending",attempt:0}]}};},
+  async approve(input){calls++;assert.equal(input.nodeId,"approval-1");return{status:202,body:{}};}
+ },runId,actorId:ownerId,approvalKey:"partial-approval-key"});
+ assert.equal(result.status,202);
+ assert.equal(calls,1);
 });
 
 test("approval fails closed for ambiguous pending nodes and malformed snapshot references",async()=>{

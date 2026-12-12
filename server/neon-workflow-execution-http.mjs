@@ -1,3 +1,5 @@
+import {getNeonWorkflowExpectedNodeIds,validateNeonWorkflowExecutionNodes} from "./neon-workflow-execution-contract.mjs";
+
 const fail=(status,code,message)=>({status,body:{error:{code,message}}});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -7,22 +9,7 @@ const validNode=node=>object(node)&&typeof node.nodeId==="string"&&node.nodeId.l
   ["pending","running","completed","failed","blocked","awaiting_approval","skipped"].includes(node.status);
 
 function validExecutionNodes(run,nodes){
-  if(!Array.isArray(nodes)||!Array.isArray(run?.snapshot?.nodes))return false;
-  const snapshotIndex=new Map();
-  for(let index=0;index<run.snapshot.nodes.length;index++){
-    const item=run.snapshot.nodes[index];
-    if(!object(item)||typeof item.id!=="string"||item.id.length===0||item.id.length>256||snapshotIndex.has(item.id))return false;
-    snapshotIndex.set(item.id,index);
-  }
-  const seen=new Set();
-  for(const node of nodes){
-    if(!validNode(node)||seen.has(node.nodeId))return false;
-    const expectedIndex=snapshotIndex.get(node.nodeId);
-    if(expectedIndex===undefined||node.nodeIndex!==expectedIndex)return false;
-    if(!Number.isSafeInteger(node.attempt)||node.attempt<0)return false;
-    seen.add(node.nodeId);
-  }
-  return true;
+  return validateNeonWorkflowExecutionNodes(run,nodes);
 }
 
 function mapRun(run){
@@ -112,15 +99,25 @@ export async function approveNeonWorkflowRun({durable,runId,actorId,approvalKey}
     if(!read||!Number.isInteger(read.status))return fail(503,"NEON_WORKFLOW_READ_FAILED","The durable workflow state could not be verified. No approval was applied.");
     if(read.status!==200)return read;
     const execution=read.body,run=execution?.run;
-    if(!object(execution)||!validRun(run)||!validExecutionNodes(run,execution.nodes)){
+    if(!object(execution)||!validRun(run)||!Array.isArray(execution.nodes)||
+      execution.nodes.some(node=>!validNode(node)||!Number.isSafeInteger(node.nodeIndex)||node.nodeIndex<0)||
+      new Set(execution.nodes.map(node=>node.nodeId)).size!==execution.nodes.length){
       return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval read returned an incomplete or malformed execution envelope. No approval was applied.");
     }
     const waitingNodes=execution.nodes.filter(node=>node.status==="awaiting_approval");
     if(waitingNodes.length===0)return fail(409,"APPROVAL_NODE_NOT_FOUND","The durable workflow has no pending approval checkpoint.");
     if(waitingNodes.length!==1)return fail(503,"NEON_WORKFLOW_APPROVAL_AMBIGUOUS","Durable workflow contains multiple pending approval checkpoints. No approval was applied.");
     const waitingNode=waitingNodes[0];
-    const node=run.snapshot.nodes.find(item=>object(item)&&item.id===waitingNode.nodeId);
-    if(!node)return fail(503,"NEON_WORKFLOW_APPROVAL_NODE_INVALID","Pending approval checkpoint does not match the immutable workflow snapshot. No approval was applied.");
+    const node=Array.isArray(run.snapshot.nodes)?run.snapshot.nodes.find(item=>object(item)&&item.id===waitingNode.nodeId)||null:null;
+    if(!node){
+      return fail(503,"NEON_WORKFLOW_APPROVAL_NODE_INVALID","Pending approval checkpoint does not exist in the immutable workflow snapshot. No approval was applied.");
+    }
+    const expectedNodeIds=getNeonWorkflowExpectedNodeIds(run.snapshot);
+    if(!expectedNodeIds)return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval snapshot has an invalid included-node plan. No approval was applied.");
+    const nodeIndex=expectedNodeIds.indexOf(waitingNode.nodeId);
+    if(nodeIndex<0||waitingNode.nodeIndex!==nodeIndex){
+      return fail(503,"NEON_WORKFLOW_READ_INVALID","Durable workflow approval checkpoint index does not match the immutable included-node plan. No approval was applied.");
+    }
     if(node.kind==="video.generate"){
       return fail(503,"NEON_VIDEO_WORKFLOW_RESUME_NOT_READY","Durable video quote approval is not yet connected to the Neon workflow resume transaction. No legacy SQLite resume was attempted.");
     }
