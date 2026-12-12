@@ -132,10 +132,17 @@ export async function startNeonStagingWorkerProcess({
   let runtime = null;
   let timelinePool = null;
   let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
+  let resolvedWorkflowWorkspaceContext = workflowTimelineWorkspaceContext;
   let closed = false;
   let shutdownPromise = null;
   const listeners = [];
   try {
+    if(workflowWorkerRequested&&!resolvedWorkflowWorkspaceContext&&env.CORE_POSTGRES_PROJECTS_ENABLED==="true"){
+      timelinePool=await createNeonPostgresPool({connectionString:env.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-workflow-workspace"});
+      const workspaceRepository=createCorePostgresProjectRepository(timelinePool);
+      resolvedWorkflowWorkspaceContext=createNeonWorkflowTimelineWorkspaceContext({repository:workspaceRepository});
+      resolvedTimelineWorkspaceContext=resolvedTimelineWorkspaceContext||resolvedWorkflowWorkspaceContext;
+    }
     if(resolvedCreateWorkflowTimelineAdapter&&!resolvedTimelineWorkspaceContext){
       if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
         throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
@@ -143,6 +150,7 @@ export async function startNeonStagingWorkerProcess({
       timelinePool=await createNeonPostgresPool({connectionString:env.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-timeline-worker"});
       const timelineRepository=createCorePostgresProjectRepository(timelinePool);
       resolvedTimelineWorkspaceContext=createNeonWorkflowTimelineWorkspaceContext({repository:timelineRepository});
+      resolvedWorkflowWorkspaceContext=resolvedWorkflowWorkspaceContext||resolvedTimelineWorkspaceContext;
     }
     runtime = await createRuntime({
       env, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
@@ -162,9 +170,7 @@ export async function startNeonStagingWorkerProcess({
       workflowAuthorizeProjectWrite:authorizeProjectWrite,
       workflowAuthorizeProjectRead:authorizeProjectRead,
       workflowAuthorizeProjectApproval:authorizeProjectApproval,
-      workflowWorkspaceContext:projectAccess
-        ?async({ownerId,projectId})=>projectAccess.getWorkspaceDocument({actorId:ownerId,projectId})
-        :null,
+      workflowWorkspaceContext:resolvedWorkflowWorkspaceContext,
       workerProcessOptions: {
         idlePollMs: boundedInteger(env.NEON_WORKER_IDLE_POLL_MS, 1500, 10, 60000, "NEON_WORKER_IDLE_POLL_MS"),
         activePollMs: boundedInteger(env.NEON_WORKER_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_WORKER_ACTIVE_POLL_MS"),

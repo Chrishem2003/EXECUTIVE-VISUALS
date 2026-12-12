@@ -1,8 +1,26 @@
 name: Neon workflow execution integration
 on:
+  push:
+    branches: ["feat/**", "fix/**", "integration/**", "ci/**"]
+    paths:
+      - ".github/workflows/neon-workflow-execution.yml"
+      - "database/neon/migrations/**"
+      - "scripts/neon-workflow-*-postgres-integration.sql"
+      - "server/neon-workflow-*.mjs"
+      - "server/neon-staging-*.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/neon-staging-*.test.mjs"
+      - "package.json"
   pull_request:
     paths:
       - ".github/workflows/neon-workflow-execution.yml"
+      - "database/neon/migrations/**"
+      - "scripts/neon-workflow-*-postgres-integration.sql"
+      - "server/neon-workflow-*.mjs"
+      - "server/neon-staging-*.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/neon-staging-*.test.mjs"
+      - "package.json"
       - "database/neon/migrations/**"
       - "scripts/neon-workflow-*-postgres-integration.sql"
       - "server/neon-workflow-*.mjs"

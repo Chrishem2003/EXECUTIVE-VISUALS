@@ -110,7 +110,7 @@ test("worker process recovery limit matches the worker's maximum bounded batch",
 });
 
 
-test("starts a workflow-only worker with Supabase project authorization and workspace context",async()=>{
+test("keeps Supabase project authorization separate from Core PostgreSQL workspace context",async()=>{
  const proc=processStub();let received,workflowStarted=0,videoStarted=0,providerCalls=0,closed=0;
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
   NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
@@ -131,12 +131,47 @@ test("starts a workflow-only worker with Supabase project authorization and work
  assert.equal(typeof received.workflowAuthorizeProjectWrite,"function");
  assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
  assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
- assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(received.workflowWorkspaceContext,null,"Supabase project authorization must not be reused as a workspace-document source");
  assert.equal(typeof received.workerProcessOptions.onEvent,"function");
  received.workerProcessOptions.onEvent({type:"workflow.worker.started",at:"2026-12-08T18:00:00.000Z",accessToken:"must-not-log"});
  assert.match(proc.stdout.last,/workflow.worker.started/);
  assert.doesNotMatch(proc.stdout.last,/must-not-log/);
  await worker.close();assert.equal(closed,1);
+});
+
+test("workflow-only worker uses the Core PostgreSQL workspace resolver instead of Supabase workspace reads",async()=>{
+ const proc=processStub();let received,closed=0,workspaceReads=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  CORE_POSTGRES_PROJECTS_ENABLED:"true",NEON_DATABASE_URL:"postgresql://user:password@ep-example-pooler.us-east-2.aws.neon.tech/executive_visuals?sslmode=require",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ class PoolStub{
+  constructor(options){this.options=options;}
+  async query(){return{rows:[]};}
+  async connect(){return{async query(sql){
+   if(sql.includes("FROM executive_visuals_core.projects"))return{rows:[{id:"22222222-2222-4222-8222-222222222222",owner_id:"11111111-1111-4111-8111-111111111111",name:"Workspace",description:"",settings_json:"{}",revision:1,created_at:"2026-01-01",updated_at:"2026-01-01",archived_at:null}]};
+   if(sql.includes("FROM executive_visuals_core.project_workspace_documents")){workspaceReads++;return{rows:[{project_id:"22222222-2222-4222-8222-222222222222",revision:7,document_json:"{\"timeline\":{\"tracks\":[]}}",updated_at:"2026-01-01"}]};}
+   return{rows:[]};
+  },release(){}};}
+  async end(){closed++;}
+ }
+ const worker=await startNeonStagingWorkerProcess({env,processRef:proc,Pool:PoolStub,workerId:"core-workspace-worker",
+  fetchImpl:async()=>{throw new Error("No network access is expected during startup.");},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){return{started:true};},async close(){}
+  };}
+ });
+ assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(received.workflowWorkspaceContext,received.workflowTimelineWorkspaceContext);
+ const ownerId="11111111-1111-4111-8111-111111111111",projectId="22222222-2222-4222-8222-222222222222";
+ const resolved=await received.workflowWorkspaceContext({ownerId,projectId});
+ assert.deepEqual(resolved,{projectId,revision:7,document:{timeline:{tracks:[]}}});
+ const collaboratorResolution=await received.workflowWorkspaceContext({ownerId:"33333333-3333-4333-8333-333333333333",projectId});
+ assert.equal(collaboratorResolution,null,"a collaborator-visible project must not be rebound to another tenant owner");
+ assert.equal(workspaceReads,1,"workspace documents must not be read after the owner fence rejects the project");
+ await worker.close();
+ assert.equal(closed,1,"Core PostgreSQL workspace pool must close with the worker");
 });
 
 test("workflow-only worker forwards configured providers to durable workflow execution without starting legacy queue",async()=>{
