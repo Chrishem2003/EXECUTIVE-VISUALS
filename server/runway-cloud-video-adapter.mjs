@@ -316,6 +316,13 @@ export function createRunwayCloudVideoAdapter({
           for (const item of audio) referenceAudio.push({ uri: await uploadEphemeral(item) });
           return { ...input, promptImageReferences, referenceAudio };
         }
+        if (["happywan","happywan_prime"].includes(selectedModel) && (prepared.firstFrame || prepared.lastFrame)) {
+          if (prepared.referenceVideos?.length || prepared.referenceAudio?.length) throw fail("HappyWan keyframes cannot be combined with video or audio references.", "RUNWAY_INPUT_INVALID");
+          const promptImageKeyframes = [];
+          if (prepared.firstFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.firstFrame), position: "first" });
+          if (prepared.lastFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.lastFrame), position: "last" });
+          return { ...input, promptImageKeyframes };
+        }
         if (selectedModel === "seedance2_5" && prepared.firstFrame) {
           const promptImageKeyframes = [{ uri: await uploadEphemeral(prepared.firstFrame), position: "first" }];
           if (prepared.lastFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.lastFrame), position: "last" });
