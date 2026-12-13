@@ -201,13 +201,200 @@ test("refuses to overwrite a conflicting staging object unless explicit overwrit
   assert.deepEqual(sourceObjects.get(path).bytes, bytes);
 });
 
+test("does not turn destination verification transport errors into overwrite permission", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const original = Buffer.from("preserve this staging object");
+  const destination = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes: original, contentType: "video/mp4" }]])
+  });
+  let writes = 0;
+  destination.verifyObject = async () => { throw Object.assign(new Error("temporary network failure"), { code: "ECONNRESET" }); };
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({
+    backupStorage: backup, destinationStorage: destination, manifest, allowOverwrite: true
+  }), error => error.code === "ECONNRESET");
+  assert.equal(writes, 0);
+  assert.deepEqual(destination.objects.get(path).bytes, original);
+});
+
+test("preflights every backup object before writing any destination object", async () => {
+  const secondPath = owner + "/323e4567-e89b-42d3-a456-426614174000/master.mp4";
+  const sourceObjects = new Map([
+    [path, { bytes, contentType: "video/mp4" }],
+    [secondPath, { bytes: Buffer.from("second media object"), contentType: "video/mp4" }]
+  ]);
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: sourceObjects });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const second = manifest.objects[1];
+  backup.objects.set(second.backupPath, { bytes: Buffer.from("tampered object"), contentType: "video/mp4" });
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
+  let writes = 0;
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest }), error =>
+    error.code === "MEDIA_RESTORE_BACKUP_OBJECT_INVALID");
+  assert.equal(writes, 0);
+  assert.equal(destination.objects.size, 0);
+});
+
+test("rolls back all attempted new objects after an ambiguous later upload failure", async () => {
+  const secondPath = owner + "/323e4567-e89b-42d3-a456-426614174000/master.mp4";
+  const source = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([
+      [path, { bytes, contentType: "video/mp4" }],
+      [secondPath, { bytes: Buffer.from("second media object"), contentType: "video/mp4" }]
+    ])
+  });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (key, ...args) => {
+    const result = await upload(key, ...args);
+    if (key === secondPath) throw Object.assign(new Error("connection reset after successful object write"), { code: "TEST_AMBIGUOUS_UPLOAD" });
+    return result;
+  };
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest }), error => {
+    assert.equal(error.code, "MEDIA_RESTORE_FAILED_ROLLED_BACK");
+    assert.equal(error.restoreReport.status, "failed_rolled_back");
+    assert.equal(error.restoreReport.attemptedWriteCount, 2);
+    assert.equal(error.restoreReport.rollbackConfirmed, true);
+    assert.equal(error.restoreReport.rollbackRestoredCount, 2);
+    return true;
+  });
+  assert.equal(destination.objects.size, 0);
+});
+
+test("stops an approved overwrite if the destination changes after preflight", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const destination = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[path, { bytes: Buffer.from("original"), contentType: "video/mp4" }]])
+  });
+  const head = destination.headObject.bind(destination);
+  let calls = 0;
+  destination.headObject = async key => {
+    calls += 1;
+    if (calls === 3) destination.objects.set(path, { bytes: Buffer.from("concurrent update"), contentType: "video/mp4" });
+    return head(key);
+  };
+  let writes = 0;
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({
+    backupStorage: backup, destinationStorage: destination, manifest, allowOverwrite: true
+  }), error => error.code === "MEDIA_RESTORE_TARGET_CHANGED_BEFORE_WRITE");
+  assert.equal(writes, 0);
+  assert.deepEqual(destination.objects.get(path).bytes, Buffer.from("concurrent update"));
+});
+
+test("detects a later destination conflict before writing earlier objects", async () => {
+  const secondPath = owner + "/323e4567-e89b-42d3-a456-426614174000/master.mp4";
+  const source = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([
+      [path, { bytes, contentType: "video/mp4" }],
+      [secondPath, { bytes: Buffer.from("second media object"), contentType: "video/mp4" }]
+    ])
+  });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const conflicting = Buffer.from("different existing media");
+  const destination = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([[secondPath, { bytes: conflicting, contentType: "video/mp4" }]])
+  });
+  let writes = 0;
+  const upload = destination.uploadFile.bind(destination);
+  destination.uploadFile = async (...args) => { writes += 1; return upload(...args); };
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest }), error =>
+    error.code === "MEDIA_RESTORE_TARGET_CONFLICT");
+  assert.equal(writes, 0);
+  assert.equal(destination.objects.has(path), false);
+  assert.deepEqual(destination.objects.get(secondPath).bytes, conflicting);
+});
+
+test("reports rollback as unconfirmed when an ambiguous new object cannot be removed", async () => {
+  const source = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const destination = storage({ provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test" });
+  destination.verifyObject = async () => { throw Object.assign(new Error("destination verification failed"), { code: "TEST_VERIFY_FAILED" }); };
+  destination.remove = async () => true;
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: destination, manifest }), error => {
+    assert.equal(error.code, "MEDIA_RESTORE_ROLLBACK_UNCONFIRMED");
+    assert.equal(error.restoreReport.status, "rollback_unconfirmed");
+    assert.equal(error.restoreReport.rollbackConfirmed, false);
+    assert.equal(error.restoreReport.rollbackFailedCount, 1);
+    return true;
+  });
+  assert.equal(destination.objects.has(path), true);
+});
+
+test("restores original bytes and metadata when an approved overwrite batch fails partway through", async () => {
+  const secondPath = owner + "/323e4567-e89b-42d3-a456-426614174000/master.mp4";
+  const source = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([
+      [path, { bytes, contentType: "video/mp4" }],
+      [secondPath, { bytes: Buffer.from("second media object"), contentType: "video/mp4" }]
+    ])
+  });
+  const backup = storage({ provider: "cloudflare-r2", bucket: "executive-visuals-backups", endpoint: "https://r2.test" });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
+  const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
+  const originalOne = Buffer.from("original one");
+  const originalTwo = Buffer.from("original two");
+  const destination = storage({
+    provider: "neon-object-storage", bucket: "executive-visuals-media", endpoint: "https://neon.test",
+    objects: new Map([
+      [path, { bytes: originalOne, contentType: "video/mp4" }],
+      [secondPath, { bytes: originalTwo, contentType: "video/mp4" }]
+    ])
+  });
+  const upload = destination.uploadFile.bind(destination);
+  let injectFailure = true;
+  destination.uploadFile = async (key, ...args) => {
+    const result = await upload(key, ...args);
+    if (injectFailure && key === secondPath && args[1] === "video/mp4") {
+      injectFailure = false;
+      throw Object.assign(new Error("connection reset after overwrite"), { code: "TEST_AMBIGUOUS_OVERWRITE" });
+    }
+    return result;
+  };
+  await assert.rejects(runMediaOffsiteRestore({
+    backupStorage: backup, destinationStorage: destination, manifest, allowOverwrite: true
+  }), error => {
+    assert.equal(error.code, "MEDIA_RESTORE_FAILED_ROLLED_BACK");
+    assert.equal(error.restoreReport.rollbackConfirmed, true);
+    assert.equal(error.restoreReport.rollbackRestoredCount, 2);
+    return true;
+  });
+  assert.deepEqual(destination.objects.get(path).bytes, originalOne);
+  assert.deepEqual(destination.objects.get(secondPath).bytes, originalTwo);
+});
+
 test("rejects tampered manifests and wrong restore targets", async () => {
   const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: new Map([[path, { bytes, contentType: "video/mp4" }]]) });
   const backup = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test" });
   const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: backup, backupId: randomUUID(), now: clock });
   const manifest = await readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: receipt.manifestSha256 });
   const wrong = storage({ provider: "neon", bucket: "production", endpoint: "https://prod.test" });
-  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: wrong, manifest }), /identities do not match/);
+  await assert.rejects(runMediaOffsiteRestore({ backupStorage: backup, destinationStorage: wrong, manifest }), error => error.code === "MEDIA_RESTORE_IDENTITY_MISMATCH" && error.restoreReport.status === "preflight_failed_no_writes");
   await assert.rejects(readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: "0".repeat(64) }), /SHA-256 verification failed/);
 });
 
@@ -266,6 +453,7 @@ test("restore workflow requires explicit confirmation and defaults to no overwri
   assert.match(workflow, /environment:\s*\n\s+name: staging/);
   assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
   assert.match(workflow, /feat\/batch-232-independent-media-backup/);
+  assert.match(workflow, /feat\/batch-235-transactional-media-restore/);
   assert.match(workflow, /refs\/heads\/main/);
 });
 
@@ -290,6 +478,14 @@ test("live backup runner requires exact staging source, dedicated private R2 buc
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET: "executive-visuals-media" }), /bucket identities/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION: "" }), /Missing required media backup settings/);
   assert.throws(() => validateMediaBackupEnvironment({ ...env, NEON_STORAGE_ENDPOINT: "https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech" }), /exact approved isolated staging branch/);
+});
+
+test("restore runner writes a sanitized failure receipt when the restore fails", async () => {
+  const script = await readFile(new URL("../../scripts/restore-neon-media-offsite-backup.mjs", import.meta.url), "utf8");
+  assert.match(script, /main\(\)\.catch\(async error =>/);
+  assert.match(script, /error\?\.restoreReport/);
+  assert.match(script, /MEDIA_OFFSITE_RESTORE_RECEIPT_WRITE_FAILED/);
+  assert.match(script, /flag: "wx"/);
 });
 
 test("live restore runner requires a pinned manifest and independent overwrite confirmation", () => {
