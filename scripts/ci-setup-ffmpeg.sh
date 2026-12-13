@@ -2,12 +2,12 @@
 set -euo pipefail
 
 # Pinned FFmpeg build release and SHA-256 digest.
-# The daily upstream build is pinned by immutable release tag and GitHub's
-# published asset digest. Refresh this pin before the upstream 14-day daily
-# build retention window expires; do not switch to an unpinned floating URL.
-release_tag="autobuild-2026-12-12-12-49"
-asset_name="ffmpeg-N-129927-g09108af8f4-linux64-gpl.tar.xz"
-expected_sha256="2216b034d706832cfb1dec7d1c6e1da78a224ac937bc0ffcb76d6056617ef3e4"
+# The monthly upstream build is pinned by immutable release tag and GitHub's
+# published asset digest. Monthly builds are retained for two years; do not
+# switch to an unpinned floating URL.
+release_tag="autobuild-2026-11-30-12-45"
+asset_name="ffmpeg-N-129410-g7deb6639f9-linux64-gpl.tar.xz"
+expected_sha256="d6f0959892078e58b7e1c7f90c00a8385c69bbcbfbce7a26f53892523ab972d7"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
@@ -38,6 +38,6 @@ install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129927-g09108af8f4" <<< "$ffmpeg_version"
+grep -Fq "N-129410-g7deb6639f9" <<< "$ffmpeg_version"
 grep -Fq "N-129927-g09108af8f4" <<< "$ffprobe_version"
 echo "$bin_dir" >> "$GITHUB_PATH"
