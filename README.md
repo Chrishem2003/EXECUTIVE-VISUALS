@@ -14,10 +14,10 @@
 
 ## Current backlog and integration truth
 
-- **77 open pull requests; all 77 are drafts; zero are ready for review** at this checkpoint.
+- **78 open pull requests; all 78 are drafts; zero are ready for review** at this checkpoint, including this documentation refresh.
 - The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
 - **PR #799 — consolidated credit pricing and profitability:** four recorded workflows passed on its current head, but the branch is 38 commits ahead and 110 behind current `main`. It has no submitted reviews. Reconcile and rebuild the useful changes on current main, then rerun exact-head CI; do not merge this branch as-is.
-- **PR #882 — production launch gate:** its recorded head has failures in Financial Intelligence, Billing self-service and Quality checks. Repair and rerun; do not bypass.
+- **PR #882 — production launch gate:** its recorded head has three failed workflows. The failures are substantive: the provider rate-card test does not reject one unverified card; the Batch 71 PostgreSQL revenue-allocation integration does not expose the expected verified paid revenue; and the old FFmpeg installer URL returns HTTP 404, stopping the build and product-verification shards before their tests. Repair each contract on a current-main reconstruction and rerun; do not bypass or merge the stale stack.
 - PRs #1457, #1361 and #1276 are still draft integration work. Their latest recorded heads did not expose workflow runs in the inspected query; no CI pass is claimed from that absence.
 - Older feature stacks must be selectively replayed onto current main. Preserve useful changes; do not merge stale ancestry wholesale.
 
