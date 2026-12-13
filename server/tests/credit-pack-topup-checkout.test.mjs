@@ -169,6 +169,61 @@ test("in-flight credit-pack reservation replay never creates a duplicate Pesapal
  assert.equal(checkoutCalls,0,"a replay without a persisted checkout must not create another provider order");
 });
 
+
+test("a fresh browser key reuses the owner's existing pending Pesapal checkout instead of creating a second charge",async()=>{
+ let checkoutCalls=0;const payment={id:paymentId,owner_id:owner,provider:"pesapal",provider_transaction_id:"track-260",
+  tx_ref:reserved.txRef,amount_minor:15000,currency:"UGX",status:"pending",
+  metadata:{payment_purpose:"credit_pack_purchase",product_code:"creator-pack-01",credit_units:5000,
+   provider_checkout_url:"https://pay.pesapal.com/order/track-260"}};
+ const p=providers();p.pesapal.createCheckout=async()=>{checkoutCalls++;throw new Error("must reuse existing checkout");};
+ const billing=createProviderSubscriptionBilling({...env,providers:p,fetchImpl:async(url)=>{
+  const target=new URL(url);
+  if(target.pathname.endsWith("/rpc/reserve_credit_pack_purchase"))return json({...reserved,idempotentReplay:true,
+   productCode:"creator-pack-01",customerEmail:"buyer@example.com",pendingConflict:false});
+  if(target.pathname.endsWith("/payment_transactions"))return json([payment]);
+  throw new Error("Unexpected request "+target.pathname);
+ }});
+ const result=await billing.handle({method:"POST",path:"/api/billing/credits/topup-checkout",ownerId:owner,
+  idempotencyKey:"credit-pack-new-browser-key-270",
+  body:{provider:"pesapal",productCode:"creator-pack-01",email:"buyer@example.com",
+   firstName:"Test",lastName:"Buyer",phone:"+256700000000"}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.checkout.idempotentReplay,true);
+ assert.equal(result.body.checkout.checkoutUrl,"https://pay.pesapal.com/order/track-260");
+ assert.equal(checkoutCalls,0);
+});
+
+test("a different credit pack cannot start while another pack purchase is pending",async()=>{
+ let providerCalls=0,databaseReads=0;
+ const p=providers();p.pesapal.createCheckout=async()=>{providerCalls++;throw new Error("must not create a second order");};
+ const billing=createProviderSubscriptionBilling({...env,providers:p,fetchImpl:async(url)=>{
+  databaseReads++;const target=new URL(url);
+  if(target.pathname.endsWith("/rpc/reserve_credit_pack_purchase"))return json({...reserved,idempotentReplay:true,
+   productCode:"creator-pack-01",customerEmail:"buyer@example.com",pendingConflict:true});
+  throw new Error("Pending conflict should stop before payment lookup: "+target.pathname);
+ }});
+ const result=await billing.handle({method:"POST",path:"/api/billing/credits/topup-checkout",ownerId:owner,
+  idempotencyKey:"credit-pack-different-key-270",
+  body:{provider:"pesapal",productCode:"studio-pack-02",email:"buyer@example.com",
+   firstName:"Test",lastName:"Buyer",phone:"+256700000000"}});
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"CREDIT_PACK_PAYMENT_ALREADY_PENDING");
+ assert.equal(databaseReads,1);
+ assert.equal(providerCalls,0);
+});
+
+test("credit top-up UI retains the same idempotency key for an identical retry",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const {fileURLToPath}=await import("node:url");
+ const {dirname,resolve}=await import("node:path");
+ const source=await readFile(resolve(dirname(fileURLToPath(import.meta.url)),"../../src/platform/app.ts"),"utf8");
+ assert.match(source,/topupAttemptKey:string\|null/);
+ assert.match(source,/topupAttemptFingerprint:string\|null/);
+ assert.match(source,/billingState\.topupAttemptFingerprint===fingerprint\?billingState\.topupAttemptKey:crypto\.randomUUID\(\)/);
+ assert.match(source,/"idempotency-key":idempotencyKey/);
+ assert.match(source,/billingState\.topupSubmitting\|\|!f\.reportValidity\(\)/);
+});
+
 test("successful credit-pack reservation replay does not create another checkout",async()=>{
  const p=providers();
  const completedBilling=createProviderSubscriptionBilling({...env,providers:p,fetchImpl:async(url)=>{
