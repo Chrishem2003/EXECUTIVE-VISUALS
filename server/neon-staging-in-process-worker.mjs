@@ -20,7 +20,7 @@ export async function startNeonStagingInProcessWorker({
   if(env.NEON_STAGING_WORKER_IN_PROCESS_ENABLED!=="true"){
     return disabled("in_process_worker_flag_disabled");
   }
-  if(env.NODE_ENV==="production"||env.RENDER_GIT_BRANCH==="main"){
+  if(env.RENDER_GIT_BRANCH==="main"){
     throw new Error("The in-process Neon worker is restricted to the isolated staging service.");
   }
   if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||
