@@ -2,11 +2,11 @@
 set -euo pipefail
 
 # FFmpeg-Builds' versioned asset URL returned HTTP 404 in CI even though the
-# release was listed. Use the upstream "latest" asset alias, but pin its exact
+# release was listed. Use an immutable upstream release asset, and pin its exact
 # published SHA-256 so a changed upstream artifact fails closed until reviewed.
-release_tag="latest"
-asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
-expected_sha256="1c68de5229fa8cc779ef944902f10884d19438521187b7b089e3a57a9d9e6e47"
+release_tag="autobuild-2026-12-12-12-49"
+asset_name="ffmpeg-N-129927-g09108af8f4-linux64-gpl.tar.xz"
+expected_sha256="2216b034d706832cfb1dec7d1c6e1da78a224ac937bc0ffcb76d6056617ef3e4"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
