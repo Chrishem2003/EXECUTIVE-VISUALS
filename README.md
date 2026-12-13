@@ -9,7 +9,7 @@
 - **PR #1626 — commercial competitor pricing and agency margin guardrails:** merged. The proposed $9 / $29 / $79 / $199 ladder remains a hypothesis; seat counts, included credits, concurrency, storage and overage rules must be defined before checkout publication.
 - **PR #1625 — CI reliability:** merged. Pins the FFmpeg toolchain to an immutable release and stabilizes the remediation clock test.
 - **PR #1624 — agency ROI scenario calculator:** merged. Browser-side scenario estimates use prospect-entered assumptions; they are not a savings guarantee.
-- **PR #1623 — public marketing page:** merged at `/marketing.html`. This is repository code, not proof that the page is live on the production domain.
+- **PR #1623 — public marketing page:** merged at `/marketing.html`; a fresh live production fetch returned HTTP 200 and confirmed the page and USD/UGX ROI calculator are being served. The first request after inactivity returned Render's 503 loading page, then health and marketing requests returned 200 after cold start.
 - **PR #882 — production launch gate and asset-egress audit:** merged on 13 December after six exact-head workflows passed. This adds code-level release/egress controls; it does not override the live Render service's independent commit auto-deploy setting.
 - Earlier 13 December merges include independent Paddle/Pesapal readiness, commercial release reporting and payment/billing safeguards. These code merges do not establish live merchant approval, sandbox webhook acceptance or live checkout readiness.
 
@@ -25,7 +25,7 @@
 
 ## Release-critical blockers
 
-1. **Whole-application persistence cutover — issue #953:** SQLite-backed workflow and application paths remain. The Supabase-canonical application state plus durable Neon execution path has not passed end-to-end acceptance.
+1. **Whole-application persistence cutover — issue #953:** live production `/api/health` returns 200 but reports `database=sqlite`, `storage=local-disk`, `persistence.dataDirectory=unverified` and `creativeArtifacts.durableAcrossDeploys=false`. Local asset uploads are disabled; the Supabase-canonical application state plus durable Neon execution path has not passed end-to-end acceptance.
 2. **Transformation execution — issue #994:** the real default-off Neon worker dependency bundle, private input/output handling, visual QA, exact task-level provider-cost evidence and one owner-approved staging run remain required.
 3. **Private storage:** prove authenticated upload/readback, checksum, unsigned denial, signed access, deletion, cleanup and tenant isolation against the exact canonical staging bucket.
 4. **Workers:** prove durable lease fencing, heartbeat, restart/recovery, retry, cancellation, duplicate-delivery protection and private output publication together.
