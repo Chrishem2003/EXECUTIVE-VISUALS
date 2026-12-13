@@ -11,7 +11,7 @@ function validateEvidenceBytes(bytes,contentType){
  if(["text/plain","text/vtt","application/json"].includes(contentType)){
   let value;
   try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{throw fail("Evidence file is not valid UTF-8 text.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}
-  if(value.includes("\\u0000"))throw fail("Evidence text contains a NUL byte.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+  if(value.includes("\u0000"))throw fail("Evidence text contains a NUL byte.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
   if(contentType==="text/vtt"&&!value.startsWith("WEBVTT"))throw fail("Evidence is not a valid WebVTT text file.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
   if(contentType==="application/json"){try{JSON.parse(value);}catch{throw fail("Evidence is not valid JSON.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}}
   return;
@@ -64,11 +64,14 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    const digest=createHash("sha256").update(bytes).digest("hex");
    const evidenceId=randomUUID();
    const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
-   let uploaded=false,registered=false;
+   let uploadAttempted=false,registered=false;
    try{
     const storageReadiness=await storage.checkReadiness();
     if(storageReadiness?.ready!==true)throw fail("Private Neon object storage is not ready for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
-    await storage.upload(objectPath,bytes,contentType);uploaded=true;
+    // A network failure can occur after Neon has committed the PUT. Treat the
+    // deterministic unique key as possibly present from the moment PUT begins.
+    uploadAttempted=true;
+    await storage.upload(objectPath,bytes,contentType);
     const verified=await storage.verifyObject(objectPath,{expectedSize:bytes.byteLength,expectedSha256:digest,contentType});
     if(verified?.size!==bytes.byteLength||verified?.sha256!==digest||verified?.contentType!==contentType)
      throw fail("Stored evidence did not match the uploaded bytes.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
@@ -77,7 +80,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
     registered=true;
     return Object.freeze({...evidence,signedUrl,expiresInSeconds:300});
    }catch(error){
-    if(uploaded&&!registered)await storage.remove(objectPath).catch(()=>{});
+    if(uploadAttempted&&!registered)await storage.remove(objectPath).catch(()=>{});
     throw error;
    }
   },

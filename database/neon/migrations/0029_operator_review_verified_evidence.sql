@@ -30,12 +30,25 @@ language plpgsql security definer set search_path=pg_catalog,executive_visuals,p
 declare
  r executive_visuals.video_transformation_submission_receipts%rowtype;
  review_row executive_visuals.video_transformation_submission_operator_reviews%rowtype;
+ expected_extension text;
 begin
+ expected_extension := case p_content_type
+  when 'image/jpeg' then '.jpg'
+  when 'image/png' then '.png'
+  when 'image/webp' then '.webp'
+  when 'application/pdf' then '.pdf'
+  when 'text/plain' then '.txt'
+  when 'text/vtt' then '.vtt'
+  when 'application/json' then '.json'
+  else null
+ end;
  if p_evidence_id is null or p_receipt_id is null or p_actor_id is null or p_purpose is null
   or p_purpose not in ('opening','decision')
   or p_object_path is null or char_length(p_object_path) not between 1 and 1024
   or p_object_path !~ ('^'||p_actor_id::text||'/operator-reviews/'||p_receipt_id::text||'/'||p_evidence_id::text||'[.][A-Za-z0-9]{1,8}$')
   or p_content_type is null or p_content_type not in ('image/jpeg','image/png','image/webp','application/pdf','text/plain','text/vtt','application/json')
+  or expected_extension is null
+  or right(lower(p_object_path),length(expected_extension)) <> expected_extension
   or p_byte_size is null or p_byte_size not between 1 and 8388608
   or p_sha256 is null or p_sha256 !~ '^[a-f0-9]{64}$'
   or (p_purpose='opening' and p_review_id is not null)
