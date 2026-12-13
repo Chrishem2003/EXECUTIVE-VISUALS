@@ -98,7 +98,12 @@ begin
     v_pending_reservation,100,
     '{"provider":"runway","evidenceType":"provider_invoice","evidenceId":"batch71-pending-job-invoice"}'
   );
-  -- Move the second settled job into December to verify cumulative source rounding across reporting periods.
+  -- Keep the first job in November and move the second into December so the
+  -- report exercises cumulative source rounding across two explicit periods.
+  update executive_visuals.billing_credit_reservations
+     set settled_at='2026-11-22T09:02:00Z' where id=v_paid_reservation;
+  update executive_visuals.billing_credit_revenue_allocation_runs
+     set created_at='2026-11-22T09:02:00Z' where reservation_id=v_paid_reservation;
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-12-01T00:00:00Z' where id=v_pending_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
