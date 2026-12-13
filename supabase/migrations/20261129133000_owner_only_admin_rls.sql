@@ -1,0 +1,1 @@
+-- No-op compatibility placeholder. The applied SQL is version-aligned at 20261129004928_owner_only_admin_rls.sql.

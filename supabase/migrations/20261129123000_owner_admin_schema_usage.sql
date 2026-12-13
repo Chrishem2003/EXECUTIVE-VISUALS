@@ -1,0 +1,1 @@
+-- No-op compatibility placeholder. The applied SQL is version-aligned at 20261129002458_owner_admin_schema_usage.sql.
