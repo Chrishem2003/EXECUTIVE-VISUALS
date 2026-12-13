@@ -23,7 +23,7 @@ The isolated PostgreSQL project repository now has a server API surface that can
 
 ## Enablement gate
 
-The routes are disabled unless `CORE_POSTGRES_PROJECTS_ENABLED=true` is explicitly configured. Enabling also requires `AUTH_MODE=supabase`, `SUPABASE_SESSION_ENCRYPTION_KEY`, and a TLS Neon pooled endpoint in `NEON_DATABASE_URL`. The Neon pool is closed during graceful shutdown.
+The routes are disabled unless `CORE_POSTGRES_PROJECTS_ENABLED=true` is explicitly configured. Enabling also requires `AUTH_MODE=supabase`, `SUPABASE_SESSION_ENCRYPTION_KEY`, and a dedicated TLS Neon pooled endpoint in `CORE_POSTGRES_DATABASE_URL`. This connection must use a separately provisioned non-owner, non-`BYPASSRLS` runtime role with only the required `executive_visuals_core` grants; do not reuse the existing workflow API login or a schema-owner credential. The pool is closed during graceful shutdown. The feature flag remains false by default.
 
 No hosted Neon branch, Render environment variable, SQLite file, user data or production deployment was changed. The current application continues to use SQLite for its existing routes. These endpoints are an isolated opt-in vertical slice, not a database cutover and not yet the customer-facing project UI.
 
