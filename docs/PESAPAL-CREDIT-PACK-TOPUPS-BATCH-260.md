@@ -22,7 +22,8 @@ Expose a server-priced, one-time credit-pack purchase path through the existing 
 - Completed purchases return an idempotent success response without starting another checkout.
 - IPN mismatches are rejected before the finalization RPC.
 - Credit grants, invoices and receipt notifications are protected by database uniqueness/idempotency.
-- Active products are not seeded or activated by this change. No customer-facing price or credit pack quantity is invented.
+- New catalogue products are created inactive; only an allowlisted platform administrator can list drafts, create packs, update them, or explicitly publish/disable them. Publishing requires a separate `confirmPublish: true` action.
+- Catalogue mutations are audited with product code, currency, amount and credit units. No default price or credit quantity is invented.
 - The migration is tested only in the disposable PostgreSQL CI database. It has not been applied to hosted staging or production.
 - No live provider checkout, customer charge, credit grant, production deployment or paid infrastructure is performed by this PR.
 
@@ -37,8 +38,8 @@ Expose a server-priced, one-time credit-pack purchase path through the existing 
 
 ## Validation
 
-The billing self-service workflow applies the additive migration to its disposable PostgreSQL database and executes the top-up integration script. Node tests cover active product listing, server-priced checkout, idempotent replay, successful replay, verified IPN fulfillment and mismatched tracking rejection.
+The billing self-service workflow applies the additive migration to its disposable PostgreSQL database and executes the top-up integration script. Node tests cover active customer product listing, administrator authorization, inactive catalogue creation, explicit publication confirmation, price/credit bounds, server-priced checkout, idempotent replay, verified IPN fulfillment and mismatched tracking rejection.
 
 ## Explicit non-goals
 
-This batch does not activate products, set prices, enable Flutterwave, create subscription entitlements, change recurring subscription plans, issue automatic refunds, or apply any hosted database migration.
+This batch does not seed or automatically publish products, enable Flutterwave, create subscription entitlements, change recurring subscription plans, issue automatic refunds, or apply any hosted database migration.
