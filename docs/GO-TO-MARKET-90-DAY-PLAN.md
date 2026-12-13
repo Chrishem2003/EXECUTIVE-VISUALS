@@ -72,14 +72,14 @@ Do not compare one Executive Visuals credit directly with a competitor credit. M
 
 ### Current competitor price anchors (US list prices, checked 13 December 2026)
 
-- **Higgsfield individual:** its live pricing page currently displays Basic at $9/month, Plus at $29/month and Ultra at $59/month on its annual-billing presentation; its Team offer displays $45/seat/month billed yearly (two-seat minimum shown). The page exposes a monthly/annual toggle, but the retrieved annual presentation does not establish current monthly prices. Do not quote monthly Higgsfield prices from older explainers as current; verify the live toggle, regional checkout and taxes before quoting.
+- **Higgsfield individual:** its official live pricing page currently shows a Basic offer at $9/month billed yearly, with 120 monthly credits. The page has a monthly/annual toggle; the retrieved live page does not establish all current monthly tier prices or current Team pricing. Do not treat the $9 annual equivalent as a monthly-billing price, and verify the selected billing toggle, regional checkout, taxes and plan entitlements before quoting. Higgsfield's official API comparison page lists Seedance 2.5 text/image-to-video at $0.118/output second for 480p and Kling 3.0 Turbo at $0.105/second for 1080p; its own page says the comparison is based on prices as of 16 September 2026, so use these only as dated reference points, not a live supplier quote.
 - **Runway individual:** Standard $15/month (625 credits), Pro $35/month (2,250 credits), Max $95/month (9,500 credits) on monthly billing. Annual equivalents are lower. Its official page lists model-specific credit costs and other included production features.
 
 **Pricing decision:** Keep the proposed $9 / $29 / $79 / $199 ladder as willingness-to-pay hypotheses, not fixed unlimited plans. The $199 Agency tier must not imply unlimited generation or unlimited seats. Before publishing it, specify included seats, shared workspace limits, monthly allowance, concurrency, storage, and paid overage/top-up rules. For teams, prefer a base workspace fee plus seats and usage-based credits if that is what the cost model supports. Keep high-variance video and premium models quoted per approved job until real provider invoices establish stable unit costs.
 
 Do not claim credit parity with competitors: one credit is not a common unit across providers. Compare customer-facing outputs (approved 5-second 1080p clip, image, revision, finished deliverable), included workflow features and actual out-of-pocket cost instead.
 
-Sources: [Higgsfield pricing explainer (24 October 2026)](https://higgsfield.ai/blog/higgsfield-pricing-explained), [Runway official pricing](https://runway.com/pricing), [Runway credit guide](https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work).
+Sources: [Higgsfield official individual pricing](https://higgsfield.ai/ai-video), [Higgsfield official API pricing comparison](https://open.higgsfield.ai/pricing; comparison dated 16 September 2026), [Runway official pricing](https://runway.com/pricing), [Runway credit guide](https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work).
 
 ## 4. Pricing and unit economics
 
