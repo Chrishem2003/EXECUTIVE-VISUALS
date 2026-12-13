@@ -498,7 +498,7 @@ export function createProviderSubscriptionBilling({
           return jsonResponse(200,{products:await listAdminCreditPacks()});
         if(path==="/api/admin/billing/credit-packs"&&method==="POST")
           return jsonResponse(201,{product:await createAdminCreditPack(body)});
-        const match=path.match(/^\\/api\\/admin\\/billing\\/credit-packs\\/([^/]+)$/);
+        const match=path.match(/^\/api\/admin\/billing\/credit-packs\/([^/]+)$/);
         if(match&&method==="PATCH"){
           const productCode=decodeURIComponent(match[1]);
           return jsonResponse(200,{product:await updateAdminCreditPack(productCode,body)});
