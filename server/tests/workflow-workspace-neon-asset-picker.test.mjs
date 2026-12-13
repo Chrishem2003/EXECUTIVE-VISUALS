@@ -25,7 +25,7 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes("selectableVideoAssets.map(asset=>"));
  assert.ok(source.includes("const selectableVideoAssets=luma?videoAssets.filter(asset=>neonAssetIds.has(asset.id)):videoAssets;"));
  assert.ok(source.includes("const neonAssetIds=new Set(state.workflowAssets.map(asset=>asset.id))"));
- assert.ok(source.includes("name=\\"sourceVideoAssetPicker\\""));
+ assert.ok(source.includes('name="sourceVideoAssetPicker"'));
 });
 
 
