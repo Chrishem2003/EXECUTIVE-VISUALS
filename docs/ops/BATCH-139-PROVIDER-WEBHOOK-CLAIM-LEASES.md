@@ -1,10 +1,10 @@
 # Batch 139 — payment webhook claim leases
 
-Provider webhook delivery is at-least-once. A persisted event can be delivered concurrently, and a process can terminate after marking it as processing. Previously, duplicate deliveries in `received` or `processing` could continue through the settlement path.
+Provider webhook delivery is at-least-once. A process can terminate after marking an event as processing, and providers can retry the same event while the first attempt is still active. Without an atomic claim, duplicate deliveries could continue through the settlement path.
 
 ## Change
 - Adds `processing_started_at` and bounded `attempt_count` to the provider event ledger.
-- Adds a SECURITY DEFINER RPC that locks the event row and atomically claims it.
+- Adds a SECURITY DEFINER RPC that locks the event row and atomically claims it. The disposable acceptance verifies first claim, active-lease duplicate suppression, expiry/reclaim, terminal duplicate handling and payload-hash conflict; it does not attempt to simulate parallel database sessions.
 - Active claims are held for five minutes by default; the RPC permits 30–900 seconds.
 - Expired claims and previously failed events can be reclaimed.
 - Processed, ignored and needs-review events are immutable duplicates.
