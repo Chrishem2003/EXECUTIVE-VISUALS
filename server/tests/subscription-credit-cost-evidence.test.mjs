@@ -79,3 +79,15 @@ test("requires a valid month boundary and invoice-backed USD minor-unit records"
  assert.equal(result.sampleJobs,4);
  assert.equal(result.providerCostPerCustomerCreditMinor,null);
 });
+
+
+test("excludes jobs whose usage events cross the selected reporting month",()=>{
+ const data=fixture(5);
+ const jobId=uuid(101);
+ data.usageEvents.push({id:uuid(999),job_id:jobId,status:"succeeded",period_month:"2026-12-01"});
+ data.invoiceAttributions.push({usage_event_id:uuid(999),amount_minor:100,currency:"USD",invoice_import_id:uuid(399),invoice_line_id:uuid(499)});
+ const result=deriveInvoiceBackedCreditCostEvidence({periodMonth, ...data});
+ assert.equal(result.sampleJobs,4);
+ assert.equal(result.excludedJobs,1);
+ assert.equal(result.status,"insufficient_sample");
+});
