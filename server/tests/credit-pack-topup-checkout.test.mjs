@@ -43,6 +43,74 @@ test("active server-priced credit packs are listed without exposing inactive pro
  assert.equal(result.body.products[0].credit_units,5000);
 });
 
+test("credit-pack catalogue administration is restricted to platform administrators",async()=>{
+ let databaseCalls=0;
+ const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl:async()=>{databaseCalls++;return json([]);}});
+ const result=await billing.handle({method:"GET",path:"/api/admin/billing/credit-packs",ownerId:owner,isAdmin:false});
+ assert.equal(result.status,403);
+ assert.equal(result.body.error.code,"ADMIN_REQUIRED");
+ assert.equal(databaseCalls,0);
+});
+
+test("owner can create an inactive UGX credit pack and explicitly publish it",async()=>{
+ const calls=[];
+ let product={product_code:"studio-pack-01",name:"Studio Pack",description:"Test pack",
+  product_type:"credit_pack",amount_minor:25000,currency:"UGX",credit_units:10000,active:false};
+ const fetchImpl=async(url,options)=>{
+  const target=new URL(url),method=options.method;
+  calls.push({method,path:target.pathname,body:options.body?JSON.parse(options.body):null});
+  if(method==="POST"&&target.pathname.endsWith("/billing_products")){
+   product={...JSON.parse(options.body),created_at:"2026-12-13T00:00:00Z",updated_at:"2026-12-13T00:00:00Z"};
+   return json([product],201);
+  }
+  if(method==="PATCH"&&target.pathname.endsWith("/billing_products")){
+   product={...product,...JSON.parse(options.body)};
+   return json([product]);
+  }
+  throw new Error("Unexpected catalogue request "+method+" "+target.pathname);
+ };
+ const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl});
+ const created=await billing.handle({method:"POST",path:"/api/admin/billing/credit-packs",ownerId:owner,isAdmin:true,
+  body:{productCode:"studio-pack-01",name:"Studio Pack",description:"Test pack",amountMinor:25000,creditUnits:10000,active:true}});
+ assert.equal(created.status,201);
+ assert.equal(created.body.product.active,false,"creation must never publish a pack");
+ assert.equal(calls[0].body.active,false);
+ const unconfirmed=await billing.handle({method:"PATCH",path:"/api/admin/billing/credit-packs/studio-pack-01",ownerId:owner,isAdmin:true,
+  body:{active:true}});
+ assert.equal(unconfirmed.status,400);
+ assert.equal(unconfirmed.body.error.code,"CREDIT_PACK_PUBLISH_CONFIRMATION_REQUIRED");
+ const published=await billing.handle({method:"PATCH",path:"/api/admin/billing/credit-packs/studio-pack-01",ownerId:owner,isAdmin:true,
+  body:{active:true,confirmPublish:true}});
+ assert.equal(published.status,200);
+ assert.equal(published.body.product.active,true);
+ assert.equal(calls[1],undefined,"unconfirmed publication must not reach the database");
+ assert.equal(calls[1+0].method,"POST");
+ assert.equal(calls[1].method,"PATCH");
+ assert.equal(calls[1].body.active,true);
+});
+
+test("credit-pack catalogue rejects unsafe price and credit quantities before database writes",async()=>{
+ let calls=0;
+ const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl:async()=>{calls++;return json([]);}});
+ const result=await billing.handle({method:"POST",path:"/api/admin/billing/credit-packs",ownerId:owner,isAdmin:true,
+  body:{productCode:"bad-pack-01",name:"Bad Pack",description:"",amountMinor:1000000000001,creditUnits:5000}});
+ assert.equal(result.status,400);
+ assert.equal(result.body.error.code,"CREDIT_PACK_AMOUNT_INVALID");
+ assert.equal(calls,0);
+});
+
+test("admin catalogue can list inactive and active products without publishing changes",async()=>{
+ const products=[{product_code:"draft-pack-01",name:"Draft Pack",amount_minor:10000,currency:"UGX",credit_units:1000,active:false}];
+ const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl:async(url,options)=>{
+  assert.equal(options.method,"GET");
+  assert.match(new URL(url).search,/active/===false?"":"never-match");
+  return json(products);
+ }});
+ const result=await billing.handle({method:"GET",path:"/api/admin/billing/credit-packs",ownerId:owner,isAdmin:true});
+ assert.equal(result.status,200);
+ assert.equal(result.body.products[0].active,false);
+});
+
 test("Pesapal credit-pack checkout reserves server price and reuses the same hosted checkout on replay",async()=>{
  const calls=[];let payment={id:paymentId,owner_id:owner,provider:"pesapal",provider_transaction_id:null,
   tx_ref:reserved.txRef,amount_minor:15000,currency:"UGX",status:"pending",
