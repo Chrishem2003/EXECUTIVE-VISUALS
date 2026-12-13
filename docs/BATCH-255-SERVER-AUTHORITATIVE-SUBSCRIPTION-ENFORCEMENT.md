@@ -2,9 +2,16 @@
 
 ## Scope
 
-This batch closes a critical authorization gap at the existing Neon staging approval/queue boundary and the legacy cloud-video dispatch composition. It reuses the existing subscription entitlement reader, subscription snapshots, Neon approval repository, durable queue and credit-reservation flow. It does not create a new billing ledger or queue.
+This branch consolidates two related but distinct subscription controls:
 
-## Enforced before a new dispatch
+1. Generation entitlement enforcement at the existing Neon staging approval/queue boundary and the legacy cloud-video dispatch composition.
+2. Account-wide agency team-seat enforcement, including an additive PostgreSQL migration, database trigger, owner-scoped summary RPC, API/UI wiring and disposable PostgreSQL integration coverage.
+
+It reuses the existing subscription entitlement reader, subscription snapshots, Neon approval repository, durable queue and credit-reservation flow. It does not create a new billing ledger or queue.
+
+## Generation entitlement enforcement
+
+Before a new dispatch:
 
 - A trusted Supabase service-role reader resolves the account's active subscription from server-side `customer_subscriptions` data.
 - Missing, expired, ambiguous or unreadable subscription state fails closed.
@@ -16,19 +23,35 @@ This batch closes a critical authorization gap at the existing Neon staging appr
 - Subscription verification is mandatory whenever the legacy cloud generation dispatch feature is enabled; the old optional environment switch cannot disable it.
 - The entitlement snapshot is read once per submission and reused for every shot.
 
-## Failure behavior
+Failure behavior: a missing capability returns 403; an ambiguous subscription returns 409; a subscription lookup outage returns 503. All failures happen before Neon registration or queue enqueue, and no provider request is submitted.
 
-A missing capability returns 403. An ambiguous subscription returns 409. A subscription lookup outage returns 503. All failures happen before Neon registration or queue enqueue; the response confirms no provider request was submitted.
+## Account-wide agency team seats
 
-## Explicitly not claimed complete
+The branch includes additive migration `supabase/migrations/20261122123000_project_team_seat_entitlements.sql` and disposable PostgreSQL integration `scripts/project-team-seat-entitlements-postgres-integration.sql`.
 
-This PR also includes account-wide team-seat enforcement through the additive migration `20261122123000_project_team_seat_entitlements.sql`: the owner consumes one seat, distinct collaborators across the account's projects count once, and a trigger locks the active subscription row before admitting a new account member. Its owner-scoped summary RPC and UI capacity state are covered by a disposable PostgreSQL integration. This is a separate entitlement boundary from generation provider/model permission.
+- The account owner consumes one seat.
+- Each distinct collaborator across all projects owned by the account consumes one additional seat; the same collaborator in multiple projects counts once.
+- A database trigger enforces the limit on membership writes, including writes that bypass the HTTP endpoint.
+- The trigger locks the single active subscription row before counting account members, serializing concurrent additions across projects.
+- Missing, malformed, expired or ambiguous active/trialing subscription entitlements fail closed.
+- An owner-scoped summary RPC returns the seat limit, used seats and available seats.
+- The project team API and UI expose capacity and fail-closed states.
+- Team membership does not grant generation permission, credits or spend-limit exemptions.
 
-Atomic concurrent-job, project-count, storage-quota and daily-spend enforcement are not included. Those require transactional enforcement at their own database/queue boundaries, not a browser check or race-prone API preflight. Monthly grants, lifecycle transitions, sandbox checkout/webhook acceptance and customer-facing entitlement displays also remain separate acceptance items.
+The migration and its integration test are currently exercised in disposable PostgreSQL CI. They have not been applied to hosted staging or production. Before hosted staging acceptance, verify migration ordering and rollback against a disposable copy of the canonical staging schema and test the seat fixtures against the current subscription snapshots.
 
-## Safety
+## Explicitly not complete in this branch
 
-- Feature branch only; no merge or deployment.
-- No database migration, database write, customer credit grant, provider call, live checkout, environment-variable mutation or production resource change.
-- Existing staging remains isolated. Production Render auto-deploy is still a release blocker.
-- Full acceptance requires exact-head Financial Intelligence, Billing, Neon PostgreSQL and Quality Checks, followed by isolated staging verification.
+- Atomic concurrent-job, project-count, storage-quota and daily-spend enforcement remain separate controls.
+- Monthly subscription grant lifecycle and renewal/reconciliation are not completed by this branch.
+- Payment-provider sandbox checkout/webhook acceptance is separate.
+- Customer-facing entitlement display and complete live staging dispatch acceptance remain outstanding.
+- This branch does not complete the authoritative workflow executor/database cutover tracked by issue #953.
+
+## Validation and release safety
+
+- Exact-head CI must pass for Financial Intelligence, Billing self-service, Neon PostgreSQL integration, release integration, remediation, Google Drive recovery and Quality Checks.
+- Disposable PostgreSQL tests are not evidence that the hosted staging migration has been accepted.
+- Verify the migration against the canonical staging schema in an isolated/disposable database before requesting hosted staging approval.
+- No hosted database migration, database write, customer credit grant, provider call, live checkout, environment-variable mutation, production resource change, merge or deployment is included.
+- Keep production untouched. The canonical staging service remains isolated, and production Render auto-deploy remains a release blocker.
