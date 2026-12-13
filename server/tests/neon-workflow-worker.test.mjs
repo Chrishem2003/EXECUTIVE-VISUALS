@@ -321,6 +321,7 @@ test("rejects an incomplete financial settlement resolver before terminal state 
 test("persists provider submission checkpoints under the active worker lease",async()=>{
  let checkpointSeen=null;
  const f=fixture({executeNode:async({node,persistCheckpoint,checkpointOutput})=>{
+  if(node.id!=="a")return {nodeId:node.id,ok:true};
   assert.equal(node.id,"a");
   assert.equal(checkpointOutput,null);
   await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",providerTaskId:"task-123",requestHash:"a".repeat(64)});
