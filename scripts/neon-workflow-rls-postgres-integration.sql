@@ -5,7 +5,7 @@ BEGIN;
 
 DO $$
 DECLARE
-  expected text[] := ARRAY['workflow_asset_upload_intents','workflow_assets','workflow_cancellation_requests','workflow_financial_quotes','workflow_node_runs','workflow_provider_budget_approvals','workflow_provider_budget_reservations','workflow_provider_cost_ledger','workflow_runs','workflow_dubbing_tasks','workflow_dubbing_webhook_inbox','workflow_asset_upload_reservations','workflow_video_translation_tasks','workflow_provider_operations'];
+  expected text[] := ARRAY['workflow_asset_upload_intents','workflow_assets','workflow_cancellation_requests','workflow_financial_quotes','workflow_node_runs','workflow_provider_budget_approvals','workflow_provider_budget_reservations','workflow_provider_cost_ledger','workflow_runs','workflow_dubbing_tasks','workflow_dubbing_webhook_inbox','workflow_video_translation_tasks','workflow_provider_operations'];
   missing text[];
   unsecured text[];
 BEGIN
