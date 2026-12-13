@@ -16,6 +16,8 @@ import { canonicalFinancialAuditJson, createFinancialAuditEvent, verifyFinancial
 import { exportFinancialAuditBundle } from "./financial-audit-export.mjs";
 import { calculateFinancialScenarioIntelligence } from "./financial-scenario-intelligence.mjs";
 import { calculateCreditPriceFloor, calculateSubscriptionCreditCeiling } from "./credit-unit-economics.mjs";
+import { deriveInvoiceBackedCreditCostEvidence } from "./subscription-credit-cost-evidence.mjs";
+import { simulateSubscriptionAllowances } from "./subscription-allowance-profitability.mjs";
 import { buildPublicSubscriptionCatalogue } from "./subscription-plan-catalogue.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -913,6 +915,76 @@ export function createFinancialIntelligenceApi({
           return error(400,"CREDIT_PRICING_MODE_INVALID","Pricing mode must be credit_pack or subscription.");
         }catch(err){
           return error(400,err.code||"CREDIT_PRICING_INPUT_INVALID",err.message||"Credit pricing inputs are invalid.");
+        }
+      }
+      if(path==="/api/admin/finance/subscription-allowance-simulation"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const allowed=new Set(["targetGrossMarginBps","paymentFeeBps","paymentFeeVatBps","fixedPaymentFeeMinor","refundReserveBps","supportReserveMinor","infrastructureReserveMinor","periodMonth"]);
+        if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(key=>!allowed.has(key)))
+          return error(400,"SUBSCRIPTION_ECONOMICS_INPUT_INVALID","Only scenario assumptions and a reporting month are accepted. Provider cost evidence must be derived from server-side invoice reconciliation, never browser input.");
+        try{
+          const periodMonth=String(body.periodMonth||new Date().toISOString().slice(0,7)+"-01");
+          if(!/^\\d{4}-\\d{2}-01$/.test(periodMonth)||!Number.isFinite(Date.parse(periodMonth+"T00:00:00Z"))||
+             new Date(periodMonth+"T00:00:00Z").toISOString().slice(0,10)!==periodMonth)
+            return error(400,"SUBSCRIPTION_COST_EVIDENCE_PERIOD_INVALID","Choose a valid reporting month.");
+          const candidateResult=await dbRequest("ai_usage_cost_events?select=id,job_id,status,period_month&job_id=not.is.null&period_month=eq."+encodeURIComponent(periodMonth)+"&order=occurred_at.asc,id.asc&limit=1000");
+          const candidates=Array.isArray(candidateResult.data)?candidateResult.data:[];
+          let sampleComplete=candidates.length<1000;
+          const candidateJobIds=[...new Set(candidates.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
+          const fetchBatched=async(table,select,field,ids)=>{
+            if(!ids.length)return {data:[],complete:true};
+            const chunks=[];
+            for(let offset=0;offset<ids.length;offset+=100)chunks.push(ids.slice(offset,offset+100));
+            const responses=await Promise.all(chunks.map(batch=>dbRequest(table+"?select="+select+"&"+field+"=in.("+batch.join(",")+")&limit=1000")));
+            const rows=[];
+            for(const result of responses){
+              const part=Array.isArray(result.data)?result.data:[];
+              if(part.length>=1000||rows.length+part.length>=1000)return {data:[],complete:false};
+              rows.push(...part);
+            }
+            return {data:rows,complete:true};
+          };
+          const allUsageResult=sampleComplete
+            ?await fetchBatched("ai_usage_cost_events","id,job_id,status,period_month","job_id",candidateJobIds)
+            :{data:[],complete:false};
+          sampleComplete=sampleComplete&&allUsageResult.complete;
+          const usageEvents=sampleComplete?allUsageResult.data:[];
+          const usageIds=usageEvents.map(row=>String(row.id||"")).filter(id=>UUID.test(id));
+          const jobIds=[...new Set(usageEvents.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
+          const [attributionResult,reservationResult]=sampleComplete?await Promise.all([
+            fetchBatched("financial_cost_attribution_links","usage_event_id,amount_minor,currency,invoice_import_id,invoice_line_id","usage_event_id",usageIds),
+            fetchBatched("billing_credit_reservations","job_id,actual_credits,state","job_id",jobIds)
+          ]):[{data:[],complete:false},{data:[],complete:false}];
+          sampleComplete=sampleComplete&&attributionResult.complete&&reservationResult.complete;
+          const costEvidence=deriveInvoiceBackedCreditCostEvidence({
+            periodMonth,usageEvents:sampleComplete?usageEvents:[],
+            invoiceAttributions:sampleComplete?attributionResult.data:[],
+            creditReservations:sampleComplete?reservationResult.data:[],sampleComplete
+          });
+          const simulation=simulateSubscriptionAllowances({
+            targetGrossMarginBps:body.targetGrossMarginBps,
+            paymentFeeBps:body.paymentFeeBps,
+            paymentFeeVatBps:body.paymentFeeVatBps,
+            fixedPaymentFeeMinor:body.fixedPaymentFeeMinor??0,
+            refundReserveBps:body.refundReserveBps??0,
+            supportReserveMinor:body.supportReserveMinor??0,
+            infrastructureReserveMinor:body.infrastructureReserveMinor??0,
+            providerCostPerCustomerCreditMinor:costEvidence.providerCostPerCustomerCreditMinor??undefined,
+            costEvidence:costEvidence.evidence??undefined
+          });
+          return response(200,{simulation,source:"read-only scenario using proposed test prices",
+            costEvidenceSummary:{status:costEvidence.status,periodMonth:costEvidence.periodMonth,
+              sampleJobs:costEvidence.sampleJobs,sampleCredits:costEvidence.sampleCredits,
+              totalProviderCostMinor:costEvidence.totalProviderCostMinor,
+              providerCostPerCustomerCreditMinor:costEvidence.providerCostPerCustomerCreditMinor,
+              excludedJobs:costEvidence.excludedJobs,minimumSampleJobs:costEvidence.minimumSampleJobs,
+              rateCardVersion:costEvidence.evidence?.rateCardVersion||null,
+              limitations:["Only complete jobs with exactly one immutable USD invoice attribution per usage event and one settled customer-credit reservation are included.","At least five verified jobs are required; partial, ambiguous, non-USD and unsettled records are excluded.","The blended cost per platform credit is rounded upward to the next USD cent, intentionally conservative.","This is a measured historical sample, not a guarantee of future provider cost; allowances remain unpublished pending approval."]}});
+        }catch(err){
+          const code=String(err?.code||"");
+          const status=code.startsWith("SUBSCRIPTION_")?400:503;
+          return error(status,code||"SUBSCRIPTION_COST_EVIDENCE_UNAVAILABLE",
+            err.message||"Verified invoice cost evidence is temporarily unavailable; no allowance has been calculated.");
         }
       }
       if(path==="/api/admin/finance/model-rate-cards"&&method==="GET"){
