@@ -8,6 +8,7 @@ import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-poli
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createNeonLumaProviderFileRepository } from "./neon-luma-provider-file-repository.mjs";
+import { extendNeonProviderWithAleph2 } from "./neon-aleph2-provider-extension.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
   const parsed = value === undefined || value === "" ? fallback : Number(value);
@@ -126,11 +127,15 @@ export async function startNeonStagingWorkerProcess({
         pool: providerDatabasePool
       });
     }
-    provider = createProviderAdapters({
-      env: workerEnv, fetchImpl, workflowAssets: workflowAssetsProxy,
-      providerDependencies: resolvedProviderDependencies
+    provider = extendNeonProviderWithAleph2({
+      env: workerEnv, fetchImpl,
+      provider: createProviderAdapters({
+        env: workerEnv, fetchImpl, workflowAssets: workflowAssetsProxy,
+        providerDependencies: resolvedProviderDependencies
+      })
     });
-    if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
+    if (!provider || !Array.isArray(provider.adapters) ||
+        (provider.adapters.length < 1 && !provider.transformation) ||
         !provider.storage || typeof provider.authorizeJob !== "function") {
       throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
     }
@@ -150,7 +155,16 @@ export async function startNeonStagingWorkerProcess({
         ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
         : null,
       quoteCustomerCredits,
-      workerAdapters: provider.adapters,
+      fetchImpl,
+      transformationProvider: provider,
+      transformationWorkerId: workerId + "-transform",
+      transformationWorkerProcessOptions: {
+        idlePollMs: boundedInteger(env.NEON_TRANSFORMATION_IDLE_POLL_MS, 1500, 10, 60000, "NEON_TRANSFORMATION_IDLE_POLL_MS"),
+        activePollMs: boundedInteger(env.NEON_TRANSFORMATION_ACTIVE_POLL_MS, 100, 10, 10000, "NEON_TRANSFORMATION_ACTIVE_POLL_MS"),
+        recoveryIntervalMs: boundedInteger(env.NEON_TRANSFORMATION_RECOVERY_INTERVAL_MS, 60000, 1000, 86400000, "NEON_TRANSFORMATION_RECOVERY_INTERVAL_MS"),
+        recoveryLimit: boundedInteger(env.NEON_TRANSFORMATION_RECOVERY_LIMIT, 100, 1, 1000, "NEON_TRANSFORMATION_RECOVERY_LIMIT")
+      },
+      workerAdapters: provider.adapters.length > 0 ? provider.adapters : null,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
       workerProcessOptions: {
@@ -171,9 +185,23 @@ export async function startNeonStagingWorkerProcess({
     if (readiness?.workerReady !== true || readiness?.storage?.ready !== true) {
       throw new Error("Neon staging worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
     }
-    const started = await runtime.startVideoWorker();
-    if (started?.started !== true && started?.reason !== "already_running") {
-      throw new Error("Neon staging worker process did not confirm startup.");
+    let started = null;
+    if (provider.adapters.length > 0) {
+      started = await runtime.startVideoWorker();
+      if (started?.started !== true && started?.reason !== "already_running") {
+        throw new Error("Neon staging worker process did not confirm startup.");
+      }
+    }
+    let transformationStarted = null;
+    if (env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true") {
+      if (readiness.videoTransformations?.workerReady !== true ||
+          typeof runtime.startVideoTransformationWorker !== "function") {
+        throw new Error("Neon video transformation worker startup blocked: migration, queue, private storage and billing readiness must pass.");
+      }
+      transformationStarted = await runtime.startVideoTransformationWorker();
+      if (transformationStarted?.started !== true && transformationStarted?.reason !== "already_running") {
+        throw new Error("Neon video transformation worker process did not confirm startup.");
+      }
     }
     let workflowStarted = null;
     let assetCleanupStarted = null;
@@ -227,7 +255,8 @@ export async function startNeonStagingWorkerProcess({
       workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
       providerReadiness,
       workflowWorker: workflowStarted ? "started" : "disabled",
-      workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled"
+      workflowAssetCleanupWorker: assetCleanupStarted ? "started" : "disabled",
+      videoTransformationWorker: transformationStarted ? "started" : "disabled"
     }) + "\n");
     return Object.freeze({ runtime, readiness, providerReadiness, workerId, close, isClosed: () => closed });
   } catch (error) {

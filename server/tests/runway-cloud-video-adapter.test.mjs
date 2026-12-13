@@ -21,7 +21,7 @@ test("submits Kling 4.0 Flash text-to-video through the durable worker adapter",
     model: "kling_4_flash",
     fetchImpl: async (url, options) => {
       call = { url: String(url), options };
-      return new Response(JSON.stringify({ id }), { status: 200 });
+      return new Response(JSON.stringify({ id, createdAt: "2026-12-01T00:00:00.000Z" }), { status: 200 });
     }
   });
   const result = await adapter.submit({
@@ -111,30 +111,21 @@ test("maps queued, running and succeeded task states and exposes only HTTPS outp
   });
 });
 
-test("exposes task-level realized credits without mistaking estimates for settlement", async () => {
-  const adapter = createRunwayCloudVideoAdapter({
-    ...base,
-    fetchImpl: async () => new Response(JSON.stringify({
-      id, status: "SUCCEEDED", output: [output], cost: { credits: 137 },
-      estimatedCost: { credits: 999 }
-    }))
-  });
-  const task = await adapter.getStatus(id);
-  assert.equal(task.status, "succeeded");
-  assert.equal(task.actualCostCredits, 137);
-  assert.notEqual(task.actualCostCredits, 999);
-});
 
-test("does not promote estimated router cost to a realized task receipt", async () => {
+test("exposes linked-workspace per-task billing readiness for governed transformation preflight", async () => {
+  let checks = 0;
   const adapter = createRunwayCloudVideoAdapter({
     ...base,
-    fetchImpl: async () => new Response(JSON.stringify({
-      id, status: "SUCCEEDED", output: [output], estimatedCost: { credits: 137 }
-    }))
+    model: "aleph2",
+    assertActualCostReady: async () => { checks++; return true; }
   });
-  const task = await adapter.getStatus(id);
-  assert.equal(task.status, "succeeded");
-  assert.equal(Object.hasOwn(task, "actualCostCredits"), false);
+  assert.equal(await adapter.assertActualCostReady(), true);
+  assert.equal(checks, 1);
+  const unverified = createRunwayCloudVideoAdapter({
+    ...base, model: "aleph2", assertActualCostReady: undefined,
+    resolveActualCost: async () => ({ amount: 1, currency: "USD", evidenceReference: "unverified" })
+  });
+  await assert.rejects(() => unverified.assertActualCostReady(), error => error.code === "RUNWAY_TASK_BILLING_DISABLED");
 });
 
 test("requires authoritative task-level billing evidence and private ingestion", () => {
@@ -181,7 +172,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
       assert.equal(context.job.owner_id, "owner-1");
       return {
         sourceVideo: { buffer: Buffer.alloc(512), filename: "source.mp4", mimeType: "video/mp4" },
-        keyframes: [{ buffer: Buffer.alloc(512), filename: "guide.png", mimeType: "image/png", at: 0 }]
+        keyframes: [{ buffer: Buffer.alloc(512), filename: "guide.png", mimeType: "image/png", at: 4 }]
       };
     },
     fetchImpl: async (url, options = {}) => {
@@ -196,7 +187,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
         }), { status: 200 });
       }
       if (target.startsWith("https://uploads.runway.example/")) return new Response(null, { status: 204 });
-      if (target.endsWith("/video_to_video")) return new Response(JSON.stringify({ id }), { status: 200 });
+      if (target.endsWith("/video_to_video")) return new Response(JSON.stringify({ id, createdAt: "2026-12-01T00:00:00.000Z" }), { status: 200 });
       throw new Error("unexpected URL " + target);
     }
   });
@@ -207,15 +198,18 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   };
   const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
-  assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
-  const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 4 }]);
+  const submitted = await adapter.submit(prepared,{job:{id:"99999999-9999-4999-8999-999999999999"},idempotencyKey:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"});
+  assert.equal(submitted.taskId,id);
+  assert.equal(submitted.status,"queued");
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
+  assert.equal(post.options.headers["X-Runway-Tags"],"ev_job:99999999-9999-4999-8999-999999999999,ev_task:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
     model: "aleph2", videoUri: "runway://ephemeral/asset-1",
     promptText: "Preserve the actor and camera motion; replace the background.",
-    keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
+    keyframes: [{ uri: "runway://ephemeral/asset-2", seconds: 4 }],
     outputFormat: "mp4"
   });
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);

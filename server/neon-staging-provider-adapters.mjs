@@ -308,7 +308,7 @@ export function createNeonStagingProviderAdapters({
       }
     }));
   }
-  if (adapters.length < 1) {
+  if (adapters.length < 1 && env.RUNWAY_ALEPH2_ENABLED !== "true") {
     throw new Error("Neon staging requires at least one explicitly configured, billing-capable video provider adapter.");
   }
 
