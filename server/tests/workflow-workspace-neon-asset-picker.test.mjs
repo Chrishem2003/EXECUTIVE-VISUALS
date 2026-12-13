@@ -22,7 +22,7 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes("const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets]"));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"))'));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"))'));
- assert.ok(source.includes('assetSourceLabel(asset)'));
+ assert.ok(source.includes("selectableVideoAssets.map(asset=>"));
  assert.ok(source.includes("Runway Model Router and Luma Ray 3.2 can use verified Neon workflow assets; direct Runway models retain their existing cloud-media source contract"));
 });
 
@@ -47,6 +47,8 @@ test("Luma source, first-frame and keyframe pickers include only the current pro
  assert.ok(source.includes('name="keyframeAssetPicker"'));
  assert.ok(source.includes('name="endFrameAssetId"'));
  assert.ok(source.includes('<label>Choose last-frame image from this project · Generate only<select name="endFrameAssetId"'));
+ assert.ok(source.includes('selectableImageAssets.map(asset=>\'<option value="\'+esc(asset.id)'));
+ assert.ok(source.includes('String(config.endFrameAssetId||"")===asset.id?"selected":""'));
  assert.ok(source.includes('const selectedAsset=state.workflowAssets.find(asset=>asset.id===sourceAssetId)'));
  assert.ok(source.includes("asset.projectId===projectId&&(!asset.state||asset.state===\"ready\")"));
 });
