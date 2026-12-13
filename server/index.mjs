@@ -347,7 +347,7 @@ const cloudPublicationAuditAuthorize=cloudPublicationAuditApiEnabled?createCloud
 const cloudPublicationAuditApi=cloudPublicationAuditApiEnabled?createCloudPublicationAuditApi({authorize:cloudPublicationAuditAuthorize}):null;
 if(cloudPublicationAuditApi)await cloudPublicationAuditApi.checkReadiness();
 const cloudVideoGenerationDispatchEnabled=process.env.CLOUD_VIDEO_GENERATION_DISPATCH_ENABLED==="true";
-const cloudVideoSubscriptionEntitlementsRequired=process.env.CLOUD_VIDEO_SUBSCRIPTION_ENTITLEMENTS_REQUIRED==="true";
+const cloudVideoSubscriptionEntitlementsRequired=cloudVideoGenerationDispatchEnabled;
 if(cloudVideoGenerationDispatchEnabled&&!cloudTimelineApiEnabled)throw new Error("Cloud video generation dispatch requires CLOUD_TIMELINE_API_ENABLED=true for authenticated job progress and asset access.");
 if(cloudVideoGenerationDispatchEnabled&&AUTH_MODE!=="supabase")throw new Error("Cloud video generation dispatch requires verified Supabase authentication.");
 if(cloudVideoGenerationDispatchEnabled&&(!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY))throw new Error("Cloud video generation dispatch requires server-side Supabase credentials.");
@@ -361,8 +361,12 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
  authorizeSubscription:cloudVideoSubscriptionEntitlementReader,requireSubscription:cloudVideoSubscriptionEntitlementsRequired,
  audit:(ownerId,...args)=>audit(db,ownerId,...args)
 }):null;
+const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED==="true"
+ ?createSubscriptionEntitlementReader({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY})
+ :null;
 const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  env:process.env,db,canWriteProject:(ownerId,projectId)=>canWriteProject(db,ownerId,projectId),
+ authorizeSubscription:neonStagingSubscriptionEntitlementReader,
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
