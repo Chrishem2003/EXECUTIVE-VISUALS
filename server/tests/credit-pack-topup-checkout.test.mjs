@@ -31,7 +31,8 @@ test("active server-priced credit packs are listed without exposing inactive pro
   assert.ok(target.pathname.endsWith("/billing_products"));
   assert.match(target.search,/active=eq.true/);
   return json([
-   {product_code:"creator-pack-01",name:"Creator Pack",description:"5000 credits",product_type:"credit_pack",amount_minor:"15000",currency:"UGX",credit_units:"5000"}
+   {product_code:"creator-pack-01",name:"Creator Pack",description:"5000 credits",product_type:"credit_pack",amount_minor:"15000",currency:"UGX",credit_units:"5000"},
+   {product_code:"oversized-pack",name:"Oversized",description:"",product_type:"credit_pack",amount_minor:"1000000000001",currency:"UGX",credit_units:"5000"}
   ]);
  };
  const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl});
