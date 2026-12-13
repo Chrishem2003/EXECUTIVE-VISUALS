@@ -241,7 +241,7 @@ export async function createNeonStagingRuntime({
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
         env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, batch178Repositories, workflowAssets, workflowQuoteService:resolvedWorkflowQuoteService, workflowProviderCostEstimator, workflowAuthorizeProjectWrite, workflowWorkspaceContext, workflowSettlementResolver:resolvedWorkflowSettlementResolver, workflowExecutionApplication
+        videoApprovals, batch178Repositories, workflowAssets, workflowProviderOperationRepository, workflowDubbingRepository, workflowQuoteService:resolvedWorkflowQuoteService, workflowProviderCostEstimator, workflowAuthorizeProjectWrite, workflowWorkspaceContext, workflowSettlementResolver:resolvedWorkflowSettlementResolver, workflowExecutionApplication
       });
     }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
@@ -260,7 +260,7 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, transformationStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, workflowProviderOperationStatus, workflowDubbingStatus, transformationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -269,6 +269,8 @@ export async function createNeonStagingRuntime({
         batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness(),
+        workflowProviderOperationRepository.checkReadiness(),
+        workflowDubbingRepository.checkReadiness(),
         videoTransformationComposition.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
@@ -293,6 +295,8 @@ export async function createNeonStagingRuntime({
         assetRegistryReady: workflowAssetStatus.ready === true,
         privateStorageReady: storageStatus?.ready === true,
         workspaceContextReady: typeof workflowWorkspaceContext === "function",
+          providerOperationJournalReady: workflowProviderOperationStatus.ready === true,
+          dubbingLifecycleRepositoryReady: workflowDubbingStatus.ready === true,
         videoExecutionReady: resolvedWorkflowNodeExecutor?.composition?.video === true,
         imageExecutionReady: resolvedWorkflowNodeExecutor?.composition?.image === true,
         audioExecutionReady: resolvedWorkflowNodeExecutor?.composition?.audio === true,
