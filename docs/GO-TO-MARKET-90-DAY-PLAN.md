@@ -128,10 +128,11 @@ A current public list-price comparison published by Runway Dev on 12 December 20
 
 | Model / route | Reference provider cost per second | 5-second provider cost | Minimum net selling price at 60% contribution margin* |
 |---|---:|---:|---:|
-| Seedance 2.5 — Runway Dev | $0.680 | $3.40 | $8.50 |
-| Seedance 2.5 — maker API | $0.569 | $2.845 | $7.12 |
-| Kling 4.0 — listed route | $0.235 | $1.175 | $2.94 |
-| Wan 3.0 — listed route | $0.200 | $1.00 | $2.50 |
+| Seedance 2.5 — Runway Dev, 1080p | $0.680 | $3.40 | $8.50 |
+| Seedance 2.5 — maker API, 1080p | $0.569 | $2.845 | $7.12 |
+| Kling 4.0 — Runway Dev, 1080p | $0.235 | $1.175 | $2.94 |
+| Wan 3.0 — Runway Dev, 1080p | $0.200 | $1.00 | $2.50 |
+| Gemini Omni 1.2 Flash — Runway Dev, 720p | $0.100 | $0.50 | $1.25 |
 
 *Illustrative arithmetic only: provider cost divided by (1 − 0.60). It excludes every other variable cost, so the actual quote floor must be higher. A 10-second Seedance 2.5 clip at the $0.68/sec reference already costs $6.80 in provider charges alone; its 60%-margin floor is $17.00 before retries, rendering, storage, payment fees or support.
 
@@ -148,6 +149,7 @@ AI products carry meaningful inference and support COGS. Bessemer's 2026 AI pric
 
 Sources checked 13 December 2026:
 - Runway Dev model/API list-price comparison (prices current 12 December 2026): https://dev.runwayml.com/learn/ai-video-api-pricing
+- Runway Dev live model price sheet (checked 13 December 2026; Gemini Omni 1.2 Flash 720p at $0.10/second): https://dev.runway.com/pricing
 - Runway official pricing and model credit rates: https://runway.com/pricing
 - Runway official credit guide: https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work
 - Bessemer 2026 AI pricing playbook: https://www.bvp.com/atlas/the-ai-pricing-and-monetization-playbook
