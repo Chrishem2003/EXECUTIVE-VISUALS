@@ -154,7 +154,6 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const selectableVideoAssets=luma?videoAssets.filter(asset=>neonAssetIds.has(asset.id)):videoAssets;
  const selectableImageAssets=luma?imageAssets.filter(asset=>neonAssetIds.has(asset.id)):imageAssets;
  const heygenImageAssets=state.workflowAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
- const heygenVideoAssets=state.workflowAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
  const selectedKeyframes=new Set(selectedKeyframeAssetIds.map(String));
  const selectedVeoReferences=new Set(Array.isArray(config.referenceImageAssetIds)?config.referenceImageAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
@@ -185,7 +184,7 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
 }
 function renderVideoTranslationConfig(selected:WorkflowNode){
  const config=selected.config||{};
- const videoAssets=Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()).filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
+ const heygenVideoAssets=state.workflowAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
  const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages.join(", "):"";
  return '<section class="wf-video-translation-config"><p>Localize a private project video into up to 12 languages. The server rechecks the source duration and project ownership, creates an immutable provider quote, and requires approval before HeyGen is contacted.</p>'+
  '<label>Private source video · current project<select name="translationSourceAssetId" required><option value="">Choose a project video…</option>'+heygenVideoAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.sourceAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
