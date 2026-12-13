@@ -40,16 +40,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Apply isolated core schema and tenant RLS
+      - name: Apply isolated core application schema
         env:
           PGPASSWORD: postgres
-        run: |
-          psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
-          psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f server/migrations/postgres/0002-core-application-rls.sql
-      - name: Verify schema structure
+        run: psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
+      - name: Verify schema structure before tenant RLS
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
+      - name: Apply tenant-aware row-level security
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f server/migrations/postgres/0002-core-application-rls.sql
       - name: Verify tenant isolation and least-privilege role
         env:
           PGPASSWORD: postgres
@@ -58,3 +60,15 @@ jobs:
         env:
           CORE_POSTGRES_TEST_URL: postgres://ev_core_app:test-only@localhost:5432/executive_visuals_test
         run: node --test server/tests/core-postgres-schema.test.mjs server/tests/core-postgres-project-api.test.mjs server/tests/core-postgres-project-repository.test.mjs
+      - name: Replay schema and RLS migrations to verify idempotency
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
+          psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f server/migrations/postgres/0002-core-application-rls.sql
+      - name: Re-verify schema and tenant RLS after replay
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
+          psql -h localhost -U postgres -d executive_visuals_test -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-rls.sql
