@@ -147,8 +147,10 @@ function renderVideoWorkflowConfig(selected:WorkflowNode){
  const selectedKeyframeIndexes=operation==="edit"&&Array.isArray(config.editKeyframeIndexes)?config.editKeyframeIndexes:Array.isArray(config.keyframeIndexes)?config.keyframeIndexes:[];
  const keyframeIndexes=selectedKeyframeIndexes.join(", ");
  const position=(config.sourcePosition&&typeof config.sourcePosition==="object"?config.sourcePosition:{}) as Record<string,number|undefined>;
- const videoAssets=Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()).filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"));
- const imageAssets=Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()).filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"));
+ const neonAssetIds=new Set(state.workflowAssets.map(asset=>asset.id));
+ const providerAssets=(routerRunway||luma)?Array.from(new Map([...state.assets,...state.workflowAssets].map(asset=>[asset.id,asset])).values()):state.assets;
+ const videoAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/")&&(!luma||neonAssetIds.has(asset.id)));
+ const imageAssets=providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/")&&(!luma||neonAssetIds.has(asset.id)));
  const selectedKeyframes=new Set(selectedKeyframeAssetIds.map(String));
  const selectedVeoReferences=new Set(Array.isArray(config.referenceImageAssetIds)?config.referenceImageAssetIds.map(String):[]);
  const selectedSource=String(config.sourceVideoAssetId||"");
