@@ -39,9 +39,18 @@ export function calculateCreditPriceFloor(input={}){
  const directCostMinor=providerCostMinor+infrastructureCostMinor+retryAllowanceMinor;
  const denominator=1-common.feeRate-common.targetMarginBps/10000;
  const rawFloor=(directCostMinor+common.fixedPaymentFeeMinor)/denominator;
- const minimumPriceMinor=money(rawFloor);
- const processingFeeMinor=feeFor(minimumPriceMinor,common);
- const contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
+ let minimumPriceMinor=money(rawFloor);
+ if(!Number.isSafeInteger(minimumPriceMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated price exceeds the safe currency range.");
+ let processingFeeMinor=feeFor(minimumPriceMinor,common);
+ let contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
+ // Percentage fees are rounded upward to a minor unit. Recheck the exact
+ // integer result so the published floor never misses the requested margin.
+ while(contributionMinor*10000<minimumPriceMinor*common.targetMarginBps){
+  minimumPriceMinor+=1;
+  if(!Number.isSafeInteger(minimumPriceMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated price exceeds the safe currency range.");
+  processingFeeMinor=feeFor(minimumPriceMinor,common);
+  contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
+ }
  const actualMarginBps=marginBps(minimumPriceMinor,contributionMinor);
  return {
   currency:common.currency,creditUnits,providerCostMinor,infrastructureCostMinor,retryAllowanceMinor,
@@ -60,12 +69,14 @@ export function calculateSubscriptionCreditCeiling(input={}){
  const common=normalizeCommon(input);
  const monthlyPriceMinor=amount(input.monthlyPriceMinor,"Monthly subscription price",{max:1_000_000_000_000});
  const fixedServiceCostMinor=amount(input.fixedServiceCostMinor,"Monthly fixed service cost",{max:1_000_000_000_000});
- const variableCostPerCreditMinor=amount(input.variableCostPerCreditMinor,"Measured variable cost per credit",{integer:false,min:Number.MIN_VALUE,max:1_000_000_000});
+ const variableCostPerCreditMinor=amount(input.variableCostPerCreditMinor,"Measured variable cost per credit",{integer:false,min:0.000001,max:1_000_000_000});
  const targetContributionMinor=money(monthlyPriceMinor*common.targetMarginBps/10000);
  const processingFeeMinor=feeFor(monthlyPriceMinor,common);
  const availableForCreditsMinor=monthlyPriceMinor-processingFeeMinor-fixedServiceCostMinor-targetContributionMinor;
  const maximumIncludedCredits=availableForCreditsMinor<=0?0:Math.floor((availableForCreditsMinor+1e-9)/variableCostPerCreditMinor);
+ if(!Number.isSafeInteger(maximumIncludedCredits))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated subscription allowance exceeds the safe integer range.");
  const projectedVariableCostMinor=maximumIncludedCredits*variableCostPerCreditMinor;
+ if(!Number.isFinite(projectedVariableCostMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated subscription cost exceeds the safe numeric range.");
  const contributionMinor=monthlyPriceMinor-processingFeeMinor-fixedServiceCostMinor-projectedVariableCostMinor;
  return {
   currency:common.currency,monthlyPriceMinor,paymentFeeBps:common.paymentFeeBps,feeVatBps:common.feeVatBps,
