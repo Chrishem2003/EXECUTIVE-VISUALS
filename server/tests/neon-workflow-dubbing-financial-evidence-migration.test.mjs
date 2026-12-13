@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const migration=await readFile(new URL("../../database/neon/migrations/0027_workflow_dubbing_financial_evidence.sql",import.meta.url),"utf8");
+const migration=await readFile(new URL("../../database/neon/migrations/0041_workflow_dubbing_financial_evidence.sql",import.meta.url),"utf8");
 
 test("dubbing financial evidence RPC joins the exact persisted tenant reservation to its immutable quote",()=>{
  assert.match(migration,/get_workflow_dubbing_financial_evidence_v1/);
