@@ -66,6 +66,26 @@ test("single-provider composition rejects an unavailable checkout provider witho
   assert.equal(databaseCalls,0);
 });
 
+test("runtime composition excludes providers missing their own callback requirements",async()=>{
+  const fetchImpl=async()=>{throw new Error("Unavailable provider must be rejected before database access.");};
+  const pesapalOnly=createProviderSubscriptionBilling({
+    env:{...env,PADDLE_RETURN_URL:""},fetchImpl
+  });
+  const paddleUnavailable=await pesapalOnly.handle({method:"POST",path:"/api/billing/subscription/provider-checkout",
+    ownerId:owner,idempotencyKey:"paddle-unavailable-001",
+    body:{provider:"paddle",planCode:"creator",email:"buyer@example.com"}});
+  assert.equal(paddleUnavailable.status,503);
+  assert.equal(paddleUnavailable.body.error.code,"SUBSCRIPTION_PROVIDER_UNAVAILABLE");
+  const paddleOnly=createProviderSubscriptionBilling({
+    env:{...env,PESAPAL_IPN_ID:""},fetchImpl
+  });
+  const pesapalUnavailable=await paddleOnly.handle({method:"POST",path:"/api/billing/subscription/provider-checkout",
+    ownerId:owner,idempotencyKey:"pesapal-unavailable-01",
+    body:{provider:"pesapal",planCode:"creator",email:"buyer@example.com",firstName:"Buyer",lastName:"Test",phone:"256771234567"}});
+  assert.equal(pesapalUnavailable.status,503);
+  assert.equal(pesapalUnavailable.body.error.code,"SUBSCRIPTION_PROVIDER_UNAVAILABLE");
+});
+
 test("Paddle customer portal route checks subscription ownership before creating a portal session",async()=>{
   const calls=[];
   const providers={
