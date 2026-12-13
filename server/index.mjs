@@ -43,6 +43,8 @@ import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dis
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
+import { buildCustomerGenerationCreditQuote } from "./customer-generation-credit-quote.mjs";
+import { applyCustomerCreditDispatchGate } from "./customer-credit-dispatch-gate.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -1252,7 +1254,8 @@ export function createAppServer() {
         const body=await readJson(req,16*1024);
         const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
         const quote=estimateVideoGenerationCost(body,pricing);
-        send(res,200,quote,cors);return;
+        const customerCreditQuote=buildCustomerGenerationCreditQuote({providerEstimate:quote,quoteCustomerCredits});
+        send(res,200,{...quote,customerCreditQuote},cors);return;
       }
       if(path==="/api/video-production-quote"&&req.method==="POST"){
         if(!rateAllowed("video-production-quote:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many production quote requests. Try again shortly.");return;}
@@ -1375,8 +1378,10 @@ export function createAppServer() {
               result.pricing={...result.pricing,quote:{...result.pricing.quote,customerCreditQuote:{
                 unit:"customer_credits",totalCredits,perShot:perShotCredits,pricingBasis:"server-side cost, margin and fee policy"
               }}};
-              result.status="customer_credit_settlement_pending";result.readyForApproval=false;
-              result.reason="Provider cost and customer credit estimates are available, but the direct storyboard shot queue is held until atomic customer-credit reservation and authoritative provider-usage settlement are implemented. Use the customer-credit-gated workflow route for paid cloud generation.";
+              Object.assign(result,applyCustomerCreditDispatchGate(result,{
+                stagingDispatchReady:neonStagingApprovalRuntime.enabled===true&&
+                  neonStagingApprovalRuntime.readiness?.applicationDispatchReady===true
+              }));
             }catch{
               result.status="pricing_unverified";result.readyForApproval=false;
               result.pricing={...result.pricing,customerCreditQuote:{status:"unavailable"}};
