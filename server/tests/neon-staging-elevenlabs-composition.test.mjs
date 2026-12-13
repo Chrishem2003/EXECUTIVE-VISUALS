@@ -63,7 +63,7 @@ function fixture({assetOverrides={},audioOverrides={},governanceOverrides={},fet
 }
 
 test("Neon staging composition fails closed unless explicit remote gates and owner-scoped financial governance are present",()=>{
- const audio={recordDubbingSubmission(){},persistDubbingTask(){},getDubbingTask(){},getDubbingProject(){},claimDubbingCompletion(){},renewDubbingCompletion(){},checkpointDubbingOutput(){},markDubbingState(){}};
+ const audio={recordDubbingSubmission(){},markDubbingSubmissionFailure(){},persistDubbingTask(){},getDubbingTask(){},getDubbingProject(){},claimDubbingCompletion(){},renewDubbingCompletion(){},checkpointDubbingOutput(){},markDubbingState(){}};
  const base={env,provider:{assets:{get(){},createSignedUrl(){}},ingestPrivateAudio(){}},batch178Repositories:{audio},workerId:"worker-1"};
  assert.throws(()=>createNeonStagingElevenLabsAudioAdapter({...base,governance:null}),error=>error.code==="ELEVENLABS_GOVERNANCE_REQUIRED");
  assert.throws(()=>createNeonStagingElevenLabsAudioAdapter({...base,env:{...env,ELEVENLABS_AUDIO_ALLOW_REMOTE:"false"},governance:{}}),error=>error.code==="ELEVENLABS_REMOTE_DISABLED");
