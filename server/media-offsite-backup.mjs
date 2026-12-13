@@ -28,7 +28,7 @@ function validateAdapter(adapter, methods, label) {
   }
 }
 
-function validateManifest(manifest) {
+export function validateMediaBackupManifest(manifest) {
   if (!manifest || manifest.schemaVersion !== 1 || manifest.backupType !== "executive-visuals-media-offsite" ||
       !UUID.test(String(manifest.backupId || "")) || !Array.isArray(manifest.objects) ||
       manifest.objects.length > MAX_OBJECTS || !manifest.source?.provider || !manifest.destination?.provider) {
@@ -196,7 +196,7 @@ export async function runMediaOffsiteBackup({
       });
     }
     const completedAt = now();
-    manifest = validateManifest({
+    manifest = validateMediaBackupManifest({
       schemaVersion: 1,
       backupType: "executive-visuals-media-offsite",
       backupId,
@@ -273,7 +273,7 @@ export async function runMediaOffsiteRestore({
   validateAdapter(backupStorage, ["downloadFile", "verifyObject"], "Backup");
   validateAdapter(destinationStorage, ["headObject", "uploadFile", "verifyObject"], "Restore destination");
   if (typeof allowOverwrite !== "boolean") throw new Error("Media restore overwrite mode must be an explicit boolean.");
-  validateManifest(manifest);
+  validateMediaBackupManifest(manifest);
   if (backupStorage.bucket === destinationStorage.bucket &&
       backupStorage.endpoint === destinationStorage.endpoint) {
     throw new Error("Restore destination must be independent from the backup source.");
@@ -358,7 +358,7 @@ export async function readMediaBackupManifest({ backupStorage, manifestPath, exp
     if (receipt.sha256 !== digest || digest !== expectedSha256.toLowerCase()) {
       throw new Error("Media backup manifest SHA-256 verification failed.");
     }
-    const manifest = validateManifest(JSON.parse(bytes.toString("utf8")));
+    const manifest = validateMediaBackupManifest(JSON.parse(bytes.toString("utf8")));
     if (manifestPath !== manifest.backupId + "/" + manifest.backupId + "/manifest.json") {
       throw new Error("Media backup manifest path does not match its immutable backup ID.");
     }
