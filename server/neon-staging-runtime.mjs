@@ -383,6 +383,8 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
+      workflowProviderOperationRepository,
+      workflowDubbingRepository,
       workflowAssetUploads,
       workflowAssetCleanupWorker,
       videoTransformations: videoTransformationComposition.plans,
