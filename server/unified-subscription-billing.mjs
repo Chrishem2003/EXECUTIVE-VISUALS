@@ -3,7 +3,7 @@ const text=value=>String(value??"").trim();
 const PROVIDERS=new Set(["paddle","pesapal"]);
 
 export function createUnifiedSubscriptionBilling({providers,repository}={}){
-  if(!providers?.paddle||!providers?.pesapal)throw new Error("Paddle and Pesapal providers are required.");
+  if(!providers||(!providers.paddle&&!providers.pesapal))throw new Error("At least one configured subscription payment provider is required.");
   const required=["reserveCheckout","reserveRenewalCheckout","getCheckout","attachProviderCheckout","markCheckoutUncertain","applyProviderEvent","findPendingPesapalPayment"];
   for(const method of required)if(typeof repository?.[method]!=="function")throw new Error("Subscription repository must implement "+method+".");
 
@@ -11,6 +11,7 @@ export function createUnifiedSubscriptionBilling({providers,repository}={}){
     const selected=text(provider).toLowerCase(),owner=text(ownerId),plan=text(planCode).toLowerCase(),key=text(idempotencyKey),customerEmail=text(email).toLowerCase();
     if(!PROVIDERS.has(selected)||!owner||!plan||!key||key.length<8||key.length>180||!customerEmail)
       throw fail("SUBSCRIPTION_CHECKOUT_INPUT_INVALID","A supported provider, authenticated owner, plan, email and idempotency key are required.");
+    if(!providers[selected])throw fail("SUBSCRIPTION_PROVIDER_UNAVAILABLE","The selected subscription payment provider is not configured.",503);
     const reservation=await repository.reserveCheckout({provider:selected,ownerId:owner,planCode:plan,email:customerEmail,idempotencyKey:key});
     const reference=text(reservation?.reference||reservation?.txRef);
     if(!reservation?.paymentId||!reservation?.subscriptionId||!reference)
@@ -50,6 +51,7 @@ export function createUnifiedSubscriptionBilling({providers,repository}={}){
     const key=text(idempotencyKey),customerEmail=text(email).toLowerCase();
     if(selected!=="pesapal"||!owner||!subscription||!key||key.length<8||key.length>180||!customerEmail)
       throw fail("SUBSCRIPTION_RENEWAL_INPUT_INVALID","Pesapal renewal requires an authenticated owner, subscription, email and idempotency key.");
+    if(!providers.pesapal)throw fail("SUBSCRIPTION_PROVIDER_UNAVAILABLE","Pesapal subscription renewals are not configured.",503);
     const reservation=await repository.reserveRenewalCheckout({provider:selected,ownerId:owner,subscriptionId:subscription,email:customerEmail,idempotencyKey:key});
     const reference=text(reservation?.reference||reservation?.txRef);
     if(!reservation?.paymentId||!reference)
@@ -78,6 +80,7 @@ export function createUnifiedSubscriptionBilling({providers,repository}={}){
   }
 
   async function handlePaddleWebhook({rawBody,signature}={}){
+    if(!providers.paddle)throw fail("SUBSCRIPTION_PROVIDER_UNAVAILABLE","Paddle webhook verification is not configured.",503);
     const event=providers.paddle.verifyWebhook(rawBody,signature);
     if(event.ignored)return {received:true,ignored:true,eventId:event.eventId||null};
     if(!event.eventId||(event.eventType==="transaction.completed"&&(event.origin==="subscription_recurring"?(!event.providerSubscriptionId||!event.providerTransactionId):(!event.ownerId||!event.planCode||!event.paymentId||!event.reference))))
@@ -87,6 +90,7 @@ export function createUnifiedSubscriptionBilling({providers,repository}={}){
   }
 
   async function handlePesapalNotification(query={}){
+    if(!providers.pesapal)throw fail("SUBSCRIPTION_PROVIDER_UNAVAILABLE","Pesapal notification verification is not configured.",503);
     const reference=text(query.OrderMerchantReference);
     if(!reference)throw fail("PESAPAL_REFERENCE_MISSING","Pesapal notification has no merchant reference.");
     const pending=await repository.findPendingPesapalPayment({merchantReference:reference});

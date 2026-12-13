@@ -294,6 +294,21 @@ test("provider registry exposes one normalized Paddle and Pesapal contract",()=>
   assert.equal(providers.pesapal.environment,"sandbox");
 });
 
+test("provider registry constructs a single configured provider without requiring the other provider credentials",()=>{
+  const paddleOnly=createSubscriptionPaymentProviders({
+    enablePesapal:false,
+    paddle:{apiKey:"paddle-key",webhookSecret:"paddle-secret",priceIds:{},fetchImpl:async()=>json({})}
+  });
+  assert.equal(paddleOnly.paddle.name,"paddle");
+  assert.equal(paddleOnly.pesapal,undefined);
+  const pesapalOnly=createSubscriptionPaymentProviders({
+    enablePaddle:false,
+    pesapal:{consumerKey:"pesapal-key",consumerSecret:"pesapal-secret",fetchImpl:async()=>json({})}
+  });
+  assert.equal(pesapalOnly.pesapal.name,"pesapal");
+  assert.equal(pesapalOnly.paddle,undefined);
+});
+
 test("Paddle provider response bodies are streamed with a strict 1 MiB cap",async()=>{
   let canceled=false;
   const body=new ReadableStream({

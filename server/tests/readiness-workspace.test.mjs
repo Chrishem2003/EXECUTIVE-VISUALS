@@ -21,9 +21,22 @@ test("release readiness workspace reports current staging truth instead of stale
 
 test("live readiness distinguishes Paddle and Pesapal merchant setup from legacy Flutterwave configuration", () => {
   assert.match(liveRefresh, /Paddle merchant configuration/);
+  assert.match(liveRefresh, /Paddle checkout availability/);
   assert.match(liveRefresh, /Pesapal merchant configuration/);
+  assert.match(liveRefresh, /Pesapal checkout availability/);
   assert.match(liveRefresh, /Paddle\/Pesapal checkout readiness/);
   assert.match(liveRefresh, /paddlePesapal\?\.paddle\?\.configured/);
   assert.match(liveRefresh, /paddlePesapal\?\.pesapal\?\.configured/);
   assert.match(liveRefresh, /Legacy Flutterwave credentials/);
+});
+
+test("billing checkout exposes only independently configured subscription providers", () => {
+  const billingStart = app.indexOf("function billingWorkspace()");
+  const billingEnd = app.indexOf("\nasync function loadBillingWorkspace", billingStart);
+  assert.ok(billingStart >= 0 && billingEnd > billingStart, "billing workspace must remain present");
+  const billing = app.slice(billingStart, billingEnd);
+  assert.match(billing, /providerStatus\.paddle\.enabled/);
+  assert.match(billing, /providerStatus\.pesapal\.enabled/);
+  assert.match(billing, /availableProviderOptions/);
+  assert.match(billing, /Paddle management is not configured in this environment/);
 });

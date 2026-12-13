@@ -114,3 +114,25 @@ test("Pesapal notification without a pending internal reference is rejected",asy
   await assert.rejects(()=>service.handlePesapalNotification({OrderMerchantReference:"unknown",OrderTrackingId:"track"}),{code:"PESAPAL_PAYMENT_NOT_FOUND"});
   assert.equal(calls.some(x=>x[0]==="apply"),false);
 });
+
+test("single-provider billing rejects unavailable provider before reserving customer funds",async()=>{
+  let reserveCalls=0;
+  const repository={
+    reserveCheckout:async()=>{reserveCalls++;throw new Error("Must not reserve for an unavailable provider.");},
+    reserveRenewalCheckout:async()=>{reserveCalls++;throw new Error("Must not reserve for an unavailable provider.");},
+    getCheckout:async()=>null,attachProviderCheckout:async()=>true,markCheckoutUncertain:async()=>true,
+    applyProviderEvent:async()=>({applied:true}),findPendingPesapalPayment:async()=>null
+  };
+  const service=createUnifiedSubscriptionBilling({
+    providers:{paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({})}},repository
+  });
+  await assert.rejects(()=>service.createCheckout({provider:"pesapal",ownerId:owner,planCode:"creator",
+    email:"buyer@example.com",idempotencyKey:"single-provider-0001"}),
+    {code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",status:503});
+  await assert.rejects(()=>service.createRenewalCheckout({provider:"pesapal",ownerId:owner,subscriptionId:"sub-1",
+    email:"buyer@example.com",idempotencyKey:"single-provider-0002"}),
+    {code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",status:503});
+  await assert.rejects(()=>service.handlePesapalNotification({OrderMerchantReference:"EVS-order-1"}),
+    {code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",status:503});
+  assert.equal(reserveCalls,0);
+});
