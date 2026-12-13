@@ -10,6 +10,7 @@ import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createNeonLumaProviderFileRepository } from "./neon-luma-provider-file-repository.mjs";
 import { createCloudProjectRepository } from "./cloud-projects.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
+import { createNeonStagingWorkflowNodeExecutor } from "./neon-staging-workflow-composition.mjs";
 import { extendNeonProviderWithAleph2 } from "./neon-aleph2-provider-extension.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
@@ -34,7 +35,7 @@ export async function startNeonStagingWorkerProcess({
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
   providerDependencies = {},
-  createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage, workspaceContext: context.workflowWorkspaceContext }),
+  createWorkflowNodeExecutor = async context => createNeonStagingWorkflowNodeExecutor({ ...context, fetchImpl, providerDependencies }),
   createRuntime = createNeonStagingRuntime
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
@@ -196,7 +197,7 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env: workerEnv, Pool, pool: providerDatabasePool || undefined, storage: provider.storage, includeStorage: true,
       createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
-        ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
+        ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, providerDependencies, quoteCustomerCredits })
         : null,
       quoteCustomerCredits,
       fetchImpl,
