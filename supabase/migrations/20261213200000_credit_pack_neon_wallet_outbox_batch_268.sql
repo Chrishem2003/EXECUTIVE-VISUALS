@@ -61,6 +61,19 @@ create trigger ev_verified_credit_pack_neon_grant_outbox
  after insert on executive_visuals.credit_ledger
  for each row execute function executive_visuals.enqueue_verified_credit_pack_neon_grant_v1();
 
+-- Backfill any already-verified credit-pack grants before the relay starts.
+-- The payment ID is the dedupe key, so reapplying this migration cannot duplicate grants.
+insert into executive_visuals.generation_credit_grant_outbox(
+ owner_id,payment_transaction_id,credit_units,idempotency_key
+)
+select l.owner_id,p.id,l.credit_delta,'credit-pack-neon-wallet:'||p.id::text
+from executive_visuals.credit_ledger l
+join executive_visuals.payment_transactions p
+ on p.id=l.payment_transaction_id and p.owner_id=l.owner_id
+where l.entry_type='purchase_grant' and l.credit_delta>0
+ and p.status='successful' and p.metadata->>'payment_purpose'='credit_pack_purchase'
+on conflict(payment_transaction_id) do nothing;
+
 create or replace function executive_visuals.claim_generation_credit_grants_v1(
  p_worker_id text,p_limit integer default 20,p_lease_seconds integer default 90
 ) returns table(id uuid,owner_id uuid,payment_transaction_id uuid,credit_units bigint,idempotency_key text,lease_token uuid)
