@@ -12,7 +12,7 @@ Historical migrations 0021–0030 are rebased as current migrations 0035–0044.
 | --- | --- |
 | 0035 | Deferred video submission polling and completion recovery |
 | 0036 | ElevenLabs dubbing task inbox, completion leases and retry state |
-| 0037 | Private audio upload reservations and FLAC support |
+| 0037 | Canonical workflow asset/upload-intent contract extended for FLAC |
 | 0038 | Dubbing settlement evidence and completion fencing |
 | 0039 | HeyGen video translation tasks, webhook and completion lifecycle |
 | 0040 | Durable provider-operation journal with idempotent admission |
@@ -29,7 +29,7 @@ Historical migrations 0021–0030 are rebased as current migrations 0035–0044.
 - HeyGen translation lifecycle and worker support durable task polling, completion leases and bounded retry/reconciliation.
 - Google Veo adapter uses workload identity and a private reference-image resolver; no static cloud key is introduced.
 - Image and video workflow adapters resolve deterministic requests from the immutable workflow graph and quote against administrator-attested provider rate cards.
-- Private asset upload HTTP contracts and capability manifest expose readiness without enabling provider execution.
+- Private asset upload HTTP contracts reuse the existing canonical workflow asset registry and upload-intent RPCs; the capability manifest exposes readiness without enabling provider execution.
 
 ## Verification
 
