@@ -50,6 +50,7 @@ test("agency ROI calculator is interactive, bounded and clearly labeled as an es
   assert.match(html, /UGX — Ugandan Shilling/);
   assert.match(script, /currency === "USD" \|\| currency === "UGX"/);
   assert.match(script, /currency === "UGX" \? 0 : 2/);
+  assert.match(script, /currency === "UGX" \? 1000000000 : 100000/);
   assert.match(script, /Number\.isInteger\(volume\)/);
   assert.match(script, /reduction >= 0 && reduction <= 90/);
   assert.match(script, /monthlySavings \* 12/);
