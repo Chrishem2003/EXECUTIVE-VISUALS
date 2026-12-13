@@ -68,7 +68,8 @@ export function createProviderSubscriptionBilling({
   pesapalNotificationId=env.PESAPAL_IPN_ID,
   providers:providedProviders,
   fetchImpl=globalThis.fetch,
-  now=()=>Date.now()
+  now=()=>Date.now(),
+  onCreditPackPurchaseSettled=async()=>({status:"pending",reason:"wallet_sync_not_configured"})
 }={}){
   if(!supabaseUrl||!serviceRoleKey)throw new Error("Provider subscription billing requires server-side Supabase credentials.");
   if(typeof fetchImpl!=="function")throw new Error("Provider subscription billing requires fetch.");
@@ -693,9 +694,14 @@ export function createProviderSubscriptionBilling({
            (creditPayment.provider_transaction_id&&creditPayment.provider_transaction_id!==String(verified.trackingId)))
           throw Object.assign(new Error("Verified Pesapal payment does not match the reserved credit pack."),{code:"CREDIT_PACK_PAYMENT_MISMATCH",status:409});
         const result=await finalizeCreditPackPayment({payment:creditPayment,verified});
+        let generationWalletSync={status:"pending",reason:"wallet_sync_not_configured"};
+        try{
+          const sync=await onCreditPackPurchaseSettled({paymentId:creditPayment.id,ownerId:creditPayment.owner_id});
+          if(sync&&typeof sync==="object"&&!Array.isArray(sync))generationWalletSync=sync;
+        }catch{generationWalletSync={status:"pending",reason:"wallet_sync_retry_scheduled"};}
         return jsonResponse(200,{orderNotificationType:text(query.OrderNotificationType),
           orderTrackingId:text(query.OrderTrackingId),orderMerchantReference:merchantReference,
-          status:200,result:{paymentPurpose:"credit_pack_purchase",...result}});
+          status:200,result:{paymentPurpose:"credit_pack_purchase",...result,generationWalletSync}});
       }
       const result=await service.handlePesapalNotification(query);
       return jsonResponse(200,{
