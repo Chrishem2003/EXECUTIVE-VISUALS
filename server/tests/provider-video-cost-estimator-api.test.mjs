@@ -13,7 +13,7 @@ const row={
  provider:"runway",model:"seedance-2.5",currency:"USD",video_second_minor:68,
  effective_from:"2026-11-01T00:00:00Z",effective_to:null,
  rate_card_version:"2026-11-v1",billing_unit:"video_second",
- source_url:"https://dev.runway.com/pricing",source_checked_at:"2026-11-20T10:00:00Z",
+ source_url:"https://dev.runway.com/pricing",source_checked_at:new Date(Date.now()-1000).toISOString(),
  source_fingerprint:"a".repeat(64),verification_status:"source_linked",
  pricing_dimensions:{referenceVideoSecondMinor:34,minimumGenerationMinor:80}
 };
