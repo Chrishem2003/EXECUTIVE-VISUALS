@@ -62,8 +62,9 @@ export function createNeonStagingWorkflowNodeExecutor({
 }={}){
  if(!Array.isArray(workerAdapters))throw new TypeError("Neon workflow worker adapters must be an array.");
  if(typeof authorizeJob!=="function")throw new TypeError("Neon workflow composition requires project authorization.");
- const videoAdapter=workerAdapters.length
-  ?createNeonWorkflowVideoNodeAdapter({adapters:workerAdapters,authorizeJob,workerId})
+ const governedVideoAdapters=workerAdapters.filter(adapter=>object(adapter)&&typeof adapter.preflight==="function");
+ const videoAdapter=governedVideoAdapters.length
+  ?createNeonWorkflowVideoNodeAdapter({adapters:governedVideoAdapters,authorizeJob,workerId})
   :null;
  let imageAdapter=null;
  if(workflowAssets&&storage){
