@@ -72,7 +72,7 @@ Do not compare one Executive Visuals credit directly with a competitor credit. M
 
 ### Current competitor price anchors (US list prices, checked 13 December 2026)
 
-- **Higgsfield individual:** its live page currently displays Basic at $9/month, Plus at $29/month and Ultra at $59/month when billed yearly; the Team offer displays $45/seat/month when billed yearly. A company pricing explainer dated 24 October 2026 lists higher monthly-billing prices ($19 / $59 / from $129 and Team $79/seat). These are different billing presentations, not a like-for-like monthly comparison. Verify the current monthly toggle, regional checkout and taxes before quoting.
+- **Higgsfield individual:** its live pricing page currently displays Basic at $9/month, Plus at $29/month and Ultra at $59/month on its annual-billing presentation; its Team offer displays $45/seat/month billed yearly (two-seat minimum shown). The page exposes a monthly/annual toggle, but the retrieved annual presentation does not establish current monthly prices. Do not quote monthly Higgsfield prices from older explainers as current; verify the live toggle, regional checkout and taxes before quoting.
 - **Runway individual:** Standard $15/month (625 credits), Pro $35/month (2,250 credits), Max $95/month (9,500 credits) on monthly billing. Annual equivalents are lower. Its official page lists model-specific credit costs and other included production features.
 
 **Pricing decision:** Keep the proposed $9 / $29 / $79 / $199 ladder as willingness-to-pay hypotheses, not fixed unlimited plans. The $199 Agency tier must not imply unlimited generation or unlimited seats. Before publishing it, specify included seats, shared workspace limits, monthly allowance, concurrency, storage, and paid overage/top-up rules. For teams, prefer a base workspace fee plus seats and usage-based credits if that is what the cost model supports. Keep high-variance video and premium models quoted per approved job until real provider invoices establish stable unit costs.
@@ -124,7 +124,7 @@ Rules:
 
 ## 4A. Live model-cost stress test (12 December 2026)
 
-A current public list-price comparison published by Runway Dev on 12 December 2026 estimates the following 1080p generation costs per second: Seedance 2.5 is $0.68 through Runway Dev and $0.569 at the maker API; Kling 4.0 is $0.235; Wan 3.0 is $0.20. The live 13 December price sheet lists Gemini Omni 1.2 Flash at $0.07/second at 720p and $0.10/second at 1080p. These are list-price reference points before volume discounts, retries, rendering, storage, egress, payment fees or support. Actual provider contracts, billing units, duration/resolution multipliers and account-specific rates must be verified before a quote is shown.
+A public list-price comparison published by Runway Dev and current as of 12 December 2026 estimates these model costs: Seedance 2.5 at 1080p is $0.68/output second through Runway Dev and $0.569 at the maker API; Kling 4.0 at 1080p is $0.235/second; Wan 3.0 at 1080p is $0.20/second; Gemini Omni Flash 1.1 at 720p is $0.10/second. These are list-price reference points before volume discounts, retries, rendering, storage, egress, payment fees or support. Do not substitute a different Gemini model/version or infer an unlisted resolution price. Actual provider contracts, billing units, duration/resolution multipliers and account-specific rates must be verified before a quote is shown.
 
 | Model / route | Reference provider cost per second | 5-second provider cost | Minimum net selling price at 60% contribution margin* |
 |---|---:|---:|---:|
@@ -132,8 +132,7 @@ A current public list-price comparison published by Runway Dev on 12 December 20
 | Seedance 2.5 — maker API, 1080p | $0.569 | $2.845 | $7.12 |
 | Kling 4.0 — Runway Dev, 1080p | $0.235 | $1.175 | $2.94 |
 | Wan 3.0 — Runway Dev, 1080p | $0.200 | $1.00 | $2.50 |
-| Gemini Omni 1.2 Flash — Runway Dev, 720p | $0.070 | $0.35 | $0.875 |
-| Gemini Omni 1.2 Flash — Runway Dev, 1080p | $0.100 | $0.50 | $1.25 |
+| Gemini Omni Flash 1.1 — Runway Dev, 720p | $0.100 | $0.50 | $1.25 |
 
 *Illustrative arithmetic only: provider cost divided by (1 − 0.60). It excludes every other variable cost, so the actual quote floor must be higher. A 10-second Seedance 2.5 clip at the $0.68/sec reference already costs $6.80 in provider charges alone; its 60%-margin floor is $17.00 before retries, rendering, storage, payment fees or support.
 
@@ -149,8 +148,9 @@ A current public list-price comparison published by Runway Dev on 12 December 20
 AI products carry meaningful inference and support COGS. Bessemer's 2026 AI pricing playbook describes hybrid base-subscription plus usage/outcome pricing as a practical early approach and notes that AI gross margins commonly differ from traditional 80–90% SaaS margins. Use this as directional context, not as a target or promise. Executive Visuals should optimize for positive contribution by job and customer before scaling volume.
 
 Sources checked 13 December 2026:
-- Runway Dev model/API list-price comparison (prices current 12 December 2026): https://dev.runwayml.com/learn/ai-video-api-pricing
-- Runway Dev live model price sheet (checked 13 December 2026; Gemini Omni 1.2 Flash 720p at $0.07/second and 1080p at $0.10/second): https://dev.runway.com/pricing
+- Runway Dev model/API list-price comparison (prices current 12 December 2026; includes Seedance 2.5, Kling 4.0, Wan 3.0 and Gemini Omni Flash 1.1): https://dev.runwayml.com/learn/ai-video-api-pricing
+- Runway Dev live model price sheet: https://dev.runway.com/pricing
+- Higgsfield live individual and Team pricing presentation (annual-billing prices; verify the monthly toggle before quoting): https://higgsfield.ai/ai-video
 - Runway official pricing and model credit rates: https://runway.com/pricing
 - Runway official credit guide: https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work
 - Bessemer 2026 AI pricing playbook: https://www.bvp.com/atlas/the-ai-pricing-and-monetization-playbook
