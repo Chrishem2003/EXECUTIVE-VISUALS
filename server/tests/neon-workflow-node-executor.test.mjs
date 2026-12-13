@@ -29,7 +29,7 @@ test("maps dependency values by source and target ports for merge nodes",async()
 test("blocks provider and media nodes before any remote side effect",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
  await assert.rejects(()=>execute({node:{id:"generate-1",kind:"video.generate",config:{model:"premium"}}}),
-  error=>error.code==="WORKFLOW_NODE_ADAPTER_NOT_READY"&&error.blocked===true);
+  error=>error.code==="WORKFLOW_VIDEO_ADAPTER_NOT_READY"&&error.blocked===true);
 });
 
 test("enforces lease checks around deterministic node evaluation",async()=>{
@@ -109,7 +109,7 @@ test("runs governed speech generation and persists only a settled private asset 
   async generateSoundEffect(){},async createDubbing(){}};
  let checks=0;
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;}});
+ const output=await execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello world",voiceId:"voice-1",estimate:{maximumUsd:0.02},settings:{stability:0.5}},outputs:[{id:"audio"}]},job,run,idempotencyKey:"workflow:run-1:speech-1",assertLease:async()=>{checks++;},persistCheckpoint:async()=>{}});
  assert.equal(calls.length,1);
  assert.equal(calls[0].ownerId,ownerId);
  assert.equal(calls[0].projectId,projectId);
@@ -136,7 +136,7 @@ test("rejects audio operations without an immutable cost estimate before invokin
 test("rejects an audio provider result without private asset and actual-cost settlement",async()=>{
  const audioAdapter={provider:"elevenlabs",async generateSpeech(){return {provider:"elevenlabs",assetId,settlement:{settled:false}};},async generateSoundEffect(){},async createDubbing(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run}),
+ await assert.rejects(()=>execute({node:{id:"speech-1",kind:"audio.speech.generate",config:{text:"Hello",voiceId:"voice-1",estimate:{maximumUsd:1}}},job,run,persistCheckpoint:async()=>{}}),
   error=>error.code==="WORKFLOW_AUDIO_RESULT_UNVERIFIED"&&error.blocked===true);
 });
 
@@ -144,7 +144,7 @@ test("dubbing nodes require a durably journaled provider task handle",async()=>{
  let calls=0;const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
   async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
- const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run});
+ const output=await execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async()=>{}});
  assert.deepEqual(output,{task:{providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR"},status:"queued",provider:"elevenlabs",providerProjectId:"provider-project",languageId:"provider-language",targetLanguage:"fr-FR",sourceAssetId:assetId});
  assert.equal(calls,1);
 });
