@@ -45,7 +45,7 @@ export function calculateCreditPriceFloor(input={}){
  let contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
  // Percentage fees are rounded upward to a minor unit. Recheck the exact
  // integer result so the published floor never misses the requested margin.
- while(contributionMinor*10000<minimumPriceMinor*common.targetMarginBps){
+ while(BigInt(contributionMinor)*10000n<BigInt(minimumPriceMinor)*BigInt(common.targetMarginBps)){
   minimumPriceMinor+=1;
   if(!Number.isSafeInteger(minimumPriceMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated price exceeds the safe currency range.");
   processingFeeMinor=feeFor(minimumPriceMinor,common);
@@ -73,7 +73,7 @@ export function calculateSubscriptionCreditCeiling(input={}){
  const targetContributionMinor=money(monthlyPriceMinor*common.targetMarginBps/10000);
  const processingFeeMinor=feeFor(monthlyPriceMinor,common);
  const availableForCreditsMinor=monthlyPriceMinor-processingFeeMinor-fixedServiceCostMinor-targetContributionMinor;
- const maximumIncludedCredits=availableForCreditsMinor<=0?0:Math.floor((availableForCreditsMinor+1e-9)/variableCostPerCreditMinor);
+ const maximumIncludedCredits=availableForCreditsMinor<=0?0:Math.floor(availableForCreditsMinor/variableCostPerCreditMinor);
  if(!Number.isSafeInteger(maximumIncludedCredits))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated subscription allowance exceeds the safe integer range.");
  const projectedVariableCostMinor=maximumIncludedCredits*variableCostPerCreditMinor;
  if(!Number.isFinite(projectedVariableCostMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated subscription cost exceeds the safe numeric range.");
