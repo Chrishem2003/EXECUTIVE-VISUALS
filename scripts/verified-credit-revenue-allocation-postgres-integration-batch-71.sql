@@ -98,12 +98,12 @@ begin
     v_pending_reservation,100,
     '{"provider":"runway","evidenceType":"provider_invoice","evidenceId":"batch71-pending-job-invoice"}'
   );
-  -- Move the second settled job into December to verify cumulative source rounding across reporting periods.
-  -- Pin the first settled job to November; the CI wall clock is later than the fixture month.
+  -- Keep the first job in November and move the second into December so the
+  -- report exercises cumulative source rounding across two explicit periods.
   update executive_visuals.billing_credit_reservations
-     set settled_at='2026-11-22T09:00:00Z' where id=v_paid_reservation;
+     set settled_at='2026-11-22T09:02:00Z' where id=v_paid_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
-     set created_at='2026-11-22T09:00:00Z' where reservation_id=v_paid_reservation;
+     set created_at='2026-11-22T09:02:00Z' where reservation_id=v_paid_reservation;
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-12-01T00:00:00Z' where id=v_pending_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
@@ -208,7 +208,7 @@ begin
     where value->>'job_id'='71717171-7171-4171-8171-717171717102';
   if v_row is null or (v_row->>'recognized_revenue_minor')::bigint<>960
      or v_row->>'revenue_currency'<>'USD' then
-    raise exception 'Approved subscription credit split was not allocated to historical consumed credits: %',v_row;
+    raise exception 'Approved subscription credit split was not allocated to historical consumed credits; report=% target_job=%',v_report,'71717171-7171-4171-8171-717171717102';
   end if;
   if (v_report->>'revenueAllocationAvailable')::boolean is distinct from true
      or (v_report->>'profitabilityAvailable')::boolean is distinct from false then
