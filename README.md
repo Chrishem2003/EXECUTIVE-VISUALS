@@ -16,7 +16,7 @@
 
 ## Current backlog and integration truth
 
-- **64 open pull requests: 64 drafts and none ready for review** at this checkpoint, including this documentation refresh.
+- **62 open pull requests: 62 drafts and none ready for review** at this checkpoint, including this documentation refresh.
 - The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
 - **PR #1636 — Batch 257 webhook acceptance hardening:** merged into the canonical staging branch after all three exact-head workflows passed. It adds failed-event reclaim, all terminal-state checks and unverified-event rejection to disposable PostgreSQL acceptance. The merge does not trigger a staging deploy; staging auto-deploy remains off.
 - **PR #1637 — AI video unit-cost and margin stress test:** new documentation-only commercial plan update with live model/API per-second price references and explicit 5-second contribution-margin examples. Draft; exact-head CI is running. It must not be merged to main while production commit auto-deploy remains enabled.
