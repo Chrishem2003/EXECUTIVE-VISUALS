@@ -36,3 +36,31 @@ test("duplicate live workflow with implicit main-branch and pull-request trigger
     { code: "ENOENT" }
   );
 });
+
+
+test("branchable storage recovery is manual-only, staging-scoped and requires a separate confirmation", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-storage-branch-isolation.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /confirm_disposable_staging_branch_isolation:/);
+  assert.match(workflow, /type: boolean/);
+  assert.match(workflow, /default: false/);
+  assert.match(workflow, /inputs\.confirm_disposable_staging_branch_isolation == true && github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /environment:\s*\n\s+name: staging/);
+  assert.match(workflow, /NEON_STORAGE_RECOVERY_CONFIRMATION: RUN_DISPOSABLE_STAGING_BRANCH_ISOLATION/);
+  assert.match(workflow, /NEON_API_KEY: \$\{\{ secrets\.NEON_API_KEY \}\}/);
+  assert.match(workflow, /run: npm run verify:neon-storage-branch-isolation/);
+  assert.doesNotMatch(workflow, /^\s{2}(?:push|pull_request):/m);
+  assert.doesNotMatch(workflow, /production/i);
+});
+
+test("branch recovery script never targets reset or restore operations and creates no compute endpoint", async () => {
+  const script = await readFile(new URL("../../scripts/verify-neon-storage-branch-isolation.mjs", import.meta.url), "utf8");
+  assert.match(script, /parent_id: target\.parentBranchId/);
+  assert.match(script, /branchCreateAttempted = true/);
+  assert.match(script, /branch\.parent_id !== target\.parentBranchId/);
+  assert.match(script, /branch\.default === true/);
+  assert.match(script, /Refusing to delete the disposable Neon branch because it has child branches/);
+  assert.match(script, /NEON_STORAGE_HTTP_404/);
+  assert.doesNotMatch(script, /\/restore|preserve_under_name|reset from parent/i);
+  assert.doesNotMatch(script, /endpoints\s*:/);
+});
