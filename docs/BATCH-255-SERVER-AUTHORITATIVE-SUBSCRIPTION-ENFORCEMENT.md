@@ -22,7 +22,9 @@ A missing capability returns 403. An ambiguous subscription returns 409. A subsc
 
 ## Explicitly not claimed complete
 
-This batch does not yet implement atomic concurrent-job, project-count, storage-quota, daily-spend or team-seat enforcement. Those require transactional enforcement at the relevant database/queue boundaries, not a browser check or a race-prone API preflight. Monthly grants, lifecycle transitions, sandbox checkout/webhook acceptance and customer-facing entitlement displays also remain separate acceptance items.
+This PR also includes account-wide team-seat enforcement through the additive migration `20261122123000_project_team_seat_entitlements.sql`: the owner consumes one seat, distinct collaborators across the account's projects count once, and a trigger locks the active subscription row before admitting a new account member. Its owner-scoped summary RPC and UI capacity state are covered by a disposable PostgreSQL integration. This is a separate entitlement boundary from generation provider/model permission.
+
+Atomic concurrent-job, project-count, storage-quota and daily-spend enforcement are not included. Those require transactional enforcement at their own database/queue boundaries, not a browser check or race-prone API preflight. Monthly grants, lifecycle transitions, sandbox checkout/webhook acceptance and customer-facing entitlement displays also remain separate acceptance items.
 
 ## Safety
 
