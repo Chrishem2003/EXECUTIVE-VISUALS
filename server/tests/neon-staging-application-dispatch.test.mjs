@@ -1,4 +1,3 @@
-import {assertSubscriptionEntitlement} from "../subscription-entitlements.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonStagingApplicationDispatch} from "../neon-staging-application-dispatch.mjs";
@@ -199,4 +198,11 @@ test("consumed approval replay remains idempotent without requiring a renewed su
  const f=fixture({status:"consumed",authorizeSubscription:async()=>{checks++;return {active:false};}});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,200);assert.equal(checks,0);
+});
+
+test("one trusted subscription snapshot is reused for every approved shot",async()=>{
+ let checks=0;
+ const f=fixture({authorizeSubscription:async()=>{checks++;return {active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5","model-router"]}};}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);assert.equal(checks,1);
 });
