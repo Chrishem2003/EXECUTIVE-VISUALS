@@ -40,6 +40,12 @@ begin
       'productCode',payment_row.metadata->>'product_code','customerEmail',payment_row.customer_email,
       'pendingConflict',false);
   end if;
+  select * into product_row from billing_products where product_code=p_product_code and active=true for share;
+  if not found then raise exception 'Credit pack is not active' using errcode='P0002'; end if;
+  if product_row.currency<>'UGX' or product_row.amount_minor<=0 or product_row.amount_minor>1000000000000
+     or product_row.credit_units<=0 or product_row.credit_units>1000000000 then
+    raise exception 'Credit pack pricing is not eligible for provider checkout' using errcode='23514';
+  end if;
   -- One unresolved credit-pack payment per owner: a new browser idempotency key
   -- must not create a second provider charge while an earlier top-up is pending.
   select * into pending_row from payment_transactions
@@ -55,12 +61,6 @@ begin
       'pendingConflict',pending_row.provider<>lower(p_provider)
         or pending_row.metadata->>'product_code'<>p_product_code
         or lower(coalesce(pending_row.customer_email,''))<>email_value);
-  end if;
-  select * into product_row from billing_products where product_code=p_product_code and active=true for share;
-  if not found then raise exception 'Credit pack is not active' using errcode='P0002'; end if;
-  if product_row.currency<>'UGX' or product_row.amount_minor<=0 or product_row.amount_minor>1000000000000
-     or product_row.credit_units<=0 or product_row.credit_units>1000000000 then
-    raise exception 'Credit pack pricing is not eligible for provider checkout' using errcode='23514';
   end if;
   insert into payment_transactions(owner_id,provider,tx_ref,amount_minor,currency,status,payment_method,
     customer_email,description,metadata)
