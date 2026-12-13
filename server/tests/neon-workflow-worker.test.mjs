@@ -226,7 +226,7 @@ test("blocks a provider node durably instead of falling back to SQLite or callin
  const result=await f.worker.runCycle();
  assert.equal(result.status,"blocked");
  assert.equal(f.rows[0].status,"blocked");
- assert.equal(f.rows[0].error.code,"WORKFLOW_NODE_ADAPTER_NOT_READY");
+ assert.equal(f.rows[0].error.code,"WORKFLOW_VIDEO_ADAPTER_NOT_READY");
 });
 
 test("executes a tenant-scoped private reference through the worker and checkpoints only its internal asset ID",async()=>{
@@ -328,7 +328,7 @@ test("persists provider submission checkpoints under the active worker lease",as
   return {nodeId:node.id,providerTaskId:"task-123",settled:true};
  }});
  const result=await f.worker.runCycle();
- assert.equal(result.status,"completed");
+ assert.equal(result.status,"completed",JSON.stringify(result));
  assert.equal(checkpointSeen,true);
  const checkpoint=f.calls.nodeStates.find(input=>input.status==="running"&&input.output?.submissionState==="submitting");
  assert.equal(checkpoint.expectedStatus,"running");
