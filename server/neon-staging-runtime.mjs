@@ -17,6 +17,7 @@ import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provide
 import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
 import { createNeonWorkflowProviderOperationRepository } from "./neon-workflow-provider-operation-repository.mjs";
 import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
+import { createNeonWorkflowElevenLabsWebhookRuntime } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
@@ -257,10 +258,24 @@ export async function createNeonStagingRuntime({
     const workflowWorkerProcess = workflowWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
       : null;
+    const elevenLabsWebhookEnabled = env.ELEVENLABS_DUBBING_WEBHOOK_ENABLED === "true" &&
+      typeof env.ELEVENLABS_DUBBING_WEBHOOK_SECRET === "string" && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET.length >= 32;
+    const elevenLabsWebhookRuntime = elevenLabsWebhookEnabled && resolvedWorkflowNodeExecutor?.audioAdapter?.provider === "elevenlabs"
+      ? createNeonWorkflowElevenLabsWebhookRuntime({
+          pool, workerId: (String(workerId || "neon-worker").slice(0, 110) + "-elevenlabs-webhook"),
+          audioAdapter: resolvedWorkflowNodeExecutor.audioAdapter
+        })
+      : null;
+    const elevenLabsWebhookWorkerProcess = elevenLabsWebhookRuntime
+      ? createCloudVideoWorkerProcess({
+          idlePollMs: 1000, activePollMs: 250, recoveryIntervalMs: 30000, recoveryLimit: 50,
+          worker: elevenLabsWebhookRuntime.worker
+        })
+      : null;
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, workflowProviderOperationStatus, workflowDubbingStatus, transformationStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, workflowProviderOperationStatus, workflowDubbingStatus, elevenLabsWebhookStatus, transformationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -271,6 +286,7 @@ export async function createNeonStagingRuntime({
         workflowAssets.checkReadiness(),
         workflowProviderOperationRepository.checkReadiness(),
         workflowDubbingRepository.checkReadiness(),
+        elevenLabsWebhookRuntime ? elevenLabsWebhookRuntime.checkReadiness() : Promise.resolve(null),
         videoTransformationComposition.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
@@ -296,6 +312,7 @@ export async function createNeonStagingRuntime({
         privateStorageReady: storageStatus?.ready === true,
         workspaceContextReady: typeof workflowWorkspaceContext === "function",
           providerOperationJournalReady: workflowProviderOperationStatus.ready === true,
+          dubbingWebhookReady: elevenLabsWebhookStatus?.ready === true,
           dubbingLifecycleRepositoryReady: workflowDubbingStatus.ready === true,
         videoExecutionReady: resolvedWorkflowNodeExecutor?.composition?.video === true,
         imageExecutionReady: resolvedWorkflowNodeExecutor?.composition?.image === true,
@@ -385,6 +402,8 @@ export async function createNeonStagingRuntime({
       workflowAssets,
       workflowProviderOperationRepository,
       workflowDubbingRepository,
+      elevenLabsWebhookRuntime,
+      elevenLabsWebhookWorkerProcess,
       workflowAssetUploads,
       workflowAssetCleanupWorker,
       videoTransformations: videoTransformationComposition.plans,
@@ -442,9 +461,12 @@ export async function createNeonStagingRuntime({
         if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true || readiness.workflowExecution?.assetRegistryReady !== true || readiness.workflowExecution?.dispatchReady !== true) {
           throw new Error("Neon workflow worker cannot start until durable tables, quote admission, provider settlement and the dispatch gate are ready.");
         }
-        return workflowWorkerProcess.start();
+        const started = await workflowWorkerProcess.start();
+        if (elevenLabsWebhookWorkerProcess) await elevenLabsWebhookWorkerProcess.start();
+        return Object.freeze({ workflow: started, elevenLabsDubbingWebhook: elevenLabsWebhookWorkerProcess ? elevenLabsWebhookWorkerProcess.status() : { configured: false } });
       },
       async stopWorkflowWorker() {
+        if (elevenLabsWebhookWorkerProcess) await elevenLabsWebhookWorkerProcess.stop();
         if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowWorkerProcess.stop();
       },
@@ -454,6 +476,8 @@ export async function createNeonStagingRuntime({
         if (workerProcess) await workerProcess.stop();
         await videoTransformationComposition.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
+        if (elevenLabsWebhookWorkerProcess) await elevenLabsWebhookWorkerProcess.stop();
+        if (elevenLabsWebhookRuntime) await elevenLabsWebhookRuntime.close();
         if (workflowAssetCleanupWorkerProcess) await workflowAssetCleanupWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
