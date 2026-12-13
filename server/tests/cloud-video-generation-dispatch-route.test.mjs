@@ -47,3 +47,9 @@ test("Neon staging job status is authenticated, owner-scoped, rate-limited and r
  assert.ok(route.includes('message:typeof error.message==="string"?error.message.slice(0,300)'));
  assert.doesNotMatch(route,/leaseToken|lease_token|providerTaskId|rawInput|job\.input/);
 });
+
+test("Neon and legacy cloud generation cannot bypass active subscription enforcement",()=>{
+ assert.ok(source.includes("const cloudVideoSubscriptionEntitlementsRequired=cloudVideoGenerationDispatchEnabled"));
+ assert.ok(source.includes("const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED===\"true\""));
+ assert.ok(source.includes("authorizeSubscription:neonStagingSubscriptionEntitlementReader"));
+});
