@@ -77,8 +77,13 @@ export function createNeonStagingWorkflowNodeExecutor({
    imageAdapter=createNeonWorkflowImageNodeAdapter({adapters:imageProviders,assets:workflowAssets,storage,authorizeJob});
   }
  }
- return createNeonWorkflowNodeExecutor({
+ const execute=createNeonWorkflowNodeExecutor({
   assets:workflowAssets,storage,workspaceContext,videoAdapter,imageAdapter,
   audioAdapter:null,translationAdapter:null
  });
+ Object.defineProperty(execute,"composition",{value:Object.freeze({
+  video:videoAdapter!==null,image:imageAdapter!==null,audio:false,translation:false,
+  workspace:typeof workspaceContext==="function",privateImageReferences:imageAdapter!==null
+ })});
+ return execute;
 }
