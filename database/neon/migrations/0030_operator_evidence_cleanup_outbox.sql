@@ -163,7 +163,7 @@ begin
    from expired where q.id=expired.id returning q.id,q.attempts,q.state
  )
  insert into executive_visuals.video_transformation_operator_evidence_cleanup_events(cleanup_id,attempt,event_type,error_code)
- select changed.id,changed.attempt,'lease_recovered','CLEANUP_LEASE_EXPIRED' from changed;
+ select changed.id,changed.attempts,'lease_recovered','CLEANUP_LEASE_EXPIRED' from changed;
  get diagnostics recovered=row_count;
  return recovered;
 end;

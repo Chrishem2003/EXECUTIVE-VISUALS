@@ -59,3 +59,10 @@ test("anchors the cleanup object-key regex and closes its SQL literal",()=>{
  assert.match(migration,/p_object_path !~ \('\^'\|\|p_actor_id::text\|\|'.*\|json\)\$'\)/);
  assert.doesNotMatch(migration,/\|json\)\s*or p_reason/);
 });
+
+test("records the real attempts column when journaling expired lease recovery",()=>{
+ const recovery=migration.slice(migration.indexOf("create or replace function executive_visuals.recover_video_transform_operator_evidence_cleanup_v1"));
+ assert.match(recovery,/returning q\.id,q\.attempts,q\.state/);
+ assert.match(recovery,/select changed\.id,changed\.attempts,'lease_recovered'/);
+ assert.doesNotMatch(recovery,/changed\.attempt\b/);
+});
