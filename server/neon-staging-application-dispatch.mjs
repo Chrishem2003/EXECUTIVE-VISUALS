@@ -200,7 +200,7 @@ export function createNeonStagingApplicationDispatch({
       return {status:503,body:{error:{code:"VIDEO_WORKFLOW_DISPATCH_UNAVAILABLE",message:"The Neon workflow-node adapter is not configured."},providerRequestsSubmitted:false}};
     }
     if(input.quoteState!=="consumed"){
-      const denied=await checkVideoEntitlements({ownerId,projectId,provider:input.provider,model:input.model});
+      const denied=await checkVideoEntitlements({ownerId,projectId,provider:input.routedProvider||input.provider,model:input.routedModel||input.model});
       if(denied)return denied;
     }
     let queueState="not-queued";
