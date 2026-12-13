@@ -540,6 +540,14 @@ export function createProviderSubscriptionBilling({
             checkoutUrl:String(existing.metadata.provider_checkout_url),idempotentReplay:true
           }});
         }
+        // The reservation RPC serializes idempotency per owner. If this is a replay
+        // but the first request has not persisted its Pesapal checkout, another
+        // provider order may already be in flight. Never create a second order for
+        // the same merchant reference; require reconciliation of the first attempt.
+        if(reserved.idempotentReplay===true){
+          return jsonResponse(409,{error:{code:"CREDIT_PACK_CHECKOUT_IN_PROGRESS",
+            message:"An earlier request reserved this idempotency key but has not confirmed a hosted checkout. To avoid duplicate Pesapal orders, wait for the original request or reconcile its provider status before retrying."}});
+        }
         const checkout=await providers.pesapal.createCheckout({
           reference:String(reserved.txRef),description:"Executive Visuals prepaid credit pack "+productCode,
           amount:Number(reserved.amountMinor),currency:String(reserved.currency||"UGX"),
