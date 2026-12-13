@@ -53,7 +53,7 @@ test("approved in-process worker reuses the dedicated worker readiness contract"
 
 test("worker cannot start from production or main",async()=>{
   await assert.rejects(()=>startNeonStagingInProcessWorker({
-    env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",NODE_ENV:"production"},
+    env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",RENDER_GIT_BRANCH:"main"},
     startWorker:async()=>({workerId:"x",close:async()=>{}})
   }),/restricted to the isolated staging service/);
   await assert.rejects(()=>startNeonStagingInProcessWorker({
