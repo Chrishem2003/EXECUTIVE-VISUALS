@@ -226,7 +226,7 @@ test("verified provider prices convert to credits using configured value and mar
   const price=saveBillingModelPrice(db,{
     provider:"runway",model:"seedance2_5",capability:"video.generate",
     unit:"second",priceMicros:300000,currency:"USD",
-    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:"2026-11-07T00:00:00.000Z"
+    sourceUrl:"https://dev.runway.com/pricing",verifiedAt:new Date(Date.now()-1000).toISOString()
   });
   assert.equal(price.active,true);
   const estimate=resolveBillingCreditCost(db,{
@@ -244,8 +244,8 @@ test("verified provider prices convert to credits using configured value and mar
 test("unverified, missing or non-USD model prices never override conservative fallback credits",()=>{
   const db=setup();
   saveBillingModelPrice(db,{
-    provider:"runway",model:"unverified",capability:"video.generate",
-    unit:"second",priceMicros:1,currency:"USD",sourceUrl:"https://example.com/pricing"
+     provider:"runway",model:"unverified",capability:"video.generate",unit:"second",priceMicros:12000,currency:"USD",
+     sourceUrl:"https://example.com/pricing"
   });
   const estimate=resolveBillingCreditCost(db,{
     provider:"runway",model:"unverified",capability:"video.generate",
@@ -267,7 +267,7 @@ test("dynamic billing estimates reject overflow rather than silently underchargi
   saveBillingModelPrice(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
     unit:"second",priceMicros:Number.MAX_SAFE_INTEGER,currency:"USD",
-    sourceUrl:"https://example.com/pricing",verifiedAt:"2026-11-07T00:00:00.000Z"
+    sourceUrl:"https://example.com/pricing",verifiedAt:new Date(Date.now()-1000).toISOString()
   });
   assert.throws(()=>resolveBillingCreditCost(db,{
     provider:"runway",model:"overflow",capability:"video.generate",
