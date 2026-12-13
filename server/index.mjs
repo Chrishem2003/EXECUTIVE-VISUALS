@@ -34,6 +34,7 @@ import { preflightVideoProduction } from "./video-shot-preflight.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
+import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
 import { buildTransformationReadinessEvidence } from "./transformation-readiness.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { resolveCloudMediaMaxUploadBytes } from "./cloud-upload-limits.mjs";
@@ -280,6 +281,19 @@ let neonWorkflowNodeDispatch=null;
 let neonWorkflowJobLookup=null;
 let neonWorkflowJobCancel=null;
 const cloudTimelineApiEnabled = process.env.CLOUD_TIMELINE_API_ENABLED === "true";
+const customerCreditPolicyEnv={
+ NEON_CUSTOMER_CREDITS_PER_USD:process.env.NEON_CUSTOMER_CREDITS_PER_USD,
+ NEON_CUSTOMER_TARGET_MARGIN_BPS:process.env.NEON_CUSTOMER_TARGET_MARGIN_BPS,
+ NEON_CUSTOMER_PAYMENT_FEE_BPS:process.env.NEON_CUSTOMER_PAYMENT_FEE_BPS,
+ NEON_CUSTOMER_SUPPORT_RESERVE_BPS:process.env.NEON_CUSTOMER_SUPPORT_RESERVE_BPS,
+ NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS:process.env.NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS
+};
+const customerCreditPricingConfigured=Boolean(customerCreditPolicyEnv.NEON_CUSTOMER_CREDITS_PER_USD&&customerCreditPolicyEnv.NEON_CUSTOMER_TARGET_MARGIN_BPS);
+const quoteCustomerCredits=customerCreditPricingConfigured?createCustomerCreditQuotePolicy({env:customerCreditPolicyEnv}):null;
+const projectCreditPoolApiEnabled=process.env.PROJECT_CREDIT_POOL_API_ENABLED==="true";
+if(projectCreditPoolApiEnabled&&(!cloudTimelineApiEnabled||AUTH_MODE!=="supabase")){
+ throw new Error("Project credit pool API requires the verified cloud timeline API and Supabase authentication.");
+}
 const cloudMediaJobsApiEnabled = process.env.CLOUD_MEDIA_JOBS_API_ENABLED === "true";
 if (cloudTimelineApiEnabled && AUTH_MODE !== "supabase") throw new Error("Cloud timeline API requires verified Supabase authentication.");
 if (cloudMediaJobsApiEnabled && (!cloudTimelineApiEnabled || AUTH_MODE !== "supabase")) throw new Error("Cloud media job submission requires the verified cloud timeline API and Supabase authentication.");
@@ -290,7 +304,8 @@ const cloudTimelineApi = cloudTimelineApiEnabled ? createCloudTimelineApi({
  workflowNodeDispatchEnabled:()=>typeof neonWorkflowNodeDispatch==="function",
  workflowJobLookup:input=>neonWorkflowJobLookup?neonWorkflowJobLookup(input):null,
  workflowJobCancel:input=>neonWorkflowJobCancel?neonWorkflowJobCancel(input):null,
- transformationReadiness:async()=>buildTransformationReadinessEvidence({cloudTimelineReadiness})
+ transformationReadiness:async()=>buildTransformationReadinessEvidence({cloudTimelineReadiness}),
+ quoteCustomerCredits
 }) : null;
 const cloudTimelineReadiness = cloudTimelineApi ? await cloudTimelineApi.checkReadiness() : { ready:false, storage:"disabled" };
 const cloudMediaReadinessBlockers=[];
