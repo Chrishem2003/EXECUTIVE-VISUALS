@@ -58,9 +58,9 @@ test("worker cannot start from production or main",async()=>{
     startWorker:async()=>({workerId:"x",close:async()=>{}})
   }),/restricted to the canonical staging Render branch/);
   await assert.rejects(()=>startNeonStagingInProcessWorker({
-    env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",RENDER_GIT_BRANCH:"main"},
+    env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",RENDER_GIT_BRANCH:"feat/agency-business-intelligence-release-batch-2026-12-05",NODE_ENV:"production"},
     startWorker:async()=>({workerId:"x",close:async()=>{}})
-  }),/restricted to the isolated staging service/);
+  }),/restricted to the isolated staging service and cannot run in production/);
 });
 
 test("explicit release approval requires the exact staging database identity",async()=>{
