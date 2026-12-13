@@ -37,8 +37,8 @@ test("remains inert unless the explicit application dispatch gate is enabled",as
 test("requires isolated branch, existing Supabase identity boundary and an explicit credit policy",async()=>{
   await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_STAGING_BRANCH_NAME:"main"}}),/explicitly enabled/);
   await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,AUTH_MODE:"local"}}),/Supabase authentication/);
-  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:""},db:{prepare(){}},canWriteProject:()=>true}),/positive integer/);
-  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:"1.5"},db:{prepare(){}},canWriteProject:()=>true}),/positive integer/);
+  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:""},db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true})}),/positive integer/);
+  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:"1.5"},db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true})}),/positive integer/);
 });
 test("requires a trusted subscription verifier when application dispatch is enabled",async()=>{
   await assert.rejects(createNeonStagingApprovalDispatch({env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,createRuntime:readyRuntime().factory}),/trusted server-side subscription verification/);
@@ -64,7 +64,7 @@ test("fails closed and closes the pool if Neon schema readiness is incomplete",a
 test("rejects a runtime whose branch identity does not match staging",async()=>{
   const runtime=readyRuntime();
   await assert.rejects(createNeonStagingApprovalDispatch({
-    env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,
+    env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true}),
     createRuntime:async()=>({...await runtime.factory({}),branch:"main"})
   }),/identity/);
   assert.equal(runtime.state.closed,true);
@@ -94,6 +94,6 @@ test("forwards isolated worker, authorization and storage dependencies without a
 });
 test("rejects malformed runtime options before opening Neon connections",async()=>{
   await assert.rejects(createNeonStagingApprovalDispatch({
-    env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,runtimeOptions:null
+    env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true}),runtimeOptions:null
   }),/runtime options/);
 });
