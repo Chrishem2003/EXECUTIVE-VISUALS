@@ -61,7 +61,7 @@ test("fails closed for legacy, stale, future, unsupported and missing rate-card 
   {code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
  assert.throws(()=>estimateProviderVideoCost({rateCard:card({effectiveTo:"2026-11-21T00:00:00Z"}),request:request(),now:"2026-11-22T00:00:00Z"}),
   {code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
- assert.throws(()=>estimateProviderVideoCost({rateCard:card({effectiveFrom:"2026-12-01T00:00:00Z"}),request:request()}),
+ assert.throws(()=>estimateProviderVideoCost({rateCard:card({effectiveFrom:"2026-12-01T00:00:00Z"}),request:request(),now:"2026-11-22T00:00:00Z"}),
   {code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
  assert.throws(()=>estimateProviderVideoCost({rateCard:card({pricingDimensions:{unsupportedFee:2}}),request:request()}),
   {code:"PROVIDER_VIDEO_RATE_CARD_INVALID"});
@@ -104,4 +104,13 @@ test("applies input-image pricing and rounds fractional seconds upward in minor 
  assert.equal(result.costLines.find(x=>x.driver==="output_video_seconds").amountMinor,4);
  assert.equal(result.costLines.find(x=>x.driver==="input_images").amountMinor,22);
  assert.equal(result.estimatedProviderCostMinor,26);
+});
+
+
+test("rejects malformed or empty rate-card expiry values instead of treating them as non-expiring",()=>{
+ for(const effectiveTo of ["not-a-date","", "   ", 123]){
+  assert.throws(()=>estimateProviderVideoCost({
+   rateCard:card({effectiveTo}),request:request(),now:"2026-11-22T00:00:00Z"
+  }),{code:"PROVIDER_VIDEO_RATE_CARD_UNVERIFIED"});
+ }
 });
