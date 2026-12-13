@@ -5,6 +5,22 @@ on:
       - feat/neon-postgres-worker-20261119
     paths:
       - "database/neon/migrations/**"
+      - "server/neon-workflow-*.mjs"
+      - "server/knowledge-search.mjs"
+      - "server/tests/knowledge-search.test.mjs"
+      - "server/index.mjs"
+      - "src/platform/workflow-workspace.ts"
+      - "src/core/workflow.ts"
+      - "server/heygen-*.mjs"
+      - "server/google-cloud-workload-identity.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/knowledge-search.mjs"
+      - "server/tests/knowledge-search.test.mjs"
+      - "server/tests/heygen-*.test.mjs"
+      - "server/tests/google-cloud-workload-identity.test.mjs"
+      - "server/tests/workflow-*-ui-contract.test.mjs"
+      - "src/core/workflow-capability-contract*"
+      - "scripts/neon-workflow-*-postgres-integration.sql"
       - "server/neon-postgres-video-financials.mjs"
       - "server/neon-postgres-video-enqueue.mjs"
       - "server/neon-postgres-video-approvals.mjs"
@@ -19,6 +35,19 @@ on:
       - "server/neon-cloud-video-worker.mjs"
       - "server/neon-staging-runtime.mjs"
       - "server/neon-staging-worker-process.mjs"
+      - "server/neon-staging-workflow-composition.mjs"
+      - "server/tests/neon-staging-workflow-composition.test.mjs"
+      - "server/neon-workflow-*.mjs"
+      - "server/heygen-*.mjs"
+      - "server/google-cloud-workload-identity.mjs"
+      - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/heygen-*.test.mjs"
+      - "server/tests/google-cloud-workload-identity.test.mjs"
+      - "server/tests/workflow-*-ui-contract.test.mjs"
+      - "server/index.mjs"
+      - "src/platform/workflow-workspace.ts"
+      - "src/core/workflow.ts"
+      - "src/core/workflow-capability-contract*"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-luma-provider-file-repository.mjs"
       - "server/tests/neon-luma-provider-file-repository.test.mjs"
@@ -48,6 +77,8 @@ on:
       - "server/neon-staging-runtime.mjs"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-worker-process.mjs"
+      - "server/neon-staging-workflow-composition.mjs"
+      - "server/tests/neon-staging-workflow-composition.test.mjs"
       - "server/tests/neon-staging-provider-adapters.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
       - "server/tests/neon-postgres-queue.test.mjs"
@@ -83,6 +114,8 @@ on:
       - "server/neon-cloud-video-worker.mjs"
       - "server/neon-staging-runtime.mjs"
       - "server/neon-staging-worker-process.mjs"
+      - "server/neon-staging-workflow-composition.mjs"
+      - "server/tests/neon-staging-workflow-composition.test.mjs"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-application-runtime.mjs"
       - "server/runway-model-router-video-adapter.mjs"
@@ -108,6 +141,8 @@ on:
       - "server/neon-staging-runtime.mjs"
       - "server/neon-staging-provider-adapters.mjs"
       - "server/neon-staging-worker-process.mjs"
+      - "server/neon-staging-workflow-composition.mjs"
+      - "server/tests/neon-staging-workflow-composition.test.mjs"
       - "server/tests/neon-staging-provider-adapters.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
       - "server/tests/neon-postgres-queue.test.mjs"
@@ -198,3 +233,11 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-rpcs-postgres.sql
       - name: Verify isolated Neon Luma provider-file ledger and worker-only RLS
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-luma-provider-files-postgres.sql
+      - name: Verify durable ElevenLabs dubbing lifecycle and tenant isolation
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-dubbing-postgres-integration.sql
+      - name: Verify provider-operation idempotency, immutable pricing and worker-only journal access
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-provider-operation-postgres-integration.sql
+      - name: Verify workflow runtime RLS and default-deny privileges
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/neon-workflow-rls-postgres-integration.sql
+      - name: Run governed workflow provider, audio, translation, image and video adapter tests
+        run: node --test server/tests/neon-workflow-provider-operation-repository.test.mjs server/tests/neon-workflow-asset-flac-migration.test.mjs server/tests/neon-workflow-provider-operation-migration.test.mjs server/tests/neon-workflow-dubbing-repository.test.mjs server/tests/neon-workflow-dubbing-migration.test.mjs server/tests/neon-workflow-dubbing-settlement-migration.test.mjs server/tests/neon-workflow-dubbing-financial-evidence-migration.test.mjs server/tests/neon-workflow-deferred-polling-migration.test.mjs server/tests/neon-workflow-heygen-translation-migration.test.mjs server/tests/neon-workflow-heygen-translation-repository.test.mjs server/tests/neon-workflow-heygen-translation-lifecycle.test.mjs server/tests/neon-workflow-heygen-translation-worker.test.mjs server/tests/neon-workflow-elevenlabs-audio-adapter.test.mjs server/tests/neon-workflow-elevenlabs-audio-quote.test.mjs server/tests/neon-workflow-elevenlabs-dubbing-lifecycle.test.mjs server/tests/neon-workflow-elevenlabs-dubbing-webhooks.test.mjs server/tests/neon-workflow-elevenlabs-runtime-options.test.mjs server/tests/neon-workflow-image-node-adapter.test.mjs server/tests/neon-workflow-image-provider-adapters.test.mjs server/tests/neon-workflow-video-node-adapter.test.mjs server/tests/neon-google-veo-workflow-adapter.test.mjs server/tests/neon-veo-reference-image-resolver.test.mjs server/tests/neon-workflow-asset-upload-http.test.mjs server/tests/neon-workflow-capability-manifest.test.mjs server/tests/neon-workflow-node-executor.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/neon-staging-workflow-composition.test.mjs server/tests/knowledge-search.test.mjs server/tests/heygen-avatar-consent-resolver.test.mjs server/tests/heygen-video-translation-gateway.test.mjs server/tests/heygen-video-translation-workflow-adapter.test.mjs server/tests/google-cloud-workload-identity.test.mjs server/tests/workflow-capability-contract.test.mjs server/tests/workflow-elevenlabs-audio-ui-contract.test.mjs server/tests/workflow-heygen-translation-ui-contract.test.mjs server/tests/workflow-veo-reference-image-ui-contract.test.mjs

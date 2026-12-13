@@ -18,7 +18,7 @@ export function createGoogleVeoCloudVideoAdapter({
  model=process.env.GOOGLE_VEO_MODEL||"veo-3.1-generate-001",
  outputStorageUri=process.env.GOOGLE_VEO_OUTPUT_GCS_URI,
  enabled=process.env.GOOGLE_VEO_VIDEO_ENABLED==="true",allowRemote=process.env.GOOGLE_VEO_VIDEO_ALLOW_REMOTE==="true",
- getAccessToken,resolveGcsOutputUrl,resolveActualCost,ingestOutputs,fetchImpl=globalThis.fetch,
+ getAccessToken,resolveGcsOutputUrl,resolveActualCost,ingestOutputs,resolveReferenceImageDataUrl=null,fetchImpl=globalThis.fetch,
  outputHosts=String(process.env.GOOGLE_VEO_OUTPUT_HOSTS||"storage.googleapis.com").split(",").map(x=>x.trim()).filter(Boolean),
  timeoutMs=30000
 }={}){
@@ -40,12 +40,29 @@ export function createGoogleVeoCloudVideoAdapter({
  };
  return Object.freeze({
   provider:"google-veo",model,minimumPollIntervalMs:10000,
-  async prepareInput(input){
+  async prepareInput(input,{job}={}){
    if(input?.provider!=="google-veo"||input?.model!==model||!input.providerInput||typeof input.providerInput!=="object"||Array.isArray(input.providerInput))throw fail("Veo requires a server-validated providerInput object.","VIDEO_JOB_INPUT_MISMATCH");
    const p=input.providerInput,duration=Number(p.durationSeconds),resolution=p.resolution||"720p";
    if(![4,6,8].includes(duration)||!["720p","1080p"].includes(resolution)||!["16:9","9:16"].includes(p.aspectRatio||"16:9"))throw fail("Veo duration, resolution or aspect ratio is unsupported.","VIDEO_JOB_INPUT_INVALID");
    if(typeof p.prompt!=="string"||!p.prompt.trim()||p.prompt.length>1000)throw fail("Veo prompt is invalid.","VIDEO_JOB_INPUT_INVALID");
-   return Object.freeze({provider:"google-veo",model,providerInput:p,requestHash:input.requestHash});
+   const referenceIds=Array.isArray(p.referenceImageAssetIds)?p.referenceImageAssetIds:[];
+   if(referenceIds.length>3||referenceIds.some(id=>typeof id!=="string"||!id.trim()||id.length>120)||new Set(referenceIds).size!==referenceIds.length)
+    throw fail("Veo accepts at most three unique project-scoped reference image assets.","VIDEO_REFERENCE_IMAGE_INVALID");
+   const referenceImages=[];
+   if(referenceIds.length){
+    if(typeof resolveReferenceImageDataUrl!=="function")throw fail("Veo private reference-image resolver is not registered.","VIDEO_REFERENCE_IMAGE_RESOLVER_REQUIRED");
+    if(typeof job?.owner_id!=="string"||typeof job?.project_id!=="string")throw fail("Veo reference images require the immutable job owner and project scope.","VIDEO_REFERENCE_IMAGE_SCOPE_REQUIRED");
+    for(const assetId of referenceIds){
+     const dataUrl=await resolveReferenceImageDataUrl({assetId,ownerId:job.owner_id,projectId:job.project_id});
+     const match=typeof dataUrl==="string"?dataUrl.match(/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/):null;
+     if(!match)throw fail("Veo reference resolver returned an unsupported private image data URL.","VIDEO_REFERENCE_IMAGE_INVALID");
+     const bytes=Buffer.from(match[2],"base64");
+     if(!bytes.length||bytes.length>20*1024*1024||bytes.toString("base64").replace(/=+$/,"")!==match[2].replace(/=+$/,""))
+      throw fail("Veo reference image exceeds the bounded private image limit or has invalid base64.","VIDEO_REFERENCE_IMAGE_INVALID");
+     referenceImages.push({image:{bytesBase64Encoded:match[2],mimeType:match[1]},referenceType:"asset"});
+    }
+   }
+   return Object.freeze({provider:"google-veo",model,providerInput:p,requestHash:input.requestHash,referenceImages:Object.freeze(referenceImages)});
   },
   async preflight(input,{job}={}){
    const quote=await resolveActualCost({mode:"estimate",provider:"google-veo",model,input,maxProviderCostUsd:Number(job?.estimated_cost?.amount)});
@@ -58,7 +75,7 @@ export function createGoogleVeoCloudVideoAdapter({
    const parameters={aspectRatio:p.aspectRatio||"16:9",durationSeconds:p.durationSeconds,resolution:p.resolution||"720p",generateAudio:p.generateAudio!==false,sampleCount:1,storageUri:outputStorageUri};
    if(p.negativePrompt)parameters.negativePrompt=String(p.negativePrompt).slice(0,1000);
    if(Number.isInteger(p.seed)&&p.seed>=0)parameters.seed=p.seed;
-   const instances=[{prompt:p.prompt}];
+   const instance={prompt:p.prompt};if(Array.isArray(prepared.referenceImages)&&prepared.referenceImages.length)instance.referenceImages=prepared.referenceImages;const instances=[instance];
    const operation=await request(root+":predictLongRunning",{method:"POST",body:{instances,parameters},signal});
    const name=operation.name;
    if(typeof name!=="string"||!name.startsWith("projects/"+projectId+"/locations/"+location+"/"))throw fail("Google Veo returned an invalid operation resource name.","VIDEO_PROVIDER_TASK_INVALID");

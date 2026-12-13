@@ -15,12 +15,15 @@ import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financi
 import { createNeonWorkflowProductionPolicyQuoteGuard } from "./neon-workflow-production-policy-guard.mjs";
 import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
 import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
+import { createNeonWorkflowProviderOperationRepository } from "./neon-workflow-provider-operation-repository.mjs";
+import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
+import { createNeonWorkflowElevenLabsWebhookRuntime } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
 import { validateNeonWorkflowAssetAcceptanceReceipt } from "./neon-workflow-asset-acceptance-receipt.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
-import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
+import { createNeonWorkflowNodeExecutor, getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { createNeonVideoTransformationComposition } from "./neon-video-transformation-composition.mjs";
 
 /**
@@ -57,6 +60,7 @@ export async function createNeonStagingRuntime({
   workflowAuthorizeProjectRead = null,
   workflowAuthorizeProjectApproval = null,
   workflowAudit = null,
+  workflowWorkspaceContext = null,
   workflowSettlementResolver = null,
   workflowProviderEvidenceResolver = null,
   workflowAssetUploadUrlTtlSeconds = 300,
@@ -96,6 +100,7 @@ export async function createNeonStagingRuntime({
   if (workflowAuthorizeProjectRead !== null && typeof workflowAuthorizeProjectRead !== "function") throw new Error("Workflow project read authorization must be a function.");
   if (workflowAuthorizeProjectApproval !== null && typeof workflowAuthorizeProjectApproval !== "function") throw new Error("Workflow project approval authorization must be a function.");
   if (workflowAudit !== null && typeof workflowAudit !== "function") throw new Error("Workflow audit service must be a function.");
+  if (workflowWorkspaceContext !== null && typeof workflowWorkspaceContext !== "function") throw new Error("Supabase workspace context must be a function.");
   if (workflowSettlementResolver !== null && typeof workflowSettlementResolver !== "function") throw new Error("Workflow settlement resolver must be a function.");
   if (workflowProviderEvidenceResolver !== null && typeof workflowProviderEvidenceResolver !== "function") throw new Error("Workflow provider-evidence resolver must be a function.");
   if (workflowSettlementResolver !== null && workflowProviderEvidenceResolver !== null) throw new Error("Configure either a complete workflow settlement resolver or the verified provider-evidence resolver, not both.");
@@ -127,6 +132,8 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowProviderOperationRepository = createNeonWorkflowProviderOperationRepository({ pool });
+    const workflowDubbingRepository = createNeonWorkflowDubbingRepository({ pool });
     const videoTransformationComposition = await createNeonVideoTransformationComposition({
       env: transformationProvider ? env : { ...env, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "false" },
       pool, storage, queue, workflowAssets, financials, quoteCustomerCredits,
@@ -229,13 +236,13 @@ export async function createNeonStagingRuntime({
       : null;
     let resolvedWorkflowNodeExecutor = workflowNodeExecutor;
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor !== "function") {
-      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage });
+      resolvedWorkflowNodeExecutor = createNeonWorkflowNodeExecutor({ assets: workflowAssets, storage, workspaceContext: workflowWorkspaceContext });
     }
     if (workflowWorkerRequested && typeof resolvedWorkflowNodeExecutor !== "function" && typeof createWorkflowNodeExecutor === "function") {
       resolvedWorkflowNodeExecutor = await createWorkflowNodeExecutor({
         env, queue, repository: workflowExecutions, storage, workerAdapters, workerId, quoteCustomerCredits,
         authorizeJob: workerAuthorizeJob, submissions, financials, customerCredits: financials,
-        videoApprovals, batch178Repositories, workflowAssets, workflowQuoteService:resolvedWorkflowQuoteService, workflowProviderCostEstimator, workflowAuthorizeProjectWrite, workflowSettlementResolver:resolvedWorkflowSettlementResolver, workflowExecutionApplication
+        videoApprovals, batch178Repositories, workflowAssets, workflowExecutions, workflowProviderOperationRepository, workflowDubbingRepository, workflowQuoteService:resolvedWorkflowQuoteService, workflowProviderCostEstimator, workflowAuthorizeProjectWrite, workflowWorkspaceContext, workflowSettlementResolver:resolvedWorkflowSettlementResolver, workflowExecutionApplication
       });
     }
     if (workflowWorkerRequested && (typeof resolvedWorkflowNodeExecutor !== "function" || typeof workerAuthorizeJob !== "function" || typeof workerId !== "string" || !workerId.trim())) {
@@ -251,10 +258,24 @@ export async function createNeonStagingRuntime({
     const workflowWorkerProcess = workflowWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...workflowWorkerProcessOptions, worker: workflowWorker })
       : null;
+    const elevenLabsWebhookEnabled = env.ELEVENLABS_DUBBING_WEBHOOK_ENABLED === "true" &&
+      typeof env.ELEVENLABS_DUBBING_WEBHOOK_SECRET === "string" && env.ELEVENLABS_DUBBING_WEBHOOK_SECRET.length >= 32;
+    const elevenLabsWebhookRuntime = elevenLabsWebhookEnabled && resolvedWorkflowNodeExecutor?.audioAdapter?.provider === "elevenlabs"
+      ? createNeonWorkflowElevenLabsWebhookRuntime({
+          pool, workerId: (String(workerId || "neon-worker").slice(0, 110) + "-elevenlabs-webhook"),
+          audioAdapter: resolvedWorkflowNodeExecutor.audioAdapter
+        })
+      : null;
+    const elevenLabsWebhookWorkerProcess = elevenLabsWebhookRuntime
+      ? createCloudVideoWorkerProcess({
+          idlePollMs: 1000, activePollMs: 250, recoveryIntervalMs: 30000, recoveryLimit: 50,
+          worker: elevenLabsWebhookRuntime.worker
+        })
+      : null;
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, transformationStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, batch178Status, workflowExecutionStatus, workflowAssetStatus, workflowProviderOperationStatus, workflowDubbingStatus, elevenLabsWebhookStatus, transformationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
@@ -263,6 +284,9 @@ export async function createNeonStagingRuntime({
         batch178Repositories ? batch178Repositories.checkReadiness() : Promise.resolve(null),
         workflowExecutions.checkReadiness(),
         workflowAssets.checkReadiness(),
+        workflowProviderOperationRepository.checkReadiness(),
+        workflowDubbingRepository.checkReadiness(),
+        elevenLabsWebhookRuntime ? elevenLabsWebhookRuntime.checkReadiness() : Promise.resolve(null),
         videoTransformationComposition.checkReadiness()
       ]);
       const workflowRuntimeReady = Boolean((workflowWorker && workflowWorkerProcess) || env.NEON_WORKFLOW_WORKER_RELEASE_READY === "true");
@@ -272,7 +296,7 @@ export async function createNeonStagingRuntime({
             ...(workflowAssetStatus.ready === true ? [] : ["NEON_WORKFLOW_ASSET_REGISTRY_NOT_READY"]),
             ...(env.CLOUD_WORKFLOWS_POSTGRES_ENABLED === "true" ? [] : ["SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED"]),
             ...(workflowRuntimeReady ? [] : [env.NEON_WORKFLOW_WORKER_ENABLED !== "true" ? "NEON_WORKFLOW_WORKER_DISABLED" : "NEON_WORKFLOW_NODE_EXECUTOR_NOT_REGISTERED"]),
-            "SQLITE_WORKSPACE_ASSET_CONTEXT_NOT_PORTED",
+            ...(typeof workflowWorkspaceContext === "function" ? [] : ["SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED"]),
             ...(workflowExecutionApplication ? [] : ["WORKFLOW_FINANCIAL_QUOTE_SERVICE_NOT_CONFIGURED"]),
             ...(typeof resolvedWorkflowSettlementResolver === "function" ? [] : [
               "WORKFLOW_FINANCIAL_SETTLEMENT_RESOLVER_NOT_CONFIGURED",
@@ -283,6 +307,22 @@ export async function createNeonStagingRuntime({
           ]);
       const workflowDispatchReady = env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
         workflowRuntimeReady && workflowBlockers.length === 0;
+      const workflowNodeCapabilities = getNeonWorkflowNodeCapabilities({
+        assetRegistryReady: workflowAssetStatus.ready === true,
+        privateStorageReady: storageStatus?.ready === true,
+        workspaceContextReady: typeof workflowWorkspaceContext === "function",
+          providerOperationJournalReady: workflowProviderOperationStatus.ready === true,
+          dubbingWebhookReady: elevenLabsWebhookStatus?.ready === true,
+          dubbingLifecycleRepositoryReady: workflowDubbingStatus.ready === true,
+        videoExecutionReady: resolvedWorkflowNodeExecutor?.composition?.video === true,
+        imageExecutionReady: resolvedWorkflowNodeExecutor?.composition?.image === true,
+        audioExecutionReady: resolvedWorkflowNodeExecutor?.composition?.audio === true,
+        videoTranslationExecutionReady: resolvedWorkflowNodeExecutor?.composition?.translation === true,
+        audioExecutionBlocker: "WORKFLOW_AUDIO_ADAPTER_NOT_COMPOSED",
+        videoExecutionBlocker: "WORKFLOW_VIDEO_PROVIDER_PREFLIGHT_NOT_COMPOSED",
+        imageExecutionBlocker: "WORKFLOW_IMAGE_PROVIDER_NOT_CONFIGURED",
+        videoTranslationExecutionBlocker: "WORKFLOW_HEYGEN_TRANSLATION_LIFECYCLE_NOT_COMPOSED"
+      });
       return Object.freeze({
         backend: "neon-postgres",
         branch: stagingBranchName,
@@ -306,6 +346,18 @@ export async function createNeonStagingRuntime({
           backend: "neon-postgres",
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
+          workspaceContextReady: typeof workflowWorkspaceContext === "function",
+          videoExecutionReady: resolvedWorkflowNodeExecutor?.composition?.video === true,
+          imageExecutionReady: resolvedWorkflowNodeExecutor?.composition?.image === true,
+          audioExecutionReady: resolvedWorkflowNodeExecutor?.composition?.audio === true,
+          translationExecutionReady: resolvedWorkflowNodeExecutor?.composition?.translation === true,
+          providerComposition: Object.freeze({
+            video: resolvedWorkflowNodeExecutor?.composition?.video === true,
+            image: resolvedWorkflowNodeExecutor?.composition?.image === true,
+            audio: resolvedWorkflowNodeExecutor?.composition?.audio === true,
+            translation: resolvedWorkflowNodeExecutor?.composition?.translation === true
+          }),
+          nodeCapabilities: workflowNodeCapabilities,
           assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetAcceptance: workflowAssetAcceptance,
@@ -348,6 +400,14 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowExecutions,
       workflowAssets,
+      workflowProviderOperationRepository,
+      workflowDubbingRepository,
+      elevenLabsWebhookRuntime,
+      elevenLabsWebhookWorkerProcess,
+      createElevenLabsDubbingWebhookReceiver() {
+        if (!elevenLabsWebhookRuntime) return null;
+        return elevenLabsWebhookRuntime.createReceiver({ secret: env.ELEVENLABS_DUBBING_WEBHOOK_SECRET });
+      },
       workflowAssetUploads,
       workflowAssetCleanupWorker,
       videoTransformations: videoTransformationComposition.plans,
@@ -356,6 +416,7 @@ export async function createNeonStagingRuntime({
       workflowQuoteService:resolvedWorkflowQuoteService,
       workflowProviderCostEstimator,
       workflowAuthorizeProjectWrite,
+      workflowWorkspaceContext,
       workflowExecutionApplication,
       workflowSettlementResolver:resolvedWorkflowSettlementResolver,
       workflowProviderEvidenceResolver,
@@ -404,9 +465,12 @@ export async function createNeonStagingRuntime({
         if (readiness.workflowExecution?.runtimeReady !== true || readiness.workflowExecution?.storageReady !== true || readiness.workflowExecution?.assetRegistryReady !== true || readiness.workflowExecution?.dispatchReady !== true) {
           throw new Error("Neon workflow worker cannot start until durable tables, quote admission, provider settlement and the dispatch gate are ready.");
         }
-        return workflowWorkerProcess.start();
+        const started = await workflowWorkerProcess.start();
+        if (elevenLabsWebhookWorkerProcess) await elevenLabsWebhookWorkerProcess.start();
+        return Object.freeze({ workflow: started, elevenLabsDubbingWebhook: elevenLabsWebhookWorkerProcess ? elevenLabsWebhookWorkerProcess.status() : { configured: false } });
       },
       async stopWorkflowWorker() {
+        if (elevenLabsWebhookWorkerProcess) await elevenLabsWebhookWorkerProcess.stop();
         if (!workflowWorkerProcess) return Object.freeze({ stopped: true, configured: false });
         return workflowWorkerProcess.stop();
       },
@@ -416,6 +480,8 @@ export async function createNeonStagingRuntime({
         if (workerProcess) await workerProcess.stop();
         await videoTransformationComposition.stop();
         if (workflowWorkerProcess) await workflowWorkerProcess.stop();
+        if (elevenLabsWebhookWorkerProcess) await elevenLabsWebhookWorkerProcess.stop();
+        if (elevenLabsWebhookRuntime) await elevenLabsWebhookRuntime.close();
         if (workflowAssetCleanupWorkerProcess) await workflowAssetCleanupWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }

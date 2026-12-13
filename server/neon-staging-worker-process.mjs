@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNeonStagingRuntime } from "./neon-staging-runtime.mjs";
-import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
 import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
 import { createNeonLumaProviderFileRepository } from "./neon-luma-provider-file-repository.mjs";
+import { createCloudProjectRepository } from "./cloud-projects.mjs";
+import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
+import { createNeonStagingWorkflowNodeExecutor } from "./neon-staging-workflow-composition.mjs";
 import { extendNeonProviderWithAleph2 } from "./neon-aleph2-provider-extension.mjs";
 
 function boundedInteger(value, fallback, min, max, label) {
@@ -32,7 +34,7 @@ export async function startNeonStagingWorkerProcess({
   workerId = "neon-staging-" + randomUUID(),
   createProviderAdapters = createNeonStagingProviderAdapters,
   providerDependencies = {},
-  createWorkflowNodeExecutor = async context => createNeonWorkflowNodeExecutor({ assets: context.workflowAssets, storage: context.storage }),
+  createWorkflowNodeExecutor = async context => createNeonStagingWorkflowNodeExecutor({ ...context, fetchImpl, workspaceContext: context.workflowWorkspaceContext, providerDependencies }),
   createRuntime = createNeonStagingRuntime
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
@@ -142,6 +144,48 @@ export async function startNeonStagingWorkerProcess({
     providerReadiness = typeof provider.checkReadiness === "function"
       ? await provider.checkReadiness()
       : Object.freeze({ ready: true });
+    const workflowWorkerRequested = workerEnv.NEON_WORKFLOW_WORKER_ENABLED === "true";
+    let cloudProjectRepository = null;
+    let workflowAuthorizeProjectWrite = null;
+    let workflowAuthorizeProjectRead = null;
+    let workflowWorkspaceContext = null;
+    if (workflowWorkerRequested) {
+      if (workerEnv.AUTH_MODE !== "supabase" || !workerEnv.SUPABASE_URL ||
+          workerEnv.CLOUD_PROJECTS_POSTGRES_ENABLED !== "true" ||
+          workerEnv.CLOUD_WORKFLOWS_POSTGRES_ENABLED !== "true") {
+        throw new Error("Neon workflow worker requires Supabase authentication and both canonical Supabase project/workspace and workflow-definition repositories. SQLite fallback is not permitted.");
+      }
+      const supabaseServerKey = resolveSupabaseServerKey(workerEnv);
+      if (!supabaseServerKey) throw new Error("Neon workflow worker requires a server-side Supabase project repository credential.");
+      cloudProjectRepository = createCloudProjectRepository({
+        url: workerEnv.SUPABASE_URL, serviceRoleKey: supabaseServerKey, fetchImpl,
+        authorize: async ({ ownerId, projectId, action }) => {
+          const access = await cloudProjectRepository.getAccess({ ownerId, projectId });
+          if (!access) return false;
+          return action === "read" || ["owner", "editor"].includes(access.accessRole);
+        }
+      });
+      const workspaceReadiness = await cloudProjectRepository.checkReadiness();
+      if (workspaceReadiness?.ready !== true) {
+        throw new Error("Neon workflow worker cannot start without the canonical Supabase project/workspace repository.");
+      }
+      workflowAuthorizeProjectWrite = async ({ ownerId, projectId }) => {
+        const access = await cloudProjectRepository.getAccess({ ownerId, projectId });
+        return Boolean(access && ["owner", "editor"].includes(access.accessRole));
+      };
+      workflowAuthorizeProjectRead = async ({ actorId, projectId }) => {
+        const access = await cloudProjectRepository.getAccess({ ownerId: actorId, projectId });
+        return Boolean(access);
+      };
+      workflowWorkspaceContext = async ({ ownerId, projectId, signal }) => {
+        if (signal?.aborted) throw Object.assign(new Error("Workflow workspace read was aborted."), { code: "WORKFLOW_CANCELLED" });
+        const row = await cloudProjectRepository.getWorkspaceDocument({ ownerId, projectId });
+        if (!row || !row.document || typeof row.document !== "object" || Array.isArray(row.document)) {
+          throw Object.assign(new Error("Authorized Supabase project workspace is unavailable."), { code: "WORKFLOW_WORKSPACE_CONTEXT_UNAVAILABLE" });
+        }
+        return Object.freeze({ document: row.document, revision: Number(row.revision) || 0, updatedAt: row.updatedAt || null });
+      };
+    }
     if (providerReadiness?.ready !== true) {
       throw new Error("Neon staging provider-file metadata is not ready on the isolated worker database.");
     }
@@ -152,7 +196,7 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env: workerEnv, Pool, pool: providerDatabasePool || undefined, storage: provider.storage, includeStorage: true,
       createWorkflowNodeExecutor: typeof createWorkflowNodeExecutor === "function"
-        ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, quoteCustomerCredits })
+        ? context => createWorkflowNodeExecutor({ ...context, env: workerEnv, provider, providerDependencies, quoteCustomerCredits })
         : null,
       quoteCustomerCredits,
       fetchImpl,
@@ -166,6 +210,10 @@ export async function startNeonStagingWorkerProcess({
       },
       workerAdapters: provider.adapters.length > 0 ? provider.adapters : null,
       workerAuthorizeJob: provider.authorizeJob,
+      workflowAuthorizeProjectWrite,
+      workflowAuthorizeProjectRead,
+      workflowAuthorizeProjectApproval: workflowAuthorizeProjectWrite,
+      workflowWorkspaceContext,
       workerId,
       workerProcessOptions: {
         idlePollMs: boundedInteger(env.NEON_WORKER_IDLE_POLL_MS, 1500, 10, 60000, "NEON_WORKER_IDLE_POLL_MS"),

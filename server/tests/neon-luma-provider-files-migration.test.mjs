@@ -31,12 +31,24 @@ test("Neon migration series remains contiguous after the durable transformation 
     .filter(name => /^\d{4}_[a-z0-9_]+\.sql$/i.test(name))
     .sort();
   const versions = files.map(name => Number(name.slice(0, 4)));
-  assert.equal(versions.at(-1), 34);
-  assert.deepEqual(files.slice(-4), [
+  assert.equal(versions.at(-1), 44);
+  assert.deepEqual(files.slice(30, 34), [
     "0031_durable_video_transformations.sql",
     "0032_transformation_keyframes_api_lifecycle.sql",
     "0033_provider_submission_evidence.sql",
     "0034_transformation_provider_submission_timestamp.sql"
+  ]);
+  assert.deepEqual(files.slice(-10), [
+    "0035_workflow_deferred_video_polling.sql",
+    "0036_workflow_elevenlabs_dubbing_tasks.sql",
+    "0037_workflow_asset_flac_support.sql",
+    "0038_workflow_dubbing_settlement_evidence.sql",
+    "0039_workflow_heygen_video_translation_tasks.sql",
+    "0040_workflow_provider_operation_journal.sql",
+    "0041_workflow_dubbing_financial_evidence.sql",
+    "0042_workflow_provider_operation_rate_card_snapshot.sql",
+    "0043_workflow_provider_operation_reconciliation.sql",
+    "0044_workflow_runtime_default_deny.sql"
   ]);
   assert.deepEqual(versions, Array.from({ length: versions.length }, (_, index) => index + 1));
 });

@@ -306,7 +306,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 8, "readiness also probes the workflow asset and provider-operation repositories");
   assert.equal(typeof runtime.batch178Repositories.audio.recordDubbingSubmission, "function");
   assert.equal(status.batch178Persistence.ready, false, "Batch 178 persistence remains gated until its owner-RLS migration is applied and verified");
 
@@ -545,14 +545,18 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,includeStorage:true,
   storage:{async checkReadiness(){return{ready:true};},async remove(){return true;}},
   workerId:"workflow-worker-runtime-test",workerAuthorizeJob:async()=>true,
+  workflowWorkspaceContext:async({ownerId,projectId})=>({document:{knowledgeRecords:[]},revision:2,updatedAt:"2026-12-13T00:00:00.000Z"}),
   createWorkflowNodeExecutor:async context=>{
+   assert.equal(typeof context.workflowWorkspaceContext,"function");
    assert.equal(typeof context.queue.claim,"function");
    assert.equal(typeof context.repository.setNodeState,"function");
    assert.equal(typeof context.storage.checkReadiness,"function");
    assert.equal(typeof context.workflowAssets.get,"function");
    assert.equal(typeof context.financials.settleJob,"function");
    assert.equal(typeof context.authorizeJob,"function");
-   return async()=>({ok:true});
+   const executor=async()=>({ok:true});
+   Object.defineProperty(executor,"composition",{value:{video:true,image:true,audio:false,translation:false}});
+   return executor;
   },enableBatch178Persistence:false});
  const status=await runtime.checkReadiness();
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
@@ -560,6 +564,16 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  assert.equal(status.workflowExecution.assetCleanupReady,true);
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,true);
+ assert.equal(status.workflowExecution.workspaceContextReady,true);
+ assert.equal(status.workflowExecution.videoExecutionReady,true);
+ assert.equal(status.workflowExecution.imageExecutionReady,true);
+ assert.equal(status.workflowExecution.audioExecutionReady,false);
+ assert.equal(status.workflowExecution.translationExecutionReady,false);
+ assert.deepEqual(status.workflowExecution.providerComposition,{video:true,image:true,audio:false,translation:false});
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["video.generate"].ready,true);
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["image.generate"].ready,true);
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["audio.speech.generate"].ready,false);
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["video.translate"].ready,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.equal(status.workflowExecution.dispatchReady,false);
  await runtime.close();
