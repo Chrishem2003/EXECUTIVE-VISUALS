@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const path="../../database/neon/migrations/0025_workflow_heygen_video_translation_tasks.sql";
+const path="../../database/neon/migrations/0039_workflow_heygen_video_translation_tasks.sql";
 
 test("HeyGen translation migration creates per-language tenant-scoped durable tasks",async()=>{
  const sql=await readFile(new URL(path,import.meta.url),"utf8");
