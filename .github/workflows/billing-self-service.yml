@@ -186,8 +186,6 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213200000_credit_pack_neon_wallet_outbox_batch_268.sql
       - name: Apply single-pending-credit-pack checkout guard
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220000_credit_pack_pending_checkout_guard_batch_270.sql
-      - name: Bridge verified purchases into the Supabase generation wallet
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213225000_credit_pack_supabase_generation_wallet_bridge_batch_269.sql
       - name: Verify credit-pack server pricing, payment matching and idempotent fulfillment
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verified-credit-pack-topups-postgres-integration.sql
       - name: Verify transactional credit grant outbox, retry leases and idempotent delivery
@@ -196,22 +194,6 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122100000_subscription_pricing_hypotheses.sql
       - name: Verify draft plan prices, zero-credit state and checkout exclusion
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/subscription-pricing-hypotheses-postgres-integration.sql
-      - name: Apply project-scoped shared credit pools
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213230000_project_shared_credit_pools_batch_269.sql
-      - name: Apply project member spend controls
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213231000_project_member_spend_controls_batch_269.sql
-      - name: Separate provider and customer credit quotes for approved workflows
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213232000_provider_customer_credit_separation_batch_269.sql
-      - name: Enforce account-wide agency team seat entitlements
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213233000_project_team_seat_entitlements_batch_269.sql
-      - name: Enforce reservation actual-cost ceilings
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213234000_billing_credit_reservation_ceiling_batch_269.sql
-      - name: Verify project shared wallet funding, reservation and settlement
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-shared-credit-pool-postgres-integration-batch-269.sql
-      - name: Verify project member monthly spend policies and attribution
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration-batch-269.sql
-      - name: Verify account-wide agency team seat limits
-        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-team-seat-entitlements-postgres-integration-batch-269.sql
       - name: Verify resource economics and shadow model routing
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/ai-resource-economics-postgres-integration.sql
       - name: Verify Batch 25 invoice-to-ledger reconciliation and profitability trends
@@ -284,6 +266,8 @@ jobs:
         run: node --test server/tests/credit-pack-topup-checkout.test.mjs
       - name: Test verified credit-pack mirror into the Neon execution wallet
         run: npm run verify:generation-credit-grant-outbox
+      - name: Test project shared wallet, team-seat and member policy APIs
+        run: npm run verify:project-credit-pools
       - name: Test credit price floors and subscription credit ceilings
         run: npm run verify:credit-unit-economics
       - name: Test invoice-backed subscription allowance evidence and API
