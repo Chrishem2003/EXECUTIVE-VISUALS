@@ -242,10 +242,12 @@ export function createCloudWorkflowRepository({
       if (current.projectId) await authorizeScope(ownerId, current.projectId, "write");
       if (name !== undefined && (typeof name !== "string" || !name.trim() || name.trim().length > 160)) throw fail("Workflow name must contain 1–160 characters.", "CLOUD_WORKFLOW_NAME_INVALID");
       const normalized = normalizeGraph(graph);
+      const persistedGraph = { ...normalized.graph, id: current.id, projectId: current.projectId || "" };
+      const graphHash = createHash("sha256").update(JSON.stringify(persistedGraph)).digest("hex");
       const nextRevision = current.revision + 1;
       const rows = await request(
         "workflows?id=eq." + encodeURIComponent(workflowId) + "&revision=eq." + expectedRevision + "&select=id,owner_id,project_id,name,revision,graph,graph_hash,created_at,updated_at",
-        { method: "PATCH", body: { name: name === undefined ? current.name : name.trim(), revision: nextRevision, graph: normalized.graph, graph_hash: normalized.graphHash, updated_at: new Date().toISOString() } }
+        { method: "PATCH", body: { name: name === undefined ? current.name : name.trim(), revision: nextRevision, graph: persistedGraph, graph_hash: graphHash, updated_at: new Date().toISOString() } }
       );
       if (!Array.isArray(rows) || rows.length !== 1) throw fail("Workflow revision changed. Refresh and retry.", "CLOUD_WORKFLOW_REVISION_CONFLICT", 409);
       return map(rows[0]);
