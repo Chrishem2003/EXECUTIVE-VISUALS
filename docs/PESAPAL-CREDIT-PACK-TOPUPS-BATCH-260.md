@@ -20,6 +20,7 @@ Expose a server-priced, one-time credit-pack purchase path through the existing 
 - Checkout is Pesapal-only and UGX-only in this implementation.
 - Repeated idempotency keys reuse the same payment record.
 - Completed purchases return an idempotent success response without starting another checkout.
+- If an idempotent replay finds a pending reservation without a persisted hosted-checkout ID/URL, it returns `CREDIT_PACK_CHECKOUT_IN_PROGRESS` and does not create another Pesapal order. This closes the concurrent/retried request window where the original provider checkout may still be in flight; an uncertain first attempt must be reconciled before another provider order is submitted.
 - IPN mismatches are rejected before the finalization RPC.
 - Credit grants, invoices and receipt notifications are protected by database uniqueness/idempotency.
 - New catalogue products are created inactive; only an allowlisted platform administrator can list drafts, create packs, update them, or explicitly publish/disable them. Publishing requires a separate `confirmPublish: true` action.
