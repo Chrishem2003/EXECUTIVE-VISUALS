@@ -84,8 +84,16 @@ export async function createNeonStagingWorkflowNodeExecutor({
  let audioAdapter=null;
  const buildElevenLabsOptions=createNeonWorkflowElevenLabsRuntimeOptionsFactory({env,fetchImpl});
  if(buildElevenLabsOptions){
-  if(!workflowExecutions||!workflowDubbingRepository||!workflowProviderOperationRepository||!workflowAssets||!storage){
+  if(!workflowExecutions||!workflowDubbingRepository||!workflowProviderOperationRepository||!workflowAssets||!storage||
+   typeof workflowExecutions.checkReadiness!=="function"||typeof workflowDubbingRepository.checkReadiness!=="function"||
+   typeof workflowProviderOperationRepository.checkReadiness!=="function"||typeof workflowAssets.checkReadiness!=="function"||
+   typeof storage.checkReadiness!=="function"){
    throw new Error("ElevenLabs workflow execution is enabled but its durable Neon execution, dubbing, provider-operation, asset and private-storage repositories are not composed.");
+  }
+  const readiness=await Promise.all([workflowExecutions.checkReadiness(),workflowDubbingRepository.checkReadiness(),
+   workflowProviderOperationRepository.checkReadiness(),workflowAssets.checkReadiness(),storage.checkReadiness()]);
+  if(readiness.some(result=>result?.ready!==true)){
+   throw new Error("ElevenLabs workflow execution cannot start until its Neon operation journal, dubbing lifecycle, workflow assets and private storage are ready.");
   }
   const audioOptions=await buildElevenLabsOptions({storage,workflowAssets,workflowExecutions,workflowDubbingRepository,
    workflowProviderOperationRepository,authorizeJob});
