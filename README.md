@@ -2,13 +2,15 @@
 
 **Public release decision: NOT APPROVED.** This checkpoint supersedes the older dated status sections below. It distinguishes code merged to GitHub from CI verification, live staging acceptance and production acceptance.
 
-**Current GitHub main:** `36ae4ddf247028118b93c55eb157c31f4936fbb8` (PR #1622 merged on 13 December 2026).
+**Current GitHub main:** `b7d024c496d8b12668dabd3c4935382b78f8aa77` (PR #1623 merged on 13 December 2026).
 
 ## Latest verified changes
 
 - **PR #1622 — FFmpeg CI recovery:** merged to main after exact-head verification. The replacement FFmpeg static asset is SHA-256 pinned; FFmpeg and FFprobe presence/build identity are checked. The final exact-head run reported 29 successful checks, 2 neutral checks and no failures or pending checks.
-- **PR #1623 — public marketing landing page:** open; exact-head GitHub Actions were queued/in progress at the time of this checkpoint. The new page is code on a feature branch only; it is not merged or deployed. It deliberately labels pilot pricing/credits as under validation and does not offer an unverified checkout.
-- **Open pull requests:** 87 at the time of this checkpoint, including PR #1623. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
+- **PR #1623 — public marketing landing page:** merged to main. Its exact-head quality/build and integration checks completed without failures. The Cloudflare workflow ran on the merge commit, built and verified the application, and explicitly skipped the production deployment step.
+- **PR #1624 — agency ROI scenario calculator:** open; exact-head CI is running. The calculator uses prospect-entered assumptions only, performs browser-side estimates, and does not collect or transmit the inputs.
+- **PR #966 — time-dependent remediation fixture:** retargeted to main for review, but not merge-ready. Its retry exposed a separate FFmpeg archive SHA-256 mismatch in three product-verification jobs; do not bypass that failure or merge until the media asset pin is independently repaired and exact-head CI passes.
+- **Open pull requests:** 87 at the time of this checkpoint, including PR #1624. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
 
 ## Release-critical blockers
 
@@ -29,7 +31,7 @@
 
 ## Public marketing
 
-A separate public marketing page is being built in PR #1623 at `/marketing.html`. The accompanying [90-day go-to-market and profit plan](docs/GO-TO-MARKET-90-DAY-PLAN.md) defines agency pilots, pricing guardrails, unit economics and Uganda/international payment validation. It is not available on the production domain until the PR is reviewed, merged and separately deployed with the appropriate release approval.
+The public marketing page is merged at `/marketing.html`. The accompanying [90-day go-to-market and profit plan](docs/GO-TO-MARKET-90-DAY-PLAN.md) defines agency pilots, pricing guardrails, unit economics and Uganda/international payment validation. The [agency ROI scenario calculator](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1624) is still under review. The marketing page is not available on the production domain until a separately approved production deployment is completed.
 
 ---
 
