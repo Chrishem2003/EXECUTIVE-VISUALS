@@ -15,6 +15,8 @@ import { createNeonWorkflowFinancialQuoteService } from "./neon-workflow-financi
 import { createNeonWorkflowProductionPolicyQuoteGuard } from "./neon-workflow-production-policy-guard.mjs";
 import { createNeonWorkflowProviderCostEstimator } from "./neon-workflow-provider-cost-estimator.mjs";
 import { createNeonWorkflowProviderCostSettlementResolver } from "./neon-workflow-provider-cost-settlement.mjs";
+import { createNeonWorkflowProviderOperationRepository } from "./neon-workflow-provider-operation-repository.mjs";
+import { createNeonWorkflowDubbingRepository } from "./neon-workflow-dubbing-repository.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
@@ -129,6 +131,8 @@ export async function createNeonStagingRuntime({
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowExecutions = createNeonWorkflowExecutionRepository({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowProviderOperationRepository = createNeonWorkflowProviderOperationRepository({ pool });
+    const workflowDubbingRepository = createNeonWorkflowDubbingRepository({ pool });
     const videoTransformationComposition = await createNeonVideoTransformationComposition({
       env: transformationProvider ? env : { ...env, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "false" },
       pool, storage, queue, workflowAssets, financials, quoteCustomerCredits,
