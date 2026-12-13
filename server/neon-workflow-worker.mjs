@@ -224,16 +224,25 @@ export function createNeonWorkflowWorker({
           }
         }
         try{
+          const idempotencyKey="workflow:"+execution.run.id+":"+node.id;
           const output=await executeNode({
             node,snapshot:execution.run.snapshot,run:execution.run,job,
             dependencies,outputs:Object.freeze(Object.fromEntries(outputs)),
-            idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
-            signal:abortController.signal,assertLease
+            idempotencyKey,signal:abortController.signal,assertLease
           });
           await assertLease({ignoreCancellation:true});
           if(!object(output))throw fail("Workflow node executor must return a JSON object output.","WORKFLOW_NODE_OUTPUT_INVALID");
+          const nodeOutput={...output};
+          if(Object.hasOwn(nodeOutput,"usage")){
+            const usage=nodeOutput.usage;
+            delete nodeOutput.usage;
+            if(typeof repository.recordUsage!=="function")throw Object.assign(fail("Provider usage cannot be checkpointed because the durable Neon usage ledger is unavailable.","WORKFLOW_USAGE_LEDGER_NOT_READY"),{blocked:true});
+            const usageReceipt=await repository.recordUsage({jobId,workerId,leaseToken,runId:execution.run.id,
+              nodeId:node.id,idempotencyKey,usage});
+            if(!usageReceipt||!UUID.test(String(usageReceipt.eventId||"")))throw fail("Provider usage ledger did not return a durable event receipt.","WORKFLOW_USAGE_LEDGER_RECEIPT_INVALID");
+          }
           const saved=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-            expectedStatus:"running",status:"completed",attempt,input:nodeInput,output});
+            expectedStatus:"running",status:"completed",attempt,input:nodeInput,output:nodeOutput});
           await requireMutation(saved,"Workflow node output could not be checkpointed under the current lease.");
           outputs.set(node.id,output);
           activeNode=null;
