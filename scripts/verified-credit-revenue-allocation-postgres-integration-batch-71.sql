@@ -99,6 +99,11 @@ begin
     '{"provider":"runway","evidenceType":"provider_invoice","evidenceId":"batch71-pending-job-invoice"}'
   );
   -- Move the second settled job into December to verify cumulative source rounding across reporting periods.
+  -- Pin the first settled job to November; the CI wall clock is later than the fixture month.
+  update executive_visuals.billing_credit_reservations
+     set settled_at='2026-11-22T09:00:00Z' where id=v_paid_reservation;
+  update executive_visuals.billing_credit_revenue_allocation_runs
+     set created_at='2026-11-22T09:00:00Z' where reservation_id=v_paid_reservation;
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-12-01T00:00:00Z' where id=v_pending_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
