@@ -142,7 +142,7 @@ test("rejects an audio provider result without private asset and actual-cost set
 
 test("dubbing nodes durably checkpoint provider task handles and defer until completion",async()=>{
  let calls=0;const checkpoints=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
-  async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language",providerTaskId:"provider-task-1"};}};
+  async createDubbing(input){calls++;assert.equal(input.sourceAssetId,assetId);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing.create",requestHash:"a".repeat(64)});return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language",providerTaskId:"provider-task-1"};}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  await assert.rejects(()=>execute({node:{id:"dub-1",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}},outputs:[{id:"task"}]},job,run,persistCheckpoint:async value=>checkpoints.push(value)}),
   error=>error.code==="WORKFLOW_NODE_DEFERRED");
