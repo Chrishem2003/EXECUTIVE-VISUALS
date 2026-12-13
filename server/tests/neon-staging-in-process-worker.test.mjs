@@ -69,3 +69,16 @@ test("explicit release approval requires the exact staging database identity",as
     startWorker:async()=>({workerId:"x",close:async()=>{}})
   }),/exact isolated staging runtime identity/);
 });
+
+
+test("worker readiness failures leave the staging API process available",async()=>{
+ const writes=[];
+ const result=await startNeonStagingInProcessWorker({
+  env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true"},
+  processRef:{stderr:{write:value=>writes.push(value)}},
+  startWorker:async()=>{throw Object.assign(new Error("private provider adapter is not ready"),{code:"PROVIDER_NOT_READY"});}
+ });
+ assert.equal(result.enabled,false);
+ assert.equal(result.reason,"worker_readiness_or_provider_configuration_failed");
+ assert.match(writes.join(""),/worker not started/);
+});
