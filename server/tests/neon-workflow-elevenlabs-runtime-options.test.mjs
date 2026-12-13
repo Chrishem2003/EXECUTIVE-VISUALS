@@ -46,12 +46,31 @@ function makeRuntimeOptions({fetchImpl=globalThis.fetch,assets={},storage={},dub
   get:async input=>assets[input.assetId]||null,
   ...assets
  },workflowExecutions:{getFinancialSettlementContext:async input=>{calls.push(["financial-context",input]);return financialContext;}},
- workflowDubbingRepository:{getDubbingFinancialEvidence:async input=>{
-  calls.push(["dubbing-evidence",input]);
-  return dubbingEvidence||{runId,nodeId:"dub-1",ownerId,projectId,reservationId:"77777777-7777-4777-8777-777777777777",
-   provider:"elevenlabs",model:"dubbing_v2",currency:"USD",requestHash,reservedAmount:"3",reservationState:"reserved",
-   quoteState:"reserved",approvalConsumedAt:"2026-12-07T00:00:00.000Z",pricingEvidence:financialContext.providerReservations[1].pricingEvidence};
- }},
+ workflowDubbingRepository:{
+  getDubbingFinancialEvidence:async input=>{
+   calls.push(["dubbing-evidence",input]);
+   return dubbingEvidence||{runId,nodeId:"dub-1",ownerId,projectId,reservationId:"77777777-7777-4777-8777-777777777777",
+    provider:"elevenlabs",model:"dubbing_v2",currency:"USD",requestHash,reservedAmount:"3",reservationState:"reserved",
+    quoteState:"reserved",approvalConsumedAt:"2026-12-07T00:00:00.000Z",pricingEvidence:financialContext.providerReservations[1].pricingEvidence};
+  },
+  registerTask:async input=>{calls.push(["register-dubbing",input]);return{recorded:true,taskId:"88888888-8888-4888-8888-888888888888",replayed:false};},
+  getDubbingTaskByNode:async input=>{calls.push(["get-dubbing-node",input]);return{id:"88888888-8888-4888-8888-888888888888",reservationId:"77777777-7777-4777-8777-777777777777",
+   provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId:"provider-project",providerLanguageId:"provider-language",
+   requestHash,sourceAssetId:assetId,targetLanguage:"es",state:"submitted",maximumUsd:3,runId,nodeId:"dub-1",jobId};},
+  getDubbingTask:async input=>{calls.push(["get-dubbing-task",input]);return{id:"88888888-8888-4888-8888-888888888888",reservationId:"77777777-7777-4777-8777-777777777777",
+   provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId:"provider-project",providerLanguageId:"provider-language",
+   requestHash,sourceAssetId:assetId,targetLanguage:"es",state:"submitted",maximumUsd:3,runId,nodeId:"dub-1",jobId};},
+  claimDubbingCompletion:async input=>({claimed:true,claimToken:"99999999-9999-4999-8999-999999999999"}),
+  renewDubbingLease:async()=>true,checkpointDubbingOutput:async()=>true,markDubbingState:async()=>true
+ },
+ workflowProviderOperationRepository:{
+  beginOperation:async input=>{calls.push(["begin-operation",input]);return{operationId:"66666666-6666-4666-8666-666666666666",state:"new",replayed:false};},
+  getOperation:async input=>{calls.push(["get-operation",input]);return{id:"66666666-6666-4666-8666-666666666666",...input};},
+  markSubmitting:async input=>{calls.push(["mark-submitting",input]);return{recorded:true};},
+  recordSubmission:async input=>{calls.push(["record-submission",input]);return{recorded:true};},
+  completeOperation:async input=>{calls.push(["complete-operation",input]);return{settled:true};},
+  markReconciliationRequired:async input=>{calls.push(["reconcile-operation",input]);return{recorded:true};}
+ },
  authorizeJob:async()=>true});
  return{optionsPromise,calls};
 }
