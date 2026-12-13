@@ -4,6 +4,46 @@ import {createNeonObjectStorage} from "../server/neon-object-storage.mjs";
 
 const MAX_BYTES=8*1024*1024;
 
+export const APPROVED_NEON_STORAGE_TARGET = Object.freeze({
+ projectId:"hidden-boat-85273783",
+ branchId:"br-rapid-cherry-bemy096c",
+ region:"us-east-2",
+ bucket:"executive-visuals-media"
+});
+
+export function validateNeonStorageTarget(env=process.env){
+ if(env.NEON_STORAGE_INTEGRATION_ENABLED!=="true"||
+    env.NEON_STORAGE_CONFIRMATION!=="RUN_ISOLATED_STAGING_STORAGE_ACCEPTANCE")
+  throw new Error("Live Neon storage acceptance requires explicit isolated-staging confirmation.");
+ const target=APPROVED_NEON_STORAGE_TARGET;
+ if(env.NEON_STORAGE_PROJECT_ID!==target.projectId||
+    env.NEON_STORAGE_BRANCH_ID!==target.branchId||
+    env.NEON_STORAGE_REGION!==target.region||
+    env.NEON_STORAGE_BUCKET!==target.bucket)
+  throw new Error("Neon storage acceptance target does not match the exact approved isolated staging project, branch, region and private bucket.");
+ let endpoint;
+ try{endpoint=new URL(String(env.NEON_STORAGE_ENDPOINT||""));}catch{
+  throw new Error("Neon storage endpoint is missing or invalid.");
+ }
+ const host=endpoint.hostname.toLowerCase();
+ const expectedHost=new RegExp("^"+target.branchId+"\\.storage\\.c-[a-z0-9-]+\\."+target.region+"\\.aws\\.neon\\.tech$");
+ if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||
+    endpoint.pathname!=="/"||endpoint.search||endpoint.hash||!expectedHost.test(host))
+  throw new Error("Neon storage endpoint is not the exact isolated staging branch endpoint.");
+ const accessKey=String(env.NEON_STORAGE_ACCESS_KEY_ID||"");
+ const secret=String(env.NEON_STORAGE_SECRET_ACCESS_KEY||"");
+ if(!/^nak_live_[A-Za-z0-9_-]{8,}$/.test(accessKey)||
+    !/^nsk_live_[A-Za-z0-9_-]{8,}$/.test(secret))
+  throw new Error("Neon storage credentials are missing or do not use the expected scoped credential format.");
+ return Object.freeze({
+  projectId:target.projectId,
+  branchId:target.branchId,
+  region:target.region,
+  bucket:target.bucket,
+  endpointHost:host
+ });
+}
+
 export async function runNeonObjectStorageAcceptance({storage,fetchImpl=globalThis.fetch,timeoutMs=15000}={}){
  if(!storage||typeof storage.checkReadiness!=="function"||typeof storage.upload!=="function"||
     typeof storage.verifyObject!=="function"||typeof storage.createSignedUrl!=="function"||typeof storage.remove!=="function")
@@ -83,6 +123,7 @@ async function main(){
   console.error("NEON_STORAGE_INTEGRATION_SKIPPED: set NEON_STORAGE_INTEGRATION_ENABLED=true to run the live private-bucket acceptance test.");
   process.exitCode=2;return;
  }
+ validateNeonStorageTarget(process.env);
  const storage=createNeonObjectStorage();
  const result=await runNeonObjectStorageAcceptance({storage});
  console.log("NEON_STORAGE_ACCEPTANCE_OK "+JSON.stringify(result));

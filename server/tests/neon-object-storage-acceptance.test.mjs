@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {runNeonObjectStorageAcceptance} from "../../scripts/verify-neon-object-storage-roundtrip.mjs";
+import {runNeonObjectStorageAcceptance, validateNeonStorageTarget} from "../../scripts/verify-neon-object-storage-roundtrip.mjs";
 
 function fixture({publicStatus=403,signedStatus=200,deleteStatus=404}={}){
  const calls=[],objects=new Map();
@@ -94,4 +94,55 @@ test("surfaces cleanup failure instead of silently reporting only the original a
  f.storage.remove=async()=>{throw Object.assign(new Error("delete unavailable"),{code:"NEON_STORAGE_HTTP_503"});};
  await assert.rejects(()=>runNeonObjectStorageAcceptance({storage:f.storage,fetchImpl:f.fetchImpl}),
   error=>error instanceof AggregateError&&error.errors.some(x=>x.message==="upload outcome unknown")&&error.errors.some(x=>x.code==="NEON_STORAGE_HTTP_503"));
+});
+
+
+const validStagingStorageEnv = Object.freeze({
+ NEON_STORAGE_INTEGRATION_ENABLED:"true",
+ NEON_STORAGE_CONFIRMATION:"RUN_ISOLATED_STAGING_STORAGE_ACCEPTANCE",
+ NEON_STORAGE_PROJECT_ID:"hidden-boat-85273783",
+ NEON_STORAGE_BRANCH_ID:"br-rapid-cherry-bemy096c",
+ NEON_STORAGE_REGION:"us-east-2",
+ NEON_STORAGE_BUCKET:"executive-visuals-media",
+ NEON_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+ NEON_STORAGE_ACCESS_KEY_ID:"nak_live_1234567890abcdef",
+ NEON_STORAGE_SECRET_ACCESS_KEY:"nsk_live_1234567890abcdef"
+});
+
+test("accepts only the exact private Neon staging storage identity and returns no credentials",()=>{
+ const result=validateNeonStorageTarget(validStagingStorageEnv);
+ assert.deepEqual(result,{
+  projectId:"hidden-boat-85273783",
+  branchId:"br-rapid-cherry-bemy096c",
+  region:"us-east-2",
+  bucket:"executive-visuals-media",
+  endpointHost:"br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech"
+ });
+ assert.equal(JSON.stringify(result).includes(validStagingStorageEnv.NEON_STORAGE_ACCESS_KEY_ID),false);
+ assert.equal(JSON.stringify(result).includes(validStagingStorageEnv.NEON_STORAGE_SECRET_ACCESS_KEY),false);
+});
+
+test("requires explicit live staging acceptance confirmation before storage adapter construction",()=>{
+ assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_CONFIRMATION:""}),/explicit isolated-staging confirmation/);
+ assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_INTEGRATION_ENABLED:"false"}),/explicit isolated-staging confirmation/);
+});
+
+test("rejects the production-capable Neon project or branch before any storage request",()=>{
+ assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_PROJECT_ID:"dawn-credit-96457353"}),/exact approved isolated staging/);
+ assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_BRANCH_ID:"br-mute-thunder-befc5kjf"}),/exact approved isolated staging/);
+ assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,NEON_STORAGE_ENDPOINT:"https://br-mute-thunder-befc5kjf.storage.c-9.us-east-2.aws.neon.tech"}),/exact isolated staging branch endpoint/);
+});
+
+test("rejects a different bucket, region, malformed endpoint and credentials without leaking values",()=>{
+ for(const patch of [
+  {NEON_STORAGE_BUCKET:"public-assets"},
+  {NEON_STORAGE_REGION:"us-east-1"},
+  {NEON_STORAGE_ENDPOINT:"http://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech"},
+  {NEON_STORAGE_ENDPOINT:"https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech.evil.example"},
+  {NEON_STORAGE_ENDPOINT:"https://user:pass@br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech"},
+  {NEON_STORAGE_ACCESS_KEY_ID:"wrong-format"},
+  {NEON_STORAGE_SECRET_ACCESS_KEY:"wrong-format"}
+ ]){
+  assert.throws(()=>validateNeonStorageTarget({...validStagingStorageEnv,...patch}));
+ }
 });
