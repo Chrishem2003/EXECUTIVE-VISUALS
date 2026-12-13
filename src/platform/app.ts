@@ -1143,10 +1143,13 @@ async function refreshLiveReadiness(){
    ["Video provider adapter",health.cloudVideoWorker?.falAdapterConfigured===true?"FAL configured":health.cloudVideoWorker?.modelRouterEnabled===true?"Model Router enabled":"No active provider adapter"],
    ["Image gateway",health.imageGateway?.enabled===true?(health.imageGateway?.configured===true?"Enabled and configured":"Enabled but not configured"):"Disabled"],
    ["Text AI gateway",health.textGateway?.enabled===true?(health.textGateway?.configured===true?"Enabled and configured":"Enabled but not configured"):"Disabled"],
-   ["Billing",health.billing?.enabled===true?"Enabled":"Disabled"],
-   ["Billing provider",health.billing?.provider],
-   ["Payment credentials",health.billing?.providerKeyConfigured===true?"Configured":"Not configured"],
-   ["Billing webhook",health.billing?.webhookSecretConfigured===true?"Configured":"Not configured"],
+   ["Billing API",health.billing?.enabled===true?"Enabled":"Disabled"],
+   ["Legacy Flutterwave credentials",health.billing?.providerKeyConfigured===true?"Configured":"Not configured"],
+   ["Legacy Flutterwave webhook",health.billing?.webhookSecretConfigured===true?"Configured":"Not configured"],
+   ["Paddle/Pesapal billing enabled",health.billing?.paddlePesapal?.enabled===true?"Enabled":"Disabled"],
+   ["Paddle merchant configuration",health.billing?.paddlePesapal?.paddle?.configured===true?"Configured":"Not configured"],
+   ["Pesapal merchant configuration",health.billing?.paddlePesapal?.pesapal?.configured===true?"Configured":"Not configured"],
+   ["Paddle/Pesapal checkout readiness",health.billing?.paddlePesapal?.ready===true?"Ready":"Blocked — merchant setup or webhook requirements remain"],
    ["Media tools",health.media?.ffmpeg===true&&health.media?.ffprobe===true?"FFmpeg and FFprobe available":"Media tools incomplete"]
   ].filter(([,value])=>value!==undefined&&value!==null);
   const detailHtml=details.map(([label,value])=>'<div class="readiness-item"><div class="readiness-item-top"><b>'+esc(String(label))+'</b><span>'+esc(String(value))+'</span></div></div>').join("");
