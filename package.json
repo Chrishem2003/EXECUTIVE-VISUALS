@@ -183,6 +183,7 @@
     "verify:media-offsite-restore-transaction": "node --test server/tests/media-offsite-backup.test.mjs",
     "backup:neon-media-offsite": "node scripts/run-neon-media-offsite-backup.mjs",
     "restore:neon-media-offsite": "node scripts/restore-neon-media-offsite-backup.mjs",
+    "recover:neon-media-offsite-restore": "node scripts/recover-neon-media-offsite-restore.mjs",
     "verify:media-backup-audit": "node --test server/tests/media-backup-audit.test.mjs",
     "audit:media-offsite-backup": "node scripts/audit-media-offsite-backup.mjs",
     "drill:neon-object-recovery": "node scripts/run-neon-object-storage-branch-recovery-drill.mjs",
