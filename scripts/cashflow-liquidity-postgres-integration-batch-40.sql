@@ -17,6 +17,7 @@ declare
  v_downside jsonb;
  v_upside jsonb;
  v_horizon jsonb;
+ v_expected_monthly bigint;
  v_replay jsonb;
  v_stale jsonb;
 begin
@@ -86,9 +87,16 @@ begin
  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Week 9 must include the vendor payment exactly once: %',v_horizon; end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+30 and (monthly_row.value->>'periodEnd')::date>=current_date+30;
- -- Monthly rows are calendar-month buckets: the Jan 1–31 bucket includes the Jan 31 vendor payment due at +60 days.
- -- The exact +30-day horizon above remains 750000; this calendar-month close must include the full 1.2m vendor commitment.
- if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'First calendar-month period failed to include all dated cash items through month end: %',v_horizon; end if;
+ -- Calendar-month buckets include only transactions due on or before that bucket's actual end date.
+ -- A +60-day vendor payment may fall in the next calendar month depending on today's date.
+ if current_date+60 <= (v_horizon->>'periodEnd')::date then
+  v_expected_monthly:=-450000;
+ else
+  v_expected_monthly:=750000;
+ end if;
+ if (v_horizon->>'projectedClosingMinor')::bigint<>v_expected_monthly then
+  raise exception 'First calendar-month period did not reconcile transactions due through its actual end date: %',v_horizon;
+ end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+60 and (monthly_row.value->>'periodEnd')::date>=current_date+60;
  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Second monthly period failed to reconcile cumulative cash: %',v_horizon; end if;
