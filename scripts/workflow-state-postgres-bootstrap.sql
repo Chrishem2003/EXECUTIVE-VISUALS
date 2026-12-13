@@ -7,6 +7,17 @@ CREATE SCHEMA auth;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
 
 CREATE SCHEMA executive_visuals;
+CREATE TABLE executive_visuals.projects (
+  id uuid PRIMARY KEY,
+  owner_id uuid NOT NULL REFERENCES auth.users(id),
+  archived_at timestamptz
+);
+CREATE TABLE executive_visuals.project_members (
+  project_id uuid NOT NULL REFERENCES executive_visuals.projects(id),
+  member_id uuid NOT NULL REFERENCES auth.users(id),
+  role text NOT NULL,
+  PRIMARY KEY(project_id,member_id)
+);
 CREATE TABLE executive_visuals.jobs (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES auth.users(id),
@@ -29,6 +40,7 @@ CREATE TABLE executive_visuals.workflow_runs (
   id uuid PRIMARY KEY,
   job_id uuid NOT NULL REFERENCES executive_visuals.jobs(id),
   owner_id uuid NOT NULL REFERENCES auth.users(id),
+  project_id uuid REFERENCES executive_visuals.projects(id),
   status text NOT NULL,
   error jsonb,
   updated_at timestamptz NOT NULL DEFAULT now(),
