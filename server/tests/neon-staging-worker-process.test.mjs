@@ -122,6 +122,7 @@ test("workflow worker loads knowledge context only from the canonical Supabase p
  };
  const result=await startNeonStagingWorkerProcess({
   env:workerEnv,fetchImpl,processRef,createProviderAdapters:()=>provider,
+  createWorkflowNodeExecutor:async()=>async()=>({ok:true}),
   createRuntime:async options=>{runtimeOptions=options;return runtime;}
  });
  assert.equal(typeof runtimeOptions.workflowWorkspaceContext,"function");
