@@ -309,6 +309,16 @@ export async function createNeonStagingRuntime({
           storageReady: workflowExecutionStatus.ready === true && workflowAssetStatus.ready === true,
           assetRegistryReady: workflowAssetStatus.ready === true,
           workspaceContextReady: typeof workflowWorkspaceContext === "function",
+          videoExecutionReady: resolvedWorkflowNodeExecutor?.composition?.video === true,
+          imageExecutionReady: resolvedWorkflowNodeExecutor?.composition?.image === true,
+          audioExecutionReady: resolvedWorkflowNodeExecutor?.composition?.audio === true,
+          translationExecutionReady: resolvedWorkflowNodeExecutor?.composition?.translation === true,
+          providerComposition: Object.freeze({
+            video: resolvedWorkflowNodeExecutor?.composition?.video === true,
+            image: resolvedWorkflowNodeExecutor?.composition?.image === true,
+            audio: resolvedWorkflowNodeExecutor?.composition?.audio === true,
+            translation: resolvedWorkflowNodeExecutor?.composition?.translation === true
+          }),
           assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetAcceptance: workflowAssetAcceptance,
