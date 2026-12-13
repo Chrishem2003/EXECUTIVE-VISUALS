@@ -20,8 +20,8 @@ export async function startNeonStagingInProcessWorker({
   if(env.NEON_STAGING_WORKER_IN_PROCESS_ENABLED!=="true"){
     return disabled("in_process_worker_flag_disabled");
   }
-  if(env.NODE_ENV==="production"){
-    throw new Error("The in-process Neon worker is restricted to the isolated staging service and cannot run in production.");
+  if(env.RENDER_SERVICE_ID&&env.RENDER_SERVICE_ID!=="srv-dbtajsek1f9s73bbe97g"){
+    throw new Error("The in-process Neon worker is restricted to the approved staging Render service.");
   }
   if(env.RENDER_GIT_BRANCH!=="feat/agency-business-intelligence-release-batch-2026-12-05"){
     throw new Error("The in-process Neon worker is restricted to the canonical staging Render branch.");
