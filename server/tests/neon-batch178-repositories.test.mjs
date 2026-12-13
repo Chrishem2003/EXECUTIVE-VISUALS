@@ -99,7 +99,7 @@ test("dubbing project lookup is owner and project scoped and returns source prov
  assert.equal(result.sourceAssetId,row.source_asset_id);
  assert.equal(result.sourceAudioSeconds,4);
  assert.deepEqual(calls[2].values,[ownerId,projectId,"proj_123456"]);
- assert.match(calls[2].sql,/owner_id=\$1 AND project_scope_id=\$2/);
+ assert.match(calls[2].sql,/owner_id=\$1 AND (?:p\.)?project_scope_id=\$2/);
 });
 
 test("dubbing project lookup rejects malformed provider identifiers before database access",async()=>{
