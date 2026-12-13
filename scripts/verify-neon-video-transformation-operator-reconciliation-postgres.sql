@@ -61,10 +61,18 @@ insert into executive_visuals.video_transformation_submission_receipts(
  'batch206-recovery-idempotency','unknown'
 );
 
+insert into executive_visuals.video_transformation_submission_operator_review_evidence(
+ id,receipt_id,actor_id,purpose,object_path,content_type,byte_size,sha256
+) values(
+ 'f1000013-1000-4000-8000-000000000013',
+ 'f1000007-1000-4000-8000-000000000007',
+ 'f1000009-1000-4000-8000-000000000009','opening',
+ 'f1000009-1000-4000-8000-000000000009/operator-reviews/f1000007-1000-4000-8000-000000000007/f1000013-1000-4000-8000-000000000013.png',
+ 'image/png',32,repeat('b',64)
+);
 insert into executive_visuals.video_transformation_submission_operator_reviews(
  id,receipt_id,job_id,task_id,provider,decision,observed_provider_task_id,opened_by,
- evidence_type,evidence_reference,evidence_sha256,rationale,status,reviewed_by,
- review_evidence_reference,review_evidence_sha256,review_rationale,reviewed_at
+ evidence_type,evidence_reference,evidence_sha256,rationale
 ) values(
  'f1000008-1000-4000-8000-000000000008',
  'f1000007-1000-4000-8000-000000000007',
@@ -72,20 +80,34 @@ insert into executive_visuals.video_transformation_submission_operator_reviews(
  'f1000005-1000-4000-8000-000000000005',
  'runway','provider_task_found','f100000b-1000-4000-8000-00000000000b',
  'f1000009-1000-4000-8000-000000000009',
- 'provider_dashboard','evidence://runway/task/verified',repeat('b',64),
- 'Provider dashboard confirms the exact task identifier for this submission.',
- 'approved','f100000a-1000-4000-8000-00000000000a',
- 'evidence://independent-review/verified',repeat('c',64),
- 'Independent reviewer confirmed provider task ID and original job scope.',clock_timestamp()
+ 'provider_dashboard','neon-evidence://f1000013-1000-4000-8000-000000000013',repeat('b',64),
+ 'Provider dashboard confirms the exact task identifier for this submission.'
 );
+insert into executive_visuals.video_transformation_submission_operator_review_evidence(
+ id,receipt_id,review_id,actor_id,purpose,object_path,content_type,byte_size,sha256
+) values(
+ 'f1000014-1000-4000-8000-000000000014',
+ 'f1000007-1000-4000-8000-000000000007',
+ 'f1000008-1000-4000-8000-000000000008',
+ 'f100000a-1000-4000-8000-00000000000a','decision',
+ 'f100000a-1000-4000-8000-00000000000a/operator-reviews/f1000007-1000-4000-8000-000000000007/f1000014-1000-4000-8000-000000000014.png',
+ 'image/png',32,repeat('c',64)
+);
+update executive_visuals.video_transformation_submission_operator_reviews
+ set status='approved',reviewed_by='f100000a-1000-4000-8000-00000000000a',
+  review_evidence_reference='neon-evidence://f1000014-1000-4000-8000-000000000014',
+  review_evidence_sha256=repeat('c',64),
+  review_rationale='Independent reviewer confirmed provider task ID and original job scope.',
+  reviewed_at=clock_timestamp()
+ where id='f1000008-1000-4000-8000-000000000008';
 
 insert into executive_visuals.video_transformation_submission_operator_review_events(
  review_id,actor_id,event_type,evidence_reference,evidence_sha256,rationale
 ) values
  ('f1000008-1000-4000-8000-000000000008','f1000009-1000-4000-8000-000000000009','opened',
-  'evidence://runway/task/verified',repeat('b',64),'Provider dashboard confirms the exact task identifier.'),
+  'neon-evidence://f1000013-1000-4000-8000-000000000013',repeat('b',64),'Provider dashboard confirms the exact task identifier.'),
  ('f1000008-1000-4000-8000-000000000008','f100000a-1000-4000-8000-00000000000a','approved',
-  'evidence://independent-review/verified',repeat('c',64),'Independent reviewer confirmed task identity.');
+  'neon-evidence://f1000014-1000-4000-8000-000000000014',repeat('c',64),'Independent reviewer confirmed task identity.');
 
 -- A two-person-approved absence review must remain held; it is not retry authorization.
 insert into executive_visuals.jobs(
@@ -192,17 +214,36 @@ insert into executive_visuals.video_generation_usage_reservations(job_id,owner_i
 set local role executive_visuals_api_login;
 do $batch208_review_open$
 declare candidate_count integer; opened record; same_actor record; approved record;
+ opening_evidence record; decision_evidence record;
 begin
  select count(*) into candidate_count
   from executive_visuals.list_video_transformation_submission_operator_review_candidates_v1(50)
   where receipt_id='f2000007-2000-4000-8000-000000000007';
  if candidate_count<>1 then raise exception 'BATCH208_AMBIGUOUS_SUBMISSION_CANDIDATE_MISSING'; end if;
 
+ begin
+  select * into opened from executive_visuals.open_video_transformation_submission_operator_review_v1(
+   'f2000007-2000-4000-8000-000000000007','f2000009-2000-4000-8000-000000000009',
+   'provider_absence_confirmed',null,'provider_dashboard','neon-evidence://missing-opening',repeat('e',64),
+   'This opening must fail because the referenced evidence has not been uploaded.'
+  );
+  raise exception 'BATCH209_OPENING_WITHOUT_UPLOADED_EVIDENCE_WAS_ALLOWED';
+ exception when others then
+  if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_OPENING_REQUIRED' then raise; end if;
+ end;
+
+ select * into opening_evidence from executive_visuals.register_video_transform_operator_evidence_v1(
+  'f2000013-2000-4000-8000-000000000013',
+  'f2000007-2000-4000-8000-000000000007',null,
+  'f2000009-2000-4000-8000-000000000009','opening',
+  'f2000009-2000-4000-8000-000000000009/operator-reviews/f2000007-2000-4000-8000-000000000007/f2000013-2000-4000-8000-000000000013.png',
+  'image/png',32,repeat('e',64)
+ );
  select * into opened from executive_visuals.open_video_transformation_submission_operator_review_v1(
   'f2000007-2000-4000-8000-000000000007',
   'f2000009-2000-4000-8000-000000000009',
   'provider_absence_confirmed',null,'provider_dashboard',
-  'evidence://runway/absence/verified',repeat('e',64),
+  opening_evidence.evidence_reference,opening_evidence.sha256,
   'Provider account audit confirms no matching task exists for this dispatch.'
  );
  if opened.status<>'pending' or opened.replayed is distinct from false then
@@ -220,9 +261,27 @@ begin
   if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_TWO_PERSON_APPROVAL_REQUIRED' then raise; end if;
  end;
 
+ begin
+  select * into same_actor from executive_visuals.decide_video_transformation_submission_operator_review_v1(
+   opened.review_id,'f200000a-2000-4000-8000-00000000000a','approved',
+   'neon-evidence://missing-decision',repeat('f',64),
+   'This decision must fail because its independent evidence has not been uploaded.'
+  );
+  raise exception 'BATCH209_DECISION_WITHOUT_UPLOADED_EVIDENCE_WAS_ALLOWED';
+ exception when others then
+  if sqlerrm<>'VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_DECISION_REQUIRED' then raise; end if;
+ end;
+
+ select * into decision_evidence from executive_visuals.register_video_transform_operator_evidence_v1(
+  'f2000014-2000-4000-8000-000000000014',
+  'f2000007-2000-4000-8000-000000000007',opened.review_id,
+  'f200000a-2000-4000-8000-00000000000a','decision',
+  'f200000a-2000-4000-8000-00000000000a/operator-reviews/f2000007-2000-4000-8000-000000000007/f2000014-2000-4000-8000-000000000014.png',
+  'image/png',32,repeat('f',64)
+ );
  select * into approved from executive_visuals.decide_video_transformation_submission_operator_review_v1(
   opened.review_id,'f200000a-2000-4000-8000-00000000000a','approved',
-  'evidence://independent-review/absence',repeat('f',64),
+  decision_evidence.evidence_reference,decision_evidence.sha256,
   'Independent reviewer confirms the account, time window and absence evidence.'
  );
  if approved.status<>'approved' or approved.replayed is distinct from false then

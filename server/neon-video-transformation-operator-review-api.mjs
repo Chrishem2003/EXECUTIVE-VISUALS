@@ -1,4 +1,23 @@
+import {createHash,randomUUID} from "node:crypto";
+
 const fail=(message,code)=>Object.assign(new Error(message),{code});
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function validateEvidenceBytes(bytes,contentType){
+ const starts=(values)=>values.every((value,index)=>bytes[index]===value);
+ if(contentType==="image/png"&&bytes.length>=8&&starts([137,80,78,71,13,10,26,10]))return;
+ if(contentType==="image/jpeg"&&bytes.length>=3&&starts([255,216,255]))return;
+ if(contentType==="image/webp"&&bytes.length>=12&&String.fromCharCode(...bytes.subarray(0,4))==="RIFF"&&String.fromCharCode(...bytes.subarray(8,12))==="WEBP")return;
+ if(contentType==="application/pdf"&&new TextDecoder().decode(bytes.subarray(0,5))==="%PDF-")return;
+ if(["text/plain","text/vtt","application/json"].includes(contentType)){
+  let value;
+  try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{throw fail("Evidence file is not valid UTF-8 text.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}
+  if(value.includes("\\u0000"))throw fail("Evidence text contains a NUL byte.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+  if(contentType==="text/vtt"&&!value.startsWith("WEBVTT"))throw fail("Evidence is not a valid WebVTT text file.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+  if(contentType==="application/json"){try{JSON.parse(value);}catch{throw fail("Evidence is not valid JSON.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");}}
+  return;
+ }
+ throw fail("Evidence bytes do not match the declared supported media type.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH");
+}
 
 export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  if(typeof runtime?.createOperatorReviewRepository!=="function")
@@ -15,6 +34,53 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
  }
 
  return Object.freeze({
+  async createEvidenceViewUrl({actorId,authorizeOperator,evidenceId}={}){
+   const value=await repository(authorizeOperator);
+   const storage=runtime.storage;
+   if(!storage||typeof storage.createSignedUrl!=="function")
+    throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+   const evidence=await value.getEvidence({evidenceId,actorId});
+   if(!evidence.consumedAt)throw fail("Evidence is not attached to a durable operator review yet.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_NOT_READY");
+   const signedUrl=await storage.createSignedUrl(evidence.objectPath,300);
+   return Object.freeze({evidenceId:evidence.evidenceId,contentType:evidence.contentType,byteSize:evidence.byteSize,
+    sha256:evidence.sha256,signedUrl,expiresInSeconds:300});
+  },
+  async uploadEvidence({actorId,authorizeOperator,receiptId,reviewId=null,purpose,bytes,contentType}={}){
+   const value=await repository(authorizeOperator);
+   if(!UUID.test(String(actorId||""))||!UUID.test(String(receiptId||""))||
+      (reviewId!==null&&!UUID.test(String(reviewId||"")))||
+      !["opening","decision"].includes(purpose)||(purpose==="opening"&&reviewId!==null)||(purpose==="decision"&&reviewId===null))
+    throw fail("Operator evidence scope is invalid.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   if(await authorizeOperator({actorId,operation:"upload_submission_review_evidence",receiptId,reviewId,purpose})!==true)
+    throw fail("Authenticated operator is not authorized to upload recovery evidence.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
+   const storage=runtime.storage;
+   if(!storage||typeof storage.checkReadiness!=="function"||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
+    throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+   if(!(bytes instanceof Uint8Array)||bytes.byteLength<1||bytes.byteLength>8388608)
+    throw fail("Evidence files must contain between 1 byte and 8 MiB.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","application/pdf":"pdf","text/plain":"txt","text/vtt":"vtt","application/json":"json"};
+   if(!Object.hasOwn(extensions,contentType))throw fail("Evidence file type is not supported.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
+   validateEvidenceBytes(bytes,contentType);
+   const digest=createHash("sha256").update(bytes).digest("hex");
+   const evidenceId=randomUUID();
+   const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
+   let uploaded=false,registered=false;
+   try{
+    const storageReadiness=await storage.checkReadiness();
+    if(storageReadiness?.ready!==true)throw fail("Private Neon object storage is not ready for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+    await storage.upload(objectPath,bytes,contentType);uploaded=true;
+    const verified=await storage.verifyObject(objectPath,{expectedSize:bytes.byteLength,expectedSha256:digest,contentType});
+    if(verified?.size!==bytes.byteLength||verified?.sha256!==digest||verified?.contentType!==contentType)
+     throw fail("Stored evidence did not match the uploaded bytes.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
+    const signedUrl=await storage.createSignedUrl(objectPath,300);
+    const evidence=await value.registerEvidence({evidenceId,receiptId,reviewId,actorId,purpose,objectPath,contentType,byteSize:bytes.byteLength,sha256:digest});
+    registered=true;
+    return Object.freeze({...evidence,signedUrl,expiresInSeconds:300});
+   }catch(error){
+    if(uploaded&&!registered)await storage.remove(objectPath).catch(()=>{});
+    throw error;
+   }
+  },
   async listCandidates({actorId,authorizeOperator,limit=100}={}){
    const value=await repository(authorizeOperator);
    return value.listCandidates({actorId,limit});
