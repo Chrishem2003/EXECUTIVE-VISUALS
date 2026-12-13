@@ -113,8 +113,8 @@ export function createProviderSubscriptionBilling({
     const result=await dbRequest("billing_products?select=product_code,name,description,product_type,amount_minor,currency,credit_units&active=eq.true&order=amount_minor.asc&limit=50");
     return (Array.isArray(result.data)?result.data:[]).filter(item=>
       typeof item.product_code==="string"&&typeof item.name==="string"&&
-      Number.isSafeInteger(Number(item.amount_minor))&&Number(item.amount_minor)>0&&
-      item.currency==="UGX"&&Number.isSafeInteger(Number(item.credit_units))&&Number(item.credit_units)>0
+      Number.isSafeInteger(Number(item.amount_minor))&&Number(item.amount_minor)>0&&Number(item.amount_minor)<=1_000_000_000_000&&
+      item.currency==="UGX"&&Number.isSafeInteger(Number(item.credit_units))&&Number(item.credit_units)>0&&Number(item.credit_units)<=1_000_000_000
     ).map(item=>({...item,amount_minor:Number(item.amount_minor),credit_units:Number(item.credit_units)}));
   }
 
