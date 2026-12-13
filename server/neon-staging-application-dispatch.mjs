@@ -55,12 +55,16 @@ export function createNeonStagingApplicationDispatch({
   if(typeof canWriteProject!=="function")throw new Error("Neon staging dispatch requires the authenticated project authorization boundary.");
   if(typeof authorizeSubscription!=="function")throw new Error("Neon staging dispatch requires a trusted server-side subscription entitlement reader.");
 
-  async function checkVideoEntitlements({ownerId,projectId,provider,model}={}){
+  async function checkVideoEntitlements({ownerId,projectId,provider,model,shots=[]}={}){
     try{
       const resolved=await authorizeSubscription({ownerId,projectId});
       assertSubscriptionEntitlement(resolved,{path:"features.videoGeneration"});
-      if(provider)assertSubscriptionEntitlement(resolved,{path:"providers",requested:provider});
-      if(model)assertSubscriptionEntitlement(resolved,{path:"models",requested:model});
+      const requestedShots=Array.isArray(shots)?shots:[];
+      if(provider||model)requestedShots.push({provider,model});
+      for(const shot of requestedShots){
+        if(shot?.provider)assertSubscriptionEntitlement(resolved,{path:"providers",requested:String(shot.provider).toLowerCase()});
+        if(shot?.model)assertSubscriptionEntitlement(resolved,{path:"models",requested:shot.model});
+      }
       return null;
     }catch(error){
       const detail=safeError(error);
@@ -101,12 +105,8 @@ export function createNeonStagingApplicationDispatch({
       }
     }catch(error){return {status:409,body:{error:safeError(error)}};}
     if(!replay){
-      const denied=await checkVideoEntitlements({ownerId,projectId:local.project_id});
+      const denied=await checkVideoEntitlements({ownerId,projectId:local.project_id,shots:snapshot.shots});
       if(denied)return denied;
-      for(const shot of snapshot.shots){
-        const shotDenied=await checkVideoEntitlements({ownerId,projectId:local.project_id,provider:shot.provider,model:shot.model});
-        if(shotDenied)return shotDenied;
-      }
     }
     try{
       const cloud=await runtime.videoApprovals.approvals.register({
