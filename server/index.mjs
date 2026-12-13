@@ -55,6 +55,7 @@ import { createSupabaseSessionStore, assertSameOriginMutation } from "./supabase
 import { createSupabaseSessionRefreshCoordinator } from "./supabase-session-refresh.mjs";
 import { createFinancialIntelligenceApi } from "./financial-intelligence-api.mjs";
 import { createProviderSubscriptionBilling, getProviderSubscriptionBillingReadiness } from "./provider-subscription-billing.mjs";
+import { createGenerationCreditGrantOutboxRelay } from "./generation-credit-grant-outbox.mjs";
 import { createControlRemediationApi } from "./control-remediation-api.mjs";
 import { isPlatformAdministrator, getAdminOperationsOverview, listAdminOperationUsers, listAdminOperationJobs, listAdminOperationAudit, buildVideoDispatchReadiness } from "./admin-operations.mjs";
 import { evaluateReadiness } from "./readiness.mjs";
@@ -211,9 +212,14 @@ const flashVsrAdapter = createFlashVsrAdapter();
 const financialApiEnabled = process.env.BILLING_API_ENABLED === "true";
 if (financialApiEnabled && AUTH_MODE !== "supabase") throw new Error("Financial intelligence API requires verified Supabase authentication.");
 const financialApi = financialApiEnabled ? createFinancialIntelligenceApi() : null;
+let generationCreditGrantRelay=null;
 const providerSubscriptionBillingReadiness = getProviderSubscriptionBillingReadiness(process.env);
 if (providerSubscriptionBillingReadiness.enabled && AUTH_MODE !== "supabase") throw new Error("Paddle/Pesapal subscription billing requires verified Supabase authentication.");
-const providerSubscriptionBilling = providerSubscriptionBillingReadiness.ready ? createProviderSubscriptionBilling() : null;
+const providerSubscriptionBilling = providerSubscriptionBillingReadiness.ready ? createProviderSubscriptionBilling({
+  onCreditPackPurchaseSettled:async()=>generationCreditGrantRelay
+    ? generationCreditGrantRelay.drain({limit:25}).then(summary=>({...summary,status:summary.failed===0&&summary.retried===0?"synced":"pending"}))
+    : ({status:"pending",reason:"neon_staging_wallet_not_ready"})
+}) : null;
 const paymentReconciliationIntervalMinutes = Math.max(5,Math.min(1440,Number(process.env.PAYMENT_RECONCILIATION_INTERVAL_MINUTES)||60));
 let paymentReconciliationBusy=false;
 const paymentReconciliationTimer = financialApi && process.env.PAYMENT_RECONCILIATION_ENABLED !== "false"
@@ -366,6 +372,25 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+if(neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime?.financials&&resolveSupabaseServerKey(process.env)){
+  generationCreditGrantRelay=createGenerationCreditGrantOutboxRelay({
+    supabaseUrl:process.env.SUPABASE_URL,
+    serviceRoleKey:resolveSupabaseServerKey(process.env),
+    neonFinancials:neonStagingApprovalRuntime.runtime.financials,
+    workerId:"api-credit-grant-sync-"+randomUUID()
+  });
+  const generationCreditGrantSyncTimer=setInterval(async()=>{
+    try{
+      const summary=await generationCreditGrantRelay.drain({limit:25});
+      if(summary.delivered||summary.retried||summary.failed){
+        process.stdout.write("Generation credit wallet sync: "+JSON.stringify(summary)+"\\n");
+      }
+    }catch(error){
+      process.stderr.write("Generation credit wallet sync deferred: "+String(error?.code||"CREDIT_GRANT_SYNC_FAILED")+"\\n");
+    }
+  },60_000);
+  generationCreditGrantSyncTimer.unref();
+}
 const neonWorkflowBridgeEnabled=neonStagingApprovalRuntime.enabled&&
  process.env.NEON_STAGING_WORKFLOW_NODE_DISPATCH_ENABLED==="true"&&
  process.env.NEON_STAGING_WORKER_RELEASE_READY==="true";
