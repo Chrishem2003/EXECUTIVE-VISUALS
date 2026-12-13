@@ -201,3 +201,31 @@ test("ElevenLabs audio publication rejects mismatched storage readback receipts 
   assert.equal(calls.some(x=>x[0]==="register"),false,"unverified audio must never become a project asset");
  }
 });
+
+
+test("runtime options persist ElevenLabs provider operations and task-bound dubbing lifecycle",async()=>{
+ const {optionsPromise,calls}=makeRuntimeOptions();
+ const options=await optionsPromise;
+ const begun=await options.beginOperation({runId,jobId,ownerId,projectId,nodeId:"speech-1",provider:"elevenlabs",
+  model:"eleven_multilingual_v2",operation:"speech",idempotencyKey:"workflow:"+runId+":speech-1",
+  requestHash,maximumUsd:0.12,rateCardSnapshot:speechCard});
+ assert.equal(begun.state,"new");
+ const operationInput={runId,nodeId:"speech-1",ownerId,projectId,provider:"elevenlabs",operation:"speech",requestHash};
+ assert.equal((await options.markSubmitting(operationInput)).recorded,true);
+ assert.equal((await options.recordSubmission({...operationInput,providerRequestId:"provider-tts-1",usage:{characterCount:10}})).recorded,true);
+ assert.equal((await options.settleOperation({...operationInput,assetId,mediaType:"audio/mpeg",usage:{characterCount:10},
+  providerTaskId:"provider-tts-1",actualAmount:0.01,currency:"USD",evidenceId:"evidence-1",evidenceReference:"private://evidence/1"})).settled,true);
+ assert.equal((await options.markReconciliationRequired({...operationInput,errorCode:"PROVIDER_TIMEOUT"})).recorded,true);
+ const task=await options.recordDubbingTask({runId,jobId,nodeId:"dub-1",ownerId,projectId,sourceAssetId:assetId,
+  sourceAudioSeconds:60,sourceLanguage:"en",providerProjectId:"provider-project",providerLanguageId:"provider-language",
+  targetLanguage:"es",requestHash,maximumUsd:3,operation:"dubbing"});
+ assert.equal(task.recorded,true);
+ assert.equal(task.taskId,"88888888-8888-4888-8888-888888888888");
+ assert.equal(task.reservationId,"77777777-7777-4777-8777-777777777777");
+ assert.equal(typeof options.getExistingDubbingTask,"function");
+ assert.equal(typeof options.dubbingLifecycleOptions.claimDubbingCompletion,"function");
+ assert.equal(typeof options.dubbingLifecycleOptions.publishDubbingAudio,"function");
+ assert.ok(calls.some(call=>call[0]==="begin-operation"));
+ assert.ok(calls.some(call=>call[0]==="complete-operation"));
+ assert.ok(calls.some(call=>call[0]==="register-dubbing"));
+});
