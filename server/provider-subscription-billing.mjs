@@ -122,6 +122,128 @@ export function createProviderSubscriptionBilling({
     return Array.isArray(result.data)?result.data[0]||null:null;
   }
 
+  async function listActiveCreditPacks(){
+    const result=await dbRequest("billing_products?select=product_code,name,description,product_type,amount_minor,currency,credit_units&active=eq.true&order=amount_minor.asc&limit=50");
+    return (Array.isArray(result.data)?result.data:[]).filter(item=>
+      typeof item.product_code==="string"&&typeof item.name==="string"&&
+      Number.isSafeInteger(Number(item.amount_minor))&&Number(item.amount_minor)>0&&Number(item.amount_minor)<=1_000_000_000_000&&
+      item.currency==="UGX"&&Number.isSafeInteger(Number(item.credit_units))&&Number(item.credit_units)>0&&Number(item.credit_units)<=1_000_000_000
+    ).map(item=>({...item,amount_minor:Number(item.amount_minor),credit_units:Number(item.credit_units)}));
+  }
+
+  const creditPackFields="product_code,name,description,product_type,amount_minor,currency,credit_units,active,created_at,updated_at";
+
+  async function listAdminCreditPacks(){
+    const result=await dbRequest("billing_products?select="+creditPackFields+"&order=created_at.desc&limit=100");
+    return (Array.isArray(result.data)?result.data:[]);
+  }
+
+  function validateCreditPackDraft(input,{requireAll=false}={}){
+    const productCode=text(input.productCode??input.product_code).toLowerCase();
+    const name=text(input.name);
+    const description=String(input.description??"").trim();
+    const amountMinor=Number(input.amountMinor??input.amount_minor);
+    const creditUnits=Number(input.creditUnits??input.credit_units);
+    if((requireAll||input.productCode!==undefined||input.product_code!==undefined)&&
+       !/^[a-z0-9][a-z0-9_-]{2,59}$/.test(productCode))
+      throw Object.assign(new Error("Use a valid lowercase product code."),{code:"CREDIT_PACK_PRODUCT_CODE_INVALID",status:400});
+    if((requireAll||input.name!==undefined)&& (name.length<3||name.length>120))
+      throw Object.assign(new Error("Product name must contain 3 to 120 characters."),{code:"CREDIT_PACK_NAME_INVALID",status:400});
+    if(input.description!==undefined&&description.length>500)
+      throw Object.assign(new Error("Product description must be 500 characters or fewer."),{code:"CREDIT_PACK_DESCRIPTION_INVALID",status:400});
+    if((requireAll||input.amountMinor!==undefined||input.amount_minor!==undefined)&&
+       (!Number.isSafeInteger(amountMinor)||amountMinor<=0||amountMinor>1_000_000_000_000))
+      throw Object.assign(new Error("UGX price must be a positive integer amount in minor units within the supported ceiling."),{code:"CREDIT_PACK_AMOUNT_INVALID",status:400});
+    if((requireAll||input.creditUnits!==undefined||input.credit_units!==undefined)&&
+       (!Number.isSafeInteger(creditUnits)||creditUnits<=0||creditUnits>1_000_000_000))
+      throw Object.assign(new Error("Credit units must be a positive integer within the supported ceiling."),{code:"CREDIT_PACK_CREDITS_INVALID",status:400});
+    return {productCode,name,description,amountMinor,creditUnits};
+  }
+
+  async function createAdminCreditPack(input){
+    const draft=validateCreditPackDraft(input,{requireAll:true});
+    const result=await dbRequest("billing_products?select="+creditPackFields,{
+      method:"POST",body:{product_code:draft.productCode,name:draft.name,description:draft.description,
+        product_type:"credit_pack",amount_minor:draft.amountMinor,currency:"UGX",
+        credit_units:draft.creditUnits,active:false}
+    });
+    const row=Array.isArray(result.data)?result.data[0]||null:null;
+    if(!row)throw Object.assign(new Error("Credit pack was not created."),{code:"CREDIT_PACK_CREATE_EMPTY",status:502});
+    return row;
+  }
+
+  async function updateAdminCreditPack(productCode,input){
+    if(!/^[a-z0-9][a-z0-9_-]{2,59}$/.test(productCode))
+      throw Object.assign(new Error("Credit-pack product code is invalid."),{code:"CREDIT_PACK_PRODUCT_CODE_INVALID",status:400});
+    if(typeof input.active!=="boolean")
+      throw Object.assign(new Error("Set active to true or false to explicitly publish or disable this pack."),{code:"CREDIT_PACK_ACTIVE_STATE_REQUIRED",status:400});
+    if(input.active===true&&input.confirmPublish!==true)
+      throw Object.assign(new Error("Explicit publication confirmation is required before making a credit pack visible to customers."),{code:"CREDIT_PACK_PUBLISH_CONFIRMATION_REQUIRED",status:400});
+    const draft=validateCreditPackDraft(input);
+    const update={active:input.active,updated_at:new Date(now()).toISOString()};
+    if(input.name!==undefined)update.name=draft.name;
+    if(input.description!==undefined)update.description=draft.description;
+    if(input.amountMinor!==undefined||input.amount_minor!==undefined)update.amount_minor=draft.amountMinor;
+    if(input.creditUnits!==undefined||input.credit_units!==undefined)update.credit_units=draft.creditUnits;
+    const result=await dbRequest("billing_products?select="+creditPackFields+"&product_code=eq."+encodeURIComponent(productCode),{
+      method:"PATCH",body:update
+    });
+    const row=Array.isArray(result.data)?result.data[0]||null:null;
+    if(!row)throw Object.assign(new Error("Credit pack was not found."),{code:"CREDIT_PACK_NOT_FOUND",status:404});
+    return row;
+  }
+
+  async function reserveCreditPackCheckout({ownerId,productCode,email,idempotencyKey}){
+    const result=await rpc("reserve_credit_pack_purchase",{
+      p_owner_id:ownerId,p_product_code:productCode,p_provider:"pesapal",
+      p_customer_email:email,p_idempotency_key:idempotencyKey,
+      p_tx_ref:"EVC"+randomUUID().replaceAll("-","")
+    });
+    if(!result||typeof result!=="object")throw Object.assign(new Error("Credit-pack reservation returned no payment."),{code:"CREDIT_PACK_RESERVATION_EMPTY",status:502});
+    return result;
+  }
+
+  async function attachCreditPackCheckout({ownerId,paymentId,providerCheckout}){
+    const payment=await getPayment(paymentId,ownerId);
+    if(!payment||payment.provider!=="pesapal"||payment.status!=="pending"||payment.metadata?.payment_purpose!=="credit_pack_purchase")
+      throw Object.assign(new Error("Pending credit-pack payment could not be matched."),{code:"CREDIT_PACK_PAYMENT_NOT_PENDING",status:409});
+    if(!providerCheckout?.trackingId||!providerCheckout?.checkoutUrl||!/^https:\/\//.test(String(providerCheckout.checkoutUrl)))
+      throw Object.assign(new Error("Pesapal did not return a hosted checkout identifier and HTTPS URL."),{code:"CREDIT_PACK_CHECKOUT_RESPONSE_INVALID",status:502});
+    await dbRequest("payment_transactions?id=eq."+encodeURIComponent(paymentId)+"&owner_id=eq."+encodeURIComponent(ownerId),{
+      method:"PATCH",body:{
+        provider_transaction_id:String(providerCheckout.trackingId),
+        metadata:{...payment.metadata,provider_checkout_id:String(providerCheckout.trackingId),
+          provider_checkout_url:String(providerCheckout.checkoutUrl),
+          provider_checkout_status:String(providerCheckout.status||"pending"),
+          provider_checkout_created_at:new Date(now()).toISOString()},
+        updated_at:new Date(now()).toISOString()
+      },prefer:"return=minimal"
+    });
+    return true;
+  }
+
+  async function findCreditPackPayment({merchantReference}){
+    const result=await dbRequest("payment_transactions?select=id,owner_id,provider_transaction_id,tx_ref,amount_minor,currency,status,metadata&provider=eq.pesapal&tx_ref=eq."+encodeURIComponent(merchantReference)+"&limit=1");
+    const payment=Array.isArray(result.data)?result.data[0]||null:null;
+    if(!payment||payment.metadata?.payment_purpose!=="credit_pack_purchase")return null;
+    return payment;
+  }
+
+  async function finalizeCreditPackPayment({payment,verified}){
+    return rpc("finalize_credit_pack_purchase",{
+      p_payment_id:payment.id,
+      p_provider_transaction_id:String(verified.trackingId),
+      p_provider_payload:{
+        status:"succeeded",amount_minor:Number(verified.amount),
+        currency:String(verified.currency).toUpperCase(),
+        reference:String(verified.merchantReference),
+        confirmation_code:verified.confirmationCode||null,
+        payment_method:verified.paymentMethod||null
+      },
+      p_verified_at:new Date(now()).toISOString()
+    });
+  }
+
   const repository={
     async reserveCheckout({provider,ownerId,planCode,email,idempotencyKey}){
       const result=await rpc("reserve_subscription_purchase_for_provider",{
@@ -391,7 +513,83 @@ export function createProviderSubscriptionBilling({
 
   const service=createUnifiedSubscriptionBilling({providers,repository});
 
-  async function handle({method,path,ownerId,body={},idempotencyKey=""}={}){
+  async function handle({method,path,ownerId,body={},idempotencyKey="",isAdmin=false}={}){
+    if(path==="/api/admin/billing/credit-packs"||path.startsWith("/api/admin/billing/credit-packs/")){
+      if(!ownerId)return jsonResponse(401,{error:{code:"AUTHENTICATION_REQUIRED",message:"Sign in to manage credit packs."}});
+      if(!isAdmin)return jsonResponse(403,{error:{code:"ADMIN_REQUIRED",message:"An allowlisted platform administrator is required to manage credit packs."}});
+      try{
+        if(path==="/api/admin/billing/credit-packs"&&method==="GET")
+          return jsonResponse(200,{products:await listAdminCreditPacks()});
+        if(path==="/api/admin/billing/credit-packs"&&method==="POST")
+          return jsonResponse(201,{product:await createAdminCreditPack(body)});
+        const match=path.match(/^\/api\/admin\/billing\/credit-packs\/([^/]+)$/);
+        if(match&&method==="PATCH"){
+          const productCode=decodeURIComponent(match[1]);
+          return jsonResponse(200,{product:await updateAdminCreditPack(productCode,body)});
+        }
+        return jsonResponse(405,{error:{code:"CREDIT_PACK_ADMIN_METHOD_NOT_ALLOWED",message:"Use GET or POST on the catalogue, or PATCH a product code."}});
+      }catch(error){
+        return jsonResponse(Number(error?.status)||502,{error:{code:error?.code||"CREDIT_PACK_ADMIN_OPERATION_FAILED",message:error?.message||"Credit-pack catalogue operation failed."}});
+      }
+    }
+    if(path==="/api/billing/products"&&method==="GET"){
+      if(!ownerId)return jsonResponse(401,{error:{code:"AUTHENTICATION_REQUIRED",message:"Sign in to view available credit packs."}});
+      try{return jsonResponse(200,{products:await listActiveCreditPacks()});}
+      catch(error){return jsonResponse(Number(error?.status)||502,{error:{code:error?.code||"CREDIT_PACK_CATALOGUE_UNAVAILABLE",message:"Credit packs are temporarily unavailable."}});}
+    }
+    if(path==="/api/billing/credits/topup-checkout"&&method==="POST"){
+      const provider=text(body.provider||"pesapal").toLowerCase();
+      const productCode=text(body.productCode).toLowerCase();
+      const email=text(body.email).toLowerCase();
+      const key=text(idempotencyKey);
+      if(!ownerId||provider!=="pesapal"||!/^[a-z0-9][a-z0-9_-]{2,59}$/.test(productCode)||!validEmail(email)||
+         key.length<8||key.length>180||!text(body.firstName)||!text(body.lastName)||!text(body.phone))
+        return jsonResponse(400,{error:{code:"CREDIT_PACK_CHECKOUT_INPUT_INVALID",message:"Provide an active credit pack, valid email, name, phone and idempotency key. Pesapal is the enabled checkout provider for this flow."}});
+      try{
+        const reserved=await reserveCreditPackCheckout({ownerId,productCode,email,idempotencyKey:key});
+        if(reserved.status==="successful"){
+          return jsonResponse(200,{checkout:{...reserved,provider:"pesapal",checkoutUrl:null,idempotentReplay:true}});
+        }
+        const paymentId=String(reserved.paymentId||"");
+        if(!paymentId||reserved.status!=="pending")throw Object.assign(new Error("Credit-pack reservation is not pending."),{code:"CREDIT_PACK_RESERVATION_NOT_PENDING",status:409});
+        const existing=await getPayment(paymentId,ownerId);
+        if(existing?.metadata?.credit_pack_applied===true&&existing.status==="successful"){
+          return jsonResponse(200,{checkout:{paymentId,provider:"pesapal",reference:reserved.txRef,status:"successful",checkoutUrl:null,idempotentReplay:true}});
+        }
+        if(existing?.metadata?.provider_checkout_url&&existing.provider_transaction_id){
+          return jsonResponse(200,{checkout:{
+            paymentId,provider:"pesapal",reference:reserved.txRef,
+            amountMinor:Number(reserved.amountMinor),currency:reserved.currency,
+            creditUnits:Number(reserved.creditUnits),status:"pending",
+            checkoutUrl:String(existing.metadata.provider_checkout_url),idempotentReplay:true
+          }});
+        }
+        // The reservation RPC serializes idempotency per owner. If this is a replay
+        // but the first request has not persisted its Pesapal checkout, another
+        // provider order may already be in flight. Never create a second order for
+        // the same merchant reference; require reconciliation of the first attempt.
+        if(reserved.idempotentReplay===true){
+          return jsonResponse(409,{error:{code:"CREDIT_PACK_CHECKOUT_IN_PROGRESS",
+            message:"An earlier request reserved this idempotency key but has not confirmed a hosted checkout. To avoid duplicate Pesapal orders, wait for the original request or reconcile its provider status before retrying."}});
+        }
+        const checkout=await providers.pesapal.createCheckout({
+          reference:String(reserved.txRef),description:"Executive Visuals prepaid credit pack "+productCode,
+          amount:Number(reserved.amountMinor),currency:String(reserved.currency||"UGX"),
+          email,firstName:text(body.firstName).slice(0,80),lastName:text(body.lastName).slice(0,80),
+          phone:text(body.phone),countryCode:"UG",callbackUrl:pesapalCallbackUrl,
+          notificationId:pesapalNotificationId
+        });
+        await attachCreditPackCheckout({ownerId,paymentId,providerCheckout:checkout});
+        return jsonResponse(202,{checkout:{
+          paymentId,provider:"pesapal",reference:reserved.txRef,
+          amountMinor:Number(reserved.amountMinor),currency:reserved.currency,
+          creditUnits:Number(reserved.creditUnits),status:"pending",
+          checkoutUrl:checkout.checkoutUrl,idempotentReplay:false
+        }});
+      }catch(error){
+        return jsonResponse(Number(error?.status)||502,{error:{code:error?.code||"CREDIT_PACK_CHECKOUT_FAILED",message:error?.message||"Credit-pack checkout could not be created."}});
+      }
+    }
     if(path==="/api/billing/subscription/provider-checkout"&&method==="POST"){
       const provider=text(body.provider).toLowerCase();
       const planCode=text(body.planCode).toLowerCase();
@@ -470,6 +668,29 @@ export function createProviderSubscriptionBilling({
   async function handlePesapalIpn(query={}){
     if(!providers.pesapal)return jsonResponse(503,{error:{code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",message:"Pesapal notification verification is not configured."}});
     try{
+      const merchantReference=text(query.OrderMerchantReference);
+      const creditPayment=merchantReference?await findCreditPackPayment({merchantReference}):null;
+      if(creditPayment){
+        if(creditPayment.status==="successful"&&creditPayment.metadata?.credit_pack_applied===true){
+          return jsonResponse(200,{orderNotificationType:text(query.OrderNotificationType),
+            orderTrackingId:text(query.OrderTrackingId),orderMerchantReference:merchantReference,
+            status:200,result:{paymentPurpose:"credit_pack_purchase",applied:false,idempotentReplay:true}});
+        }
+        if(creditPayment.status!=="pending")throw Object.assign(new Error("Credit-pack payment is not pending."),{code:"CREDIT_PACK_PAYMENT_NOT_PENDING",status:409});
+        const verified=await providers.pesapal.handleNotification(query,{
+          expectedAmount:Number(creditPayment.amount_minor),expectedCurrency:creditPayment.currency
+        });
+        if(String(verified.merchantReference)!==creditPayment.tx_ref||
+           String(verified.trackingId)!==String(query.OrderTrackingId)||
+           Number(verified.amount)!==Number(creditPayment.amount_minor)||
+           String(verified.currency).toUpperCase()!==creditPayment.currency||
+           (creditPayment.provider_transaction_id&&creditPayment.provider_transaction_id!==String(verified.trackingId)))
+          throw Object.assign(new Error("Verified Pesapal payment does not match the reserved credit pack."),{code:"CREDIT_PACK_PAYMENT_MISMATCH",status:409});
+        const result=await finalizeCreditPackPayment({payment:creditPayment,verified});
+        return jsonResponse(200,{orderNotificationType:text(query.OrderNotificationType),
+          orderTrackingId:text(query.OrderTrackingId),orderMerchantReference:merchantReference,
+          status:200,result:{paymentPurpose:"credit_pack_purchase",...result}});
+      }
       const result=await service.handlePesapalNotification(query);
       return jsonResponse(200,{
         orderNotificationType:text(query.OrderNotificationType),
@@ -478,11 +699,12 @@ export function createProviderSubscriptionBilling({
         status:200,result
       });
     }catch(error){
-      return jsonResponse(500,{
+      const status=Number(error?.status)||500;
+      return jsonResponse(status,{
         orderNotificationType:text(query.OrderNotificationType),
         orderTrackingId:text(query.OrderTrackingId),
         orderMerchantReference:text(query.OrderMerchantReference),
-        status:500,error:{code:error?.code||"PESAPAL_IPN_FAILED"}
+        status,error:{code:error?.code||"PESAPAL_IPN_FAILED"}
       });
     }
   }
