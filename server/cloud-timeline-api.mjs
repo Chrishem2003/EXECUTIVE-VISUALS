@@ -15,6 +15,7 @@ import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video
 import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaWorkflowQuoteAdapter } from "./luma-workflow-quote-adapter.mjs";
 import { createCloudReviewRepository } from "./cloud-reviews.mjs";
+import { createProjectCreditPoolApi } from "./project-credit-pool-api.mjs";
 import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 
@@ -103,7 +104,7 @@ function timelineDurationSeconds(timeline){
  * by the app's verified authentication middleware; request bodies never set
  * owner_id. Service-role credentials remain inside this server-only module.
  */
-export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
+export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRoleKey=resolveSupabaseServerKey(process.env),fetchImpl=globalThis.fetch,timelineService,authorize,maxJobBytes=5*1024*1024,timeoutMs=15000,maxUploadBytes=50*1024*1024,tempRoot=tmpdir(),transformationReadiness=()=>({}),runwaySourceResolver=null,runwayRouterAdapter=null,env=process.env,timelineCreditsPerSecond=Number(process.env.CLOUD_TIMELINE_CREDITS_PER_SECOND||0),mediaJobsEnabled=false,workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null,quoteCustomerCredits=null}={}){
  if(!url||!serviceRoleKey)throw new Error("Cloud timeline API requires server-side Supabase credentials.");
  if(typeof fetchImpl!=="function")throw new Error("Cloud timeline API requires fetch.");
  if(!Number.isInteger(maxJobBytes)||maxJobBytes<1024||maxJobBytes>10*1024*1024)throw new Error("Cloud timeline API payload limit is invalid.");
@@ -112,6 +113,8 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
  if(!Number.isSafeInteger(timelineCreditsPerSecond)||timelineCreditsPerSecond<0||timelineCreditsPerSecond>1000000)throw new Error("Cloud timeline credit rate must be an integer from 0 to 1000000; zero disables credit reservations.");
  const service=timelineService||createCloudTimelineService({url,serviceRoleKey,fetchImpl,maxBytes:maxUploadBytes,storageProvider:env.CLOUD_MEDIA_STORAGE_PROVIDER,r2:{accountId:env.R2_ACCOUNT_ID,accessKeyId:env.R2_ACCESS_KEY_ID,secretAccessKey:env.R2_SECRET_ACCESS_KEY,bucket:env.R2_BUCKET},b2:{region:env.B2_REGION,accessKeyId:env.B2_APPLICATION_KEY_ID,secretAccessKey:env.B2_APPLICATION_KEY,bucket:env.B2_BUCKET},neon:{endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION||env.AWS_REGION,accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID||env.AWS_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY||env.AWS_SECRET_ACCESS_KEY,bucket:env.NEON_STORAGE_BUCKET||"executive-visuals-media"}});
  const allow=authorize||createCloudAssetAuthorizer({url,serviceRoleKey,fetchImpl});
+ const projectCreditPoolApiEnabled=env.PROJECT_CREDIT_POOL_API_ENABLED==="true";
+ const projectCreditPoolApi=projectCreditPoolApiEnabled?createProjectCreditPoolApi({url,serviceRoleKey,fetchImpl}):null;
  const reviews=service.projects?.get&&service.assets?.get&&service.timelines?.get
   ? createCloudReviewRepository({url,serviceRoleKey,fetchImpl,authorize:allow,projects:service.projects,assets:service.assets,timelines:service.timelines,timeoutMs})
   : null;
@@ -209,6 +212,55 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
    if(path==="/api/cloud/projects"&&method==="GET"){
     const projects=await service.projects.list({ownerId,limit:Number(query.limit)||50,offset:Number(query.offset)||0});
     return response(200,{projects});
+   }
+   const projectMembersMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
+   if(projectMembersMatch){
+    const projectId=projectMembersMatch[1],memberId=projectMembersMatch[2]||null;
+    if(!projectCreditPoolApi)return response(503,{error:{code:"PROJECT_CREDIT_POOL_API_DISABLED",message:"Cloud project team management is not enabled in this runtime."}});
+    const project=await service.projects.get({ownerId,projectId});
+    if(!project)return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
+    if(project.ownerId!==ownerId)return response(403,{error:{code:"PROJECT_CREDIT_POOL_OWNER_REQUIRED",message:"Only the project owner can manage project membership."}});
+    if(method==="GET"&&!memberId){
+     const members=await projectCreditPoolApi.listMembers({ownerId,projectId});
+     let seatSummary=null,seatSummaryError=null;
+     if(typeof projectCreditPoolApi.getTeamSeatSummary==="function"){
+      try{seatSummary=await projectCreditPoolApi.getTeamSeatSummary({ownerId,projectId});}
+      catch(error){
+       const code=String(error?.code||"SUBSCRIPTION_TEAM_SEAT_LOOKUP_UNAVAILABLE");
+       const message=code==="SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"||code==="SUBSCRIPTION_REQUIRED_FOR_TEAM_SEATS"?"The active plan has no verified team-seat allowance. Choose a plan with team seats before adding members.":code==="SUBSCRIPTION_RECORD_AMBIGUOUS"?"Multiple active subscriptions need billing reconciliation before team membership can expand.":"Team seat capacity could not be verified. Adding members is disabled until the subscription can be checked.";
+       seatSummaryError={code,message};
+      }
+     }else seatSummaryError={code:"SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED",message:"Team seat entitlement reporting is unavailable in this runtime."};
+     return response(200,{members,seatSummary,seatSummaryError});
+    }
+    if(method==="POST"&&!memberId){
+     const member=await projectCreditPoolApi.addMember({ownerId,projectId,email:body.email,role:body.role||"viewer"});
+     return response(201,{member});
+    }
+    if(method==="DELETE"&&memberId){
+     await projectCreditPoolApi.removeMember({ownerId,projectId,memberId});
+     return response(200,{ok:true,memberId});
+    }
+    return response(405,{error:{code:"PROJECT_MEMBER_METHOD_NOT_ALLOWED",message:"This method is not supported for cloud project membership."}});
+   }
+   const projectCreditPoolMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/credit-pool(?:\/(fund|members|members\/([0-9a-f-]+)\/policy))?$/i);
+   if(projectCreditPoolMatch){
+    const projectId=projectCreditPoolMatch[1],action=projectCreditPoolMatch[2]||"configure",memberId=projectCreditPoolMatch[3]||null;
+    if(!projectCreditPoolApi)return response(503,{error:{code:"PROJECT_CREDIT_POOL_API_DISABLED",message:"Shared project credits are not enabled in this runtime."}});
+    const project=await service.projects.get({ownerId,projectId});
+    if(!project)return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
+    if(project.ownerId!==ownerId)return response(403,{error:{code:"PROJECT_CREDIT_POOL_OWNER_REQUIRED",message:"Only the project owner can manage shared credits and member limits."}});
+    let result;
+    if(action==="configure"&&method==="POST"){
+     result=await projectCreditPoolApi.configure({ownerId,projectId,monthlySpendLimitCredits:body.monthlySpendLimitCredits??0});
+    }else if(action==="fund"&&method==="POST"){
+     result=await projectCreditPoolApi.fund({ownerId,projectId,credits:body.credits,idempotencyKey});
+    }else if(action==="members"&&method==="GET"){
+     result=await projectCreditPoolApi.listMemberUsage({ownerId,projectId});
+    }else if(memberId&&action.startsWith("members/")&&method==="PUT"){
+     result=await projectCreditPoolApi.setMemberPolicy({ownerId,projectId,memberId,monthlyLimitCredits:body.monthlyLimitCredits??0,status:body.status??"active"});
+    }else return response(405,{error:{code:"PROJECT_CREDIT_POOL_METHOD_NOT_ALLOWED",message:"This method is not supported for the project credit pool endpoint."}});
+    return response(200,{result});
    }
    const projectMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)$/i);
    if(projectMatch&&safeId(projectMatch[1])){
@@ -462,14 +514,30 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
         typeof estimate.provider!=="string"||!estimate.provider.trim()){
       return response(503,{error:{code:"VIDEO_WORKFLOW_QUOTE_INVALID",message:"The provider dry-run did not return a verifiable non-billable quote."}});
      }
+     // Provider credits are not customer credits. Convert the verified provider
+     // cost through the same server-owned margin/fee policy used by staging.
+     if(typeof quoteCustomerCredits!=="function"){
+      return response(503,{error:{code:"CUSTOMER_CREDIT_PRICING_UNCONFIGURED",message:"Customer credit pricing is not configured; no paid workflow quote can be issued."}});
+     }
+     const providerCostMicros=Math.round(estimate.estimatedUsd*1000000);
+     if(!Number.isSafeInteger(providerCostMicros)||providerCostMicros<1||
+        Math.abs(estimate.estimatedUsd*1000000-providerCostMicros)>0.0001){
+      return response(503,{error:{code:"CUSTOMER_CREDIT_COST_INVALID",message:"Provider cost could not be normalized to safe USD micro-units."}});
+     }
+     let estimatedCustomerCredits;
+     try{estimatedCustomerCredits=quoteCustomerCredits({currency:"USD",amountMicros:providerCostMicros});}
+     catch{return response(503,{error:{code:"CUSTOMER_CREDIT_QUOTE_UNAVAILABLE",message:"The server could not calculate a safe customer credit quote."}});}
+     if(!Number.isSafeInteger(estimatedCustomerCredits)||estimatedCustomerCredits<1||estimatedCustomerCredits>100000000){
+      return response(503,{error:{code:"CUSTOMER_CREDIT_QUOTE_INVALID",message:"The server returned an invalid customer credit quote."}});
+     }
      const quoteId=randomUUID();
      const expiresAt=new Date(Date.now()+5*60*1000).toISOString();
-     const quoteRecord=await request("rpc/record_video_workflow_quote",{method:"POST",body:{
+     const quoteRecord=await request("rpc/record_video_workflow_quote_with_customer_credits",{method:"POST",body:{
       p_quote_id:quoteId,p_owner_id:ownerId,p_project_id:projectId,
       p_request_id:workflowRequest.requestId,p_request_hash:workflowRequest.requestHash,
       p_provider:workflowRequest.provider,p_model:workflowRequest.model,p_operation:workflowRequest.operation,
       p_routed_provider:estimate.provider,p_routed_model:estimate.model,
-      p_estimated_credits:estimate.estimatedCredits,p_estimated_amount:estimate.estimatedUsd,
+      p_estimated_credits:estimate.estimatedCredits,p_estimated_customer_credits:estimatedCustomerCredits,p_estimated_amount:estimate.estimatedUsd,
       p_currency:estimate.currency,p_config_id:String(estimate.configId||(directRunway?directRunwayConfigId(workflowRequest.model):"")),
       p_pricing_source:String(estimate.pricingSource||"runway_model_router_dry_run"),p_expires_at:expiresAt
      }});
@@ -479,7 +547,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       requestHash:workflowRequest.requestHash,provider:workflowRequest.provider,
       model:workflowRequest.model,operation:workflowRequest.operation,
       routedProvider:estimate.provider,routedModel:estimate.model,
-      estimatedCredits:estimate.estimatedCredits,estimatedAmount:estimate.estimatedUsd,
+      estimatedCredits:estimate.estimatedCredits,estimatedProviderCredits:estimate.estimatedCredits,estimatedCustomerCredits,estimatedAmount:estimate.estimatedUsd,
       currency:estimate.currency,configId:estimate.configId||(directRunway?directRunwayConfigId(workflowRequest.model):null),
       pricingSource:String(estimate.pricingSource||"runway_model_router_dry_run"),pricingUrl:estimate.pricingUrl||null,billable:false,
       requiresExplicitApproval:true,paidExecutionEnabled:workflowProviderLaunchConfigured(env,workflowRequest),
@@ -920,6 +988,11 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    if(error.code==="CLOUD_ASSET_STORAGE_QUOTA_EXCEEDED"||error.code==="CLOUD_ASSET_OWNER_QUOTA_EXCEEDED")return response(507,{error:{code:error.code,message:"Private media storage quota has been reached."}});
    if(error.code==="CLOUD_ASSET_STORAGE_QUOTA_CONFIG_MISSING")return response(503,{error:{code:error.code,message:"Private media storage quota is not configured."}});
    if(error.code==="CLOUD_ASSET_ACCESS_DENIED"||error.code==="CLOUD_ASSET_NOT_FOUND")return response(404,{error:{code:"ASSET_NOT_FOUND",message:"Asset not found."}});
+   if(String(error.code||"").startsWith("PROJECT_CREDIT_POOL_")||String(error.code||"").startsWith("PROJECT_MEMBER_")||String(error.code||"").startsWith("PROJECT_OWNER_")||String(error.code||"").startsWith("BILLING_")||String(error.code||"").startsWith("SUBSCRIPTION_TEAM_SEAT_")||["SUBSCRIPTION_REQUIRED_FOR_TEAM_SEATS","SUBSCRIPTION_RECORD_AMBIGUOUS"].includes(String(error.code||""))){
+    const code=String(error.code||"PROJECT_CREDIT_POOL_OPERATION_FAILED");
+    const status=code==="SUBSCRIPTION_TEAM_SEAT_LIMIT_REACHED"||code==="SUBSCRIPTION_RECORD_AMBIGUOUS"?409:["SUBSCRIPTION_REQUIRED_FOR_TEAM_SEATS","SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"].includes(code)?403:(error.status||400);
+    return response(status,{error:{code,message:String(error.message||"Project credit pool operation failed.").slice(0,300)}});
+   }
    throw error;
   }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
  }
