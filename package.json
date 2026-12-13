@@ -161,7 +161,8 @@
     "verify:sqlite-consistent-backup": "node --test server/tests/sqlite-consistent-backup.test.mjs server/tests/sqlite-backup-archive.test.mjs",
     "backup:sqlite": "node scripts/sqlite-consistent-backup.mjs",
     "verify:cloud-workflow-audit": "node --test server/tests/cloud-workflow-audit.test.mjs",
-    "verify:cloud-workflow-cancellation": "node --test server/tests/cloud-workflow-cancellation.test.mjs"
+    "verify:cloud-workflow-cancellation": "node --test server/tests/cloud-workflow-cancellation.test.mjs",
+    "verify:cloud-workflow-approval": "node --test server/tests/cloud-workflow-approval.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
