@@ -561,8 +561,16 @@ test("evidence cleanup worker is opt-in and fails closed until its outbox and st
   NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED:"true"};
  const pool={async query(){return{rows:[]};},async end(){}};
  const storage={bucket:"executive-visuals-media",async checkReadiness(){return{ready:true,storage:"private",provider:"neon-object-storage"};},async remove(){return true;}};
- const runtime=await createNeonStagingRuntime({env:workerEnv,pool,storage,includeStorage:true,workerId:"cleanup-test"});
+ const events=[];
+ let processOptions;
+ const runtime=await createNeonStagingRuntime({env:workerEnv,pool,storage,includeStorage:true,workerId:"cleanup-test",
+  onEvidenceCleanupEvent:event=>events.push(event),
+  createEvidenceCleanupWorkerProcess(options){processOptions=options;return{start(){return{started:true};},async stop(){return{stopped:true};},status(){return{running:false,cycles:0,claimed:0,finished:0,recovered:0,failures:0,stopRequested:false,lastCycleAt:null,lastRecoveryAt:null,lastErrorCode:null};}};}
+ });
  assert.equal(runtime.evidenceCleanupWorker.workerId,"cleanup-test-evidence-cleanup");
+ assert.equal(typeof processOptions.onEvent,"function");
+ processOptions.onEvent({type:"video.worker.cycle_failed",code:"NEON_STORAGE_HTTP_503"});
+ assert.deepEqual(events,[{type:"video.worker.cycle_failed",code:"NEON_STORAGE_HTTP_503"}]);
  const readiness=await runtime.checkReadiness();
  assert.equal(readiness.evidenceCleanup.workerConfigured,true);
  assert.equal(readiness.evidenceCleanup.workerReady,false);

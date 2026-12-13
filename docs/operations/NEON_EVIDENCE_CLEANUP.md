@@ -30,3 +30,7 @@ Run `npm run verify:neon-evidence-cleanup` and the normal product CI suite. The 
 ## Neon-specific constraints
 
 Neon Object Storage is branch-scoped and uses scoped credentials. Its current lifecycle configuration is not a substitute for this application-owned outbox. Keep the staging endpoint and credentials bound to the approved staging branch; do not reuse production credentials.
+
+## Operational telemetry
+
+The dedicated process emits structured JSON records for the evidence-cleanup worker. Successful lifecycle and recovery events go to standard output; failed cycles and recovery attempts go to standard error. Records use the `neon.operator_evidence_cleanup` component tag and contain bounded status/error fields, not object keys, evidence bytes, credentials, or signed URLs. Route these process logs into the staging log/alert destination and alert on `cycle_failed`, `recovery_failed`, repeated failures, and dead-letter outcomes. The worker remains disabled unless its explicit environment gate and runtime readiness checks pass.

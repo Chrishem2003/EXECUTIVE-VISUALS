@@ -142,6 +142,12 @@ export async function startNeonStagingWorkerProcess({
       workerId,
       createDubbingWebhookAudioAdapter,
       dubbingWebhookWorkerId: workerId + "-dubbing",
+      onEvidenceCleanupEvent: event => {
+        const record = Object.freeze({ ...event, component: "neon.operator_evidence_cleanup" });
+        const line = JSON.stringify(record) + "\n";
+        const failed = (typeof event?.type === "string" && event.type.endsWith("_failed")) || event?.status === "dead_letter";
+        (failed ? processRef?.stderr : processRef?.stdout)?.write?.(line);
+      },
       ...(transformationEnabled ? {
         transformationAdapters: transformationDependencies.adapters,
         transformationMediaIO: transformationDependencies.mediaIO,
