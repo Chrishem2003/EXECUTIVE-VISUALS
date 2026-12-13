@@ -72,7 +72,7 @@ Do not compare one Executive Visuals credit directly with a competitor credit. M
 
 ### Current competitor price anchors (US list prices, checked 13 December 2026)
 
-- **Higgsfield individual:** Starter $19/month (270 credits), Plus $59/month (1,200 credits), Ultra from $129/month (3,000 credits, with higher credit options). Its published business tiers include Team at $79 per seat/month and Scale at $215 per seat/month. The company's own pricing explainer says model, duration and resolution change the credit cost. Treat the blog's October 2026 figures as a dated benchmark and verify the live regional checkout before quoting.
+- **Higgsfield individual:** its live page currently displays Basic at $9/month, Plus at $29/month and Ultra at $59/month when billed yearly; the Team offer displays $45/seat/month when billed yearly. A company pricing explainer dated 24 October 2026 lists higher monthly-billing prices ($19 / $59 / from $129 and Team $79/seat). These are different billing presentations, not a like-for-like monthly comparison. Verify the current monthly toggle, regional checkout and taxes before quoting.
 - **Runway individual:** Standard $15/month (625 credits), Pro $35/month (2,250 credits), Max $95/month (9,500 credits) on monthly billing. Annual equivalents are lower. Its official page lists model-specific credit costs and other included production features.
 
 **Pricing decision:** Keep the proposed $9 / $29 / $79 / $199 ladder as willingness-to-pay hypotheses, not fixed unlimited plans. The $199 Agency tier must not imply unlimited generation or unlimited seats. Before publishing it, specify included seats, shared workspace limits, monthly allowance, concurrency, storage, and paid overage/top-up rules. For teams, prefer a base workspace fee plus seats and usage-based credits if that is what the cost model supports. Keep high-variance video and premium models quoted per approved job until real provider invoices establish stable unit costs.
@@ -121,6 +121,37 @@ Rules:
 - Treat unused purchased credits as an outstanding liability until redeemed under the accounting policy.
 - Report margin by provider/model, customer, plan, job and approved deliverable. An overall average can hide loss-making workloads.
 - Never advertise unlimited expensive generations.
+
+## 4A. Live model-cost stress test (12 December 2026)
+
+A current public list-price comparison published by Runway Dev on 12 December 2026 estimates the following 1080p generation costs per second: Seedance 2.5 is $0.68 through Runway Dev and $0.569 at the maker API; Kling 4.0 is $0.235; Wan 3.0 is $0.20. These are list-price reference points before volume discounts, retries, rendering, storage, egress, payment fees or support. Actual provider contracts, billing units, duration/resolution multipliers and account-specific rates must be verified before a quote is shown.
+
+| Model / route | Reference provider cost per second | 5-second provider cost | Minimum net selling price at 60% contribution margin* |
+|---|---:|---:|---:|
+| Seedance 2.5 — Runway Dev | $0.680 | $3.40 | $8.50 |
+| Seedance 2.5 — maker API | $0.569 | $2.845 | $7.12 |
+| Kling 4.0 — listed route | $0.235 | $1.175 | $2.94 |
+| Wan 3.0 — listed route | $0.200 | $1.00 | $2.50 |
+
+*Illustrative arithmetic only: provider cost divided by (1 − 0.60). It excludes every other variable cost, so the actual quote floor must be higher. A 10-second Seedance 2.5 clip at the $0.68/sec reference already costs $6.80 in provider charges alone; its 60%-margin floor is $17.00 before retries, rendering, storage, payment fees or support.
+
+**Product and pricing consequences**
+- Do not include a premium Seedance 2.5 generation in a low-priced flat subscription as if all models cost the same.
+- Display the exact model, duration, resolution, expected credit debit and cash-equivalent price before submission. Require user approval before paid execution.
+- Use separate model-specific credit rates and hard spend ceilings. Recompute the quote if the model, duration, resolution or input settings change.
+- Reserve the approved amount before submission; settle from the provider's actual charge; release unused reservation on failure/cancellation; reconcile provider invoices.
+- Keep premium/high-variance models pay-as-you-go or quote-per-job until enough invoice history exists to set a safe allowance.
+- Treat retries as billable cost unless the provider confirms no charge; never assume a failed API response means no provider charge.
+- Runway's current published plans show 625 / 2,250 / 9,500 monthly credits for Standard / Pro / Max, while the official credit guide says 12 credits per second for Gen-4.5. Competitor credits are not a common unit; compare cost per approved output, not raw credit counts.
+
+AI products carry meaningful inference and support COGS. Bessemer's 2026 AI pricing playbook describes hybrid base-subscription plus usage/outcome pricing as a practical early approach and notes that AI gross margins commonly differ from traditional 80–90% SaaS margins. Use this as directional context, not as a target or promise. Executive Visuals should optimize for positive contribution by job and customer before scaling volume.
+
+Sources checked 13 December 2026:
+- Runway Dev model/API list-price comparison (prices current 12 December 2026): https://dev.runwayml.com/learn/ai-video-api-pricing
+- Runway official pricing and model credit rates: https://runway.com/pricing
+- Runway official credit guide: https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work
+- Bessemer 2026 AI pricing playbook: https://www.bvp.com/atlas/the-ai-pricing-and-monetization-playbook
+- Higgsfield live pricing page: https://higgsfield.ai/ai-video
 
 ## 5. 90-day execution plan
 
