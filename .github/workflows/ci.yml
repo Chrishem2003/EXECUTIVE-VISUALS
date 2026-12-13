@@ -379,10 +379,10 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-credit-unit-separation-postgres-integration-batch-269.sql
       - name: Verify project shared wallet funding, reservation and settlement
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-shared-credit-pool-postgres-integration-batch-269.sql
-      - name: Verify project member spend policies and attribution
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration-batch-269.sql
       - name: Verify agency team seat limits
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-team-seat-entitlements-postgres-integration-batch-269.sql
+      - name: Verify project member spend policies and attribution
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration-batch-269.sql
       - name: Verify generation reservation actual-cost ceiling
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-credit-reservation-ceiling-postgres-integration-batch-269.sql
 
