@@ -31,6 +31,7 @@ Requires an explicit monthly price, fixed service cost and measured blended vari
 - Payment fee and fee VAT are explicit inputs. VAT on the gateway fee is not a determination of VAT on the platform's sale.
 - No tax advice or customer-facing price is produced.
 - The API is restricted to owner/platform/billing administrators at `POST /api/admin/finance/credit-pricing/scenario`.
+- The finance workspace exposes a finance-admin-only scenario panel for both calculation modes; it displays the result and explicit non-binding limitation.
 - `mode=credit_pack` calculates a credit-pack floor; `mode=subscription` calculates a maximum monthly credit ceiling.
 
 ## Published reference examples (not auto-imported)
