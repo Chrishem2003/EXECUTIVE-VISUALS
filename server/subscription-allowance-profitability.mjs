@@ -37,11 +37,19 @@ function validateEvidence(evidence,costPerCreditMinor){
  const start=date(evidence.periodStart,"evidence periodStart");
  const end=date(evidence.periodEnd,"evidence periodEnd");
  if(end<=start)fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Evidence periodEnd must follow periodStart.");
+ // Never let a supplied blended unit cost understate the invoice-backed
+ // average in the evidence packet. Round upward because costs are minor units.
+ const minimumMeasuredCostPerCreditMinor=Number(
+  (BigInt(evidence.totalProviderCostMinor)+BigInt(evidence.sampleCredits)-1n)/BigInt(evidence.sampleCredits)
+ );
+ if(costPerCreditMinor<minimumMeasuredCostPerCreditMinor)
+  fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Provider cost per customer credit cannot be lower than the invoice-backed measured average.");
  return Object.freeze({
   status:"verified_measured",approved:false,source:evidence.source.trim().slice(0,240),
   rateCardVersion:evidence.rateCardVersion.trim().slice(0,100),
   sampleJobs:evidence.sampleJobs,sampleCredits:evidence.sampleCredits,
-  totalProviderCostMinor:evidence.totalProviderCostMinor,evidenceDigest:evidence.evidenceDigest,
+  totalProviderCostMinor:evidence.totalProviderCostMinor,minimumMeasuredCostPerCreditMinor,
+  evidenceDigest:evidence.evidenceDigest,
   periodStart:new Date(start).toISOString(),periodEnd:new Date(end).toISOString()
  });
 }
