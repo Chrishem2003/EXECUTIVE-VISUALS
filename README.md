@@ -1,3 +1,38 @@
+# Current release status — 13 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint supersedes the older dated status sections below. It distinguishes code merged to GitHub from CI verification, live staging acceptance and production acceptance.
+
+**Current GitHub main:** `36ae4ddf247028118b93c55eb157c31f4936fbb8` (PR #1622 merged on 13 December 2026).
+
+## Latest verified changes
+
+- **PR #1622 — FFmpeg CI recovery:** merged to main after exact-head verification. The replacement FFmpeg static asset is SHA-256 pinned; FFmpeg and FFprobe presence/build identity are checked. The final exact-head run reported 29 successful checks, 2 neutral checks and no failures or pending checks.
+- **PR #1623 — public marketing landing page:** open; exact-head GitHub Actions were queued/in progress at the time of this checkpoint. The new page is code on a feature branch only; it is not merged or deployed. It deliberately labels pilot pricing/credits as under validation and does not offer an unverified checkout.
+- **Open pull requests:** 86 at the time of this checkpoint. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
+
+## Release-critical blockers
+
+1. **Workflow source of truth:** issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains open. The active API executor has SQLite-backed workflow lifecycle and related persistence paths; the Supabase-canonical application state + durable Neon execution path is not yet accepted end to end.
+2. **Private storage:** staging round-trip, real-role tenant isolation, cleanup and recovery acceptance still require live evidence on the one canonical staging environment.
+3. **Workers and providers:** durable leases, retries, cancellation, duplicate delivery, private output ingestion and actual provider-cost settlement must be accepted together.
+4. **Billing:** Paddle/Pesapal sandbox webhook, subscription entitlement, credit reservation/settlement and refund reconciliation remain release gates.
+5. **Recovery:** no verified historical SQLite backup has been established. Do not restart or redeploy the ephemeral staging service to attempt recovery.
+6. **Commercial readiness:** pricing, per-model credit allowances and margin floors must be grounded in verified provider costs before being published or enabled for paid use.
+
+## Deployment and safety boundary
+
+- Preserve the existing production and canonical staging services and their resources.
+- Keep the two-service architecture; do not create additional Render services.
+- No production deploy, production migration, shared database migration, staging restart, paid provider execution, live checkout, paid infrastructure, secret change or destructive cleanup is authorized by this checkpoint.
+- Cloudflare production deployment is guarded by a manual workflow dispatch from `main`, an explicit confirmation input and a configured deployment token. Pull-request runs only build and verify; they do not deploy.
+- Report each capability separately as **implemented**, **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
+
+## Public marketing
+
+A separate public marketing page is being built in PR #1623 at `/marketing.html`. It is not available on the production domain until the PR is reviewed, merged and separately deployed with the appropriate release approval.
+
+---
+
 # Current release status — 9 December 2026
 
 **Public release decision: NOT APPROVED.** This checkpoint records repository and CI evidence only. It does not claim that the open workflow stacks are merged, that live staging acceptance has passed, or that production has been deployed or accepted.
