@@ -33,10 +33,16 @@ export async function startNeonStagingInProcessWorker({
     return disabled("provider_execution_gates_not_enabled");
   }
   if(typeof startWorker!=="function")throw new Error("A Neon staging worker starter is required.");
-  const worker=await startWorker({
-    env:{...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
-    processRef
-  });
+  let worker;
+  try{
+    worker=await startWorker({
+      env:{...env,NEON_STAGING_WORKER_PROCESS_ENABLED:"true"},
+      processRef
+    });
+  }catch(error){
+    processRef?.stderr?.write?.("Neon staging in-process worker not started: "+String(error?.message||error)+"\\n");
+    return disabled("worker_readiness_or_provider_configuration_failed");
+  }
   if(!worker||typeof worker.close!=="function"||typeof worker.workerId!=="string"){
     try{await worker?.close?.();}catch{}
     throw new Error("Neon staging worker did not return a valid lifecycle handle.");
