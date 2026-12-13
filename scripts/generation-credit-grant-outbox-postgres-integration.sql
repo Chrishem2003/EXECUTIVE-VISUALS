@@ -9,12 +9,12 @@ on conflict(product_code) do update set amount_minor=excluded.amount_minor,curre
  credit_units=excluded.credit_units,active=true,updated_at=now();
 set role service_role;
 do $batch268$
-declare owner_id constant uuid:='62626868-6262-4262-8626-626268682680';
+declare v_owner_id constant uuid:='62626868-6262-4262-8626-626268682680';
  payment jsonb; settled jsonb; first_claim record; second_claim record;
  payment_id uuid; neon_ledger uuid:='72626868-7262-4262-8626-726268682680';
  outbox_count integer; outbox_status text; attempts_count integer;
 begin
- payment:=executive_visuals.reserve_credit_pack_purchase(owner_id,'batch268-neon-sync-pack','pesapal',
+ payment:=executive_visuals.reserve_credit_pack_purchase(v_owner_id,'batch268-neon-sync-pack','pesapal',
   'batch268-credit-sync@example.test','batch268-sync-idempotency-0001','EVP-BATCH268-SYNC-0001');
  payment_id:=(payment->>'paymentId')::uuid;
  settled:=executive_visuals.finalize_credit_pack_purchase(payment_id,'pesapal-batch268-transaction-001',
@@ -23,7 +23,7 @@ begin
   raise exception 'Verified purchase did not finalize before the outbox trigger';
  end if;
  select count(*) into outbox_count from executive_visuals.generation_credit_grant_outbox
-  where payment_transaction_id=payment_id and owner_id=owner_id and credit_units=6000
+  where payment_transaction_id=payment_id and owner_id=v_owner_id and credit_units=6000
    and idempotency_key='credit-pack-neon-wallet:'||payment_id::text and status='pending';
  if outbox_count<>1 then raise exception 'Verified credit grant did not create exactly one pending Neon outbox record'; end if;
 
