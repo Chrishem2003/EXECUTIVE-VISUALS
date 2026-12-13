@@ -976,8 +976,8 @@ export function createAppServer() {
         }
       }
       if(path==="/api/me"&&req.method==="GET"){send(res,200,{user,authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user)}},cors);return;}
-      if(path==="/api/billing/products"&&req.method==="GET"||
-         ["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal","/api/billing/credits/topup-checkout"].includes(path)&&req.method==="POST"){
+      if((path==="/api/billing/products"&&req.method==="GET")||
+         (["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal","/api/billing/credits/topup-checkout"].includes(path)&&req.method==="POST")){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
         const body=req.method==="POST"?await readJson(req,32*1024):{};
         const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,idempotencyKey:String(req.headers["idempotency-key"]||"")});
