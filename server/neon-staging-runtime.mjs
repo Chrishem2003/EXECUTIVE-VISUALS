@@ -20,7 +20,7 @@ import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-uplo
 import { createNeonWorkflowAssetCleanupWorker } from "./neon-workflow-asset-cleanup-worker.mjs";
 import { validateNeonWorkflowAssetAcceptanceReceipt } from "./neon-workflow-asset-acceptance-receipt.mjs";
 import { createNeonWorkflowWorker } from "./neon-workflow-worker.mjs";
-import { createNeonWorkflowNodeExecutor } from "./neon-workflow-node-executor.mjs";
+import { createNeonWorkflowNodeExecutor, getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { createNeonVideoTransformationComposition } from "./neon-video-transformation-composition.mjs";
 
 /**
@@ -285,6 +285,19 @@ export async function createNeonStagingRuntime({
           ]);
       const workflowDispatchReady = env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED === "true" &&
         workflowRuntimeReady && workflowBlockers.length === 0;
+      const workflowNodeCapabilities = getNeonWorkflowNodeCapabilities({
+        assetRegistryReady: workflowAssetStatus.ready === true,
+        privateStorageReady: storageStatus?.ready === true,
+        workspaceContextReady: typeof workflowWorkspaceContext === "function",
+        videoExecutionReady: resolvedWorkflowNodeExecutor?.composition?.video === true,
+        imageExecutionReady: resolvedWorkflowNodeExecutor?.composition?.image === true,
+        audioExecutionReady: resolvedWorkflowNodeExecutor?.composition?.audio === true,
+        videoTranslationExecutionReady: resolvedWorkflowNodeExecutor?.composition?.translation === true,
+        audioExecutionBlocker: "WORKFLOW_AUDIO_ADAPTER_NOT_COMPOSED",
+        videoExecutionBlocker: "WORKFLOW_VIDEO_PROVIDER_PREFLIGHT_NOT_COMPOSED",
+        imageExecutionBlocker: "WORKFLOW_IMAGE_PROVIDER_NOT_CONFIGURED",
+        videoTranslationExecutionBlocker: "WORKFLOW_HEYGEN_TRANSLATION_LIFECYCLE_NOT_COMPOSED"
+      });
       return Object.freeze({
         backend: "neon-postgres",
         branch: stagingBranchName,
@@ -319,6 +332,7 @@ export async function createNeonStagingRuntime({
             audio: resolvedWorkflowNodeExecutor?.composition?.audio === true,
             translation: resolvedWorkflowNodeExecutor?.composition?.translation === true
           }),
+          nodeCapabilities: workflowNodeCapabilities,
           assetCleanupReady: Boolean(workflowAssetCleanupWorker && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetStatus.cleanupWorkerReady === true),
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetAcceptance: workflowAssetAcceptance,
