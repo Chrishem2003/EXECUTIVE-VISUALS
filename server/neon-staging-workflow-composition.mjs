@@ -3,6 +3,8 @@ import {createNeonWorkflowNodeExecutor} from "./neon-workflow-node-executor.mjs"
 import {createNeonWorkflowVideoNodeAdapter} from "./neon-workflow-video-node-adapter.mjs";
 import {createNeonWorkflowImageNodeAdapter} from "./neon-workflow-image-node-adapter.mjs";
 import {createNeonWorkflowImageProviderAdapters} from "./neon-workflow-image-provider-adapters.mjs";
+import {createNeonWorkflowElevenLabsAdapter} from "./neon-workflow-elevenlabs-audio-adapter.mjs";
+import {createNeonWorkflowElevenLabsRuntimeOptionsFactory} from "./neon-workflow-elevenlabs-runtime-options.mjs";
 
 const MAX_REFERENCE_BYTES=10*1024*1024;
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
@@ -56,9 +58,10 @@ export function createNeonWorkflowPrivateImageReferenceResolver({assets,storage,
  };
 }
 
-export function createNeonStagingWorkflowNodeExecutor({
+export async function createNeonStagingWorkflowNodeExecutor({
  env=process.env,fetchImpl=globalThis.fetch,workerAdapters=[],workflowAssets,storage,authorizeJob,
- workspaceContext=null,workerId="neon-workflow-worker",providerDependencies={}
+ workspaceContext=null,workerId="neon-workflow-worker",providerDependencies={},workflowExecutions=null,
+ workflowDubbingRepository=null,workflowProviderOperationRepository=null
 }={}){
  if(!Array.isArray(workerAdapters))throw new TypeError("Neon workflow worker adapters must be an array.");
  if(typeof authorizeJob!=="function")throw new TypeError("Neon workflow composition requires project authorization.");
@@ -78,12 +81,23 @@ export function createNeonStagingWorkflowNodeExecutor({
    imageAdapter=createNeonWorkflowImageNodeAdapter({adapters:imageProviders,assets:workflowAssets,storage,authorizeJob});
   }
  }
+ let audioAdapter=null;
+ const buildElevenLabsOptions=createNeonWorkflowElevenLabsRuntimeOptionsFactory({env,fetchImpl});
+ if(buildElevenLabsOptions){
+  if(!workflowExecutions||!workflowDubbingRepository||!workflowProviderOperationRepository||!workflowAssets||!storage){
+   throw new Error("ElevenLabs workflow execution is enabled but its durable Neon execution, dubbing, provider-operation, asset and private-storage repositories are not composed.");
+  }
+  const audioOptions=await buildElevenLabsOptions({storage,workflowAssets,workflowExecutions,workflowDubbingRepository,
+   workflowProviderOperationRepository,authorizeJob});
+  audioAdapter=createNeonWorkflowElevenLabsAdapter(audioOptions);
+ }
  const execute=createNeonWorkflowNodeExecutor({
   assets:workflowAssets,storage,workspaceContext,videoAdapter,imageAdapter,
-  audioAdapter:null,translationAdapter:null
+  audioAdapter,translationAdapter:null
  });
+ Object.defineProperty(execute,"audioAdapter",{value:audioAdapter});
  Object.defineProperty(execute,"composition",{value:Object.freeze({
-  video:videoAdapter!==null,image:imageAdapter!==null,audio:false,translation:false,
+  video:videoAdapter!==null,image:imageAdapter!==null,audio:audioAdapter!==null,translation:false,
   workspace:typeof workspaceContext==="function",privateImageReferences:imageAdapter!==null
  })});
  return execute;
