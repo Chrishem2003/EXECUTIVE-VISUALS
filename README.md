@@ -10,7 +10,7 @@
 - **PR #1625 — CI reliability:** merged. Pins the FFmpeg toolchain to an immutable release and stabilizes the remediation clock test.
 - **PR #1624 — agency ROI scenario calculator:** merged. Browser-side scenario estimates use prospect-entered assumptions; they are not a savings guarantee.
 - **PR #1623 — public marketing page:** merged at `/marketing.html`; a fresh live production fetch returned HTTP 200 and confirmed the page and USD/UGX ROI calculator are being served. The first request after inactivity returned Render's 503 loading page, then health and marketing requests returned 200 after cold start.
-- **PR #882 — production launch gate and asset-egress audit:** merged on 13 December after six exact-head workflows passed. This adds code-level release/egress controls; it does not override the live Render service's independent commit auto-deploy setting.
+- **PR #882 — production launch gate and asset-egress audit:** merged into the stacked feature branch `feat/private-download-proxy-integration-batch-126-2026-11-26`, not into `main`. Its six recorded exact-head workflows passed, but its code is not part of the current production commit and still needs bottom-up integration.
 - Earlier 13 December merges include independent Paddle/Pesapal readiness, commercial release reporting and payment/billing safeguards. These code merges do not establish live merchant approval, sandbox webhook acceptance or live checkout readiness.
 
 ## Current backlog and integration truth
@@ -19,7 +19,7 @@
 - The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
 - **PR #1629 — subscription entitlement enforcement:** current head `00d02a86b35243942e4533039c2369aee90c9756` is 16 commits ahead of current `main` and 0 behind; all seven exact-head workflows passed. It remains open pending scope reconciliation and canonical staging acceptance. Its 27-file diff includes an additive Supabase team-seat migration and related UI/API changes, although its summary says no migration/team-seat enforcement is included. Resolve that mismatch and document migration ordering/rollback before review or merge.
 - **PR #799 — consolidated credit pricing and profitability:** its branch is 38 commits ahead and 110 behind current `main`, with no submitted reviews. Rebuild the useful changes on current main and rerun exact-head CI; do not merge this branch as-is.
-- **PR #882 — production launch gate and asset-egress audit:** merged on 13 December; all six recorded exact-head workflows passed. The merged code does not mean production has been deployed or that the live Render auto-deploy blocker is resolved.
+- **PR #882 — production launch gate and asset-egress audit:** closed as merged into a stacked feature branch, not `main`; all six recorded exact-head workflows passed. Reconcile its unique launch-gate and asset-egress changes into the canonical current-main/staging integration before treating them as released.
 - PRs #1457, #1361 and #1276 are still draft integration work. Their latest recorded heads did not expose workflow runs in the inspected query; no CI pass is claimed from that absence.
 - Older feature stacks must be selectively replayed onto current main. Preserve useful changes; do not merge stale ancestry wholesale.
 
