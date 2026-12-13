@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 test("workflow dubbing migration creates tenant-scoped tasks and a durable webhook inbox",async()=>{
- const sql=await readFile(new URL("../../database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
+ const sql=await readFile(new URL("../../database/neon/migrations/0036_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
  assert.match(sql,/CREATE TABLE executive_visuals\.workflow_dubbing_tasks/);
  assert.match(sql,/CREATE TABLE executive_visuals\.workflow_dubbing_webhook_inbox/);
  assert.match(sql,/UNIQUE\(provider,provider_project_id,provider_language_id\)/);
@@ -15,7 +15,7 @@ test("workflow dubbing migration creates tenant-scoped tasks and a durable webho
 });
 
 test("task registration binds immutable run, job, node, tenant, source asset and reserved ElevenLabs budget",async()=>{
- const sql=await readFile(new URL("../../database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
+ const sql=await readFile(new URL("../../database/neon/migrations/0036_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
  const register=sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.register_workflow_dubbing_task_v1"),sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_dubbing_task_v1"));
  assert.match(register,/workflow_runs r/);
  assert.match(register,/jobs j/);
@@ -29,7 +29,7 @@ test("task registration binds immutable run, job, node, tenant, source asset and
 });
 
 test("completion RPCs fence claims, checkpoints, renewals and terminal state by worker token",async()=>{
- const sql=await readFile(new URL("../../database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
+ const sql=await readFile(new URL("../../database/neon/migrations/0036_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
  assert.match(sql,/claim_workflow_dubbing_completion_v1/);
  assert.match(sql,/FOR UPDATE SKIP LOCKED/);
  assert.match(sql,/renew_workflow_dubbing_completion_v1/);
@@ -41,7 +41,7 @@ test("completion RPCs fence claims, checkpoints, renewals and terminal state by 
 });
 
 test("webhook inbox fans project events out to registered language tasks and deduplicates provider events",async()=>{
- const sql=await readFile(new URL("../../database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
+ const sql=await readFile(new URL("../../database/neon/migrations/0036_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
  const ingest=sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1"),sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.claim_workflow_elevenlabs_dubbing_webhook_v1"));
  assert.match(ingest,/FROM executive_visuals\.workflow_dubbing_tasks t/);
  assert.match(ingest,/p_provider_language_id IS NULL OR t\.provider_language_id=p_provider_language_id/);
@@ -51,7 +51,7 @@ test("webhook inbox fans project events out to registered language tasks and ded
 });
 
 test("workflow dubbing tables deny direct role access and expose only narrow RPC grants",async()=>{
- const sql=await readFile(new URL("../../database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
+ const sql=await readFile(new URL("../../database/neon/migrations/0036_workflow_elevenlabs_dubbing_tasks.sql",import.meta.url),"utf8");
  assert.match(sql,/REVOKE ALL ON executive_visuals\.workflow_dubbing_tasks,executive_visuals\.workflow_dubbing_webhook_inbox FROM PUBLIC,executive_visuals_api_login,executive_visuals_worker_login/);
  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.ingest_workflow_elevenlabs_dubbing_webhook_v1[\s\S]*TO executive_visuals_api_login/);
  assert.match(sql,/GRANT EXECUTE ON FUNCTION executive_visuals\.claim_workflow_elevenlabs_dubbing_webhook_v1[\s\S]*TO executive_visuals_worker_login/);
