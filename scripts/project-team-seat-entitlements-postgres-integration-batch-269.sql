@@ -1,5 +1,5 @@
 -- Disposable PostgreSQL integration for account-wide agency team seats.
--- Run after cloud-video, shared project wallet and project member spend-control checks.
+-- Run after cloud-video and shared project wallet checks; the member spend-policy fixture runs afterward.
 set role service_role;
 
 -- The subscription is active, but a missing teamSeats allowance must fail closed.
