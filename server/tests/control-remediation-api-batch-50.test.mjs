@@ -240,11 +240,11 @@ test("executive assurance summary is access-scoped and reports portfolio exposur
  const secondDueAt=new Date(Date.now()+7*24*60*60*1000).toISOString();
  const second=await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:{...createBody,findingId:"assurance-critical",severity:"critical",reviewerId:undefined,dueAt:secondDueAt}});
  assert.equal(second.status,201);
- const personalBody={...createBody,findingId:"assurance-personal"};delete personalBody.projectId;delete personalBody.ownerId;delete personalBody.reviewerId;
+ const personalBody={...createBody,findingId:"assurance-personal"};delete personalBody.projectId;delete personalBody.ownerId;delete personalBody.reviewerId;personalBody.dueAt=secondDueAt;
  assert.equal((await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:personalBody})).status,201);
  const archivedProject="b23e4567-e89b-42d3-a456-426614174000";
  f.db.prepare("INSERT INTO projects(id,owner_id,name) VALUES(?,?,?)").run(archivedProject,owner,"Archived project");
- const archivedAction=await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:{...createBody,projectId:archivedProject,ownerId:owner,reviewerId:undefined,findingId:"assurance-archived"}});
+ const archivedAction=await f.api.handle({method:"POST",path:"/api/finance/remediations",ownerId:owner,body:{...createBody,projectId:archivedProject,ownerId:owner,reviewerId:undefined,findingId:"assurance-archived",dueAt:"2027-01-01T00:00:00.000Z"}});
  assert.equal(archivedAction.status,201);
  f.db.prepare("UPDATE projects SET archived_at=? WHERE id=?").run("2026-11-10T00:00:00.000Z",archivedProject);
  const ownerView=await f.api.handle({method:"GET",path:"/api/finance/remediations/assurance",ownerId:owner});
