@@ -38,7 +38,8 @@ begin
   end if;
   select * into product_row from billing_products where product_code=p_product_code and active=true for share;
   if not found then raise exception 'Credit pack is not active' using errcode='P0002'; end if;
-  if product_row.currency<>'UGX' or product_row.amount_minor<=0 or product_row.credit_units<=0 then
+  if product_row.currency<>'UGX' or product_row.amount_minor<=0 or product_row.amount_minor>1000000000000
+     or product_row.credit_units<=0 or product_row.credit_units>1000000000 then
     raise exception 'Credit pack pricing is not eligible for provider checkout' using errcode='23514';
   end if;
   insert into payment_transactions(owner_id,provider,tx_ref,amount_minor,currency,status,payment_method,
