@@ -42,8 +42,9 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
   const pesapalLive=pesapalBase==="https://pay.pesapal.com/v3";
   const paddleHostValid=paddleBase==="https://sandbox-api.paddle.com"||paddleLive;
   const pesapalHostValid=pesapalBase==="https://cybqa.pesapal.com/pesapalv3"||pesapalLive;
-  const paddle=Boolean(paddleHostValid&&env.PADDLE_API_KEY&&env.PADDLE_WEBHOOK_SECRET&&env.PADDLE_RETURN_URL&&(!paddleLive||env.PADDLE_ALLOW_LIVE==="true"));
-  const pesapal=Boolean(pesapalHostValid&&env.PESAPAL_CONSUMER_KEY&&env.PESAPAL_CONSUMER_SECRET&&env.PESAPAL_IPN_ID&&env.PESAPAL_CALLBACK_URL&&(!pesapalLive||env.PESAPAL_ALLOW_LIVE==="true"));
+  const secureCallback=value=>{try{return new URL(String(value||"")).protocol==="https:";}catch{return false;}};
+  const paddle=Boolean(paddleHostValid&&env.PADDLE_API_KEY&&env.PADDLE_WEBHOOK_SECRET&&secureCallback(env.PADDLE_RETURN_URL)&&(!paddleLive||env.PADDLE_ALLOW_LIVE==="true"));
+  const pesapal=Boolean(pesapalHostValid&&env.PESAPAL_CONSUMER_KEY&&env.PESAPAL_CONSUMER_SECRET&&env.PESAPAL_IPN_ID&&secureCallback(env.PESAPAL_CALLBACK_URL)&&(!pesapalLive||env.PESAPAL_ALLOW_LIVE==="true"));
   const databaseConfigured=Boolean(env.SUPABASE_URL&&env.SUPABASE_SERVICE_ROLE_KEY);
   const enabled=env.PADDLE_PESAPAL_BILLING_ENABLED==="true";
   const paddleEnabled=enabled&&paddle&&databaseConfigured;
