@@ -163,7 +163,8 @@
     "verify:campaign-experiment-plan": "node --experimental-strip-types --test server/tests/campaign-experiment-plan.test.mjs",
     "verify:campaign-delivery-persistence": "node --test server/tests/campaign-delivery-persistence.test.mjs",
     "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs",
-    "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs"
+    "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs",
+    "verify:marketing-site": "node --test server/tests/marketing-site.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
