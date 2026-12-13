@@ -9,7 +9,11 @@ const baseEnv={
   AUTH_MODE:"supabase",
   SUPABASE_URL:"https://auth.example.test",
   SUPABASE_PUBLISHABLE_KEY:"public-test-key",
-  NEON_CUSTOMER_CREDITS_PER_USD:"100"
+  SUPABASE_SECRET_KEY:"server-secret-test-key",
+  NEON_CUSTOMER_CREDITS_PER_USD:"100",
+  NEON_CUSTOMER_TARGET_MARGIN_BPS:"3000",
+  NEON_CUSTOMER_PAYMENT_FEE_BPS:"0",
+  NEON_CUSTOMER_SUPPORT_RESERVE_BPS:"0"
 };
 function readyRuntime(){
   const state={closed:false,quote:null};
@@ -33,16 +37,19 @@ test("remains inert unless the explicit application dispatch gate is enabled",as
 test("requires isolated branch, existing Supabase identity boundary and an explicit credit policy",async()=>{
   await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_STAGING_BRANCH_NAME:"main"}}),/explicitly enabled/);
   await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,AUTH_MODE:"local"}}),/Supabase authentication/);
-  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:""},db:{prepare(){}},canWriteProject:()=>true}),/positive integer/);
-  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:"1.5"},db:{prepare(){}},canWriteProject:()=>true}),/positive integer/);
+  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:""},db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true})}),/positive integer/);
+  await assert.rejects(createNeonStagingApprovalDispatch({env:{...baseEnv,NEON_CUSTOMER_CREDITS_PER_USD:"1.5"},db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true})}),/positive integer/);
+});
+test("requires a trusted subscription verifier when application dispatch is enabled",async()=>{
+  await assert.rejects(createNeonStagingApprovalDispatch({env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,createRuntime:readyRuntime().factory}),/trusted server-side subscription verification/);
 });
 test("builds a deterministic server-side USD credit quote using integer arithmetic",async()=>{
   const runtime=readyRuntime();
-  const result=await createNeonStagingApprovalDispatch({env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,createRuntime:runtime.factory});
+  const result=await createNeonStagingApprovalDispatch({env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,authorizeSubscription:async()=>({active:true}),createRuntime:runtime.factory});
   assert.equal(result.enabled,true);
-  assert.equal(runtime.state.quote({currency:"USD",amountMicros:1_250_000}),125);
+  assert.equal(runtime.state.quote({currency:"USD",amountMicros:1_250_000}),179);
   assert.equal(runtime.state.quote({currency:"USD",amountMicros:1}),1);
-  assert.throws(()=>runtime.state.quote({currency:"EUR",amountMicros:1_000_000}),/requires a verified USD quote/);
+  assert.throws(()=>runtime.state.quote({currency:"EUR",amountMicros:1_000_000}),/requires a verified positive USD provider cost/);
   assert.throws(()=>runtime.state.quote({currency:"USD",amountMicros:1_000_000_000_001}),/exceeds/);
   await result.close();assert.equal(runtime.state.closed,true);
 });
