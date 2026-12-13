@@ -203,7 +203,7 @@ begin
     where value->>'job_id'='71717171-7171-4171-8171-717171717102';
   if v_row is null or (v_row->>'recognized_revenue_minor')::bigint<>960
      or v_row->>'revenue_currency'<>'USD' then
-    raise exception 'Approved subscription credit split was not allocated to historical consumed credits: %',v_row;
+    raise exception 'Approved subscription credit split was not allocated to historical consumed credits; report=% target_job=%',v_report,'71717171-7171-4171-8171-717171717102';
   end if;
   if (v_report->>'revenueAllocationAvailable')::boolean is distinct from true
      or (v_report->>'profitabilityAvailable')::boolean is distinct from false then
