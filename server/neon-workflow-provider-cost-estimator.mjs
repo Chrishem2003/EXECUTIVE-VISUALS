@@ -10,6 +10,8 @@ const DIMENSION_RATES=Object.freeze({
  referenceVideoSeconds:"referenceVideoSecondMinor",
  inputVideoSeconds:"inputVideoSecondMinor",
  audioSeconds:"audioSecondMinor",
+ audioMinutes:"audioMinuteMinor",
+ characterCount:"characterBlockMinor",
  requestCount:"requestUnitMinor"
 });
 const BASE_RATES=Object.freeze({
@@ -73,7 +75,7 @@ function verifiedRateCard(card,{provider,model,currency,at,maxSourceAgeDays}){
  }else if(sourceType==="admin_verified"){
   if(verificationStatus!=="admin_attested")fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Admin-maintained rate cards require admin_attested evidence.");
  }else fail("WORKFLOW_RATE_CARD_EVIDENCE_INVALID","Rate-card source type is not supported.");
- const pricingDimensions=card.pricingDimensions??{};
+ const pricingDimensions=card.pricingDimensions??card.rates??{};
  if(!object(pricingDimensions)||Object.entries(pricingDimensions).some(([key,value])=>!key||key.length>80||typeof value!=="number"||!Number.isSafeInteger(value)||value<0||value>MAX_MINOR))
   fail("WORKFLOW_RATE_CARD_VALUE_INVALID","Rate-card pricing dimensions must contain non-negative integer minor-unit rates.");
  const rates={};
@@ -149,5 +151,42 @@ export function createNeonWorkflowProviderCostEstimator({
     totalMinor:breakdown.totalMinor,lines:breakdown.lines
    })
   });
+ };
+}
+
+
+/**
+ * Reconciles actual provider usage only against the immutable source-fingerprinted
+ * rate-card snapshot captured by the original financial reservation.
+ */
+export function createNeonWorkflowProviderActualCostResolver({resolveRateCard=null}={}){
+ if(resolveRateCard!==null&&typeof resolveRateCard!=="function")throw new TypeError("Actual-cost resolver rate-card source must be a function.");
+ return async function resolveActualCost(input={}){
+  if(!object(input))fail("WORKFLOW_ACTUAL_COST_INPUT_INVALID","Actual provider-cost input must be an object.");
+  const provider=requiredText(input.provider,"Actual-cost provider",100).toLowerCase();
+  const model=requiredText(input.model,"Actual-cost model",160);
+  let snapshot=input.rateCardSnapshot??input.task?.rateCardSnapshot??null;
+  if(!snapshot&&resolveRateCard)snapshot=await resolveRateCard({provider,model,currency:"USD",mode:input.mode||"actual"});
+  if(!object(snapshot))return Object.freeze({available:false,reason:"IMMUTABLE_RATE_CARD_SNAPSHOT_REQUIRED"});
+  const version=requiredText(snapshot.version??snapshot.rateCardVersion,"Rate-card snapshot version",80);
+  const currency=requiredText(snapshot.currency,"Rate-card snapshot currency",3).toUpperCase();
+  const sourceFingerprint=String(snapshot.sourceFingerprint||"").toLowerCase();
+  if(snapshot.provider!==provider||snapshot.model!==model||currency!=="USD"||!HASH.test(sourceFingerprint))
+   fail("WORKFLOW_ACTUAL_COST_RATE_CARD_MISMATCH","Actual-cost snapshot does not match the exact provider, model, USD currency and source fingerprint.");
+  const rates=object(snapshot.rates)?snapshot.rates:object(snapshot.pricingDimensions)?snapshot.pricingDimensions:null;
+  if(!rates)fail("WORKFLOW_ACTUAL_COST_RATE_CARD_INVALID","Actual-cost snapshot has no immutable pricing dimensions.");
+  const usage=object(input.usage)?input.usage:object(input.task?.usage)?input.task.usage:null;
+  if(!usage)fail("WORKFLOW_ACTUAL_COST_USAGE_REQUIRED","Actual provider usage evidence is required.");
+  const card={provider,model,currency,version,billingUnit:String(snapshot.billingUnit||"mixed"),rates};
+  const breakdown=estimateLines(card,usage);
+  const amount=Number((breakdown.totalMinor/100).toFixed(6));
+  const maximum=input.maxProviderCostUsd===undefined||input.maxProviderCostUsd===null?null:Number(input.maxProviderCostUsd);
+  if(maximum!==null&&(!Number.isFinite(maximum)||maximum<=0||amount>maximum+0.000001))
+   fail("WORKFLOW_ACTUAL_COST_EXCEEDS_RESERVATION","Actual provider cost exceeds the original immutable reservation.");
+  const providerTaskId=String(input.providerTaskId||input.task?.providerTaskId||input.idempotencyKey||"provider-usage").trim().slice(0,240);
+  if(!providerTaskId)fail("WORKFLOW_ACTUAL_COST_EVIDENCE_REQUIRED","Provider task identity is required for settlement evidence.");
+  const evidenceReference="rate-card:"+version+":"+sourceFingerprint+":"+providerTaskId;
+  return Object.freeze({available:true,amount,estimatedUsd:amount,currency,providerTaskId,evidenceId:providerTaskId,
+   evidenceReference,pricingVersion:version,rateCardSnapshot:snapshot,breakdown});
  };
 }
