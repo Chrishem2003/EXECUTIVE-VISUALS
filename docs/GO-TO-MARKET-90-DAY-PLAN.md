@@ -132,7 +132,7 @@ A current public list-price comparison published by Runway Dev on 12 December 20
 | Seedance 2.5 — maker API, 1080p | $0.569 | $2.845 | $7.12 |
 | Kling 4.0 — Runway Dev, 1080p | $0.235 | $1.175 | $2.94 |
 | Wan 3.0 — Runway Dev, 1080p | $0.200 | $1.00 | $2.50 |
-| Gemini Omni 1.2 Flash — Runway Dev, 720p | $0.070 | $0.35 | $0.875
+| Gemini Omni 1.2 Flash — Runway Dev, 720p | $0.070 | $0.35 | $0.875 |
 | Gemini Omni 1.2 Flash — Runway Dev, 1080p | $0.100 | $0.50 | $1.25 |
 
 *Illustrative arithmetic only: provider cost divided by (1 − 0.60). It excludes every other variable cost, so the actual quote floor must be higher. A 10-second Seedance 2.5 clip at the $0.68/sec reference already costs $6.80 in provider charges alone; its 60%-margin floor is $17.00 before retries, rendering, storage, payment fees or support.
