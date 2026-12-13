@@ -68,6 +68,7 @@ test("forwards isolated worker, authorization and storage dependencies without a
   const workerAdapters=[{provider:"test",model:"test-model"}];
   const authorizeJob=async()=>true;
   const storageOptions={endpoint:"https://storage.example.test"};
+  const workspaceDocuments={async getWorkspaceDocument(){return{projectId:"project",revision:1,document:{}};}};
   let received;
   const createRuntime=async(args)=>{
     received=args;
@@ -75,10 +76,11 @@ test("forwards isolated worker, authorization and storage dependencies without a
   };
   const result=await createNeonStagingApprovalDispatch({
     env:baseEnv,db:{prepare(){}},canWriteProject:()=>true,createRuntime,
-    runtimeOptions:{includeStorage:true,storageOptions,workerAdapters,workerAuthorizeJob:authorizeJob,workerId:"neon-staging-worker"}
+    runtimeOptions:{includeStorage:true,storageOptions,workspaceDocuments,workerAdapters,workerAuthorizeJob:authorizeJob,workerId:"neon-staging-worker"}
   });
   assert.equal(received.includeStorage,true);
   assert.equal(received.storageOptions,storageOptions);
+  assert.equal(received.workspaceDocuments,workspaceDocuments);
   assert.equal(received.workerAdapters,workerAdapters);
   assert.equal(received.workerAuthorizeJob,authorizeJob);
   assert.equal(received.workerId,"neon-staging-worker");
