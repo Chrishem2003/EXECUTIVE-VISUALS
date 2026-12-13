@@ -109,7 +109,7 @@ test("ElevenLabs dubbing persists external project and internal project scope se
   authorizeAndReserve:async({rateCard})=>{assert.equal(rateCard.version,"dub-v2");return {approved:true,quoteId:"q1",reservationId:"r1"};},settleActualCost:async()=>({settled:true}),releaseReservation:async()=>{},
   resolveVoice:async()=>({authorized:true,consentVerified:true,voiceId:"v1"}),ingestPrivateAudio:async()=>({assetId:"a1"}),
   resolveAuthorizedAsset:async()=>({authorized:true,ownerId,projectId,assetId:sourceAssetId,downloadUrl:"https://storage.googleapis.com/private/source.mp4",durationSeconds:30}),
-  recordDubbingSubmission:async()=>({created:true}),
+  recordDubbingSubmission:async()=>({created:true}),markDubbingSubmissionFailure:async()=>({state:"failed"}),
   persistDubbingTask:async value=>{persisted=value;},
   getDubbingTask:async()=>({provider:"elevenlabs",reservationId:"r1",ownerId:"owner-1"}),
   fetchImpl:async(_url,init)=>{assert.equal(init.method,"POST");assert.equal(init.body.get("target_language"),"fr");assert.equal(init.body.get("model_id"),"dubbing_v2");return {ok:true,status:201,json:async()=>({project_id:"proj_123",language_ids:["lang_123"],status:"queued"})};}});
@@ -227,7 +227,7 @@ test("ElevenLabs dubbing completion is atomically claimed, privately ingested an
    if(String(url).startsWith("https://storage.googleapis.com/")){downloadCount++;return {ok:true,status:200,arrayBuffer:async()=>new Uint8Array([1,2,3,4]).buffer};}
    return {ok:true,status:200,headers:{get:()=>null},json:async()=>String(url).endsWith("/language/lang-1")
     ?{status:"completed",target_language:"fr",outputs:{lossless_audio:"https://storage.googleapis.com/private-bucket/audio.wav"}}
-    :{status:"completed"}};
+    :{status:"ready"}};
   }
  });
  const first=await adapter.completeDubbing({projectId:"provider-project-1",languageId:"lang-1",ownerId,projectScopeId,workerId:"batch178-test-worker"});

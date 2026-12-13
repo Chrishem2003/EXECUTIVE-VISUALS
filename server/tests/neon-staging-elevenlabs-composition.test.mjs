@@ -28,6 +28,7 @@ function fixture({assetOverrides={},audioOverrides={},governanceOverrides={},fet
  };
  const audio={
   async recordDubbingSubmission(input){calls.repo.push(["record",input]);return{created:true};},
+  async markDubbingSubmissionFailure(input){calls.repo.push(["submission-failure",input]);return{state:input.state};},
   async persistDubbingTask(input){calls.repo.push(["persist",input]);return{persisted:true};},
   async getDubbingProject(input){calls.repo.push(["project",input]);return{authorized:true,ownerId,projectScopeId:projectId,providerProjectId:input.providerProjectId,sourceAssetId,sourceAudioSeconds:4,state:"ready"};},
   async getDubbingTask(input){calls.repo.push(["task",input]);return{provider:"elevenlabs",ownerId,projectScopeId:projectId,sourceAssetId,sourceAudioSeconds:4,reservationId:"reservation-1",requestHash:"a".repeat(64),state:"submitted",operation:"dubbing.language.create"};},
@@ -62,7 +63,7 @@ function fixture({assetOverrides={},audioOverrides={},governanceOverrides={},fet
 }
 
 test("Neon staging composition fails closed unless explicit remote gates and owner-scoped financial governance are present",()=>{
- const audio={recordDubbingSubmission(){},persistDubbingTask(){},getDubbingTask(){},getDubbingProject(){},claimDubbingCompletion(){},renewDubbingCompletion(){},checkpointDubbingOutput(){},markDubbingState(){}};
+ const audio={recordDubbingSubmission(){},markDubbingSubmissionFailure(){},persistDubbingTask(){},getDubbingTask(){},getDubbingProject(){},claimDubbingCompletion(){},renewDubbingCompletion(){},checkpointDubbingOutput(){},markDubbingState(){}};
  const base={env,provider:{assets:{get(){},createSignedUrl(){}},ingestPrivateAudio(){}},batch178Repositories:{audio},workerId:"worker-1"};
  assert.throws(()=>createNeonStagingElevenLabsAudioAdapter({...base,governance:null}),error=>error.code==="ELEVENLABS_GOVERNANCE_REQUIRED");
  assert.throws(()=>createNeonStagingElevenLabsAudioAdapter({...base,env:{...env,ELEVENLABS_AUDIO_ALLOW_REMOTE:"false"},governance:{}}),error=>error.code==="ELEVENLABS_REMOTE_DISABLED");

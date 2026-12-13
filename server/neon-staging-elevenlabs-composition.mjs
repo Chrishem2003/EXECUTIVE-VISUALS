@@ -27,7 +27,7 @@ export function createNeonStagingElevenLabsAudioAdapter({
   !Number.isSafeInteger(maxSourceBytes)||maxSourceBytes<1024||maxSourceBytes>512*1024*1024)
   throw fail("ElevenLabs source download bounds are invalid.","ELEVENLABS_SOURCE_MEDIA_INVALID");
  const audio=batch178Repositories?.audio;
- const repositoryMethods=["recordDubbingSubmission","persistDubbingTask","getDubbingTask","getDubbingProject",
+ const repositoryMethods=["recordDubbingSubmission","persistDubbingTask","markDubbingSubmissionFailure","getDubbingTask","getDubbingProject",
   "claimDubbingCompletion","renewDubbingCompletion","checkpointDubbingOutput","markDubbingState"];
  if(!audio||repositoryMethods.some(name=>typeof audio[name]!=="function"))
   throw fail("Batch 178 Neon audio repository is incomplete; dubbing worker cannot start.","ELEVENLABS_DUBBING_REPOSITORY_REQUIRED");
@@ -97,6 +97,7 @@ export function createNeonStagingElevenLabsAudioAdapter({
   readPrivateAudio,
   persistDubbingTask:args=>audio.persistDubbingTask(args),
   recordDubbingSubmission:args=>audio.recordDubbingSubmission(args),
+  markDubbingSubmissionFailure:args=>audio.markDubbingSubmissionFailure(args),
   resolveDubbingProject:args=>audio.getDubbingProject({providerProjectId:args.providerProjectId,ownerId:args.ownerId,projectScopeId:args.projectScopeId}),
   getDubbingTask:args=>audio.getDubbingTask(args),
   claimDubbingCompletion:args=>audio.claimDubbingCompletion(args),
