@@ -13,12 +13,12 @@ const safeExtension=value=>{const extension=String(value||"mp3").toLowerCase().r
 export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.env,fetchImpl=globalThis.fetch}={}){
  if(env.ELEVENLABS_ENABLED!=="true"||env.ELEVENLABS_ALLOW_REMOTE!=="true"||!String(env.ELEVENLABS_API_KEY||"").trim())return null;
  if(typeof fetchImpl!=="function")throw new TypeError("ElevenLabs workflow runtime requires fetch.");
- return async function buildElevenLabsRuntimeOptions({storage,workflowAssets,workflowExecutions,workflowDubbingRepository,authorizeJob}={}){
+ return async function buildElevenLabsRuntimeOptions({storage,workflowAssets,workflowExecutions,workflowDubbingRepository,workflowProviderOperationRepository,authorizeJob}={}){
   if(!storage||typeof storage.upload!=="function"||typeof storage.createSignedUrl!=="function"||
    typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||
    !workflowAssets||typeof workflowAssets.register!=="function"||typeof workflowAssets.get!=="function"||
    !workflowExecutions||typeof workflowExecutions.getFinancialSettlementContext!=="function"||
-   !workflowDubbingRepository||typeof workflowDubbingRepository.getDubbingFinancialEvidence!=="function"||typeof authorizeJob!=="function")
+   !workflowDubbingRepository||typeof workflowDubbingRepository.getDubbingFinancialEvidence!=="function"||typeof workflowDubbingRepository.registerTask!=="function"||typeof workflowDubbingRepository.getDubbingTaskByNode!=="function"||!workflowProviderOperationRepository||typeof workflowProviderOperationRepository.beginOperation!=="function"||typeof workflowProviderOperationRepository.getOperation!=="function"||typeof workflowProviderOperationRepository.markSubmitting!=="function"||typeof workflowProviderOperationRepository.recordSubmission!=="function"||typeof workflowProviderOperationRepository.completeOperation!=="function"||typeof workflowProviderOperationRepository.markReconciliationRequired!=="function"||typeof authorizeJob!=="function")
    throw fail("ElevenLabs workflow execution requires canonical private storage, asset registry, financial context and project authorization.","ELEVENLABS_RUNTIME_DEPENDENCIES_NOT_READY");
 
   const providerGateway=createElevenLabsAudioGateway({env,fetchImpl});
