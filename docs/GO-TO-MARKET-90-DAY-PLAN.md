@@ -70,6 +70,17 @@ Executive Visuals should differentiate with:
 
 Do not compare one Executive Visuals credit directly with a competitor credit. Model mix, output length, resolution, concurrency, storage and rollover differ.
 
+### Current competitor price anchors (US list prices, checked 13 December 2026)
+
+- **Higgsfield individual:** Starter $19/month (270 credits), Plus $59/month (1,200 credits), Ultra from $129/month (3,000 credits, with higher credit options). Its published business tiers include Team at $79 per seat/month and Scale at $215 per seat/month. The company's own pricing explainer says model, duration and resolution change the credit cost. Treat the blog's October 2026 figures as a dated benchmark and verify the live regional checkout before quoting.
+- **Runway individual:** Standard $15/month (625 credits), Pro $35/month (2,250 credits), Max $95/month (9,500 credits) on monthly billing. Annual equivalents are lower. Its official page lists model-specific credit costs and other included production features.
+
+**Pricing decision:** Keep the proposed $9 / $29 / $79 / $199 ladder as willingness-to-pay hypotheses, not fixed unlimited plans. The $199 Agency tier must not imply unlimited generation or unlimited seats. Before publishing it, specify included seats, shared workspace limits, monthly allowance, concurrency, storage, and paid overage/top-up rules. For teams, prefer a base workspace fee plus seats and usage-based credits if that is what the cost model supports. Keep high-variance video and premium models quoted per approved job until real provider invoices establish stable unit costs.
+
+Do not claim credit parity with competitors: one credit is not a common unit across providers. Compare customer-facing outputs (approved 5-second 1080p clip, image, revision, finished deliverable), included workflow features and actual out-of-pocket cost instead.
+
+Sources: [Higgsfield pricing explainer (24 October 2026)](https://higgsfield.ai/blog/higgsfield-pricing-explained), [Runway official pricing](https://runway.com/pricing), [Runway credit guide](https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work).
+
 ## 4. Pricing and unit economics
 
 Calculate each job's variable cost from evidence:
