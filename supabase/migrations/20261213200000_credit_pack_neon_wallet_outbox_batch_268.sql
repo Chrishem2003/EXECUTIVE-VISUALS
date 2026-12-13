@@ -90,7 +90,7 @@ begin
   select o.id from executive_visuals.generation_credit_grant_outbox o
   where (o.status='pending' and o.available_at<=clock_timestamp())
      or (o.status='processing' and o.lease_expires_at<=clock_timestamp())
-  order by o.created_at,o.id for update skip locked limit p_limit
+  order by o.created_at,o.id limit p_limit for update skip locked
  ), claimed as(
   update executive_visuals.generation_credit_grant_outbox o
   set status='processing',attempts=o.attempts+1,lease_owner=p_worker_id,
