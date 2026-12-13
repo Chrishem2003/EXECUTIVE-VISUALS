@@ -1511,7 +1511,7 @@ const storyboardRefreshJobs=t.closest<HTMLElement>("[data-storyboard-refresh-job
   const creditRows=Array.isArray(customerQuote.perShot)?customerQuote.perShot:[];
   const list=document.createElement("ul");list.className="customer-credit-quote-breakdown";
   for(let index=0;index<rows.length;index++){
-   const shot=rows[index],credit=creditRows.find(item=>item?.shotId===shot?.shotId);
+   const shot=rows[index],credit=creditRows.find((item: {shotId?: string; credits?: number})=>item?.shotId===shot?.shotId);
    const item=document.createElement("li");
    const label=[ "Shot "+(index+1),
     Number.isFinite(Number(shot?.durationSeconds))?Number(shot.durationSeconds)+"s":null,
