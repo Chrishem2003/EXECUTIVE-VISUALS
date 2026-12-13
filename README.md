@@ -1,37 +1,53 @@
 # Current release status — 13 December 2026
 
-**Public release decision: NOT APPROVED.** This checkpoint supersedes the older dated status sections below. It distinguishes code merged to GitHub from CI verification, live staging acceptance and production acceptance.
+**Public release decision: NOT APPROVED.** This checkpoint is based on the current GitHub repository state and distinguishes merged code, CI evidence, staging acceptance and production acceptance.
 
-**Current GitHub main:** `b7d024c496d8b12668dabd3c4935382b78f8aa77` (PR #1623 merged on 13 December 2026).
+**Current GitHub main:** `2ea44dc47682d04f199cc230a9da1eee9a2c3bd3` (latest commit: commercial competitor pricing and agency margin guardrails, 13 December 2026).
 
-## Latest verified changes
+## Latest merged work
 
-- **PR #1622 — FFmpeg CI recovery:** merged to main after exact-head verification. The replacement FFmpeg static asset is SHA-256 pinned; FFmpeg and FFprobe presence/build identity are checked. The final exact-head run reported 29 successful checks, 2 neutral checks and no failures or pending checks.
-- **PR #1623 — public marketing landing page:** merged to main. Its exact-head quality/build and integration checks completed without failures. The Cloudflare workflow ran on the merge commit, built and verified the application, and explicitly skipped the production deployment step.
-- **PR #1624 — agency ROI scenario calculator:** open; exact-head CI is running. The calculator uses prospect-entered assumptions only, performs browser-side estimates, and does not collect or transmit the inputs.
-- **PR #966 — time-dependent remediation fixture:** retargeted to main for review, but not merge-ready. Its retry exposed a separate FFmpeg archive SHA-256 mismatch in three product-verification jobs; do not bypass that failure or merge until the media asset pin is independently repaired and exact-head CI passes.
-- **Open pull requests:** 87 at the time of this checkpoint, including PR #1624. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
+- **PR #1626 — commercial competitor pricing and agency margin guardrails:** merged. The proposed $9 / $29 / $79 / $199 ladder remains a hypothesis; seat counts, included credits, concurrency, storage and overage rules must be defined before checkout publication.
+- **PR #1625 — CI reliability:** merged. Pins the FFmpeg toolchain to an immutable release and stabilizes the remediation clock test.
+- **PR #1624 — agency ROI scenario calculator:** merged. Browser-side scenario estimates use prospect-entered assumptions; they are not a savings guarantee.
+- **PR #1623 — public marketing page:** merged at `/marketing.html`. This is repository code, not proof that the page is live on the production domain.
+- Earlier 13 December merges include independent Paddle/Pesapal readiness, commercial release reporting and payment/billing safeguards. These code merges do not establish live merchant approval, sandbox webhook acceptance or live checkout readiness.
+
+## Current backlog and integration truth
+
+- **77 open pull requests; all 77 are drafts; zero are ready for review** at this checkpoint.
+- The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
+- **PR #799 — consolidated credit pricing and profitability:** four recorded workflows passed on its current head, but the branch is 38 commits ahead and 110 behind current `main`. It has no submitted reviews. Reconcile and rebuild the useful changes on current main, then rerun exact-head CI; do not merge this branch as-is.
+- **PR #882 — production launch gate:** its recorded head has failures in Financial Intelligence, Billing self-service and Quality checks. Repair and rerun; do not bypass.
+- PRs #1457, #1361 and #1276 are still draft integration work. Their latest recorded heads did not expose workflow runs in the inspected query; no CI pass is claimed from that absence.
+- Older feature stacks must be selectively replayed onto current main. Preserve useful changes; do not merge stale ancestry wholesale.
 
 ## Release-critical blockers
 
-1. **Workflow source of truth:** issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains open. The active API executor has SQLite-backed workflow lifecycle and related persistence paths; the Supabase-canonical application state + durable Neon execution path is not yet accepted end to end.
-2. **Private storage:** staging round-trip, real-role tenant isolation, cleanup and recovery acceptance still require live evidence on the one canonical staging environment.
-3. **Workers and providers:** durable leases, retries, cancellation, duplicate delivery, private output ingestion and actual provider-cost settlement must be accepted together.
-4. **Billing:** Paddle/Pesapal sandbox webhook, subscription entitlement, credit reservation/settlement and refund reconciliation remain release gates.
-5. **Recovery:** no verified historical SQLite backup has been established. Do not restart or redeploy the ephemeral staging service to attempt recovery.
-6. **Commercial readiness:** pricing, per-model credit allowances and margin floors must be grounded in verified provider costs before being published or enabled for paid use.
+1. **Whole-application persistence cutover — issue #953:** SQLite-backed workflow and application paths remain. The Supabase-canonical application state plus durable Neon execution path has not passed end-to-end acceptance.
+2. **Transformation execution — issue #994:** the real default-off Neon worker dependency bundle, private input/output handling, visual QA, exact task-level provider-cost evidence and one owner-approved staging run remain required.
+3. **Private storage:** prove authenticated upload/readback, checksum, unsigned denial, signed access, deletion, cleanup and tenant isolation against the exact canonical staging bucket.
+4. **Workers:** prove durable lease fencing, heartbeat, restart/recovery, retry, cancellation, duplicate-delivery protection and private output publication together.
+5. **Billing:** complete Paddle/Pesapal sandbox checkout and webhook reconciliation, subscription entitlements, customer credit reservation/settlement/refunds and replay safety.
+6. **Recovery and operations:** verify the historical SQLite source/backup path, perform a disposable restore rehearsal, and prove alert delivery before any staging restart or production promotion.
+7. **Commercial readiness:** base allowances and generation prices on verified provider costs and invoice evidence. No unlimited-generation promises or unbounded provider spend.
+
+## Commercial launch direction
+
+- Position Executive Visuals as a governed creative-production and agency-delivery operating system, not simply another model picker.
+- Lead with paid agency pilots: brief-to-approved-deliverable workflow, brand consistency, client review, delivery and measurable project margin.
+- Keep the proposed $9 / $29 / $79 / $199 tiers as private hypotheses until real unit economics and entitlements are accepted.
+- Separate workspace/seat fees from metered generation usage where measured costs require it. Quote expensive or variable video jobs before approval.
+- Treat Paddle and Pesapal as independent integrations; neither is considered live until merchant onboarding, sandbox/webhook tests and owner approval are complete.
+- Track paid pilots, activation, repeat usage, gross contribution margin, provider-cost variance, refunds and customer acquisition cost. Do not present illustrative ROI as achieved savings.
 
 ## Deployment and safety boundary
 
-- Preserve the existing production and canonical staging services and their resources.
-- Keep the two-service architecture; do not create additional Render services.
-- No production deploy, production migration, shared database migration, staging restart, paid provider execution, live checkout, paid infrastructure, secret change or destructive cleanup is authorized by this checkpoint.
-- Cloudflare production deployment is guarded by a manual workflow dispatch from `main`, an explicit confirmation input and a configured deployment token. Pull-request runs only build and verify; they do not deploy.
+- Preserve production, the canonical staging service and all existing resources.
+- Retain the two-service architecture; do not create extra Render services.
+- Use Chris's workspace for staging-only verification.
+- No production deployment, production migration, shared-database migration, staging restart, paid provider execution, live checkout, paid infrastructure, secret change or destructive cleanup is authorized by this checkpoint.
+- Merge only after current-base reconciliation, exact-head CI, code review and the required staging acceptance. Production promotion requires a separate owner-approved release decision.
 - Report each capability separately as **implemented**, **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
-
-## Public marketing
-
-The public marketing page is merged at `/marketing.html`. The accompanying [90-day go-to-market and profit plan](docs/GO-TO-MARKET-90-DAY-PLAN.md) defines agency pilots, pricing guardrails, unit economics and Uganda/international payment validation. The [agency ROI scenario calculator](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1624) is still under review. The marketing page is not available on the production domain until a separately approved production deployment is completed.
 
 ---
 
