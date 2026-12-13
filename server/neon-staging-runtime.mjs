@@ -404,6 +404,10 @@ export async function createNeonStagingRuntime({
       workflowDubbingRepository,
       elevenLabsWebhookRuntime,
       elevenLabsWebhookWorkerProcess,
+      createElevenLabsDubbingWebhookReceiver() {
+        if (!elevenLabsWebhookRuntime) return null;
+        return elevenLabsWebhookRuntime.createReceiver({ secret: env.ELEVENLABS_DUBBING_WEBHOOK_SECRET });
+      },
       workflowAssetUploads,
       workflowAssetCleanupWorker,
       videoTransformations: videoTransformationComposition.plans,
