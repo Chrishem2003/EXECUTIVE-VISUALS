@@ -53,3 +53,9 @@ test("Neon and legacy cloud generation cannot bypass active subscription enforce
  assert.ok(source.includes("const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED===\"true\""));
  assert.ok(source.includes("authorizeSubscription:neonStagingSubscriptionEntitlementReader"));
 });
+
+test("Neon and legacy cloud generation cannot bypass active subscription enforcement",()=>{
+ assert.ok(source.includes("const cloudVideoSubscriptionEntitlementsRequired=cloudVideoGenerationDispatchEnabled"));
+ assert.ok(source.includes("const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED===\"true\""));
+ assert.ok(source.includes("authorizeSubscription:neonStagingSubscriptionEntitlementReader"));
+});
