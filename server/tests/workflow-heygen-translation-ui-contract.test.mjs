@@ -14,7 +14,8 @@ test("workflow canvas exposes HeyGen translation as a capability-gated typed nod
 
 test("translation inspector selects only project video assets and explains server-side verification",()=>{
  assert.match(source,/function renderVideoTranslationConfig/);
- assert.match(source,/state\.assets\.filter\(asset=>asset\.mediaType\.toLowerCase\(\)\.startsWith\("video\/"\)\)/);
+ assert.ok(source.includes('const videoAssets=Array.from(new Map([...state.assets,...state.workflowAssets])'));
+ assert.match(source,/filter\(asset=>asset\.mediaType\.toLowerCase\(\)\.startsWith\("video\/"\)\)/);
  assert.match(source,/name="translationSourceAssetId"/);
  assert.match(source,/server rechecks the source duration and project ownership/i);
 });
