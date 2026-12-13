@@ -36,13 +36,13 @@ test("private image reference resolver rejects cross-tenant or corrupted asset b
  await assert.rejects(()=>resolveCorrupt({assetId,ownerId,projectId}),error=>error.code==="WORKFLOW_IMAGE_REFERENCE_INTEGRITY_FAILED");
 });
 
-test("default Neon workflow composition registers the existing video adapters and gated FAL image adapter",()=>{
+test("default Neon workflow composition registers the existing video adapters and gated FAL image adapter",async()=>{
  const workflowAssets={async get(){return asset;},async reserveUpload(){},async completeUpload(){},async cancelUpload(){}};
  const storage={endpoint:"https://storage.example.test",async createSignedUrl(){return "https://storage.example.test/object?signature=valid";},
   async upload(){},async verifyObject(){},async remove(){}};
  const videoProvider={provider:"runway",model:"gen4_turbo",async preflight(){},async submit(){},async getStatus(){},
   async ingestOutputs(){},async resolveActualCost(){}};
- const execute=createNeonStagingWorkflowNodeExecutor({
+ const execute=await createNeonStagingWorkflowNodeExecutor({
   env:{FAL_KEY:"test-key",FAL_IMAGE_MODEL:"fal-ai/flux-pro"},
   workerAdapters:[videoProvider,{provider:"legacy-fal",model:"legacy",async submit(){},async getStatus(){},async ingestOutputs(){},async resolveActualCost(){}}],workflowAssets,storage,authorizeJob:async()=>true,
   workspaceContext:async()=>({document:{},revision:1})
@@ -51,8 +51,8 @@ test("default Neon workflow composition registers the existing video adapters an
  assert.deepEqual(execute.composition,{video:true,image:true,audio:false,translation:false,workspace:true,privateImageReferences:true});
 });
 
-test("default Neon workflow composition leaves paid image execution unregistered without explicit provider gates",()=>{
- const execute=createNeonStagingWorkflowNodeExecutor({
+test("default Neon workflow composition leaves paid image execution unregistered without explicit provider gates",async()=>{
+ const execute=await createNeonStagingWorkflowNodeExecutor({
   env:{},workerAdapters:[],workflowAssets:{async get(){return asset;},async reserveUpload(){},async completeUpload(){},async cancelUpload(){}},
   storage:{endpoint:"https://storage.example.test",async createSignedUrl(){},async upload(){},async verifyObject(){},async remove(){}},
   authorizeJob:async()=>true
@@ -61,8 +61,8 @@ test("default Neon workflow composition leaves paid image execution unregistered
 });
 
 
-test("legacy video adapters without non-billable preflight are not registered as workflow capabilities",()=>{
- const execute=createNeonStagingWorkflowNodeExecutor({
+test("legacy video adapters without non-billable preflight are not registered as workflow capabilities",async()=>{
+ const execute=await createNeonStagingWorkflowNodeExecutor({
   env:{},workerAdapters:[{provider:"fal",model:"legacy",async submit(){},async getStatus(){},async ingestOutputs(){},async resolveActualCost(){}}],
   authorizeJob:async()=>true
  });
