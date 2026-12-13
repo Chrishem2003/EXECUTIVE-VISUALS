@@ -21,13 +21,49 @@ const env={
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});
 const empty=(status=204)=>new Response(null,{status});
 
-test("provider billing readiness requires both sandbox credentials, callbacks and server database access",()=>{
-  assert.equal(getProviderSubscriptionBillingReadiness(env).ready,true);
-  assert.equal(getProviderSubscriptionBillingReadiness({...env,PESAPAL_IPN_ID:""}).ready,false);
+test("provider billing readiness enables Paddle and Pesapal independently with server database access",()=>{
+  const both=getProviderSubscriptionBillingReadiness(env);
+  assert.equal(both.ready,true);
+  assert.equal(both.paddle.enabled,true);
+  assert.equal(both.pesapal.enabled,true);
+  const paddleOnly=getProviderSubscriptionBillingReadiness({...env,
+    PESAPAL_CONSUMER_KEY:"",PESAPAL_CONSUMER_SECRET:"",PESAPAL_IPN_ID:"",PESAPAL_CALLBACK_URL:""});
+  assert.equal(paddleOnly.ready,true);
+  assert.equal(paddleOnly.paddle.enabled,true);
+  assert.equal(paddleOnly.pesapal.enabled,false);
+  const pesapalOnly=getProviderSubscriptionBillingReadiness({...env,
+    PADDLE_API_KEY:"",PADDLE_WEBHOOK_SECRET:"",PADDLE_RETURN_URL:""});
+  assert.equal(pesapalOnly.ready,true);
+  assert.equal(pesapalOnly.paddle.enabled,false);
+  assert.equal(pesapalOnly.pesapal.enabled,true);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:""}).ready,false);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PADDLE_PESAPAL_BILLING_ENABLED:"false"}).ready,false);
-  assert.equal(getProviderSubscriptionBillingReadiness({...env,PADDLE_API_BASE_URL:"https://api.paddle.com",PADDLE_ALLOW_LIVE:"false"}).ready,false);
-  assert.equal(getProviderSubscriptionBillingReadiness({...env,PESAPAL_API_BASE_URL:"https://pay.pesapal.com/v3",PESAPAL_ALLOW_LIVE:"false"}).ready,false);
+  const paddleLiveBlocked=getProviderSubscriptionBillingReadiness({...env,PADDLE_API_BASE_URL:"https://api.paddle.com",PADDLE_ALLOW_LIVE:"false"});
+  assert.equal(paddleLiveBlocked.paddle.enabled,false);
+  assert.equal(paddleLiveBlocked.pesapal.enabled,true);
+  const pesapalLiveBlocked=getProviderSubscriptionBillingReadiness({...env,PESAPAL_API_BASE_URL:"https://pay.pesapal.com/v3",PESAPAL_ALLOW_LIVE:"false"});
+  assert.equal(pesapalLiveBlocked.pesapal.enabled,false);
+  assert.equal(pesapalLiveBlocked.paddle.enabled,true);
+  const none=getProviderSubscriptionBillingReadiness({...env,PADDLE_API_KEY:"",PADDLE_WEBHOOK_SECRET:"",PADDLE_RETURN_URL:"",
+    PESAPAL_CONSUMER_KEY:"",PESAPAL_CONSUMER_SECRET:"",PESAPAL_IPN_ID:"",PESAPAL_CALLBACK_URL:""});
+  assert.equal(none.ready,false);
+});
+
+test("single-provider composition rejects an unavailable checkout provider without touching the payment ledger",async()=>{
+  let databaseCalls=0;
+  const billing=createProviderSubscriptionBilling({
+    supabaseUrl:env.SUPABASE_URL,serviceRoleKey:env.SUPABASE_SERVICE_ROLE_KEY,
+    paddleReturnUrl:env.PADDLE_RETURN_URL,providers:{
+      paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({}),createCustomerPortalSession:async()=>({})}
+    },
+    fetchImpl:async()=>{databaseCalls++;throw new Error("Unavailable provider must be rejected before database access.");}
+  });
+  const result=await billing.handle({method:"POST",path:"/api/billing/subscription/provider-checkout",
+    ownerId:owner,idempotencyKey:"provider-key-0001",
+    body:{provider:"pesapal",planCode:"creator",email:"buyer@example.com",firstName:"Buyer",lastName:"Test",phone:"256771234567"}});
+  assert.equal(result.status,503);
+  assert.equal(result.body.error.code,"SUBSCRIPTION_PROVIDER_UNAVAILABLE");
+  assert.equal(databaseCalls,0);
 });
 
 test("Paddle customer portal route checks subscription ownership before creating a portal session",async()=>{
