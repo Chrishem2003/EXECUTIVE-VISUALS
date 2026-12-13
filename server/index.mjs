@@ -57,6 +57,7 @@ import { assertNeonStagingStorageCompatibility } from "./neon-staging-storage-co
 import { selectVideoApprovalDispatch } from "./video-approval-dispatch-selection.mjs";
 import { createCustomerCreditQuotePolicy } from "./customer-credit-quote-policy.mjs";
 import { listNeonWorkflowRuns, getNeonWorkflowRun, approveNeonWorkflowRun, cancelNeonWorkflowRun } from "./neon-workflow-execution-http.mjs";
+import { buildNeonWorkflowCapabilityManifest } from "./neon-workflow-capability-manifest.mjs";
 import { resolveCustomerCreditPolicy, quoteCustomerCredits as quoteCustomerCreditsFromEstimate, parseVideoModelQualityEvidence, compareCommercialProductionCandidates } from "./customer-credit-economics.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
@@ -2575,6 +2576,30 @@ export function createAppServer() {
         }
       }
 
+      if(path==="/api/workflows/capabilities"&&req.method==="GET"){
+        const user=await authenticate(req,res);
+        if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to inspect workflow capabilities.");return;}
+        const runtimeReadiness=neonStagingApprovalRuntime?.readiness||{};
+        const workflowReadiness=runtimeReadiness.workflowExecution||{};
+        const blockers=[...(Array.isArray(workflowReadiness.blockers)?workflowReadiness.blockers:[])];
+        if(!cloudProjectRepository||!cloudWorkflowRepository||!cloudProjectsPostgresEnabled||!cloudWorkflowsPostgresEnabled){
+          blockers.push("SUPABASE_WORKSPACE_CONTEXT_NOT_CONFIGURED");
+        }
+        const capabilities=buildNeonWorkflowCapabilityManifest({
+          ...runtimeReadiness,
+          workflowExecution:{
+            ...workflowReadiness,
+            blockers,
+            assetRegistryReady:workflowReadiness.assetRegistryReady===true,
+            privateStorageReady:workflowReadiness.privateStorageReady===true,
+            audioExecutionReady:workflowReadiness.audioExecutionReady===true,
+            videoExecutionReady:workflowReadiness.videoExecutionReady===true,
+            videoTranslationExecutionReady:workflowReadiness.videoTranslationExecutionReady===true,
+            imageExecutionReady:workflowReadiness.imageExecutionReady===true
+          }
+        });
+        send(res,200,capabilities,cors);return;
+      }
       if(path==="/api/workflows"&&req.method==="GET"){
         if(cloudWorkflowRepository){
           const projects=await cloudProjectRepository.list({ownerId:user.id,limit:100});
