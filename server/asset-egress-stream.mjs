@@ -22,6 +22,9 @@ export async function pipeMeasuredPrivateAssetDownload({
   if(typeof record!=="function")throw new Error("Private asset download requires a durable measurement recorder.");
   if(!/^[0-9a-f-]{36}$/i.test(transferId))throw new Error("Private asset transfer identity is invalid.");
 
+  // Consume stream-level disconnect errors; the write callback below still
+  // captures the failure and returns the exact successfully accepted byte count.
+  response.on?.("error",()=>{});
   const headers=upstream.headers,contentType=headers?.get?.("content-type"),contentLength=headers?.get?.("content-length"),contentRange=headers?.get?.("content-range");
   if(contentType)response.setHeader("content-type",contentType);
   if(contentLength&&/^\d{1,12}$/.test(contentLength)&&Number(contentLength)<=assetSize)response.setHeader("content-length",contentLength);
