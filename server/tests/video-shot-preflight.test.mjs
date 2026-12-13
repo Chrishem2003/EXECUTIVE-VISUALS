@@ -246,7 +246,7 @@ test("customer-facing storyboard preflight renders per-shot provider cost and cu
  assert.match(app,/customer-credit-quote-breakdown/);
  assert.match(app,/providerTotal\.textContent=/);
  assert.match(app,/totalStrong\.textContent=/);
- assert.match(app,/creditRows\.find\(item=>item\?\.shotId===shot\?\.shotId\)/);
+ assert.match(app,/creditRows\.find\(\(item: \{shotId\?: string; credits\?: number\}\)=>item\?\.shotId===shot\?\.shotId\)/);
  assert.match(app,/item\.textContent=label/);
  assert.match(app,/panel\.replaceChildren\(\)/);
  assert.match(app,/Customer-credit pricing is unavailable\. No fallback price has been assumed/);
