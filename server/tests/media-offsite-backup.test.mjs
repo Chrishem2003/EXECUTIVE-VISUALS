@@ -398,6 +398,35 @@ test("rejects tampered manifests and wrong restore targets", async () => {
   await assert.rejects(readMediaBackupManifest({ backupStorage: backup, manifestPath: receipt.manifestPath, expectedSha256: "0".repeat(64) }), /SHA-256 verification failed/);
 });
 
+test("rolls back an already-uploaded object when cancellation arrives between backup objects", async () => {
+  const secondPath = owner + "/" + asset + "/alternate.mp4";
+  const secondBytes = Buffer.from("second isolated media fixture");
+  const sourceObjects = new Map([
+    [path, { bytes, contentType: "video/mp4" }],
+    [secondPath, { bytes: secondBytes, contentType: "video/mp4" }]
+  ]);
+  const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: sourceObjects });
+  const targetObjects = new Map();
+  const target = storage({ provider: "r2", bucket: "backup", endpoint: "https://r2.test", objects: targetObjects });
+  const controller = new AbortController();
+  const uploadFile = target.uploadFile.bind(target);
+  let uploads = 0;
+  target.uploadFile = async (...args) => {
+    const receipt = await uploadFile(...args);
+    uploads += 1;
+    if (uploads === 1) controller.abort();
+    return receipt;
+  };
+
+  await assert.rejects(
+    runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: target, signal: controller.signal }),
+    error => error.code === "MEDIA_BACKUP_ABORTED"
+  );
+  assert.equal(uploads, 1);
+  assert.equal(targetObjects.size, 0);
+  assert.equal(sourceObjects.size, 2);
+});
+
 test("does not modify source objects when cancellation is requested before copying", async () => {
   const sourceObjects = new Map([[path, { bytes, contentType: "video/mp4" }]]);
   const source = storage({ provider: "neon", bucket: "source", endpoint: "https://neon.test", objects: sourceObjects });
