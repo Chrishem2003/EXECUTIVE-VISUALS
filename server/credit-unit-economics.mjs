@@ -20,7 +20,8 @@ function normalizeCommon(input){
  return {currency,paymentFeeBps,feeVatBps,targetMarginBps,fixedPaymentFeeMinor,feeRate};
 }
 function feeFor(price,common){
- return Math.ceil(price*common.paymentFeeBps/10000*(1+common.feeVatBps/10000))+common.fixedPaymentFeeMinor;
+ const baseFee=price*common.paymentFeeBps/10000+common.fixedPaymentFeeMinor;
+ return Math.ceil(baseFee*(1+common.feeVatBps/10000));
 }
 function money(value){return Math.ceil(value-1e-10);}
 function marginBps(revenue,contribution){return revenue>0?Math.floor(contribution/revenue*10000):0;}
@@ -37,11 +38,18 @@ export function calculateCreditPriceFloor(input={}){
  const creditUnits=amount(input.creditUnits,"Credit units",{max:1_000_000_000});
  if(creditUnits<1)throw fail("CREDIT_PRICING_INPUT_INVALID","Credit units must be at least one.");
  const directCostMinor=providerCostMinor+infrastructureCostMinor+retryAllowanceMinor;
+ const vatMultiplier=1+common.feeVatBps/10000;
  const denominator=1-common.feeRate-common.targetMarginBps/10000;
- const rawFloor=(directCostMinor+common.fixedPaymentFeeMinor)/denominator;
- const minimumPriceMinor=money(rawFloor);
- const processingFeeMinor=feeFor(minimumPriceMinor,common);
- const contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
+ const rawFloor=(directCostMinor+common.fixedPaymentFeeMinor*vatMultiplier)/denominator;
+ let minimumPriceMinor=money(rawFloor);
+ let processingFeeMinor=0,contributionMinor=0,roundingAdjustments=0;
+ while(roundingAdjustments<=10){
+  processingFeeMinor=feeFor(minimumPriceMinor,common);
+  contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
+  if(contributionMinor+1e-9>=minimumPriceMinor*common.targetMarginBps/10000)break;
+  minimumPriceMinor++;roundingAdjustments++;
+ }
+ if(roundingAdjustments>10)throw fail("CREDIT_PRICING_ROUNDING_UNRESOLVED","The price floor could not satisfy the target margin after conservative fee rounding.");
  const actualMarginBps=marginBps(minimumPriceMinor,contributionMinor);
  return {
   currency:common.currency,creditUnits,providerCostMinor,infrastructureCostMinor,retryAllowanceMinor,
