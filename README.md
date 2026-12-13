@@ -8,7 +8,7 @@
 
 - **PR #1622 — FFmpeg CI recovery:** merged to main after exact-head verification. The replacement FFmpeg static asset is SHA-256 pinned; FFmpeg and FFprobe presence/build identity are checked. The final exact-head run reported 29 successful checks, 2 neutral checks and no failures or pending checks.
 - **PR #1623 — public marketing landing page:** open; exact-head GitHub Actions were queued/in progress at the time of this checkpoint. The new page is code on a feature branch only; it is not merged or deployed. It deliberately labels pilot pricing/credits as under validation and does not offer an unverified checkout.
-- **Open pull requests:** 86 at the time of this checkpoint. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
+- **Open pull requests:** 87 at the time of this checkpoint, including PR #1623. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
 
 ## Release-critical blockers
 
