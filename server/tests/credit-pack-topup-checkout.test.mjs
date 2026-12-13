@@ -83,8 +83,7 @@ test("owner can create an inactive UGX credit pack and explicitly publish it",as
   body:{active:true,confirmPublish:true}});
  assert.equal(published.status,200);
  assert.equal(published.body.product.active,true);
- assert.equal(calls[1],undefined,"unconfirmed publication must not reach the database");
- assert.equal(calls[1+0].method,"POST");
+ assert.equal(calls.length,2,"unconfirmed publication must not reach the database");
  assert.equal(calls[1].method,"PATCH");
  assert.equal(calls[1].body.active,true);
 });
@@ -103,7 +102,7 @@ test("admin catalogue can list inactive and active products without publishing c
  const products=[{product_code:"draft-pack-01",name:"Draft Pack",amount_minor:10000,currency:"UGX",credit_units:1000,active:false}];
  const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl:async(url,options)=>{
   assert.equal(options.method,"GET");
-  assert.match(new URL(url).search,/active/===false?"":"never-match");
+  assert.equal(new URL(url).searchParams.has("active"),false,"admin list must include inactive products");
   return json(products);
  }});
  const result=await billing.handle({method:"GET",path:"/api/admin/billing/credit-packs",ownerId:owner,isAdmin:true});
