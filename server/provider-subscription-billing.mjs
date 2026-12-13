@@ -58,11 +58,12 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
 }
 
 export function createProviderSubscriptionBilling({
-  supabaseUrl=process.env.SUPABASE_URL,
-  serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY,
-  paddleReturnUrl=process.env.PADDLE_RETURN_URL,
-  pesapalCallbackUrl=process.env.PESAPAL_CALLBACK_URL,
-  pesapalNotificationId=process.env.PESAPAL_IPN_ID,
+  env=process.env,
+  supabaseUrl=env.SUPABASE_URL,
+  serviceRoleKey=env.SUPABASE_SERVICE_ROLE_KEY,
+  paddleReturnUrl=env.PADDLE_RETURN_URL,
+  pesapalCallbackUrl=env.PESAPAL_CALLBACK_URL,
+  pesapalNotificationId=env.PESAPAL_IPN_ID,
   providers:providedProviders,
   fetchImpl=globalThis.fetch,
   now=()=>Date.now()
@@ -70,7 +71,10 @@ export function createProviderSubscriptionBilling({
   if(!supabaseUrl||!serviceRoleKey)throw new Error("Provider subscription billing requires server-side Supabase credentials.");
   if(typeof fetchImpl!=="function")throw new Error("Provider subscription billing requires fetch.");
   const origin=new URL(supabaseUrl).origin;
-  const providers=providedProviders||createSubscriptionPaymentProviders();
+  const readiness=getProviderSubscriptionBillingReadiness(env);
+  const providers=providedProviders||createSubscriptionPaymentProviders({
+    enablePaddle:readiness.paddle.enabled,enablePesapal:readiness.pesapal.enabled
+  });
   if(!providers||(!providers.paddle&&!providers.pesapal))throw new Error("At least one configured subscription payment provider is required.");
   if(providers.paddle&&(!paddleReturnUrl||new URL(paddleReturnUrl).protocol!=="https:"))throw new Error("PADDLE_RETURN_URL must be HTTPS.");
   if(providers.pesapal&&(!pesapalCallbackUrl||new URL(pesapalCallbackUrl).protocol!=="https:"||!pesapalNotificationId))throw new Error("Pesapal callback URL and registered IPN ID are required.");
