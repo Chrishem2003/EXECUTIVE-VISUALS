@@ -37,6 +37,8 @@ test("provider billing readiness enables Paddle and Pesapal independently with s
   assert.equal(pesapalOnly.paddle.enabled,false);
   assert.equal(pesapalOnly.pesapal.enabled,true);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:""}).ready,false);
+  assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:"",SUPABASE_SECRET_KEY:"sb_secret_server_test"}).ready,true);
+  assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:"",SUPABASE_SECRET_KEY:""}).ready,false);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PADDLE_PESAPAL_BILLING_ENABLED:"false"}).ready,false);
   const paddleCallbackBlocked=getProviderSubscriptionBillingReadiness({...env,PADDLE_RETURN_URL:"http://insecure.example/return"});
   assert.equal(paddleCallbackBlocked.paddle.enabled,false);
@@ -90,6 +92,21 @@ test("runtime composition excludes providers missing their own callback requirem
     body:{provider:"pesapal",planCode:"creator",email:"buyer@example.com",firstName:"Buyer",lastName:"Test",phone:"256771234567"}});
   assert.equal(pesapalUnavailable.status,503);
   assert.equal(pesapalUnavailable.body.error.code,"SUBSCRIPTION_PROVIDER_UNAVAILABLE");
+});
+
+test("modern Supabase secret keys authenticate REST requests through apikey without a JWT bearer header",async()=>{
+  const headersSeen=[];
+  const billing=createProviderSubscriptionBilling({
+    env:{...env,SUPABASE_SERVICE_ROLE_KEY:"",SUPABASE_SECRET_KEY:"sb_secret_server_test"},
+    providers:{paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({}),createCustomerPortalSession:async()=>({})}},
+    fetchImpl:async(url,options)=>{headersSeen.push(options.headers);return json([]);}
+  });
+  const result=await billing.handle({method:"POST",path:"/api/billing/subscription/provider-portal",
+    ownerId:owner,body:{subscriptionId}});
+  assert.equal(result.status,404);
+  assert.equal(headersSeen.length,1);
+  assert.equal(headersSeen[0].apikey,"sb_secret_server_test");
+  assert.equal(headersSeen[0].authorization,undefined);
 });
 
 test("Paddle customer portal route checks subscription ownership before creating a portal session",async()=>{
