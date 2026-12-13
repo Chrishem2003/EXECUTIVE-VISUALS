@@ -21,7 +21,7 @@ curl --fail --location --show-error \
   --connect-timeout 20 --max-time 600 \
   "$url" --output "$archive"
 
-printf '%s  %s\\n' "$expected_sha256" "$archive" | sha256sum --check --strict || {
+printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum --check --strict || {
   echo "FFmpeg archive SHA-256 verification failed" >&2
   exit 1
 }
@@ -39,5 +39,5 @@ install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
 ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
 ffprobe_version="$("$bin_dir/ffprobe" -version)"
 grep -Fq "N-129410-g7deb6639f9" <<< "$ffmpeg_version"
-grep -Fq "N-129927-g09108af8f4" <<< "$ffprobe_version"
+grep -Fq "N-129410-g7deb6639f9" <<< "$ffprobe_version"
 echo "$bin_dir" >> "$GITHUB_PATH"
