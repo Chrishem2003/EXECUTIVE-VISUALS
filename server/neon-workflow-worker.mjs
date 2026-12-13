@@ -259,10 +259,19 @@ export function createNeonWorkflowWorker({
           }
         }
         try{
+          const persistCheckpoint=async checkpoint=>{
+            if(!object(checkpoint))throw fail("Provider lifecycle checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_INVALID");
+            await assertLease({ignoreCancellation:true});
+            const savedCheckpoint=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+              expectedStatus:"running",status:"running",attempt,input:nodeInput,output:checkpoint});
+            await requireMutation(savedCheckpoint,"Provider lifecycle checkpoint could not be persisted under the current worker lease.");
+            checkpoints.set(node.id,{...checkpoints.get(node.id),status:"running",attempt,input:nodeInput,output:checkpoint});
+          };
           const output=await executeNode({
             node,snapshot:execution.run.snapshot,run:execution.run,job,
             dependencies,outputs:Object.freeze(Object.fromEntries(outputs)),
             idempotencyKey:"workflow:"+execution.run.id+":"+node.id,
+            checkpointOutput:checkpoints.get(node.id)?.output||null,persistCheckpoint,
             signal:abortController.signal,assertLease
           });
           await assertLease({ignoreCancellation:true});
