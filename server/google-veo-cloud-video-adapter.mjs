@@ -54,7 +54,7 @@ export function createGoogleVeoCloudVideoAdapter({
     if(typeof job?.owner_id!=="string"||typeof job?.project_id!=="string")throw fail("Veo reference images require the immutable job owner and project scope.","VIDEO_REFERENCE_IMAGE_SCOPE_REQUIRED");
     for(const assetId of referenceIds){
      const dataUrl=await resolveReferenceImageDataUrl({assetId,ownerId:job.owner_id,projectId:job.project_id});
-     const match=typeof dataUrl==="string"?dataUrl.match(/^data:(image\\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/):null;
+     const match=typeof dataUrl==="string"?dataUrl.match(/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/):null;
      if(!match)throw fail("Veo reference resolver returned an unsupported private image data URL.","VIDEO_REFERENCE_IMAGE_INVALID");
      const bytes=Buffer.from(match[2],"base64");
      if(!bytes.length||bytes.length>20*1024*1024||bytes.toString("base64").replace(/=+$/,"")!==match[2].replace(/=+$/,""))
