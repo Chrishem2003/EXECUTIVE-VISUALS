@@ -4,7 +4,7 @@ const safeInt=(value,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(va
 const bps=(value)=>safeInt(value,0,9500);
 const ceilDiv=(a,b)=>{if(b<=0n)throw new Error("Division denominator must be positive.");return (a+b-1n)/b;};
 const ceilMajorToMicros=value=>{
- const match=/^(\\d+)(?:\\.(\\d*))?(?:e([+-]?\\d+))?$/i.exec(String(value).toLowerCase());
+ const match=/^(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(String(value).toLowerCase());
  if(!match)return null;
  const fraction=match[2]||"";
  const digits=BigInt(match[1]+fraction);
