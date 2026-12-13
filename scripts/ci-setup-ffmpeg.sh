@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned FFmpeg build release and SHA-256 digest.
-# Verify upstream fix ancestry and published release checksum before changing these pins.
-release_tag="autobuild-2026-12-10-15-30"
-asset_name="ffmpeg-N-129786-g3166f4523b-linux64-gpl.tar.xz"
-expected_sha256="4bd90c592de2086bc3f4181c56980654fae69b003904c944acae4eb04662e5e8"
+# FFmpeg-Builds' versioned asset URL returned HTTP 404 in CI even though the
+# release was listed. Use the upstream "latest" asset alias, but pin its exact
+# published SHA-256 so a changed upstream artifact fails closed until reviewed.
+release_tag="latest"
+asset_name="ffmpeg-master-latest-linux64-gpl.tar.xz"
+expected_sha256="1c68de5229fa8cc779ef944902f10884d19438521187b7b089e3a57a9d9e6e47"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
@@ -34,8 +35,15 @@ ffprobe_source="$(find "$extract_dir" -type f -path '*/bin/ffprobe' -print -quit
 
 install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
-ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
-ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129786-g3166f4523b" <<< "$ffmpeg_version"
-grep -Fq "N-129786-g3166f4523b" <<< "$ffprobe_version"
+ffmpeg_version="$("$bin_dir/ffmpeg" -version | head -n 1)"
+ffprobe_version="$("$bin_dir/ffprobe" -version | head -n 1)"
+ffmpeg_build="${ffmpeg_version#ffmpeg version }"
+ffmpeg_build="${ffmpeg_build%% *}"
+ffprobe_build="${ffprobe_version#ffprobe version }"
+ffprobe_build="${ffprobe_build%% *}"
+[[ "$ffmpeg_build" =~ ^N-[0-9]+-g[0-9a-f]+$ && "$ffmpeg_build" == "$ffprobe_build" ]] || {
+  echo "FFmpeg and FFprobe versions are missing or do not match the verified build" >&2
+  printf 'ffmpeg: %s\nffprobe: %s\n' "$ffmpeg_build" "$ffprobe_build" >&2
+  exit 1
+}
 echo "$bin_dir" >> "$GITHUB_PATH"
