@@ -179,12 +179,92 @@ export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.e
    return publishPrivateAsset({...input,buffer:Buffer.from(text,"utf8"),mediaType,extension});
   }
 
+  async function operationRecord(input={}){
+   return workflowProviderOperationRepository.getOperation({
+    runId:input.runId, nodeId:input.nodeId, ownerId:input.ownerId, projectId:input.projectId,
+    provider:input.provider||"elevenlabs", operation:input.operation
+   });
+  }
+  async function beginOperation(input={}){
+   return workflowProviderOperationRepository.beginOperation({
+    runId:input.runId,jobId:input.jobId,ownerId:input.ownerId,projectId:input.projectId,
+    nodeId:input.nodeId,provider:input.provider,model:input.model,operation:input.operation,
+    idempotencyKey:input.idempotencyKey,requestHash:input.requestHash,maximumUsd:input.maximumUsd,
+    rateCardSnapshot:input.rateCardSnapshot
+   });
+  }
+  async function markSubmitting(input={}){
+   const record=await operationRecord(input);
+   if(!record)return Object.freeze({recorded:false});
+   return workflowProviderOperationRepository.markSubmitting({
+    operationId:record.id,ownerId:input.ownerId,projectId:input.projectId,requestHash:input.requestHash
+   });
+  }
+  async function recordSubmission(input={}){
+   const record=await operationRecord(input);
+   if(!record)return Object.freeze({recorded:false});
+   return workflowProviderOperationRepository.recordSubmission({
+    operationId:record.id,ownerId:input.ownerId,projectId:input.projectId,
+    providerRequestId:input.providerRequestId||null,usage:input.usage
+   });
+  }
+  async function settleOperation(input={}){
+   const record=await operationRecord(input);
+   if(!record)return Object.freeze({settled:false});
+   return workflowProviderOperationRepository.completeOperation({
+    operationId:record.id,ownerId:input.ownerId,projectId:input.projectId,
+    result:{
+     submissionState:"completed",evidenceType:"provider_task_receipt",currency:input.currency,
+     provider:input.provider,model:input.model,operation:input.operation,
+     providerTaskId:input.providerTaskId,evidenceId:input.evidenceId,evidenceReference:input.evidenceReference,
+     assetId:input.assetId,actualAmount:input.actualAmount,
+     ...(input.mediaType?{mediaType:input.mediaType}:{}),
+     ...(input.subtitleAssetId?{subtitleAssetId:input.subtitleAssetId}:{}),
+     ...(input.usage?{usage:input.usage}:{})
+    }
+   });
+  }
+  async function markReconciliationRequired(input={}){
+   const record=await operationRecord(input);
+   if(!record)return Object.freeze({recorded:false});
+   return workflowProviderOperationRepository.markReconciliationRequired({
+    operationId:record.id,ownerId:input.ownerId,projectId:input.projectId,
+    errorCode:input.errorCode||"PROVIDER_OPERATION_AMBIGUOUS"
+   });
+  }
+  async function recordDubbingTask(input={}){
+   const registered=await workflowDubbingRepository.registerTask({
+    runId:input.runId,jobId:input.jobId,nodeId:input.nodeId,ownerId:input.ownerId,projectId:input.projectId,
+    sourceAssetId:input.sourceAssetId,sourceAudioSeconds:input.sourceAudioSeconds,sourceLanguage:input.sourceLanguage,
+    providerProjectId:input.providerProjectId,providerLanguageId:input.providerLanguageId,targetLanguage:input.targetLanguage,
+    requestHash:input.requestHash,maximumUsd:input.maximumUsd,operation:input.operation||"dubbing"
+   });
+   if(registered?.recorded!==true)return Object.freeze({recorded:false});
+   const task=await workflowDubbingRepository.getDubbingTaskByNode({
+    runId:input.runId,nodeId:input.nodeId,ownerId:input.ownerId,projectId:input.projectId
+   });
+   if(!task||task.providerProjectId!==input.providerProjectId||task.providerLanguageId!==input.providerLanguageId||
+      task.requestHash!==input.requestHash||!task.reservationId)
+    return Object.freeze({recorded:false});
+   return Object.freeze({recorded:true,taskId:registered.taskId||task.id,reservationId:task.reservationId,replayed:registered.replayed===true});
+  }
+  const getExistingDubbingTask=input=>workflowDubbingRepository.getDubbingTaskByNode(input);
+  const dubbingLifecycleOptions=Object.freeze({
+   getDubbingTask:input=>workflowDubbingRepository.getDubbingTask(input),
+   claimDubbingCompletion:input=>workflowDubbingRepository.claimDubbingCompletion(input),
+   renewDubbingLease:input=>workflowDubbingRepository.renewDubbingLease(input),
+   checkpointDubbingOutput:input=>workflowDubbingRepository.checkpointDubbingOutput(input),
+   markDubbingState:input=>workflowDubbingRepository.markDubbingState(input),
+   publishDubbingAudio:input=>publishPrivateAsset({...input,projectId:input.projectId||input.projectScopeId}),
+   publishDubbingSubtitles:input=>publishDubbingSubtitles({...input,projectId:input.projectId||input.projectScopeId}),
+   resolveActualCost,
+   settleOperation
+  });
   return Object.freeze({
    gateway,authorizeJob:async input=>await authorizeJob({ownerId:input.ownerId,projectId:input.projectId})===true,
-   verifyEstimate,beginOperation:async()=>({state:"new"}),markSubmitting:async()=>({recorded:true}),
-   recordSubmission:async()=>({recorded:true}),settleOperation:async()=>({settled:true}),
+   verifyEstimate,beginOperation,markSubmitting,recordSubmission,settleOperation,markReconciliationRequired,
    publishAudioAsset:publishPrivateAsset,resolveSourceAsset,resolveActualCost,publishDubbingSubtitles,
-   dubbingLifecycleOptions:Object.freeze({})
+   recordDubbingTask,getExistingDubbingTask,dubbingLifecycleOptions
   });
  };
 }
