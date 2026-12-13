@@ -1148,8 +1148,10 @@ async function refreshLiveReadiness(){
    ["Legacy Flutterwave webhook",health.billing?.webhookSecretConfigured===true?"Configured":"Not configured"],
    ["Paddle/Pesapal billing enabled",health.billing?.paddlePesapal?.enabled===true?"Enabled":"Disabled"],
    ["Paddle merchant configuration",health.billing?.paddlePesapal?.paddle?.configured===true?"Configured":"Not configured"],
+   ["Paddle checkout availability",health.billing?.paddlePesapal?.paddle?.enabled===true?"Available":"Unavailable"],
    ["Pesapal merchant configuration",health.billing?.paddlePesapal?.pesapal?.configured===true?"Configured":"Not configured"],
-   ["Paddle/Pesapal checkout readiness",health.billing?.paddlePesapal?.ready===true?"Ready":"Blocked — merchant setup or webhook requirements remain"],
+   ["Pesapal checkout availability",health.billing?.paddlePesapal?.pesapal?.enabled===true?"Available":"Unavailable"],
+   ["Paddle/Pesapal checkout readiness",health.billing?.paddlePesapal?.ready===true?"Ready":"Blocked — no configured provider and database combination is ready"],
    ["Media tools",health.media?.ffmpeg===true&&health.media?.ffprobe===true?"FFmpeg and FFprobe available":"Media tools incomplete"]
   ].filter(([,value])=>value!==undefined&&value!==null);
   const detailHtml=details.map(([label,value])=>'<div class="readiness-item"><div class="readiness-item-top"><b>'+esc(String(label))+'</b><span>'+esc(String(value))+'</span></div></div>').join("");
