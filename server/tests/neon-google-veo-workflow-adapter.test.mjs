@@ -33,29 +33,34 @@ test("composes direct Google Veo adapter with the metadata workload identity and
  assert.match(calls[0].url,/aiplatform.googleapis.com/);
  assert.equal(calls[0].options.headers.authorization,"Bearer short-lived-access-token");
  const status=await adapter.getStatus(submitted.taskId);
- assert.ok(calls[1].url.endsWith("/models/veo-3.1-fast-generate-001:fetchPredictOperation"));
- assert.equal(calls[1].options.method,"POST");
- assert.deepEqual(JSON.parse(calls[1].options.body),{operationName:submitted.taskId});
+ assert.ok(calls[1].url.endsWith("/operations/123"));
+ assert.equal(calls[1].options.method,"GET");
  assert.equal(status.status,"succeeded");
  assert.equal(status.outputUrls[0].startsWith("https://storage.googleapis.com/"),true);
  assert.equal(status.usage.durationSeconds,8);
 });
 
 test("Neon Veo composition forwards owner-scoped private reference resolver into provider preparation",async()=>{
- const resolved=[];
+ const resolved=[],calls=[];
  const composed=createNeonGoogleVeoWorkflowAdapter({env,identity,
   resolveReferenceImageDataUrl:async args=>{
    resolved.push(args);
    return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";
   },
   resolveActualCost:async()=>({available:true,estimatedUsd:0.1,maximumProviderCostUsd:1,currency:"USD",pricingVersion:"veo-v1",rateCardSnapshot:{version:"veo-v1"}}),
-  ingestOutputs:async()=>({assets:[]}),fetchImpl:async()=>Response.json({name:"projects/executive-visuals-staging/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/123"})
+  ingestOutputs:async()=>({assets:[]}),fetchImpl:async(url,options)=>{calls.push({url:String(url),options});return Response.json({name:"projects/executive-visuals-staging/locations/us-central1/publishers/google/models/veo-3.1-fast-generate-001/operations/123"});}
  });
  const prepared=await composed.adapter.prepareInput({provider:"google-veo",model:composed.model,providerInput:{
   prompt:"A product launch",durationSeconds:8,referenceImageAssetIds:["private-asset-1"]
  }},{job:{owner_id:"owner-1",project_id:"project-1"}});
  assert.equal(prepared.referenceImages.length,1);
  assert.deepEqual(resolved,[{assetId:"private-asset-1",ownerId:"owner-1",projectId:"project-1"}]);
+ const submitted=await composed.adapter.submit(prepared);
+ assert.equal(submitted.status,"queued");
+ const payload=JSON.parse(calls[0].options.body);
+ assert.equal(payload.instances[0].referenceImages.length,1);
+ assert.equal(payload.instances[0].referenceImages[0].referenceType,"asset");
+ assert.equal(payload.instances[0].referenceImages[0].image.mimeType,"image/png");
 });
 
 test("keeps provider and remote gates off unless explicitly enabled",async()=>{
