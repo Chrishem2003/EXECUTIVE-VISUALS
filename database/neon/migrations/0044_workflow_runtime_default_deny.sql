@@ -12,7 +12,6 @@ ALTER TABLE executive_visuals.workflow_provider_cost_ledger ENABLE ROW LEVEL SEC
 ALTER TABLE executive_visuals.workflow_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_dubbing_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_dubbing_webhook_inbox ENABLE ROW LEVEL SECURITY;
-ALTER TABLE executive_visuals.workflow_asset_upload_reservations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_video_translation_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_provider_operations ENABLE ROW LEVEL SECURITY;
 COMMIT;
