@@ -33,6 +33,9 @@ begin
  if (executive_visuals.retry_generation_credit_grant_v1(first_claim.id,'batch268-worker',first_claim.lease_token,'NEON_TEMPORARY_FAILURE')->>'retried')::boolean is not true then
   raise exception 'Retry did not return the grant to pending'; end if;
 
+ -- Advance the disposable fixture clock past the bounded retry delay.
+ update executive_visuals.generation_credit_grant_outbox set available_at=clock_timestamp() where id=first_claim.id;
+
  select * into second_claim from executive_visuals.claim_generation_credit_grants_v1('batch268-worker',10,90)
   where payment_transaction_id=payment_id;
  if second_claim.id<>first_claim.id or second_claim.lease_token=first_claim.lease_token then
