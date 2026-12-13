@@ -570,6 +570,10 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  assert.equal(status.workflowExecution.audioExecutionReady,false);
  assert.equal(status.workflowExecution.translationExecutionReady,false);
  assert.deepEqual(status.workflowExecution.providerComposition,{video:true,image:true,audio:false,translation:false});
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["video.generate"].ready,true);
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["image.generate"].ready,true);
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["audio.speech.generate"].ready,false);
+ assert.equal(status.workflowExecution.nodeCapabilities.nodes["video.translate"].ready,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.equal(status.workflowExecution.dispatchReady,false);
  await runtime.close();
