@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
 const source=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
+const runtime=await readFile(new URL("../neon-staging-runtime.mjs",import.meta.url),"utf8");
 
 test("wires the request-scoped operator review API into the Neon staging runtime",()=>{
  assert.match(source,/createNeonVideoTransformationOperatorReviewApi\(\{runtime:neonStagingApprovalRuntime\.runtime\}\)/);
- assert.match(source,/createOperatorReviewRepository/);
+ assert.match(runtime,/createOperatorReviewRepository/);
  assert.match(source,/\/api\/admin\/operations\/transformation-reviews/);
  assert.match(source,/operatorReviewPath\+"\/candidates"/);
 });
