@@ -1916,3 +1916,6 @@ body{
 .credit-pricing-panel .governance-footnote{margin-top:20px;padding-top:15px;border-top:1px solid rgba(196,181,253,.14);color:#a9a4ba;font-size:11px;line-height:1.7}
 @media(max-width:900px){.credit-plan-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.credit-pricing-columns{grid-template-columns:1fr}}
 @media(max-width:560px){.credit-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.credit-pricing-card .form-grid{grid-template-columns:1fr}.credit-result-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.credit-invoice-evidence .form-grid{margin:16px 0}.credit-invoice-evidence .billing-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0}.credit-invoice-evidence .table-wrap{margin-top:16px}.credit-invoice-evidence .table-wrap td{vertical-align:middle}
+@media(max-width:760px){.credit-invoice-evidence .billing-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
