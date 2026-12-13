@@ -44,7 +44,7 @@ test("default Neon workflow composition registers the existing video adapters an
   async ingestOutputs(){},async resolveActualCost(){}};
  const execute=createNeonStagingWorkflowNodeExecutor({
   env:{FAL_KEY:"test-key",FAL_IMAGE_MODEL:"fal-ai/flux-pro"},
-  workerAdapters:[videoProvider],workflowAssets,storage,authorizeJob:async()=>true,
+  workerAdapters:[videoProvider,{provider:"legacy-fal",model:"legacy",async submit(){},async getStatus(){},async ingestOutputs(){},async resolveActualCost(){}}],workflowAssets,storage,authorizeJob:async()=>true,
   workspaceContext:async()=>({document:{},revision:1})
  });
  assert.equal(typeof execute,"function");
@@ -58,4 +58,13 @@ test("default Neon workflow composition leaves paid image execution unregistered
   authorizeJob:async()=>true
  });
  assert.deepEqual(execute.composition,{video:false,image:false,audio:false,translation:false,workspace:false,privateImageReferences:false});
+});
+
+
+test("legacy video adapters without non-billable preflight are not registered as workflow capabilities",()=>{
+ const execute=createNeonStagingWorkflowNodeExecutor({
+  env:{},workerAdapters:[{provider:"fal",model:"legacy",async submit(){},async getStatus(){},async ingestOutputs(){},async resolveActualCost(){}}],
+  authorizeJob:async()=>true
+ });
+ assert.equal(execute.composition.video,false);
 });
