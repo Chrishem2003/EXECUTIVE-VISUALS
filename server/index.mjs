@@ -983,9 +983,11 @@ export function createAppServer() {
         const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,idempotencyKey:String(req.headers["idempotency-key"]||"")});
         if(result.status<300&&result.body?.checkout){
           const topup=path==="/api/billing/credits/topup-checkout";
-          audit(db,user.id,topup?"billing.credit_pack_checkout.created":"subscription.provider_checkout.created",
-            topup?"credit_pack_payment":"subscription_payment",String(result.body?.checkout?.paymentId||"unknown"),
-            {provider:result.body?.checkout?.provider||String(body.provider||""),...(topup?{productCode:String(body.productCode||"")}:{})});
+          if(!result.body.checkout.idempotentReplay){
+            audit(db,user.id,topup?"billing.credit_pack_checkout.created":"subscription.provider_checkout.created",
+              topup?"credit_pack_payment":"subscription_payment",String(result.body?.checkout?.paymentId||"unknown"),
+              {provider:result.body?.checkout?.provider||String(body.provider||""),...(topup?{productCode:String(body.productCode||"")}:{})});
+          }
         }
         send(res,result.status,result.body,cors);return;
       }
