@@ -147,6 +147,28 @@ test("Pesapal credit-pack checkout reserves server price and reuses the same hos
  assert.equal(checkoutCalls,1);
 });
 
+test("in-flight credit-pack reservation replay never creates a duplicate Pesapal order",async()=>{
+ const p=providers();let checkoutCalls=0;
+ p.pesapal.createCheckout=async()=>{checkoutCalls++;throw new Error("A duplicate provider order must not be attempted");};
+ const payment={id:paymentId,owner_id:owner,provider:"pesapal",provider_transaction_id:null,
+  tx_ref:reserved.txRef,amount_minor:15000,currency:"UGX",status:"pending",
+  metadata:{payment_purpose:"credit_pack_purchase",product_code:"creator-pack-01",credit_units:5000}};
+ const billing=createProviderSubscriptionBilling({...env,providers:p,fetchImpl:async(url)=>{
+  const target=new URL(url);
+  if(target.pathname.endsWith("/rpc/reserve_credit_pack_purchase"))
+   return json({...reserved,idempotentReplay:true});
+  if(target.pathname.endsWith("/payment_transactions"))return json([payment]);
+  throw new Error("Unexpected database request "+url);
+ }});
+ const result=await billing.handle({method:"POST",path:"/api/billing/credits/topup-checkout",ownerId:owner,
+  idempotencyKey:"credit-pack-checkout-inflight-0001",
+  body:{provider:"pesapal",productCode:"creator-pack-01",email:"buyer@example.com",
+   firstName:"Test",lastName:"Buyer",phone:"+256700000000"}});
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"CREDIT_PACK_CHECKOUT_IN_PROGRESS");
+ assert.equal(checkoutCalls,0,"a replay without a persisted checkout must not create another provider order");
+});
+
 test("successful credit-pack reservation replay does not create another checkout",async()=>{
  const p=providers();
  const completedBilling=createProviderSubscriptionBilling({...env,providers:p,fetchImpl:async(url)=>{
