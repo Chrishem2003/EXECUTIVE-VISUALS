@@ -22,8 +22,14 @@ create table if not exists executive_visuals.generation_credit_grant_outbox(
  updated_at timestamptz not null default clock_timestamp(),
  delivered_at timestamptz,
  unique(payment_transaction_id),
- check((status='processing')=(lease_owner is not null and lease_token is not null and lease_expires_at is not null)),
- check((status='delivered')=(delivered_at is not null and neon_ledger_id is not null and neon_balance is not null))
+ check(
+  (status='processing' and lease_owner is not null and lease_token is not null and lease_expires_at is not null)
+  or (status<>'processing' and lease_owner is null and lease_token is null and lease_expires_at is null)
+ ),
+ check(
+  (status='delivered' and delivered_at is not null and neon_ledger_id is not null and neon_balance is not null)
+  or (status<>'delivered' and delivered_at is null and neon_ledger_id is null and neon_balance is null)
+ )
 );
 create index if not exists ev_generation_credit_grant_outbox_pending
  on executive_visuals.generation_credit_grant_outbox(status,available_at,created_at)
