@@ -105,7 +105,7 @@ test("quarantines a private asset when verified bytes fail checksum validation",
 });
 
 test("runs governed speech generation and persists only a settled private asset reference",async()=>{
- const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(input){calls.push(input);return {provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,usage:{inputCharacters:11},settlement:{settled:true},submissionState:"completed",providerTaskId:"request-tts-1",actualAmount:0.01,currency:"USD",evidenceId:"request-tts-1",evidenceReference:"rate-card:speech-v1"};},
+ const calls=[];const audioAdapter={provider:"elevenlabs",async generateSpeech(input){calls.push(input);return {provider:"elevenlabs",model:"eleven_multilingual_v2",operation:"speech.generate",assetId,usage:{inputCharacters:11},settlement:{settled:true},submissionState:"completed",providerTaskId:"request-tts-1",taskId:null,actualAmount:0.01,currency:"USD",evidenceId:"request-tts-1",evidenceReference:"rate-card:speech-v1"};},
   async generateSoundEffect(){},async createDubbing(){}};
  let checks=0;
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
