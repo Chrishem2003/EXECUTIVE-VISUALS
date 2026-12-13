@@ -56,6 +56,7 @@ export function simulateSubscriptionAllowances({
  plans=PROPOSED_SUBSCRIPTION_PLANS,
  targetGrossMarginBps,
  paymentFeeBps,
+ paymentFeeVatBps=0,
  fixedPaymentFeeMinor=0,
  refundReserveBps=0,
  supportReserveMinor=0,
