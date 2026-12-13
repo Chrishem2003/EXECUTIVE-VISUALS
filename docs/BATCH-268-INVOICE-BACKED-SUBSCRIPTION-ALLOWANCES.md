@@ -32,7 +32,7 @@ The default plan prices ($9, $29, $79 and $199) are proposed hypotheses, not pub
 ## Acceptance
 
 1. Node tests cover evidence calculation, missing/ambiguous attribution, non-USD costs, insufficient sample size and server-only evidence.
-2. Disposable PostgreSQL CI verifies the exact table/column and uniqueness contract.
+2. Billing CI runs the allowance model, evidence derivation and API contract tests against controlled REST fixtures.
 3. Finance workspace displays the measured evidence and scenario allowances with explicit non-publication status.
 4. No hosted migration, staging data change, production deployment or live provider charge is part of this batch.
 
