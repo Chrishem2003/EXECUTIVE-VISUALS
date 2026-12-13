@@ -12,7 +12,7 @@ do $batch268$
 declare v_owner_id constant uuid:='62626868-6262-4262-8626-626268682680';
  payment jsonb; settled jsonb; first_claim record; second_claim record;
  payment_id uuid; neon_ledger uuid:='72626868-7262-4262-8626-726268682680';
- outbox_count integer; outbox_status text; attempts_count integer;
+ outbox_count integer; outbox_status text; attempts_count integer; billing_grant_count integer; billing_balance bigint;
 begin
  payment:=executive_visuals.reserve_credit_pack_purchase(v_owner_id,'batch268-neon-sync-pack','pesapal',
   'batch268-credit-sync@example.test','batch268-sync-idempotency-0001','EVP-BATCH268-SYNC-0001');
@@ -26,6 +26,15 @@ begin
   where payment_transaction_id=payment_id and owner_id=v_owner_id and credit_units=6000
    and idempotency_key='credit-pack-neon-wallet:'||payment_id::text and status='pending';
  if outbox_count<>1 then raise exception 'Verified credit grant did not create exactly one pending Neon outbox record'; end if;
+
+ select count(*),coalesce(sum(amount),0) into billing_grant_count,billing_balance
+  from executive_visuals.billing_credit_ledger
+  where owner_id=v_owner_id and event_type='grant'
+   and idempotency_key='credit-pack-billing-wallet:'||payment_id::text
+   and evidence->>'paymentTransactionId'=payment_id::text;
+ if billing_grant_count<>1 or billing_balance<>6000 then
+  raise exception 'Verified credit pack was not mirrored exactly once into the Supabase generation wallet';
+ end if;
 
  select * into first_claim from executive_visuals.claim_generation_credit_grants_v1('batch268-worker',10,90)
   where payment_transaction_id=payment_id;
@@ -51,6 +60,13 @@ begin
   from executive_visuals.generation_credit_grant_outbox where payment_transaction_id=payment_id;
  if outbox_count<>1 or outbox_status<>'delivered' or attempts_count<>2 then
   raise exception 'Outbox replay duplicated or regressed the delivered Neon wallet grant'; end if;
+ select count(*),coalesce(sum(amount),0) into billing_grant_count,billing_balance
+  from executive_visuals.billing_credit_ledger
+  where owner_id=v_owner_id and event_type='grant'
+   and idempotency_key='credit-pack-billing-wallet:'||payment_id::text;
+ if billing_grant_count<>1 or billing_balance<>6000 then
+  raise exception 'Payment replay duplicated the Supabase generation-wallet credit grant';
+ end if;
 end;
 $batch268$;
 reset role;
