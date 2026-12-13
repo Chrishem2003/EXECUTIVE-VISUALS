@@ -58,3 +58,19 @@ test("relay rejects unsafe configuration and malformed claimed rows",async()=>{
  });
  assert.deepEqual(await relay.drain(),{claimed:1,delivered:0,retried:0,failed:1});
 });
+
+test("a structurally malformed claimed grant is released through the bounded retry/dead-letter path",async()=>{
+ const calls=[];
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>{throw new Error("must not grant malformed row");}},
+  fetchImpl:async(url,options)=>{
+   calls.push({url,body:JSON.parse(options.body)});
+   return response(url.endsWith("claim_generation_credit_grants_v1")?
+    [{id:outbox,owner_id:owner,payment_transaction_id:payment,credit_units:0,
+      idempotency_key:"credit-pack-neon-wallet:"+payment,lease_token:lease}]:{retried:true});
+  }
+ });
+ assert.deepEqual(await relay.drain(),{claimed:1,delivered:0,retried:1,failed:0});
+ assert.equal(calls[1].body.p_error_code,"CREDIT_GRANT_OUTBOX_INVALID_ROW");
+});
