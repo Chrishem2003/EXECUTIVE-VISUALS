@@ -3,6 +3,20 @@ const own=(value,key)=>Object.prototype.hasOwnProperty.call(value,key);
 const safeInt=(value,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
 const bps=(value)=>safeInt(value,0,9500);
 const ceilDiv=(a,b)=>{if(b<=0n)throw new Error("Division denominator must be positive.");return (a+b-1n)/b;};
+const ceilMajorToMicros=value=>{
+ const match=/^(\\d+)(?:\\.(\\d*))?(?:e([+-]?\\d+))?$/i.exec(String(value).toLowerCase());
+ if(!match)return null;
+ const fraction=match[2]||"";
+ const digits=BigInt(match[1]+fraction);
+ const exponent=Number(match[3]||0)-fraction.length+6;
+ if(exponent>=0){
+  if(exponent>16)return null;
+  return digits*(10n**BigInt(exponent));
+ }
+ const divisorPower=-exponent;
+ if(divisorPower>100)return digits===0n?0n:1n;
+ return ceilDiv(digits,10n**BigInt(divisorPower));
+};
 const secureEvidenceReference=value=>{try{const url=new URL(value);return url.protocol==="https:"&&!url.username&&!url.password;}catch{return false;}};
 
 function normalizePolicy(policy){
@@ -86,9 +100,9 @@ export function quoteCustomerCredits(providerQuote,rawPolicy){
  }
  if(!policy)return Object.freeze({available:false,reason:"Customer credit pricing is not configured with a verified currency, credit value, fees, reserves and margin target.",billable:false});
  if(policy.currency!==providerQuote.currency)return Object.freeze({available:false,reason:"The customer credit policy currency does not match the provider quote; no FX conversion is configured.",billable:false});
- const scaledAmount=Math.round(providerQuote.amount*1e6);
- if(!Number.isSafeInteger(scaledAmount))return Object.freeze({available:false,reason:"The provider estimate exceeds supported monetary precision.",billable:false});
- const major=BigInt(scaledAmount);
+ // Round provider estimates upward at micro-major-unit precision; nearest rounding can understate cost and margin.
+ const major=ceilMajorToMicros(providerQuote.amount);
+ if(major===null||major>BigInt(Number.MAX_SAFE_INTEGER))return Object.freeze({available:false,reason:"The provider estimate exceeds supported monetary precision.",billable:false});
  const minor=ceilDiv(major*BigInt(policy.minorUnitsPerMajor),1000000n);
  const retry=ceilDiv(minor*BigInt(policy.retryReserveBps),10000n);
  const infrastructure=ceilDiv(minor*BigInt(policy.infrastructureReserveBps),10000n);
