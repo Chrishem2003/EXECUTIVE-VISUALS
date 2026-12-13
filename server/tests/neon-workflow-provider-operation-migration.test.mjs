@@ -6,7 +6,7 @@ const migration=await readFile(new URL("../../database/neon/migrations/0040_work
 const rateCardMigration=await readFile(new URL("../../database/neon/migrations/0042_workflow_provider_operation_rate_card_snapshot.sql",import.meta.url),"utf8");
 const snapshotMigration=rateCardMigration;
 const reconciliation=await readFile(new URL("../../database/neon/migrations/0043_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
-const workflow=await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml",import.meta.url),"utf8");
+const workflow=await readFile(new URL("../../.github/workflows/neon-postgres-financials.yml",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
  assert.match(migration,/CREATE TABLE executive_visuals\.workflow_provider_operations/);
@@ -79,12 +79,9 @@ test("ambiguous provider submissions have an explicit idempotent reconciliation 
  assert.match(reconciliation,/GRANT EXECUTE ON FUNCTION[\s\S]*TO executive_visuals_worker_login/);
 });
 
-test("Batch 408 PostgreSQL CI applies dubbing evidence, rate-card snapshot and reconciliation migrations in order",()=>{
- const positions=[
-  workflow.indexOf("0041_workflow_dubbing_financial_evidence.sql"),
-  workflow.indexOf("0042_workflow_provider_operation_rate_card_snapshot.sql"),
-  workflow.indexOf("0043_workflow_provider_operation_reconciliation.sql")
- ];
- assert.ok(positions.every(position=>position>=0),"all Batch 408 migrations must be applied by PostgreSQL CI");
- assert.ok(positions[0]<positions[1]&&positions[1]<positions[2],"Batch 408 migrations must run in dependency order");
+test("current PostgreSQL CI applies every additive Neon migration in numeric order",()=>{
+ assert.match(workflow,/for migration in database\/neon\/migrations\/\*\.sql; do[\s\S]*psql "\$DATABASE_URL" -v ON_ERROR_STOP=1 -f "\$migration"/);
+ assert.match(workflow,/scripts\/neon-workflow-dubbing-postgres-integration\.sql/);
+ assert.match(workflow,/scripts\/neon-workflow-provider-operation-postgres-integration\.sql/);
+ assert.match(workflow,/scripts\/neon-workflow-rls-postgres-integration\.sql/);
 });
