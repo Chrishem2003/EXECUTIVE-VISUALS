@@ -89,7 +89,13 @@
           <label for="roi-volume">Deliverables produced each month
             <input id="roi-volume" type="number" min="1" max="10000" step="1" inputmode="numeric" placeholder="e.g. 12">
           </label>
-          <label for="roi-cost">Current cost per deliverable (USD)
+          <label for="roi-currency">Currency
+            <select id="roi-currency">
+              <option value="USD">USD — US Dollar</option>
+              <option value="UGX">UGX — Ugandan Shilling</option>
+            </select>
+          </label>
+          <label for="roi-cost">Current cost per deliverable
             <input id="roi-cost" type="number" min="0.01" max="100000" step="0.01" inputmode="decimal" placeholder="e.g. 150">
           </label>
           <label for="roi-reduction">Estimated cost reduction (%)
