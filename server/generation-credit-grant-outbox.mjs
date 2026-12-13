@@ -1,0 +1,84 @@
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const WORKER=/^[A-Za-z0-9._:-]{1,128}$/;
+const ERROR_CODE=/^[A-Z0-9_]{1,100}$/;
+
+function fail(message,code){return Object.assign(new Error(message),{code});}
+function boundedInteger(value,label,min,max){const n=Number(value);if(!Number.isSafeInteger(n)||n<min||n>max)throw new Error(label+" is outside its supported bounds.");return n;}
+
+/**
+ * Mirrors verified Supabase credit-pack grants into the isolated Neon execution
+ * wallet. Supabase's transactional outbox is authoritative; Neon grants use the
+ * same immutable idempotency key, so a lost acknowledgement is safe to retry.
+ */
+export function createGenerationCreditGrantOutboxRelay({
+  supabaseUrl,serviceRoleKey,neonFinancials,fetchImpl=globalThis.fetch,
+  workerId,leaseSeconds=90
+}={}){
+  if(typeof supabaseUrl!=="string"||!/^https:\/\//.test(supabaseUrl))throw new Error("Credit grant relay requires an HTTPS Supabase URL.");
+  if(typeof serviceRoleKey!=="string"||serviceRoleKey.length<16)throw new Error("Credit grant relay requires server-side Supabase credentials.");
+  if(typeof fetchImpl!=="function")throw new Error("Credit grant relay requires fetch.");
+  if(typeof neonFinancials?.grantCredits!=="function")throw new Error("Credit grant relay requires the isolated Neon financial ledger.");
+  if(typeof workerId!=="string"||!WORKER.test(workerId))throw new Error("Credit grant relay worker identity is invalid.");
+  boundedInteger(leaseSeconds,"Credit grant lease duration",30,900);
+  const base=supabaseUrl.replace(/\/+$/,"");
+
+  async function rpc(name,args){
+    const response=await fetchImpl(base+"/rest/v1/rpc/"+name,{
+      method:"POST",
+      headers:{apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,"content-type":"application/json",accept:"application/json"},
+      body:JSON.stringify(args)
+    });
+    if(!response?.ok)throw fail("Credit grant outbox database operation failed.", "CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
+    return response.json();
+  }
+
+  async function drain({limit=20}={}){
+    boundedInteger(limit,"Credit grant batch size",1,100);
+    const claimed=await rpc("claim_generation_credit_grants_v1",{
+      p_worker_id:workerId,p_limit:limit,p_lease_seconds:leaseSeconds
+    });
+    if(!Array.isArray(claimed))throw fail("Credit grant claim returned an invalid batch.","CREDIT_GRANT_OUTBOX_INVALID_RECEIPT");
+    const summary={claimed:claimed.length,delivered:0,retried:0,failed:0};
+    for(const row of claimed){
+      const id=String(row?.id||""),ownerId=String(row?.owner_id||""),paymentId=String(row?.payment_transaction_id||"");
+      const units=Number(row?.credit_units),key=String(row?.idempotency_key||""),lease=String(row?.lease_token||"");
+      if(!UUID.test(id)||!UUID.test(ownerId)||!UUID.test(paymentId)||!UUID.test(lease)||
+         !Number.isSafeInteger(units)||units<1||units>1_000_000_000||
+         key!=="credit-pack-neon-wallet:"+paymentId){
+        if(UUID.test(id)&&UUID.test(lease)){
+          try{
+            const retried=await rpc("retry_generation_credit_grant_v1",{
+              p_outbox_id:id,p_worker_id:workerId,p_lease_token:lease,p_error_code:"CREDIT_GRANT_OUTBOX_INVALID_ROW"
+            });
+            if(retried?.retried===true)summary.retried++;else summary.failed++;
+          }catch{summary.failed++;}
+        }else summary.failed++;
+        continue;
+      }
+      try{
+        const grant=await neonFinancials.grantCredits({
+          ownerId,amount:units,idempotencyKey:key,
+          evidence:{source:"verified_pesapal_credit_pack",paymentTransactionId:paymentId,outboxId:id}
+        });
+        if(!grant||!UUID.test(String(grant.ledgerId||""))||!Number.isSafeInteger(Number(grant.balance))||Number(grant.balance)<0)
+          throw fail("Neon credit grant returned an invalid receipt.","CREDIT_GRANT_NEON_RECEIPT_INVALID");
+        const completed=await rpc("complete_generation_credit_grant_v1",{
+          p_outbox_id:id,p_worker_id:workerId,p_lease_token:lease,
+          p_neon_ledger_id:grant.ledgerId,p_neon_balance:grant.balance
+        });
+        if(completed?.completed!==true)throw fail("Credit grant outbox completion was not confirmed.","CREDIT_GRANT_OUTBOX_ACK_UNCONFIRMED");
+        summary.delivered++;
+      }catch(error){
+        try{
+          const code=ERROR_CODE.test(String(error?.code||""))?String(error.code):"CREDIT_GRANT_SYNC_RETRY";
+          const retried=await rpc("retry_generation_credit_grant_v1",{
+            p_outbox_id:id,p_worker_id:workerId,p_lease_token:lease,p_error_code:code
+          });
+          if(retried?.retried===true)summary.retried++;else summary.failed++;
+        }catch{summary.failed++;}
+      }
+    }
+    return Object.freeze(summary);
+  }
+  return Object.freeze({drain});
+}

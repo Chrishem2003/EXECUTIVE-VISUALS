@@ -182,10 +182,14 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/paddle-pesapal-subscription-postgres-integration.sql
       - name: Apply verified credit-pack top-up reservation and settlement
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_verified_credit_pack_topups_batch_65.sql
+      - name: Apply transactional credit-pack to Neon wallet outbox
+        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213200000_credit_pack_neon_wallet_outbox_batch_268.sql
       - name: Apply single-pending-credit-pack checkout guard
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220000_credit_pack_pending_checkout_guard_batch_270.sql
       - name: Verify credit-pack server pricing, payment matching and idempotent fulfillment
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verified-credit-pack-topups-postgres-integration.sql
+      - name: Verify transactional credit grant outbox, retry leases and idempotent delivery
+        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/generation-credit-grant-outbox-postgres-integration.sql
       - name: Apply private subscription pricing hypothesis catalog
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122100000_subscription_pricing_hypotheses.sql
       - name: Verify draft plan prices, zero-credit state and checkout exclusion
@@ -260,6 +264,8 @@ jobs:
         run: node --test server/tests/financial-intelligence-api.test.mjs server/tests/financial-command-centre.test.mjs server/tests/ai-cost-metering.test.mjs server/tests/ai-resource-economics.test.mjs server/tests/financial-audit-ledger.test.mjs server/tests/financial-audit-export.test.mjs
       - name: Test Pesapal credit-pack checkout, idempotent replay and verified IPN fulfillment
         run: node --test server/tests/credit-pack-topup-checkout.test.mjs
+      - name: Test verified credit-pack mirror into the Neon execution wallet
+        run: npm run verify:generation-credit-grant-outbox
       - name: Test credit price floors and subscription credit ceilings
         run: npm run verify:credit-unit-economics
       - name: Test invoice-backed subscription allowance evidence and API

@@ -458,3 +458,42 @@ test("subscription database response bodies are streamed with a strict 1 MiB cap
   assert.equal(canceled,true);
   assert.equal(providerCalled,false);
 });
+
+
+test("verified Pesapal credit-pack IPN invokes the durable Neon wallet outbox relay after payment finalization",async()=>{
+ const calls=[];let syncInput=null;
+ const creditPayment={...payment,provider:"pesapal",provider_transaction_id:null,tx_ref:"EVP-credit-pack-268",
+  amount_minor:18000,currency:"UGX",status:"pending",
+  metadata:{payment_purpose:"credit_pack_purchase",product_code:"creator-pack",credit_units:6000}};
+ const providers={
+  paddle:{createCheckout:async()=>({}),verifyWebhook:()=>({})},
+  pesapal:{createCheckout:async()=>({}),handleNotification:async(_query,expected)=>{
+   assert.equal(expected.expectedAmount,18000);assert.equal(expected.expectedCurrency,"UGX");
+   return{merchantReference:creditPayment.tx_ref,trackingId:"pesapal-transaction-268",
+    amount:18000,currency:"UGX",paymentMethod:"Mobile Money"};
+  }}
+ };
+ const fetchImpl=async(url,options)=>{
+  const target=new URL(url);calls.push({path:target.pathname,method:options.method,body:options.body?JSON.parse(options.body):null});
+  if(target.pathname.endsWith("/payment_transactions"))return json([creditPayment]);
+  if(target.pathname.endsWith("/rpc/finalize_credit_pack_purchase"))return json({
+   paymentId:paymentId,status:"successful",creditUnits:6000,creditGrantInserted:true,idempotentReplay:false
+  });
+  throw new Error("Unexpected credit-pack database request: "+target.pathname);
+ };
+ const billing=createProviderSubscriptionBilling({
+  supabaseUrl:env.SUPABASE_URL,serviceRoleKey:env.SUPABASE_SERVICE_ROLE_KEY,
+  paddleReturnUrl:"https://example.test/billing/return",
+  pesapalCallbackUrl:env.PESAPAL_CALLBACK_URL,pesapalNotificationId:env.PESAPAL_IPN_ID,
+  providers,fetchImpl,
+  onCreditPackPurchaseSettled:async input=>{syncInput=input;return{status:"synced",claimed:1,delivered:1,retried:0,failed:0};}
+ });
+ const result=await billing.handlePesapalIpn({
+  OrderNotificationType:"IPNCHANGE",OrderTrackingId:"pesapal-transaction-268",
+  OrderMerchantReference:creditPayment.tx_ref
+ });
+ assert.equal(result.status,200);
+ assert.equal(result.body.result.generationWalletSync.status,"synced");
+ assert.deepEqual(syncInput,{paymentId:paymentId,ownerId:owner});
+ assert.ok(calls.some(x=>x.path.endsWith("/rpc/finalize_credit_pack_purchase")));
+});
