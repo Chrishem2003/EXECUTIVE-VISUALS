@@ -47,7 +47,7 @@ export function deriveInvoiceBackedCreditCostEvidence({
  }
  let totalCost=0n,totalCredits=0n,sampleJobs=0,excludedJobs=0;
  for(const [jobId,jobEvents] of byJob){
-  if(jobEvents.some(event=>event.status!=="succeeded")){excludedJobs++;continue;}
+  if(jobEvents.some(event=>event.status!=="succeeded"||event.period_month!==periodMonth)){excludedJobs++;continue;}
   const jobReservations=reservationsByJob.get(jobId)||[];
   if(jobReservations.length!==1){excludedJobs++;continue;}
   const reservation=jobReservations[0];
