@@ -45,7 +45,14 @@ export function createGenerationCreditGrantOutboxRelay({
       if(!UUID.test(id)||!UUID.test(ownerId)||!UUID.test(paymentId)||!UUID.test(lease)||
          !Number.isSafeInteger(units)||units<1||units>1_000_000_000||
          key!=="credit-pack-neon-wallet:"+paymentId){
-        summary.failed++;
+        if(UUID.test(id)&&UUID.test(lease)){
+          try{
+            const retried=await rpc("retry_generation_credit_grant_v1",{
+              p_outbox_id:id,p_worker_id:workerId,p_lease_token:lease,p_error_code:"CREDIT_GRANT_OUTBOX_INVALID_ROW"
+            });
+            if(retried?.retried===true)summary.retried++;else summary.failed++;
+          }catch{summary.failed++;}
+        }else summary.failed++;
         continue;
       }
       try{
