@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import {createSubscriptionPaymentProviders} from "./subscription-payment-providers.mjs";
 import {createUnifiedSubscriptionBilling} from "./unified-subscription-billing.mjs";
+import {resolveSupabaseServerKey,supabaseServerAuthHeaders} from "./supabase-server-credentials.mjs";
 
 const jsonResponse=(status,body)=>({status,body});
 const hash=value=>createHash("sha256").update(String(value)).digest("hex");
@@ -45,7 +46,7 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
   const secureCallback=value=>{try{return new URL(String(value||"")).protocol==="https:";}catch{return false;}};
   const paddle=Boolean(paddleHostValid&&env.PADDLE_API_KEY&&env.PADDLE_WEBHOOK_SECRET&&secureCallback(env.PADDLE_RETURN_URL)&&(!paddleLive||env.PADDLE_ALLOW_LIVE==="true"));
   const pesapal=Boolean(pesapalHostValid&&env.PESAPAL_CONSUMER_KEY&&env.PESAPAL_CONSUMER_SECRET&&env.PESAPAL_IPN_ID&&secureCallback(env.PESAPAL_CALLBACK_URL)&&(!pesapalLive||env.PESAPAL_ALLOW_LIVE==="true"));
-  const databaseConfigured=Boolean(env.SUPABASE_URL&&env.SUPABASE_SERVICE_ROLE_KEY);
+  const databaseConfigured=Boolean(env.SUPABASE_URL&&resolveSupabaseServerKey(env));
   const enabled=env.PADDLE_PESAPAL_BILLING_ENABLED==="true";
   const paddleEnabled=enabled&&paddle&&databaseConfigured;
   const pesapalEnabled=enabled&&pesapal&&databaseConfigured;
@@ -61,7 +62,7 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
 export function createProviderSubscriptionBilling({
   env=process.env,
   supabaseUrl=env.SUPABASE_URL,
-  serviceRoleKey=env.SUPABASE_SERVICE_ROLE_KEY,
+  serviceRoleKey=resolveSupabaseServerKey(env),
   paddleReturnUrl=env.PADDLE_RETURN_URL,
   pesapalCallbackUrl=env.PESAPAL_CALLBACK_URL,
   pesapalNotificationId=env.PESAPAL_IPN_ID,
@@ -86,7 +87,7 @@ export function createProviderSubscriptionBilling({
 
   async function dbRequest(path,{method="GET",body=null,prefer="return=representation",allowConflict=false}={}){
     const headers={
-      apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,
+      ...supabaseServerAuthHeaders(serviceRoleKey),
       "accept-profile":"executive_visuals","content-profile":"executive_visuals",
       accept:"application/json",prefer
     };
