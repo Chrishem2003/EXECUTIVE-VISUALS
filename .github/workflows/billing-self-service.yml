@@ -182,6 +182,8 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/paddle-pesapal-subscription-postgres-integration.sql
       - name: Apply verified credit-pack top-up reservation and settlement
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_verified_credit_pack_topups_batch_65.sql
+      - name: Apply single-pending-credit-pack checkout guard
+        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220000_credit_pack_pending_checkout_guard_batch_270.sql
       - name: Verify credit-pack server pricing, payment matching and idempotent fulfillment
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verified-credit-pack-topups-postgres-integration.sql
       - name: Apply private subscription pricing hypothesis catalog

@@ -547,6 +547,12 @@ export function createProviderSubscriptionBilling({
         return jsonResponse(400,{error:{code:"CREDIT_PACK_CHECKOUT_INPUT_INVALID",message:"Provide an active credit pack, valid email, name, phone and idempotency key. Pesapal is the enabled checkout provider for this flow."}});
       try{
         const reserved=await reserveCreditPackCheckout({ownerId,productCode,email,idempotencyKey:key});
+        if(reserved.pendingConflict===true||
+           (reserved.productCode&&String(reserved.productCode)!==productCode)||
+           (reserved.customerEmail&&String(reserved.customerEmail).toLowerCase()!==email)){
+          return jsonResponse(409,{error:{code:"CREDIT_PACK_PAYMENT_ALREADY_PENDING",
+            message:"Another prepaid credit-pack payment is still pending for this account. Resume or reconcile that payment before starting a different purchase."}});
+        }
         if(reserved.status==="successful"){
           return jsonResponse(200,{checkout:{...reserved,provider:"pesapal",checkoutUrl:null,idempotentReplay:true}});
         }

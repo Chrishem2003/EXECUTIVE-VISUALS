@@ -8,6 +8,10 @@ credit_units=excluded.credit_units,active=true,updated_at=now();
 insert into executive_visuals.billing_products(product_code,name,description,amount_minor,currency,credit_units,active)
 values('batch65-oversized-pack','Oversized fixture','Must be rejected by reservation',1000000000001,'UGX',5000,true)
 on conflict(product_code) do update set amount_minor=excluded.amount_minor,active=true,updated_at=now();
+insert into executive_visuals.billing_products(product_code,name,description,amount_minor,currency,credit_units,active)
+values('batch65-other-pack','Second disposable pack','Must not create a parallel pending payment',25000,'UGX',8000,true)
+on conflict(product_code) do update set amount_minor=excluded.amount_minor,currency=excluded.currency,
+credit_units=excluded.credit_units,active=true,updated_at=now();
 set role service_role;
 do $batch65$
 declare owner_id constant uuid:='56565656-5656-4565-8565-565656565656'; payment_id uuid; reference text;
@@ -31,6 +35,21 @@ begin
  'batch65-topup@example.test','batch65-topup-idempotency-0001','EVP-BATCH65-TOPUP-0001');
  if (replay->>'paymentId')::uuid<>payment_id or replay->>'idempotentReplay'<>'true' then
   raise exception 'Duplicate credit-pack reservation was not idempotent';
+ end if;
+ replay:=executive_visuals.reserve_credit_pack_purchase(owner_id,'batch65-credit-pack','pesapal',
+ 'batch65-topup@example.test','batch65-topup-idempotency-0002','EVP-BATCH65-TOPUP-REPLAY-0002');
+ if (replay->>'paymentId')::uuid<>payment_id or replay->>'pendingConflict'<>'false' then
+  raise exception 'A fresh browser key did not safely reuse the same pending credit-pack purchase';
+ end if;
+ replay:=executive_visuals.reserve_credit_pack_purchase(owner_id,'batch65-other-pack','pesapal',
+ 'batch65-topup@example.test','batch65-topup-idempotency-other','EVP-BATCH65-TOPUP-OTHER-0001');
+ if (replay->>'paymentId')::uuid<>payment_id or replay->>'pendingConflict'<>'true' then
+  raise exception 'A different pack was allowed to create a second pending customer charge';
+ end if;
+ replay:=executive_visuals.reserve_credit_pack_purchase(owner_id,'batch65-credit-pack','pesapal',
+ 'different@example.test','batch65-topup-idempotency-email','EVP-BATCH65-TOPUP-EMAIL-0001');
+ if (replay->>'paymentId')::uuid<>payment_id or replay->>'pendingConflict'<>'true' then
+  raise exception 'A different customer email bypassed the pending purchase guard';
  end if;
  begin
   perform executive_visuals.finalize_credit_pack_purchase(payment_id,'pesapal-batch65-transaction-bad',
