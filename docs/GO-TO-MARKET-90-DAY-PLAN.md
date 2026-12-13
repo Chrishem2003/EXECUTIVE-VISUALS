@@ -36,6 +36,23 @@ Start with five design partners rather than broad paid advertising. Aim for thre
 
 These are price hypotheses, not published checkout prices. Validate willingness to pay and actual cost-to-serve before launch. Do not promise a fixed credit allowance until model-specific rate cards, provider settlement and the credit ledger reconcile.
 
+### Payment-fee pressure and competitor benchmark
+
+Runway's official pricing page currently lists monthly Standard at $15, Pro at $35 and Max at $95 (with lower annual-billing equivalents shown separately). Its included monthly credit pools are 625, 2,250 and 9,500 respectively. Treat this as a benchmark for customer expectations, not a direct credit-for-credit comparison: provider mix, clip duration, resolution and retry behavior differ.
+
+Paddle's published pay-as-you-go price is 5% + $0.50 per checkout transaction. On that published schedule, the illustrative amount remaining after the transaction fee is:
+
+| Gross monthly price | Illustrative fee | After transaction fee |
+|---:|---:|---:|
+| $9 | $0.95 | $8.05 |
+| $29 | $1.95 | $27.05 |
+| $79 | $4.45 | $74.55 |
+| $199 | $10.45 | $188.55 |
+
+These figures exclude taxes, refunds, currency conversion, bank payout fees, provider costs, support and fixed overhead. They are not contribution profit. The fixed $0.50 component makes low-price monthly subscriptions proportionally more expensive, so consider annual billing only after retention is proven, or use higher-value prepaid campaign packages for customers with very small monthly spend. Confirm the current Paddle contract and merchant eligibility before launch. Pesapal fees must be obtained from the merchant agreement; do not assume they match Paddle.
+
+Sources: [Runway official pricing](https://runway.com/pricing), [Paddle official pricing](https://www.paddle.com/pricing).
+
 Offer an additional **managed campaign package** for customers who value a finished deliverable more than self-service tooling. Quote it against an approved scope, revision count, duration, aspect ratios, turnaround and actual provider/render costs. This can generate early service revenue while self-service workflows mature.
 
 ## 3. Competitive position
