@@ -312,7 +312,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
         }else{
           output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
-          Object.assign(output,{status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,submissionState:"submitted"},result.replayed===true?{replayed:true}:{});
+          Object.assign(output,{status:"queued",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,providerTaskId:result.providerTaskId,targetLanguage,sourceAssetId,submissionState:"submitted"},result.replayed===true?{replayed:true}:{});
           if(typeof persistCheckpoint!=="function")throw blocked("Queued dubbing requires a durable workflow submission checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
           await persistCheckpoint(output);
           throw Object.assign(new Error("ElevenLabs dubbing is still processing; workflow execution will resume after provider completion."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
