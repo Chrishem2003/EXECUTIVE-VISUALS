@@ -98,11 +98,6 @@ begin
     v_pending_reservation,100,
     '{"provider":"runway","evidenceType":"provider_invoice","evidenceId":"batch71-pending-job-invoice"}'
   );
-  -- Pin test ledger timestamps to the reporting months; settlement defaults to now().
-  update executive_visuals.billing_credit_reservations
-     set settled_at='2026-11-22T09:02:00Z' where id=v_paid_reservation;
-  update executive_visuals.billing_credit_revenue_allocation_runs
-     set created_at='2026-11-22T09:02:00Z' where reservation_id=v_paid_reservation;
   -- Anchor settlement evidence to the reporting month used by the assertions.
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-11-22T09:02:00Z' where id=v_paid_reservation;
