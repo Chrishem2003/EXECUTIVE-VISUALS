@@ -8,6 +8,7 @@ on:
       - "public/**"
       - "assets/**"
       - "index.html"
+      - "marketing.html"
       - "vite.config.ts"
       - "tsconfig*.json"
       - "package.json"
