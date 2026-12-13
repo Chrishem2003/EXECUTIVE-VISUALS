@@ -54,7 +54,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    if(await authorizeOperator({actorId,operation:"upload_submission_review_evidence",receiptId,reviewId,purpose})!==true)
     throw fail("Authenticated operator is not authorized to upload recovery evidence.","VIDEO_TRANSFORMATION_OPERATOR_AUTH_DENIED");
    const storage=runtime.storage;
-   if(!storage||typeof storage.checkReadiness!=="function"||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
+   if(!storage||storage.bucket!=="executive-visuals-media"||typeof storage.checkReadiness!=="function"||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||typeof storage.remove!=="function"||typeof storage.createSignedUrl!=="function")
     throw fail("Private Neon object storage is not configured for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
    if(!(bytes instanceof Uint8Array)||bytes.byteLength<1||bytes.byteLength>8388608)
     throw fail("Evidence files must contain between 1 byte and 8 MiB.","VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID");
@@ -64,10 +64,17 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
    const digest=createHash("sha256").update(bytes).digest("hex");
    const evidenceId=randomUUID();
    const objectPath=actorId+"/operator-reviews/"+receiptId+"/"+evidenceId+"."+extensions[contentType];
-   let uploadAttempted=false,registered=false;
+   const cleanupRepository=typeof runtime.createEvidenceCleanupRepository==="function"
+    ? runtime.createEvidenceCleanupRepository({authorizeOperator}) : null;
+   if(!cleanupRepository||typeof cleanupRepository.checkReadiness!=="function"||typeof cleanupRepository.enqueue!=="function")
+    throw fail("Durable private-evidence cleanup is not configured; evidence upload is blocked.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_NOT_READY");
+   const cleanupReadiness=await cleanupRepository.checkReadiness();
+   if(cleanupReadiness?.ready!==true)
+    throw fail("Durable private-evidence cleanup schema and API/worker grants must pass readiness before evidence upload.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_NOT_READY");
+   let uploadAttempted=false,registrationAttempted=false,registered=false,signedUrl=null;
    try{
     const storageReadiness=await storage.checkReadiness();
-    if(storageReadiness?.ready!==true)throw fail("Private Neon object storage is not ready for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
+    if(storageReadiness?.ready!==true||storageReadiness?.storage!=="private"||storageReadiness?.provider!=="neon-object-storage")throw fail("Private Neon object storage is not ready for operator evidence.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_STORAGE_UNAVAILABLE");
     // A network failure can occur after Neon has committed the PUT. Treat the
     // deterministic unique key as possibly present from the moment PUT begins.
     uploadAttempted=true;
@@ -75,12 +82,41 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
     const verified=await storage.verifyObject(objectPath,{expectedSize:bytes.byteLength,expectedSha256:digest,contentType});
     if(verified?.size!==bytes.byteLength||verified?.sha256!==digest||verified?.contentType!==contentType)
      throw fail("Stored evidence did not match the uploaded bytes.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_VERIFICATION_FAILED");
-    const signedUrl=await storage.createSignedUrl(objectPath,300);
+    signedUrl=await storage.createSignedUrl(objectPath,300);
+    registrationAttempted=true;
     const evidence=await value.registerEvidence({evidenceId,receiptId,reviewId,actorId,purpose,objectPath,contentType,byteSize:bytes.byteLength,sha256:digest});
     registered=true;
     return Object.freeze({...evidence,signedUrl,expiresInSeconds:300});
    }catch(error){
-    if(uploadAttempted&&!registered)await storage.remove(objectPath).catch(()=>{});
+    if(uploadAttempted&&!registered){
+     if(registrationAttempted){
+      let persisted=null;
+      try{persisted=await value.getEvidence({evidenceId,actorId});}
+      catch(readError){
+       if(readError?.code!=="VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_NOT_FOUND")
+        throw fail("Evidence registration outcome is ambiguous; the private object was retained to avoid deleting a possibly committed evidence record.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_REGISTRATION_AMBIGUOUS");
+      }
+      if(persisted){
+       const matches=persisted.evidenceId===evidenceId&&persisted.receiptId===receiptId&&
+        persisted.reviewId===reviewId&&persisted.purpose===purpose&&persisted.objectPath===objectPath&&
+        persisted.contentType===contentType&&persisted.byteSize===bytes.byteLength&&persisted.sha256===digest;
+       if(!matches)throw fail("Evidence registration identity conflicts with the uploaded object; the object was retained for manual reconciliation.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_REGISTRATION_CONFLICT");
+       registered=true;
+       return Object.freeze({evidenceId,evidenceReference:"neon-evidence://"+evidenceId,objectPath,contentType,
+        byteSize:bytes.byteLength,sha256:digest,signedUrl,expiresInSeconds:300});
+      }
+     }
+     try{await storage.remove(objectPath);}
+     catch(cleanupError){
+      if(!cleanupRepository)throw fail("Private evidence upload failed and cleanup could not be durably recorded.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
+      try{
+       await cleanupRepository.enqueue({actorId,objectPath,
+        reason:cleanupError?.code||"UPLOAD_COMPENSATION_FAILED"});
+      }catch{
+       throw fail("Private evidence upload failed and the cleanup intent could not be persisted; manual reconciliation is required.","VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_CLEANUP_UNRECORDED");
+      }
+     }
+    }
     throw error;
    }
   },

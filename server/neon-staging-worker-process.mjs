@@ -185,6 +185,18 @@ export async function startNeonStagingWorkerProcess({
       }
     }
 
+    let evidenceCleanupStarted = null;
+    if (env.NEON_OPERATOR_EVIDENCE_CLEANUP_WORKER_ENABLED === "true") {
+      if (readiness.evidenceCleanup?.workerReady !== true ||
+          typeof runtime.startEvidenceCleanupWorker !== "function") {
+        throw new Error("Operator evidence cleanup worker startup blocked: durable lease queue, worker grants and private storage are not ready.");
+      }
+      evidenceCleanupStarted = await runtime.startEvidenceCleanupWorker();
+      if (evidenceCleanupStarted?.started !== true && evidenceCleanupStarted?.reason !== "already_running") {
+        throw new Error("Operator evidence cleanup worker did not confirm startup.");
+      }
+    }
+
     let workflowStarted = null;
     if (env.NEON_WORKFLOW_WORKER_ENABLED === "true") {
       if (readiness.workflowExecution?.runtimeReady !== true || typeof runtime.startWorkflowWorker !== "function") {
@@ -231,6 +243,7 @@ export async function startNeonStagingWorkerProcess({
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
       workerId, branch: readiness.branch, adapters: provider.adapters.map(adapter => adapter.provider + ":" + adapter.model),
       transformationWorker: transformationStarted ? "started" : "disabled",
+      evidenceCleanupWorker: evidenceCleanupStarted ? "started" : "disabled",
       workflowWorker: workflowStarted ? "started" : "disabled",
       dubbingWebhookWorker: dubbingWebhookStarted ? "started" : "disabled"
     }) + "\n");
