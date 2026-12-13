@@ -17,6 +17,13 @@ begin
   raise exception 'Credit-pack reservation did not use the server-owned product price and credit amount';
  end if;
  payment_id:=(result->>'paymentId')::uuid; reference:=result->>'txRef';
+ begin
+  perform executive_visuals.reserve_credit_pack_purchase(owner_id,'batch65-oversized-pack','pesapal',
+   'batch65-topup@example.test','batch65-oversized-idempotency-0001','EVP-BATCH65-OVERSIZED-0001');
+  raise exception 'Oversized credit-pack amount unexpectedly passed reservation';
+ exception when check_violation then
+  null;
+ end;
  replay:=executive_visuals.reserve_credit_pack_purchase(owner_id,'batch65-credit-pack','pesapal',
  'batch65-topup@example.test','batch65-topup-idempotency-0001','EVP-BATCH65-TOPUP-0001');
  if (replay->>'paymentId')::uuid<>payment_id or replay->>'idempotentReplay'<>'true' then
