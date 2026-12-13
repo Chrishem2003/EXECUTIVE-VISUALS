@@ -165,7 +165,7 @@
     "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs",
     "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs",
     "verify:marketing-site": "node --test server/tests/marketing-site.test.mjs",
-    "verify:credit-unit-economics": "node --test server/tests/credit-unit-economics.test.mjs"
+    "verify:credit-unit-economics": "node --test server/tests/credit-unit-economics.test.mjs server/tests/credit-unit-economics-ui-contract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
