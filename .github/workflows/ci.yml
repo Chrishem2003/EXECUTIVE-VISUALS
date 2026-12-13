@@ -56,6 +56,8 @@ jobs:
         run: npm run test:campaign-format-workspace
       - name: Verify cloud asset tenant isolation acceptance
         run: npm run test:asset-tenant-isolation
+      - name: Verify project asset authorization through real HTTP routes
+        run: npm run verify:tenant-http
       - name: Verify Neon worker release gate for video approval dispatch
         run: npm run test:video-approval-dispatch-selection
       - name: Verify opt-in embedded Neon staging worker lifecycle
