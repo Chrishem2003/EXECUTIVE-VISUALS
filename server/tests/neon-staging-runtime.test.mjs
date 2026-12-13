@@ -545,7 +545,9 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  const runtime=await createNeonStagingRuntime({env:workerEnv,pool,includeStorage:true,
   storage:{async checkReadiness(){return{ready:true};},async remove(){return true;}},
   workerId:"workflow-worker-runtime-test",workerAuthorizeJob:async()=>true,
+  workflowWorkspaceContext:async({ownerId,projectId})=>({document:{knowledgeRecords:[]},revision:2,updatedAt:"2026-12-13T00:00:00.000Z"}),
   createWorkflowNodeExecutor:async context=>{
+   assert.equal(typeof context.workflowWorkspaceContext,"function");
    assert.equal(typeof context.queue.claim,"function");
    assert.equal(typeof context.repository.setNodeState,"function");
    assert.equal(typeof context.storage.checkReadiness,"function");
@@ -560,6 +562,7 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  assert.equal(status.workflowExecution.assetCleanupReady,true);
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,true);
+ assert.equal(status.workflowExecution.workspaceContextReady,true);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.equal(status.workflowExecution.dispatchReady,false);
  await runtime.close();
