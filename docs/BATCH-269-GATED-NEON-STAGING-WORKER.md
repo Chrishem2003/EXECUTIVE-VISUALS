@@ -13,6 +13,7 @@ The worker remains inert unless both are explicitly set:
 
 It also requires the existing isolated Neon branch identity and all three remote execution gates:
 
+- Render service identity must be `RENDER_SERVICE_ID=srv-dbtajsek1f9s73bbe97g` (the existing `executive-visuals-cloud-staging` service).
 - `NEON_STAGING_RUNTIME_ENABLED=true` and `NEON_STAGING_BRANCH_NAME=executive-visuals-staging`
 - `CLOUD_VIDEO_WORKER_ENABLED=true`
 - `VIDEO_GATEWAY_ENABLED=true`
