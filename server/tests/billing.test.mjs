@@ -244,8 +244,8 @@ test("verified provider prices convert to credits using configured value and mar
 test("unverified, missing or non-USD model prices never override conservative fallback credits",()=>{
   const db=setup();
   saveBillingModelPrice(db,{
-    provider:"runway",model:"unverified",capability:"video.generate",
-     sourceUrl:"https://example.com/pricing",verifiedAt:new Date(Date.now()-1000).toISOString()
+     provider:"runway",model:"unverified",capability:"video.generate",unit:"second",priceMicros:12000,currency:"USD",
+     sourceUrl:"https://example.com/pricing"
   });
   const estimate=resolveBillingCreditCost(db,{
     provider:"runway",model:"unverified",capability:"video.generate",
