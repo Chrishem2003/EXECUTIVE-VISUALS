@@ -182,8 +182,8 @@ test("subscription verification outage fails closed before durable enqueue",asyn
  assert.equal(f.calls.some(x=>x[0]==="register"||x[0]==="enqueue"),false);
 });
 test("quote-bound workflow dispatch enforces active subscription and model-router entitlements",async()=>{
- const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["model-router"]}})});
- const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-001",requestHash:"f".repeat(64),provider:"runway",model:"model-router",operation:"text-to-video",input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,expiresAt:new Date(Date.now()+60000).toISOString()};
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5"]}})});
+ const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-001",requestHash:"f".repeat(64),provider:"runway",model:"model-router",routedProvider:"runway",routedModel:"gen4.5",operation:"text-to-video",input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,expiresAt:new Date(Date.now()+60000).toISOString()};
  const result=await f.dispatch.submitWorkflowNode(quote);
  assert.equal(result.status,202);assert.ok(f.calls.some(x=>x[0]==="enqueueWorkflowNode"));
 });
