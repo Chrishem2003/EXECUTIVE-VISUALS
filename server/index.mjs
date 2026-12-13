@@ -977,10 +977,18 @@ export function createAppServer() {
       }
       if(path==="/api/me"&&req.method==="GET"){send(res,200,{user,authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user)}},cors);return;}
       if((path==="/api/billing/products"&&req.method==="GET")||
+         (path==="/api/admin/billing/credit-packs"||path.startsWith("/api/admin/billing/credit-packs/"))||
          (["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal","/api/billing/credits/topup-checkout"].includes(path)&&req.method==="POST")){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
-        const body=req.method==="POST"?await readJson(req,32*1024):{};
-        const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,idempotencyKey:String(req.headers["idempotency-key"]||"")});
+        const body=["POST","PATCH"].includes(req.method)?await readJson(req,32*1024):{};
+        const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,
+          isAdmin:isPlatformAdministrator(user),idempotencyKey:String(req.headers["idempotency-key"]||"")});
+        if(result.status<300&&result.body?.product){
+          const product=result.body.product;
+          audit(db,user.id,"billing.credit_pack_catalogue."+req.method.toLowerCase(),"credit_pack_product",
+            String(product.product_code||"unknown"),{active:product.active===true,currency:product.currency||"UGX",
+              amountMinor:Number(product.amount_minor||0),creditUnits:Number(product.credit_units||0)});
+        }
         if(result.status<300&&result.body?.checkout){
           const topup=path==="/api/billing/credits/topup-checkout";
           if(!result.body.checkout.idempotentReplay){
