@@ -554,7 +554,9 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
    assert.equal(typeof context.workflowAssets.get,"function");
    assert.equal(typeof context.financials.settleJob,"function");
    assert.equal(typeof context.authorizeJob,"function");
-   return async()=>({ok:true});
+   const executor=async()=>({ok:true});
+   Object.defineProperty(executor,"composition",{value:{video:true,image:true,audio:false,translation:false}});
+   return executor;
   },enableBatch178Persistence:false});
  const status=await runtime.checkReadiness();
  assert.equal(typeof runtime.workflowWorker.runCycle,"function");
@@ -563,6 +565,11 @@ test("composes the fenced workflow worker only with an explicit worker role, exe
  assert.equal(status.workflowExecution.storageReady,true);
  assert.equal(status.workflowExecution.runtimeReady,true);
  assert.equal(status.workflowExecution.workspaceContextReady,true);
+ assert.equal(status.workflowExecution.videoExecutionReady,true);
+ assert.equal(status.workflowExecution.imageExecutionReady,true);
+ assert.equal(status.workflowExecution.audioExecutionReady,false);
+ assert.equal(status.workflowExecution.translationExecutionReady,false);
+ assert.deepEqual(status.workflowExecution.providerComposition,{video:true,image:true,audio:false,translation:false});
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_DEFINITIONS_NOT_PORTED");
  assert.equal(status.workflowExecution.dispatchReady,false);
  await runtime.close();
