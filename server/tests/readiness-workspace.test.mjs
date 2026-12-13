@@ -21,7 +21,9 @@ test("release readiness workspace reports current staging truth instead of stale
 
 test("live readiness distinguishes Paddle and Pesapal merchant setup from legacy Flutterwave configuration", () => {
   assert.match(liveRefresh, /Paddle merchant configuration/);
+  assert.match(liveRefresh, /Paddle checkout availability/);
   assert.match(liveRefresh, /Pesapal merchant configuration/);
+  assert.match(liveRefresh, /Pesapal checkout availability/);
   assert.match(liveRefresh, /Paddle\/Pesapal checkout readiness/);
   assert.match(liveRefresh, /paddlePesapal\?\.paddle\?\.configured/);
   assert.match(liveRefresh, /paddlePesapal\?\.pesapal\?\.configured/);
