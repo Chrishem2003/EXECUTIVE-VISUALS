@@ -11,8 +11,8 @@ BEGIN
   IF to_regclass('executive_visuals.workflow_dubbing_webhook_inbox') IS NULL THEN
     RAISE EXCEPTION 'WORKFLOW_DUBBING_WEBHOOK_INBOX_MISSING';
   END IF;
-  IF to_regclass('executive_visuals.workflow_asset_upload_reservations') IS NULL THEN
-    RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_RESERVATIONS_MISSING';
+  IF to_regclass('executive_visuals.workflow_asset_upload_intents') IS NULL THEN
+    RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_INTENTS_MISSING';
   END IF;
 
   v_finish := to_regprocedure('executive_visuals.finish_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,text,text,integer,integer,numeric,text,text,text,text,text)');
@@ -59,8 +59,8 @@ BEGIN
     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_dubbing_tasks','SELECT')
     OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_dubbing_webhook_inbox','SELECT')
     OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_dubbing_webhook_inbox','SELECT')
-    OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_asset_upload_reservations','SELECT')
-    OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_reservations','SELECT') THEN
+    OR has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_asset_upload_intents','SELECT')
+    OR has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_asset_upload_intents','SELECT') THEN
     RAISE EXCEPTION 'WORKFLOW_DUBBING_DIRECT_TABLE_ACCESS_MUST_REMAIN_REVOKED';
   END IF;
 
