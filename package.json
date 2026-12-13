@@ -49,7 +49,7 @@
     "verify:transformations": "node --test server/tests/transformation-contract.test.mjs server/tests/transformation-plans.test.mjs server/tests/transformation-readiness.test.mjs",
     "verify:video-pipeline": "node --test server/tests/video-finishing-pipeline.test.mjs server/tests/sqlite-video-pipeline-checkpoints.test.mjs server/tests/cloud-video-pipeline-checkpoints.test.mjs server/tests/cloud-video-finishing-pipeline.test.mjs",
     "verify:creative-intent": "node --experimental-strip-types --test server/tests/creative-intent.test.mjs",
-    "verify:production-readiness": "node --experimental-strip-types --test server/tests/production-readiness.test.mjs",
+    "verify:production-readiness": "node --experimental-strip-types --test server/tests/production-readiness.test.mjs && node --test server/tests/readiness-workspace.test.mjs",
     "verify:creative-traceability": "node --experimental-strip-types --test server/tests/creative-traceability.test.mjs",
     "verify:creative-decision-ledger": "node --experimental-strip-types --test server/tests/creative-decision-ledger.test.mjs",
     "verify:timeline-variants": "node --experimental-strip-types --test server/tests/timeline-variants.test.mjs",
