@@ -80,7 +80,8 @@ export function simulateSubscriptionAllowances({
   const plan=normalizePlan(raw);
   if(seen.has(plan.planCode))fail("SUBSCRIPTION_ECONOMICS_INPUT_INVALID","Plan codes must be unique.");
   seen.add(plan.planCode);
-  const paymentFeeMinor=ceilBps(ceilBps(plan.monthlyPriceMinor,payment)+fixedFee,paymentVat);
+  const paymentFeeBeforeVatMinor=ceilBps(plan.monthlyPriceMinor,payment)+fixedFee;
+  const paymentFeeMinor=paymentFeeBeforeVatMinor+ceilBps(paymentFeeBeforeVatMinor,paymentVat);
   const refundReserveAmountMinor=ceilBps(plan.monthlyPriceMinor,refund);
   const netAfterPaymentAndRefundMinor=Math.max(0,plan.monthlyPriceMinor-paymentFeeMinor-refundReserveAmountMinor);
   const totalCostCeilingMinor=floorBps(netAfterPaymentAndRefundMinor,BPS-margin);
