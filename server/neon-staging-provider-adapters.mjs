@@ -6,6 +6,7 @@ import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { resolveNeonStagingIdentity } from "./neon-staging-identity.mjs";
+import { createPrivateAudioOutputIngestor } from "./private-audio-output-ingestion.mjs";
 
 /**
  * Build the production-shaped Neon staging provider registry.
@@ -97,6 +98,10 @@ export function createNeonStagingProviderAdapters({
   const validateMedia = createFfprobeVideoOutputValidator({
     ffprobePath, timeoutMs: Math.min(timeoutMs, 15000)
   });
+  const audioOutputIngestor = createPrivateAudioOutputIngestor({
+    assets: privateAssets.assets, ffprobePath, timeoutMs: Math.min(timeoutMs, 15000),
+    maxBytes: maxBytesPerOutput
+  });
   const outputIngestor = createPrivateVideoOutputIngestor({
     assets: privateAssets.assets,
     allowedHosts: [...new Set([...allowedOutputHosts, ...runwayOutputHosts])],
@@ -144,6 +149,7 @@ export function createNeonStagingProviderAdapters({
     adapters: Object.freeze(adapters),
     storage: neonStorage,
     assets: privateAssets.assets,
+    ingestPrivateAudio: args => audioOutputIngestor.ingest(args),
     authorizeJob,
     readiness: Object.freeze({
       provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",

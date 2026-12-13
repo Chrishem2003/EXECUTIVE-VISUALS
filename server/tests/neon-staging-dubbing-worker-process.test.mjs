@@ -22,6 +22,7 @@ const env = {
 const provider = {
   adapters: [{ provider: "fal", model: "staging-test-model" }],
   storage: { async checkReadiness() { return { ready: true }; } },
+  assets: {}, ingestPrivateAudio: async () => ({ assetId: "private-audio" }),
   authorizeJob: async () => true
 };
 const audioAdapter = { provider: "elevenlabs", async renewDubbingCompletion() { return true; }, async completeDubbing() { return { status: "completed" }; } };
@@ -57,6 +58,9 @@ test("dedicated Neon process starts dubbing worker only after its own readiness 
     createDubbingWebhookAudioAdapter: async context => {
       assert.equal(context.workerId, "staging-worker-dubbing");
       assert.equal(context.env.NEON_STAGING_RUNTIME_ENABLED, "true");
+      assert.equal(context.provider, provider);
+      assert.equal(typeof context.provider.ingestPrivateAudio, "function");
+      assert.equal(typeof context.quoteCustomerCredits, "function");
       return audioAdapter;
     },
     async createRuntime(args) { received = args; return runtime; }

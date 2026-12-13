@@ -39,6 +39,7 @@ test("composes an exact FAL model, private Neon storage and Supabase authorizati
     "fal:fal-ai/wan/v2.7/text-to-video"
   ]);
   assert.equal(result.storage, storage);
+  assert.equal(typeof result.ingestPrivateAudio, "function");
   assert.equal(result.readiness.storage, "neon-private");
   assert.equal(result.readiness.metadata, "supabase");
   assert.equal(result.readiness.billing, "fal-task-usage");
