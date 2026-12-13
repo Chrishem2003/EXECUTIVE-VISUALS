@@ -90,12 +90,12 @@ function estimateLines(rateCard,usage){
  const lines=[];
  for(const [quantityField,rateField] of [...Object.entries(BASE_RATES),...Object.entries(DIMENSION_RATES)]){
   if(usage[quantityField]===undefined||usage[quantityField]===null)continue;
-  const integerOnly=["inputTokens","outputTokens","imageCount","requestCount"].includes(quantityField);
+  const integerOnly=["inputTokens","outputTokens","imageCount","requestCount","characterCount"].includes(quantityField);
   const quantity=quantityMicros(usage[quantityField],quantityField,{integerOnly});
   if(quantity===0)continue;
   const rate=rateCard.rates[rateField];
   if(rate===undefined)fail("WORKFLOW_RATE_CARD_DIMENSION_MISSING","Rate card "+rateCard.provider+"/"+rateCard.model+" is missing "+rateField+" required by this request.");
-  const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
+  const amountMinor=quantityField==="characterCount"?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),1_000):integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);
   if(!Number.isSafeInteger(amountMinor)||amountMinor<0||amountMinor>MAX_MINOR)fail("WORKFLOW_RATE_CARD_COST_OVERFLOW","Provider cost line exceeds the supported range.");
   lines.push({dimension:quantityField,quantity:quantity/1_000_000,rateMinor:rate,amountMinor});
  }
