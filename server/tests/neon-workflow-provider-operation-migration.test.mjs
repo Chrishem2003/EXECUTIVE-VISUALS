@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const migration=await readFile(new URL("../../database/neon/migrations/0026_workflow_provider_operation_journal.sql",import.meta.url),"utf8");
-const rateCardMigration=await readFile(new URL("../../database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql",import.meta.url),"utf8");
+const migration=await readFile(new URL("../../database/neon/migrations/0040_workflow_provider_operation_journal.sql",import.meta.url),"utf8");
+const rateCardMigration=await readFile(new URL("../../database/neon/migrations/0042_workflow_provider_operation_rate_card_snapshot.sql",import.meta.url),"utf8");
 const snapshotMigration=rateCardMigration;
-const reconciliation=await readFile(new URL("../../database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
+const reconciliation=await readFile(new URL("../../database/neon/migrations/0043_workflow_provider_operation_reconciliation.sql",import.meta.url),"utf8");
 const workflow=await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml",import.meta.url),"utf8");
 
 test("provider operation migration creates tenant-scoped idempotency and settlement journal",()=>{
@@ -81,9 +81,9 @@ test("ambiguous provider submissions have an explicit idempotent reconciliation 
 
 test("Batch 408 PostgreSQL CI applies dubbing evidence, rate-card snapshot and reconciliation migrations in order",()=>{
  const positions=[
-  workflow.indexOf("0027_workflow_dubbing_financial_evidence.sql"),
-  workflow.indexOf("0028_workflow_provider_operation_rate_card_snapshot.sql"),
-  workflow.indexOf("0029_workflow_provider_operation_reconciliation.sql")
+  workflow.indexOf("0041_workflow_dubbing_financial_evidence.sql"),
+  workflow.indexOf("0042_workflow_provider_operation_rate_card_snapshot.sql"),
+  workflow.indexOf("0043_workflow_provider_operation_reconciliation.sql")
  ];
  assert.ok(positions.every(position=>position>=0),"all Batch 408 migrations must be applied by PostgreSQL CI");
  assert.ok(positions[0]<positions[1]&&positions[1]<positions[2],"Batch 408 migrations must run in dependency order");
