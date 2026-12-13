@@ -245,7 +245,7 @@ test("unverified, missing or non-USD model prices never override conservative fa
   const db=setup();
   saveBillingModelPrice(db,{
     provider:"runway",model:"unverified",capability:"video.generate",
-    unit:"second",priceMicros:1,currency:"USD",sourceUrl:"https://example.com/pricing"
+     sourceUrl:"https://example.com/pricing",verifiedAt:new Date(Date.now()-1000).toISOString()
   });
   const estimate=resolveBillingCreditCost(db,{
     provider:"runway",model:"unverified",capability:"video.generate",
