@@ -34,11 +34,12 @@ function updateRoiScenario(): void {
   const cost = Number(roiCost.value);
   const reduction = Number(roiReduction.value);
   const currency = roiCurrency.value;
+  const maxCost = currency === "UGX" ? 1000000000 : 100000;
   const valid = roiVolume.value.trim() !== "" &&
     roiCost.value.trim() !== "" &&
     roiReduction.value.trim() !== "" &&
     Number.isInteger(volume) && volume >= 1 && volume <= 10000 &&
-    Number.isFinite(cost) && cost > 0 && cost <= 100000 &&
+    Number.isFinite(cost) && cost > 0 && cost <= maxCost &&
     Number.isFinite(reduction) && reduction >= 0 && reduction <= 90 &&
     (currency === "USD" || currency === "UGX");
 
