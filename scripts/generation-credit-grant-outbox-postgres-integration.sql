@@ -38,7 +38,8 @@ begin
 
  select * into second_claim from executive_visuals.claim_generation_credit_grants_v1('batch268-worker',10,90)
   where payment_transaction_id=payment_id;
- if second_claim.id<>first_claim.id or second_claim.lease_token=first_claim.lease_token then
+ if second_claim.id is null or second_claim.lease_token is null
+    or second_claim.id<>first_claim.id or second_claim.lease_token=first_claim.lease_token then
   raise exception 'Outbox retry did not issue a fresh lease for the same idempotent grant'; end if;
  if (executive_visuals.complete_generation_credit_grant_v1(second_claim.id,'batch268-worker',second_claim.lease_token,
    neon_ledger,6000)->>'completed')::boolean is not true then
