@@ -19,9 +19,7 @@ function fixture({status="approved_pending_submission",projectId=project,canWrit
 }
 const entitled={active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen-4.5"]}};
 test("subscription gate fails closed when trusted subscription verification is unavailable",async()=>{
- const f=fixture({requireSubscription:true});
- const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
- assert.equal(result.status,503);assert.equal(f.calls.some(x=>x[0]==="register"),false);assert.equal(f.calls.some(x=>x[0]==="enqueue"),false);
+ assert.throws(()=>fixture({requireSubscription:true}),/trusted server-side entitlement reader/);
 });
 test("subscription gate requires video capability and every requested provider and model",async()=>{
  const f=fixture({requireSubscription:true,authorizeSubscription:async()=>entitled});
@@ -102,7 +100,7 @@ test("cloud video job cancellation rejects foreign, missing and already-terminal
 
 
 test("required subscription entitlement is checked before cloud approval registration and enqueue",async()=>{
- const authorized=fixture({requireSubscription:true,authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true}}})});
+ const authorized=fixture({requireSubscription:true,authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen-4.5"]}})});
  const result=await authorized.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,202);
  assert.ok(authorized.calls.some(x=>x[0]==="register"));
