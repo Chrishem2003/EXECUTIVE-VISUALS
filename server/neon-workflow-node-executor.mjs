@@ -286,7 +286,6 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         output=outputFor(node,result.assetId);
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
         if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
-        if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
       }else if(node.kind==="audio.sound_effect.generate"){
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
         const durationSeconds=config.durationSeconds===undefined||config.durationSeconds===null?undefined:Number(config.durationSeconds);
@@ -304,7 +303,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         const result=await audioAdapter.createDubbing({ownerId,projectId,sourceAssetId,targetLanguage,
           sourceLanguage:config.sourceLanguage,sourceDurationSeconds:config.sourceDurationSeconds??values.sourceVideoDurationSeconds,estimate,signal,idempotencyKey,job,run,node,financialContext,onSubmitting:async detail=>{if(typeof persistCheckpoint==="function")await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
         if(!result||result.provider!=="elevenlabs"||!result.projectId||!result.languageId||
-          !["queued","completed"].includes(result.status)||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
+          !["queued","completed"].includes(result.status)||(result.status==="queued"&&(typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()))||(result.status==="completed"&&(!UUID.test(String(result.assetId||""))||typeof result.providerTaskId!=="string"||!result.providerTaskId.trim()||typeof result.evidenceId!=="string"||!result.evidenceId.trim()||typeof result.evidenceReference!=="string"||!result.evidenceReference.trim()||result.currency!=="USD"||!Number.isFinite(result.actualAmount)||result.actualAmount<0))){
           throw blocked("Dubbing submission was not durably journaled and linked to its provider task.","WORKFLOW_DUBBING_TASK_UNVERIFIED");
         }
         if(result.status==="completed"){
