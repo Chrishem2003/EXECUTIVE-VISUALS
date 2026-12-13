@@ -284,7 +284,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           throw blocked("Speech output was not privately ingested and financially settled.","WORKFLOW_AUDIO_RESULT_UNVERIFIED");
         }
         output=outputFor(node,result.assetId);
-        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,taskId:result.taskId||null,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
+        Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
         if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
       }else if(node.kind==="audio.sound_effect.generate"){
         const prompt=requiredText(config.prompt??values.prompt??values.text,"Sound-effect prompt",2000);
@@ -308,7 +308,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         }
         if(result.status==="completed"){
           output=outputFor(node,result.assetId);
-          Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true});
+          Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,taskId:result.taskId||null,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true});
           if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
         }else{
           output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
