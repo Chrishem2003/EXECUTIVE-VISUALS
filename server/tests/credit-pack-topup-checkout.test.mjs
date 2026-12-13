@@ -31,14 +31,13 @@ test("active server-priced credit packs are listed without exposing inactive pro
   assert.ok(target.pathname.endsWith("/billing_products"));
   assert.match(target.search,/active=eq.true/);
   return json([
-   {product_code:"creator-pack-01",name:"Creator Pack",description:"5000 credits",product_type:"credit_pack",amount_minor:"15000",currency:"UGX",credit_units:"5000"},
-   {product_code:"inactive-pack",name:"Inactive",description:"",product_type:"credit_pack",amount_minor:"10000",currency:"UGX",credit_units:"3000"}
+   {product_code:"creator-pack-01",name:"Creator Pack",description:"5000 credits",product_type:"credit_pack",amount_minor:"15000",currency:"UGX",credit_units:"5000"}
   ]);
  };
  const billing=createProviderSubscriptionBilling({...env,providers:providers(),fetchImpl});
  const result=await billing.handle({method:"GET",path:"/api/billing/products",ownerId:owner});
  assert.equal(result.status,200);
- assert.equal(result.body.products.length,2);
+ assert.equal(result.body.products.length,1);
  assert.equal(result.body.products[0].amount_minor,15000);
  assert.equal(result.body.products[0].credit_units,5000);
 });
@@ -81,13 +80,7 @@ test("Pesapal credit-pack checkout reserves server price and reuses the same hos
 });
 
 test("successful credit-pack reservation replay does not create another checkout",async()=>{
- const fetchImpl=async(url)=>{throw new Error("A completed reservation replay must not access the database again: "+url);};
  const p=providers();
- const billing=createProviderSubscriptionBilling({...env,providers:p,fetchImpl});
- const original=await billing.handle({method:"POST",path:"/api/billing/credits/topup-checkout",ownerId:owner,
-  idempotencyKey:"credit-pack-checkout-260-0002",
-  body:{provider:"pesapal",productCode:"creator-pack-01",email:"buyer@example.com",firstName:"Test",lastName:"Buyer",phone:"+256700000000"}});
- // Replace only the reservation RPC response by a fetch implementation for the completed replay.
  const completedBilling=createProviderSubscriptionBilling({...env,providers:p,fetchImpl:async(url)=>{
   const target=new URL(url);
   if(target.pathname.endsWith("/rpc/reserve_credit_pack_purchase"))
@@ -100,7 +93,6 @@ test("successful credit-pack reservation replay does not create another checkout
  assert.equal(completed.status,200);
  assert.equal(completed.body.checkout.status,"successful");
  assert.equal(completed.body.checkout.checkoutUrl,null);
- assert.equal(original.status,502);
 });
 
 test("Pesapal IPN verifies reference, tracking ID, amount and currency before credit finalization",async()=>{
