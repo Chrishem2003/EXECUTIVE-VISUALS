@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from "node:crypto";
+import {resolveSupabaseServerKey,supabaseServerAuthHeaders} from "./supabase-server-credentials.mjs";
 import {createSubscriptionPaymentProviders} from "./subscription-payment-providers.mjs";
 import {createUnifiedSubscriptionBilling} from "./unified-subscription-billing.mjs";
 
@@ -44,7 +45,7 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
   const pesapalHostValid=pesapalBase==="https://cybqa.pesapal.com/pesapalv3"||pesapalLive;
   const paddle=Boolean(paddleHostValid&&env.PADDLE_API_KEY&&env.PADDLE_WEBHOOK_SECRET&&env.PADDLE_RETURN_URL&&(!paddleLive||env.PADDLE_ALLOW_LIVE==="true"));
   const pesapal=Boolean(pesapalHostValid&&env.PESAPAL_CONSUMER_KEY&&env.PESAPAL_CONSUMER_SECRET&&env.PESAPAL_IPN_ID&&env.PESAPAL_CALLBACK_URL&&(!pesapalLive||env.PESAPAL_ALLOW_LIVE==="true"));
-  const databaseConfigured=Boolean(env.SUPABASE_URL&&env.SUPABASE_SERVICE_ROLE_KEY);
+  const databaseConfigured=Boolean(env.SUPABASE_URL&&resolveSupabaseServerKey(env));
   return {
     enabled:env.PADDLE_PESAPAL_BILLING_ENABLED==="true",
     paddle:{configured:paddle,environment:paddleLive?"live":"sandbox"},
@@ -56,7 +57,7 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
 
 export function createProviderSubscriptionBilling({
   supabaseUrl=process.env.SUPABASE_URL,
-  serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY,
+  serviceRoleKey=resolveSupabaseServerKey(process.env),
   paddleReturnUrl=process.env.PADDLE_RETURN_URL,
   pesapalCallbackUrl=process.env.PESAPAL_CALLBACK_URL,
   pesapalNotificationId=process.env.PESAPAL_IPN_ID,
@@ -74,7 +75,7 @@ export function createProviderSubscriptionBilling({
 
   async function dbRequest(path,{method="GET",body=null,prefer="return=representation",allowConflict=false}={}){
     const headers={
-      apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,
+      ...supabaseServerAuthHeaders(serviceRoleKey),
       "accept-profile":"executive_visuals","content-profile":"executive_visuals",
       accept:"application/json",prefer
     };
@@ -216,13 +217,24 @@ export function createProviderSubscriptionBilling({
       if(inserted.status===409){
         const prior=await dbRequest("payment_webhook_events?select=processing_status,payload_hash&provider=eq."+provider+"&event_key=eq."+eventKey+"&limit=1");
         const priorRow=Array.isArray(prior.data)?prior.data[0]:null;
-        const state=priorRow?.processing_status||null;
-        if(priorRow?.payload_hash&&priorRow.payload_hash!==payloadHash)
+        if(!priorRow)throw Object.assign(new Error("Conflicting provider event could not be loaded for reconciliation."),{code:"PROVIDER_EVENT_REPLAY_UNRESOLVED",status:503});
+        if(priorRow.payload_hash!==payloadHash)
           throw Object.assign(new Error("A provider event ID was replayed with different event content."),{code:"PROVIDER_EVENT_ID_PAYLOAD_CONFLICT",status:409});
-        if(state==="processed"||state==="ignored"||state==="needs_review")return {duplicate:true,processingStatus:state};
+      }
+      // PostgreSQL row-locks each event claim. A live lease acknowledges a duplicate
+      // without allowing a second subscription or payment settlement.
+      const claim=await rpc("claim_payment_webhook_event",{
+        p_provider:provider,p_event_key:eventKey,p_payload_hash:payloadHash,p_lease_seconds:300
+      });
+      if(!claim?.claimed){
+        const state=String(claim?.processingStatus||"unknown");
+        return {duplicate:true,processingStatus:state,inProgress:claim?.inProgress===true};
       }
       const updateEvent=async(body)=>dbRequest("payment_webhook_events?provider=eq."+provider+"&event_key=eq."+eventKey,{
-        method:"PATCH",body,prefer:"return=minimal"
+        method:"PATCH",body:{
+          ...body,
+          ...(body.processing_status&&body.processing_status!=="processing"?{processing_started_at:null}:{})
+        },prefer:"return=minimal"
       });
       await updateEvent({processing_status:"processing",error_message:null});
       try{
