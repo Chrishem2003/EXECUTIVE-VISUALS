@@ -39,6 +39,18 @@ test("calculates conservative credit scenarios from verified evidence while keep
  assert.equal(result.costEvidence.rateCardVersion,"runway-2026-11-v1");
 });
 
+test("rejects a subscription unit-cost assumption below the invoice-backed measured average",()=>{
+ const higherMeasuredCost={...evidence,totalProviderCostMinor:100001};
+ assert.throws(()=>simulateSubscriptionAllowances({
+  ...base,providerCostPerCustomerCreditMinor:2,costEvidence:higherMeasuredCost
+ }),{code:"SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID"});
+ const conservative=simulateSubscriptionAllowances({
+  ...base,providerCostPerCustomerCreditMinor:3,costEvidence:higherMeasuredCost
+ });
+ assert.equal(conservative.costEvidence.minimumMeasuredCostPerCreditMinor,3);
+ assert.ok(conservative.plans.every(plan=>plan.publishable===false));
+});
+
 test("rejects approval-marked, incomplete or time-inverted cost evidence",()=>{
  for(const costEvidence of [
   {...evidence,approved:true},
