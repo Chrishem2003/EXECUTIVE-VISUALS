@@ -73,7 +73,11 @@ export function createProviderSubscriptionBilling({
   const origin=new URL(supabaseUrl).origin;
   const readiness=getProviderSubscriptionBillingReadiness(env);
   const providers=providedProviders||createSubscriptionPaymentProviders({
-    enablePaddle:readiness.paddle.enabled,enablePesapal:readiness.pesapal.enabled
+    enablePaddle:readiness.paddle.enabled,enablePesapal:readiness.pesapal.enabled,
+    paddle:{apiKey:env.PADDLE_API_KEY,webhookSecret:env.PADDLE_WEBHOOK_SECRET,
+      baseUrl:env.PADDLE_API_BASE_URL,allowLive:env.PADDLE_ALLOW_LIVE==="true"},
+    pesapal:{consumerKey:env.PESAPAL_CONSUMER_KEY,consumerSecret:env.PESAPAL_CONSUMER_SECRET,
+      baseUrl:env.PESAPAL_API_BASE_URL,allowLive:env.PESAPAL_ALLOW_LIVE==="true"}
   });
   if(!providers||(!providers.paddle&&!providers.pesapal))throw new Error("At least one configured subscription payment provider is required.");
   if(providers.paddle&&(!paddleReturnUrl||new URL(paddleReturnUrl).protocol!=="https:"))throw new Error("PADDLE_RETURN_URL must be HTTPS.");
