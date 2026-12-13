@@ -1289,8 +1289,8 @@ export function createAppServer() {
             preflight.pricing={...preflight.pricing,quote:{...preflight.pricing.quote,customerCreditQuote:{
               unit:"customer_credits",totalCredits,perShot,pricingBasis:"server-side cost, margin and fee policy"
             }}};
-            preflight.status="customer_credit_settlement_pending";preflight.readyForApproval=false;
-            preflight.reason="Provider cost and customer credit estimates are available, but the direct storyboard shot queue is held until atomic customer-credit reservation and settlement are configured. No approval or paid submission is allowed.";
+            preflight.status="ready_for_approval";preflight.readyForApproval=true;
+            preflight.reason="Provider cost and customer-credit estimates are ready for explicit USD and credit-ceiling approval. This records an approval snapshot only; paid cloud submission remains blocked until atomic customer-credit reservation and authoritative provider-usage settlement are configured.";
           }catch{
             preflight.status="pricing_unverified";preflight.readyForApproval=false;
             preflight.reason="Customer-credit pricing is unavailable or could not be calculated safely. No approval or paid submission is allowed.";
@@ -1405,8 +1405,8 @@ export function createAppServer() {
               result.pricing={...result.pricing,quote:{...result.pricing.quote,customerCreditQuote:{
                 unit:"customer_credits",totalCredits,perShot:perShotCredits,pricingBasis:"server-side cost, margin and fee policy"
               }}};
-              result.status="customer_credit_settlement_pending";result.readyForApproval=false;
-              result.reason="Provider cost and customer credit estimates are available, but the direct storyboard shot queue is held until atomic customer-credit reservation and settlement are configured. No approval or paid submission is allowed.";
+              result.status="ready_for_approval";result.readyForApproval=true;
+              result.reason="Provider cost and customer-credit estimates are ready for explicit USD and credit-ceiling approval. This records an approval snapshot only; paid cloud submission remains blocked until atomic customer-credit reservation and authoritative provider-usage settlement are configured.";
             }catch{
               result.status="pricing_unverified";result.readyForApproval=false;
               result.pricing={...result.pricing,customerCreditQuote:{status:"unavailable"}};
@@ -1877,9 +1877,13 @@ export function createAppServer() {
                Math.abs(approvedMaxAmount*1000000-Math.round(approvedMaxAmount*1000000))>0.0001){
               fail(res,400,"VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID","Approved USD ceiling must be at least the quote and have at most six decimal places.");return;
             }
+            const customerCreditBudgetCredits=Number(approvalBody.customerCreditBudgetCredits);
+            if(!Number.isSafeInteger(customerCreditBudgetCredits)||customerCreditBudgetCredits<Number(quote.estimatedCustomerCredits||0)||customerCreditBudgetCredits>100000000){
+              fail(res,400,"VIDEO_WORKFLOW_CUSTOMER_CREDIT_BUDGET_INVALID","Provide an integer customer-credit ceiling at least as large as the quoted customer credits.");return;
+            }
             const approval=await cloudTimelineApi.handle({method:"POST",path:"/api/cloud/workflows/video/approve",ownerId:user.id,body:{
               confirmed:true,projectId:run.project_id,quoteId:quote.quoteId,requestId:quote.requestId,
-              node:quote.cloudNode,values:quote.cloudValues,approvedMaxAmount,
+              node:quote.cloudNode,values:quote.cloudValues,approvedMaxAmount,customerCreditBudgetCredits,
               approvalNote:String(approvalBody.approvalNote||"Approved by project owner in Video Studio").slice(0,1000)
             }});
             if(!approval||![200,202].includes(approval.status)){send(res,approval?.status||503,{error:approval?.body?.error||{code:"VIDEO_WORKFLOW_APPROVAL_FAILED",message:"The cloud quote could not be approved. No workflow job was queued."}},cors);return;}
@@ -1888,6 +1892,8 @@ export function createAppServer() {
             const receipt={cloudJobId,quoteId:quote.quoteId,requestId:quote.requestId,requestHash:quote.requestHash,
               routedModel:quote.routedModel,estimatedProviderCredits:Number(quote.estimatedProviderCredits||quote.estimatedCredits),
               estimatedCustomerCredits:Number(quote.estimatedCustomerCredits),approvedMaxAmount,
+              customerCreditBudgetCredits:Number(approval.body?.approval?.customerCreditBudgetCredits||customerCreditBudgetCredits),
+              requiredCustomerCredits:Number(approval.body?.approval?.requiredCustomerCredits||0),
               status:approval.body?.job?.status||"queued",approvedBy:user.id,approvedAt:now()};
             const enqueueApprovedRun=db.transaction(()=>{
               const claimed=db.prepare("UPDATE workflow_node_runs SET status='blocked',output_json=?,error_json=NULL,completed_at=NULL WHERE id=? AND status='awaiting_approval'").run(json(receipt),waiting.id);
