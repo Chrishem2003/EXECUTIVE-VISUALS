@@ -69,7 +69,7 @@ test("authenticated video model advisor returns priced options without provider 
  });
  if(response.status!==200)throw new Error("Advisor endpoint returned "+response.status+": "+await response.text());
  const result=await response.json();
- assert.equal(result.status,"recommendations_available");
+ assert.equal(result.status,"recommendations_available",JSON.stringify(result.candidates));
  assert.equal(result.recommendations.USD.provider,"runway");
  assert.equal(result.recommendations.USD.model,"seedance2_5");
  assert.equal(result.recommendations.USD.estimatedCost.amount,0.96);
