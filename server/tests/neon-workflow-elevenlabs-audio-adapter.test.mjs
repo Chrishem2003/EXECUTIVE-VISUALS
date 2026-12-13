@@ -191,10 +191,10 @@ test("dubbing retries replay the existing immutable workflow task without anothe
   resolveActualCost:async()=>({}),settleOperation:async()=>({settled:true}),
   resolveSourceAsset:async()=>{throw new Error("existing task must not resolve or resubmit source");},
   recordDubbingTask:async()=>({recorded:true}),
-  getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
+  getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"es",id:"77777777-7777-4777-8777-777777777777",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
  });
  const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId,targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
- assert.equal(result.replayed,true);assert.equal(result.projectId,"proj_1234567890");assert.equal(result.languageId,"lang_1234567890");assert.equal(result.providerTaskId,"proj_1234567890:lang_1234567890");
+ assert.equal(result.replayed,true);assert.equal(result.projectId,"proj_1234567890");assert.equal(result.languageId,"lang_1234567890");assert.equal(result.providerTaskId,"proj_1234567890:lang_1234567890");assert.equal(result.taskId,"77777777-7777-4777-8777-777777777777");
  assert.equal(providerCalls,0);assert.equal(beginCalls,0);
 });
 
