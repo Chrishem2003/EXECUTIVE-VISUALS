@@ -57,6 +57,8 @@ test("validates evidence hashes, rationale, UUIDs and bounded review queries",as
  const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>({rows:[]})},authorizeOperator:async()=>true});
  await assert.rejects(()=>repo.openReview({...valid,evidenceSha256:"not-a-hash"}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
+ await assert.rejects(()=>repo.openReview({...valid,evidenceSha256:hash.toUpperCase()}),
+  {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
  await assert.rejects(()=>repo.openReview({...valid,rationale:"short"}),
   {code:"VIDEO_TRANSFORMATION_OPERATOR_REVIEW_INPUT_INVALID"});
  const deniedRepo=createNeonVideoTransformationOperatorReviewRepository({
@@ -78,4 +80,38 @@ test("lists review cases only after explicit operator authorization",async()=>{
  const rows=await repo.listReviews({actorId:actorA,status:"pending",limit:20});
  assert.equal(rows.length,1);
  assert.deepEqual(values,["pending",20]);
+});
+
+
+test("requires API-only grants and pinned search paths before exposing operator review controls",async()=>{
+ const readiness={review_table_ready:true,review_events_ready:true,open_review_ready:true,
+  decide_review_ready:true,list_reviews_ready:true,list_candidates_ready:true,review_rpc_search_paths_ready:true,
+  review_rpc_least_privilege_ready:true};
+ let sql="";
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query)=>{
+  sql=query;return{rows:[readiness]};
+ }},authorizeOperator:async()=>true});
+ assert.equal((await repo.checkReadiness()).ready,true);
+ assert.match(sql,/aclexplode/);
+ assert.match(sql,/search_path=pg_catalog%pg_temp/);
+});
+
+test("fails closed when review RPC search paths or least-privilege grants are incomplete",async()=>{
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async()=>({rows:[{
+  review_table_ready:true,review_events_ready:true,open_review_ready:true,decide_review_ready:true,
+  list_reviews_ready:true,list_candidates_ready:true,review_rpc_search_paths_ready:true,review_rpc_least_privilege_ready:false
+ }]})},authorizeOperator:async()=>true});
+ assert.equal((await repo.checkReadiness()).ready,false);
+});
+
+
+test("lists ambiguous submission candidates only after operator authorization",async()=>{
+ let values,sql;
+ const repo=createNeonVideoTransformationOperatorReviewRepository({pool:{query:async(query,args)=>{
+  sql=query;values=args;return{rows:[{receipt_id:receipt,receipt_state:"unknown",task_state:"submission_unknown"}]};
+ }},authorizeOperator:async identity=>identity.actorId===actorA&&identity.operation==="list_submission_review_candidates"});
+ const result=await repo.listCandidates({actorId:actorA,limit:25});
+ assert.equal(result[0].receipt_id,receipt);
+ assert.match(sql,/list_video_transformation_submission_operator_review_candidates_v1/);
+ assert.deepEqual(values,[25]);
 });
