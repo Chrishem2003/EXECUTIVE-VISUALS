@@ -44,6 +44,7 @@ import { createCloudVideoGenerationRepositories } from "./cloud-video-generation
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
+import { startNeonStagingInProcessWorker } from "./neon-staging-in-process-worker.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
 import { createAssetProvenanceRecord, verifyAssetProvenanceRecord } from "./provenance.mjs";
 import { verifyC2paAsset } from "./c2pa-verification.mjs";
@@ -386,6 +387,7 @@ if(neonWorkflowBridgeEnabled){
 const videoApprovalSubmitDispatch=neonStagingApprovalRuntime.enabled
  ?neonStagingApprovalRuntime.dispatch
  :cloudVideoGenerationDispatch;
+const neonStagingInProcessWorker=await startNeonStagingInProcessWorker({env:process.env,processRef:process});
 const activeProcesses = new Map();
 const WORKER_ID = randomUUID();
 const rateBuckets = new Map();
