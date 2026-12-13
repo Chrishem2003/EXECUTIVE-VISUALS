@@ -24,6 +24,18 @@ function api(fetchImpl,options={}) {
   });
 }
 
+test("financial API sends modern Supabase secret keys in apikey without a bearer token",async()=>{
+  let requestHeaders=null;
+  const service=api(async(url,options={})=>{
+    requestHeaders=options.headers;
+    return json([]);
+  },{serviceRoleKey:"sb_secret_financial_test"});
+  const result=await service.handle({method:"GET",path:"/api/billing/plans",ownerId:owner});
+  assert.equal(result.status,200);
+  assert.equal(requestHeaders.apikey,"sb_secret_financial_test");
+  assert.equal(requestHeaders.authorization,undefined);
+});
+
 test("customer-success telemetry remains available when payment processing is disabled",async()=>{
  const service=api(async(url,options={})=>{
   if(String(url).endsWith("/rpc/record_customer_success_event"))return json({recorded:true,duplicate:false,milestonesAwarded:0});
