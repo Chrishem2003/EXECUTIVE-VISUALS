@@ -41,7 +41,7 @@ ffmpeg_build="${ffmpeg_version#ffmpeg version }"
 ffmpeg_build="${ffmpeg_build%% *}"
 ffprobe_build="${ffprobe_version#ffprobe version }"
 ffprobe_build="${ffprobe_build%% *}"
-[[ "$ffmpeg_build" =~ ^N-[0-9]+-g[0-9a-f]+$ && "$ffmpeg_build" == "$ffprobe_build" ]] || {
+[[ "$ffmpeg_build" =~ ^N-[0-9]+-g[0-9a-f]+(-[0-9]{8})?$ && "$ffmpeg_build" == "$ffprobe_build" ]] || {
   echo "FFmpeg and FFprobe versions are missing or do not match the verified build" >&2
   printf 'ffmpeg: %s\nffprobe: %s\n' "$ffmpeg_build" "$ffprobe_build" >&2
   exit 1
