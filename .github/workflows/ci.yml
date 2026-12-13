@@ -355,6 +355,37 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261111260000_video_generation_shot_worker_lease_fencing.sql
       - name: Verify stale video workers cannot submit, record, defer or finalize
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-worker-lease-fencing-postgres-integration.sql
+      - name: Apply verified prepaid credit-pack purchase accounting
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_verified_credit_pack_topups_batch_65.sql
+      - name: Apply transactional credit grant outbox
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213200000_credit_pack_neon_wallet_outbox_batch_268.sql
+      - name: Apply pending credit-pack checkout guard
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220000_credit_pack_pending_checkout_guard_batch_270.sql
+      - name: Bridge verified purchases into the Supabase generation wallet
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213225000_credit_pack_supabase_generation_wallet_bridge_batch_269.sql
+      - name: Apply project shared credit pools
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213230000_project_shared_credit_pools_batch_269.sql
+      - name: Apply project member spend controls
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213231000_project_member_spend_controls_batch_269.sql
+      - name: Separate provider and customer credit quotes
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213232000_provider_customer_credit_separation_batch_269.sql
+      - name: Enforce account-wide agency team seat entitlements
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213233000_project_team_seat_entitlements_batch_269.sql
+      - name: Enforce generation reservation actual-cost ceilings
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213234000_billing_credit_reservation_ceiling_batch_269.sql
+      - name: Verify prepaid credit packs fund Supabase and Neon generation wallets exactly once
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/credit-pack-generation-wallet-bridge-postgres-integration-batch-269.sql
+      - name: Verify provider and customer credit units remain separate through approval
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-credit-unit-separation-postgres-integration-batch-269.sql
+      - name: Verify project shared wallet funding, reservation and settlement
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-shared-credit-pool-postgres-integration-batch-269.sql
+      - name: Verify project member spend policies and attribution
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration-batch-269.sql
+      - name: Verify agency team seat limits
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-team-seat-entitlements-postgres-integration-batch-269.sql
+      - name: Verify generation reservation actual-cost ceiling
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-credit-reservation-ceiling-postgres-integration-batch-269.sql
+
 
   product-verification:
     name: Product verification ${{ matrix.batch }}
