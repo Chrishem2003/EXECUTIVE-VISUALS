@@ -483,6 +483,7 @@ test("verified Pesapal credit-pack IPN invokes the durable Neon wallet outbox re
  };
  const billing=createProviderSubscriptionBilling({
   supabaseUrl:env.SUPABASE_URL,serviceRoleKey:env.SUPABASE_SERVICE_ROLE_KEY,
+  paddleReturnUrl:"https://example.test/billing/return",
   pesapalCallbackUrl:env.PESAPAL_CALLBACK_URL,pesapalNotificationId:env.PESAPAL_IPN_ID,
   providers,fetchImpl,
   onCreditPackPurchaseSettled:async input=>{syncInput=input;return{status:"synced",claimed:1,delivered:1,retried:0,failed:0};}
