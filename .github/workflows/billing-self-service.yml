@@ -172,6 +172,10 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-self-service-postgres-integration.sql
       - name: Apply Paddle and Pesapal provider subscription migration
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261121120000_paddle_pesapal_provider_billing.sql
+      - name: Apply Batch 139 provider webhook claim lease migration
+        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261126140000_provider_webhook_claim_leases.sql
+      - name: Verify Batch 139 webhook claim, replay suppression and lease recovery
+        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/provider-webhook-claim-postgres-integration.sql
       - name: Verify Paddle and Pesapal reservation, activation, renewal and lifecycle settlement
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/paddle-pesapal-subscription-postgres-integration.sql
       - name: Apply private subscription pricing hypothesis catalog
