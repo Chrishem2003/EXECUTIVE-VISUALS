@@ -44,3 +44,7 @@ Tests cover journal persistence before the first destination write, exact hash a
 ## Remaining limitations
 
 This is a durable object-level recovery journal, not an atomic distributed transaction between PostgreSQL and object storage. The full database-plus-media RTO remains unmeasured until a separately approved isolated staging rehearsal restores a selected PostgreSQL recovery point and its corresponding media, validates database-to-object references and tenant ownership, and records total elapsed recovery time.
+
+## Batch 237 coordinated recovery-point identity
+
+Batch 237 optionally binds the immutable media backup manifest, sanitized backup receipt and restore receipt to one caller-generated recovery-point UUID. A restore can require an exact expected UUID and fails before destination writes when it does not match. This is a correlation control only: it does not create an atomic database/object-storage snapshot or prove a common capture timestamp. See [Batch 237 — Coordinated database/media recovery-point identity](BATCH-237-COORDINATED-RECOVERY-POINT-IDENTITY.md).

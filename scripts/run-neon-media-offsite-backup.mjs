@@ -24,6 +24,9 @@ export function validateMediaBackupEnvironment(env = process.env) {
       env.R2_BACKUP_BUCKET_PRIVACY_CONFIRMATION !== "PRIVATE_BUCKET_VERIFIED_IN_CLOUDFLARE_DASHBOARD") {
     throw new Error("Media backup bucket identities do not match the approved staging source and dedicated backup bucket.");
   }
+  if (env.MEDIA_OFFSITE_RECOVERY_POINT_ID && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(env.MEDIA_OFFSITE_RECOVERY_POINT_ID)) {
+    throw new Error("Coordinated media recovery point ID must be a UUID.");
+  }
   validateApprovedNeonStagingStorageIdentity({
     endpoint: env.NEON_STORAGE_ENDPOINT,
     region: env.NEON_STORAGE_REGION,
@@ -43,7 +46,7 @@ async function main() {
   });
   const maxTotalBytes = Number(process.env.MEDIA_OFFSITE_BACKUP_MAX_BYTES || 8_000_000_000);
   const maxObjects = Number(process.env.MEDIA_OFFSITE_BACKUP_MAX_OBJECTS || 10000);
-  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: destination, maxTotalBytes, maxObjects });
+  const receipt = await runMediaOffsiteBackup({ sourceStorage: source, destinationStorage: destination, maxTotalBytes, maxObjects, recoveryPointId: process.env.MEDIA_OFFSITE_RECOVERY_POINT_ID || null });
   const outputPath = process.env.MEDIA_OFFSITE_BACKUP_OUTPUT || "reports/media-offsite-backup.json";
   const absolute = resolve(outputPath);
   await mkdir(dirname(absolute), { recursive: true });
