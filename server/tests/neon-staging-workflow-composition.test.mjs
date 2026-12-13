@@ -68,3 +68,42 @@ test("legacy video adapters without non-billable preflight are not registered as
  });
  assert.equal(execute.composition.video,false);
 });
+
+
+test("default Neon workflow composition registers ElevenLabs only with durable ready repositories",async()=>{
+ const ready=async()=>({ready:true});
+ const workflowAssets={checkReadiness:ready,async get(){return null;},async register(){},async reserveUpload(){},async completeUpload(){},async cancelUpload(){}};
+ const storage={endpoint:"https://storage.example.test",bucket:"executive-visuals-media",checkReadiness:ready,
+  async createSignedUrl(){return "https://storage.example.test/signed";},async upload(){},async verifyObject(){},async remove(){}};
+ const workflowExecutions={checkReadiness:ready,async getFinancialSettlementContext(){return{providerReservations:[]};}};
+ const workflowDubbingRepository={checkReadiness:ready,async getDubbingFinancialEvidence(){return null;},async registerTask(){return{recorded:false};},
+  async getDubbingTaskByNode(){return null;},async getDubbingTask(){return null;},async claimDubbingCompletion(){return null;},
+  async renewDubbingLease(){return false;},async checkpointDubbingOutput(){return false;},async markDubbingState(){return false;}};
+ const workflowProviderOperationRepository={checkReadiness:ready,async beginOperation(){return{state:"new"};},async getOperation(){return null;},
+  async markSubmitting(){return{recorded:false};},async recordSubmission(){return{recorded:false};},async completeOperation(){return{settled:false};},
+  async markReconciliationRequired(){return{recorded:false};}};
+ const execute=await createNeonStagingWorkflowNodeExecutor({
+  env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"},
+  workflowAssets,storage,workflowExecutions,workflowDubbingRepository,workflowProviderOperationRepository,
+  authorizeJob:async()=>true
+ });
+ assert.equal(execute.composition.audio,true);
+ assert.equal(execute.audioAdapter.provider,"elevenlabs");
+ assert.equal(typeof execute.audioAdapter.generateSpeech,"function");
+ assert.equal(typeof execute.audioAdapter.completeDubbing,"function");
+});
+
+test("enabled ElevenLabs fails closed when its durable provider-operation repository is not ready",async()=>{
+ const ready=async()=>({ready:true});
+ const workflowAssets={checkReadiness:ready,async get(){return null;},async register(){}};
+ const storage={endpoint:"https://storage.example.test",bucket:"executive-visuals-media",checkReadiness:ready,
+  async createSignedUrl(){},async upload(){},async verifyObject(){},async remove(){}};
+ const workflowExecutions={checkReadiness:ready,async getFinancialSettlementContext(){return{providerReservations:[]};}};
+ const workflowDubbingRepository={checkReadiness:ready,async getDubbingFinancialEvidence(){return null;}};
+ const workflowProviderOperationRepository={checkReadiness:async()=>({ready:false})};
+ await assert.rejects(()=>createNeonStagingWorkflowNodeExecutor({
+  env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"},
+  workflowAssets,storage,workflowExecutions,workflowDubbingRepository,workflowProviderOperationRepository,
+  authorizeJob:async()=>true
+ }),/operation journal, dubbing lifecycle/);
+});
