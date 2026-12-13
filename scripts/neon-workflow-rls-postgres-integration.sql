@@ -44,13 +44,9 @@ INSERT INTO executive_visuals.workflow_assets(
 SET LOCAL ROLE executive_visuals_api_login;
 DO $$
 DECLARE
-  visible_count integer;
   scoped_asset jsonb;
 BEGIN
-  SELECT count(*) INTO visible_count
-    FROM executive_visuals.workflow_assets
-   WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  IF visible_count<>0 THEN
+  IF has_table_privilege(current_user,'executive_visuals.workflow_assets','SELECT') THEN
     RAISE EXCEPTION 'WORKFLOW_RLS_API_DIRECT_READ_ALLOWED';
   END IF;
   IF row_security_active('executive_visuals.workflow_assets'::regclass) IS NOT TRUE THEN
@@ -80,13 +76,9 @@ RESET ROLE;
 SET LOCAL ROLE executive_visuals_worker_login;
 DO $$
 DECLARE
-  visible_count integer;
   scoped_asset jsonb;
 BEGIN
-  SELECT count(*) INTO visible_count
-    FROM executive_visuals.workflow_assets
-   WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  IF visible_count<>0 THEN
+  IF has_table_privilege(current_user,'executive_visuals.workflow_assets','SELECT') THEN
     RAISE EXCEPTION 'WORKFLOW_RLS_WORKER_DIRECT_READ_ALLOWED';
   END IF;
   IF row_security_active('executive_visuals.workflow_assets'::regclass) IS NOT TRUE THEN
