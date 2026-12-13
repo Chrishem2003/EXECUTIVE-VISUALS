@@ -45,12 +45,15 @@ export function getProviderSubscriptionBillingReadiness(env=process.env){
   const paddle=Boolean(paddleHostValid&&env.PADDLE_API_KEY&&env.PADDLE_WEBHOOK_SECRET&&env.PADDLE_RETURN_URL&&(!paddleLive||env.PADDLE_ALLOW_LIVE==="true"));
   const pesapal=Boolean(pesapalHostValid&&env.PESAPAL_CONSUMER_KEY&&env.PESAPAL_CONSUMER_SECRET&&env.PESAPAL_IPN_ID&&env.PESAPAL_CALLBACK_URL&&(!pesapalLive||env.PESAPAL_ALLOW_LIVE==="true"));
   const databaseConfigured=Boolean(env.SUPABASE_URL&&env.SUPABASE_SERVICE_ROLE_KEY);
+  const enabled=env.PADDLE_PESAPAL_BILLING_ENABLED==="true";
+  const paddleEnabled=enabled&&paddle&&databaseConfigured;
+  const pesapalEnabled=enabled&&pesapal&&databaseConfigured;
   return {
-    enabled:env.PADDLE_PESAPAL_BILLING_ENABLED==="true",
-    paddle:{configured:paddle,environment:paddleLive?"live":"sandbox"},
-    pesapal:{configured:pesapal,environment:pesapalLive?"live":"sandbox"},
+    enabled,
+    paddle:{configured:paddle,enabled:paddleEnabled,environment:paddleLive?"live":"sandbox"},
+    pesapal:{configured:pesapal,enabled:pesapalEnabled,environment:pesapalLive?"live":"sandbox"},
     databaseConfigured,
-    ready:env.PADDLE_PESAPAL_BILLING_ENABLED==="true"&&paddle&&pesapal&&databaseConfigured
+    ready:enabled&&databaseConfigured&&(paddle||pesapal)
   };
 }
 
@@ -68,9 +71,9 @@ export function createProviderSubscriptionBilling({
   if(typeof fetchImpl!=="function")throw new Error("Provider subscription billing requires fetch.");
   const origin=new URL(supabaseUrl).origin;
   const providers=providedProviders||createSubscriptionPaymentProviders();
-  if(!providers?.paddle||!providers?.pesapal)throw new Error("Paddle and Pesapal adapters are required.");
-  if(!paddleReturnUrl||new URL(paddleReturnUrl).protocol!=="https:")throw new Error("PADDLE_RETURN_URL must be HTTPS.");
-  if(!pesapalCallbackUrl||new URL(pesapalCallbackUrl).protocol!=="https:"||!pesapalNotificationId)throw new Error("Pesapal callback URL and registered IPN ID are required.");
+  if(!providers||(!providers.paddle&&!providers.pesapal))throw new Error("At least one configured subscription payment provider is required.");
+  if(providers.paddle&&(!paddleReturnUrl||new URL(paddleReturnUrl).protocol!=="https:"))throw new Error("PADDLE_RETURN_URL must be HTTPS.");
+  if(providers.pesapal&&(!pesapalCallbackUrl||new URL(pesapalCallbackUrl).protocol!=="https:"||!pesapalNotificationId))throw new Error("Pesapal callback URL and registered IPN ID are required.");
 
   async function dbRequest(path,{method="GET",body=null,prefer="return=representation",allowConflict=false}={}){
     const headers={
@@ -375,6 +378,7 @@ export function createProviderSubscriptionBilling({
       const key=text(idempotencyKey);
       if(!ownerId||!["paddle","pesapal"].includes(provider)||!planCode||!validEmail(email)||key.length<8||key.length>180)
         return jsonResponse(400,{error:{code:"PROVIDER_SUBSCRIPTION_CHECKOUT_INPUT_INVALID",message:"Provide a provider, plan, valid email and idempotency key."}});
+      if(!providers[provider])return jsonResponse(503,{error:{code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",message:"The selected payment provider is not configured in this environment."}});
       if(provider==="pesapal"&&(!text(body.firstName)||!text(body.lastName)||!text(body.phone)))
         return jsonResponse(400,{error:{code:"PESAPAL_BILLING_DETAILS_REQUIRED",message:"Pesapal checkout requires the customer's name and phone number."}});
       try{
@@ -394,6 +398,7 @@ export function createProviderSubscriptionBilling({
     if(path==="/api/billing/subscription/provider-portal"&&method==="POST"){
       const subscriptionId=text(body.subscriptionId);
       if(!ownerId||!subscriptionId)return jsonResponse(400,{error:{code:"PADDLE_PORTAL_INPUT_INVALID",message:"A subscription ID is required."}});
+      if(!providers.paddle)return jsonResponse(503,{error:{code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",message:"Paddle subscription management is not configured."}});
       try{
         const result=await dbRequest("customer_subscriptions?select=id,provider,provider_customer_id,provider_subscription_id&owner_id=eq."+encodeURIComponent(ownerId)+"&id=eq."+encodeURIComponent(subscriptionId)+"&limit=1");
         const subscription=Array.isArray(result.data)?result.data[0]||null:null;
@@ -410,6 +415,7 @@ export function createProviderSubscriptionBilling({
     }
     if(path==="/api/billing/subscription/provider-renewal-checkout"&&method==="POST"){
       const subscriptionId=text(body.subscriptionId),email=text(body.email).toLowerCase(),key=text(idempotencyKey);
+      if(!providers.pesapal)return jsonResponse(503,{error:{code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",message:"Pesapal subscription renewals are not configured."}});
       if(!ownerId||!subscriptionId||!validEmail(email)||key.length<8||key.length>180||
          !text(body.firstName)||!text(body.lastName)||!text(body.phone))
         return jsonResponse(400,{error:{code:"PESAPAL_RENEWAL_INPUT_INVALID",message:"Provide your subscription, name, email, phone and idempotency key."}});
@@ -431,6 +437,7 @@ export function createProviderSubscriptionBilling({
   }
 
   async function handlePaddleWebhook({rawBody,signature}={}){
+    if(!providers.paddle)return jsonResponse(503,{error:{code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",message:"Paddle webhook verification is not configured."}});
     try{
       const result=await service.handlePaddleWebhook({rawBody,signature});
       return jsonResponse(200,result);
@@ -440,6 +447,7 @@ export function createProviderSubscriptionBilling({
   }
 
   async function handlePesapalIpn(query={}){
+    if(!providers.pesapal)return jsonResponse(503,{error:{code:"SUBSCRIPTION_PROVIDER_UNAVAILABLE",message:"Pesapal notification verification is not configured."}});
     try{
       const result=await service.handlePesapalNotification(query);
       return jsonResponse(200,{
