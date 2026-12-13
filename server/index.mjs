@@ -954,11 +954,27 @@ export function createAppServer() {
         }
       }
       if(path==="/api/me"&&req.method==="GET"){send(res,200,{user,authMode:AUTH_MODE,capabilities:{admin:isPlatformAdministrator(user)}},cors);return;}
-      if(["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal"].includes(path)&&req.method==="POST"){
+      if((path==="/api/billing/products"&&req.method==="GET")||
+         (path==="/api/admin/billing/credit-packs"||path.startsWith("/api/admin/billing/credit-packs/"))||
+         (["/api/billing/subscription/provider-checkout","/api/billing/subscription/provider-renewal-checkout","/api/billing/subscription/provider-portal","/api/billing/credits/topup-checkout"].includes(path)&&req.method==="POST")){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
-        const body=await readJson(req,32*1024);
-        const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,idempotencyKey:String(req.headers["idempotency-key"]||"")});
-        if(result.status<300&&result.body?.checkout)audit(db,user.id,"subscription.provider_checkout.created","subscription_payment",String(result.body?.checkout?.paymentId||"unknown"),{provider:result.body?.checkout?.provider||String(body.provider||"")});
+        const body=["POST","PATCH"].includes(req.method)?await readJson(req,32*1024):{};
+        const result=await providerSubscriptionBilling.handle({method:req.method,path,ownerId:user.id,body,
+          isAdmin:isPlatformAdministrator(user),idempotencyKey:String(req.headers["idempotency-key"]||"")});
+        if(result.status<300&&result.body?.product){
+          const product=result.body.product;
+          audit(db,user.id,"billing.credit_pack_catalogue."+req.method.toLowerCase(),"credit_pack_product",
+            String(product.product_code||"unknown"),{active:product.active===true,currency:product.currency||"UGX",
+              amountMinor:Number(product.amount_minor||0),creditUnits:Number(product.credit_units||0)});
+        }
+        if(result.status<300&&result.body?.checkout){
+          const topup=path==="/api/billing/credits/topup-checkout";
+          if(!result.body.checkout.idempotentReplay){
+            audit(db,user.id,topup?"billing.credit_pack_checkout.created":"subscription.provider_checkout.created",
+              topup?"credit_pack_payment":"subscription_payment",String(result.body?.checkout?.paymentId||"unknown"),
+              {provider:result.body?.checkout?.provider||String(body.provider||""),...(topup?{productCode:String(body.productCode||"")}:{})});
+          }
+        }
         send(res,result.status,result.body,cors);return;
       }
       if(path==="/api/creative/director"&&req.method==="POST"){
