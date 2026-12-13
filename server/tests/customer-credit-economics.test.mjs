@@ -19,6 +19,16 @@ test("converts a provider estimate to a rounded-up customer credit quote with re
  assert.equal(quote.pricingVersion,"test-v1");
 });
 
+test("rounds fractional provider estimates upward instead of understating delivery cost",()=>{
+ const fractional=quoteCustomerCredits({...providerQuote,amount:2.3500001},policy);
+ assert.equal(fractional.available,true);
+ assert.equal(fractional.providerCostMinor,236);
+ const subMicro=quoteCustomerCredits({...providerQuote,amount:0.0000001},policy);
+ assert.equal(subMicro.available,true);
+ assert.equal(subMicro.providerCostMinor,1);
+ assert.ok(fractional.estimatedMarginBps>=policy.targetMarginBps);
+});
+
 test("fails closed when provider rates or customer credit pricing are unavailable",()=>{
  assert.equal(quoteCustomerCredits({...providerQuote,available:false},policy).available,false);
  assert.equal(quoteCustomerCredits(providerQuote,null).available,false);
