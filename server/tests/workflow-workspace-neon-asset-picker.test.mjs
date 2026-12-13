@@ -23,7 +23,9 @@ test("upload and reference nodes can select verified assets without conflating l
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("video/"))'));
  assert.ok(source.includes('providerAssets.filter(asset=>asset.mediaType.toLowerCase().startsWith("image/"))'));
  assert.ok(source.includes("selectableVideoAssets.map(asset=>"));
- assert.ok(source.includes("Runway Model Router and Luma Ray 3.2 can use verified Neon workflow assets; direct Runway models retain their existing cloud-media source contract"));
+ assert.ok(source.includes("const selectableVideoAssets=luma?videoAssets.filter(asset=>neonAssetIds.has(asset.id)):videoAssets;"));
+ assert.ok(source.includes("const neonAssetIds=new Set(state.workflowAssets.map(asset=>asset.id))"));
+ assert.ok(source.includes("name=\\"sourceVideoAssetPicker\\""));
 });
 
 
