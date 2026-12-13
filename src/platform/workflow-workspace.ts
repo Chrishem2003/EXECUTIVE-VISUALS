@@ -665,9 +665,8 @@ document.addEventListener("submit",event=>{
      if(indexes.some(index=>!Number.isSafeInteger(index)||index<0)||new Set(indexes).size!==indexes.length)throw new Error("Edit keyframe indexes must be unique non-negative source-frame positions; the worker validates them against the source video probe.");
      config.editKeyframeAssetIds=assetIds;config.editKeyframeIndexes=indexes;
     }else{delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;}
-   }else{delete config.editStrength;delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;}
-   else{
-    delete config.editStrength;
+   }else{
+    delete config.editStrength;delete config.editKeyframeAssetIds;delete config.editKeyframeIndexes;
     const sourcePosition={x_norm:Number(data.get("sourcePositionX")||0),y_norm:Number(data.get("sourcePositionY")||0),w_norm:Number(data.get("sourcePositionW")||1),h_norm:Number(data.get("sourcePositionH")||1)};
     if(!Number.isFinite(sourcePosition.x_norm)||sourcePosition.x_norm< -2||sourcePosition.x_norm>2||!Number.isFinite(sourcePosition.y_norm)||sourcePosition.y_norm< -2||sourcePosition.y_norm>2||!Number.isFinite(sourcePosition.w_norm)||sourcePosition.w_norm<=0||sourcePosition.w_norm>2||!Number.isFinite(sourcePosition.h_norm)||sourcePosition.h_norm<=0||sourcePosition.h_norm>2)throw new Error("Reframe crop coordinates must be normalized and within the supported bounds.");
     config.sourcePosition=sourcePosition;
