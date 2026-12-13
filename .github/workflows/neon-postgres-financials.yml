@@ -31,6 +31,10 @@ on:
       - "server/tests/neon-cloud-video-worker.test.mjs"
       - "server/tests/neon-staging-runtime.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/knowledge-search.mjs"
+      - "server/neon-workflow-node-executor.mjs"
+      - "server/tests/knowledge-search.test.mjs"
+      - "server/tests/neon-workflow-node-executor.test.mjs"
       - "server/tests/neon-staging-provider-adapters.test.mjs"
       - "server/tests/runway-model-router-video-adapter.test.mjs"
       - "server/neon-staging-application-dispatch.mjs"
@@ -50,6 +54,10 @@ on:
       - "server/neon-staging-worker-process.mjs"
       - "server/tests/neon-staging-provider-adapters.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/knowledge-search.mjs"
+      - "server/neon-workflow-node-executor.mjs"
+      - "server/tests/knowledge-search.test.mjs"
+      - "server/tests/neon-workflow-node-executor.test.mjs"
       - "server/tests/neon-postgres-queue.test.mjs"
       - "server/tests/neon-postgres-video-submissions.test.mjs"
       - "server/tests/neon-staging-runtime.test.mjs"
@@ -91,6 +99,10 @@ on:
       - "server/tests/neon-cloud-video-worker.test.mjs"
       - "server/tests/neon-staging-runtime.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/knowledge-search.mjs"
+      - "server/neon-workflow-node-executor.mjs"
+      - "server/tests/knowledge-search.test.mjs"
+      - "server/tests/neon-workflow-node-executor.test.mjs"
       - "server/tests/neon-staging-provider-adapters.test.mjs"
       - "server/tests/runway-model-router-video-adapter.test.mjs"
       - "server/neon-staging-application-dispatch.mjs"
@@ -110,6 +122,10 @@ on:
       - "server/neon-staging-worker-process.mjs"
       - "server/tests/neon-staging-provider-adapters.test.mjs"
       - "server/tests/neon-staging-worker-process.test.mjs"
+      - "server/knowledge-search.mjs"
+      - "server/neon-workflow-node-executor.mjs"
+      - "server/tests/knowledge-search.test.mjs"
+      - "server/tests/neon-workflow-node-executor.test.mjs"
       - "server/tests/neon-postgres-queue.test.mjs"
       - "server/tests/neon-postgres-video-submissions.test.mjs"
       - "server/tests/neon-staging-runtime.test.mjs"
@@ -198,3 +214,5 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-rpcs-postgres.sql
       - name: Verify isolated Neon Luma provider-file ledger and worker-only RLS
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-luma-provider-files-postgres.sql
+      - name: Run Supabase-canonical workspace context and knowledge-search tests
+        run: node --test server/tests/knowledge-search.test.mjs server/tests/neon-workflow-node-executor.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-worker-process.test.mjs
