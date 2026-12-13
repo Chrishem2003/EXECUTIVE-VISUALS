@@ -5,6 +5,9 @@ insert into executive_visuals.billing_products(product_code,name,description,amo
 values('batch65-credit-pack','Batch 65 credit pack','Disposable integration fixture',15000,'UGX',5000,true)
 on conflict(product_code) do update set amount_minor=excluded.amount_minor,currency=excluded.currency,
 credit_units=excluded.credit_units,active=true,updated_at=now();
+insert into executive_visuals.billing_products(product_code,name,description,amount_minor,currency,credit_units,active)
+values('batch65-oversized-pack','Oversized fixture','Must be rejected by reservation',1000000000001,'UGX',5000,true)
+on conflict(product_code) do update set amount_minor=excluded.amount_minor,active=true,updated_at=now();
 set role service_role;
 do $batch65$
 declare owner_id constant uuid:='56565656-5656-4565-8565-565656565656'; payment_id uuid; reference text;
