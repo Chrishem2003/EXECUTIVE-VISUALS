@@ -49,7 +49,7 @@ Still required before paid production launch:
 
 - Real staging HTTP/API two-tenant authorization and project membership tests.
 - Actual Neon staging branch backup/restore exercise with approved owner credentials.
-- Object Storage recovery/consistency evidence, because Neon database PITR does not rewind Object Storage.
+- Real branch-aware Object Storage recovery acceptance: child-branch inheritance/isolation, Instant restore semantics (database rewinds but Object Storage stays unchanged), and Reset from parent semantics (both database and Object Storage reset). See Batch 217 runbook.
 - Measured recovery time and data-loss window, with an approved RPO/RTO.
 - Production backup/alert delivery verification.
 

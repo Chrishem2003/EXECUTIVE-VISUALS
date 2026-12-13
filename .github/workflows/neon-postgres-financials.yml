@@ -216,6 +216,8 @@ jobs:
         run: npm run verify:neon-postgres
       - name: Verify workflow asset tenant and recovery contract tests
         run: npm run verify:neon-tenant-recovery
+      - name: Verify Neon branchable Object Storage recovery runbook and safety gates
+        run: npm run verify:neon-storage-recovery
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Wait for disposable PostgreSQL
