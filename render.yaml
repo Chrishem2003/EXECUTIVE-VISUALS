@@ -1,3 +1,5 @@
+# CAUTION: Historical proposed blueprint; it does not mirror the currently connected Render services.
+# DO NOT SYNC until Batch 219 drift review is complete and the owner explicitly approves the exact plan.
 services:
   - type: web
     name: executive-visuals-staging
