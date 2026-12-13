@@ -181,3 +181,13 @@ test("knowledge search fails closed without a Supabase workspace context or tena
  await assert.rejects(()=>withContext({node:{id:"knowledge-1",kind:"knowledge.search",config:{query:"wetland"}},job:{owner_id:"invalid",project_id:projectId},run}),
   error=>error.code==="WORKFLOW_TENANT_SCOPE_REQUIRED"&&error.blocked===true);
 });
+
+
+test("queued dubbing without a stable provider task identity is rejected before deferral",async()=>{
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter:{provider:"elevenlabs",async generateSpeech(){},async generateSoundEffect(){},
+  async createDubbing(){return {provider:"elevenlabs",status:"queued",projectId:"provider-project",languageId:"provider-language"};}}});
+ let checkpoints=0;
+ await assert.rejects(()=>execute({node:{id:"dub-missing-handle",kind:"audio.dubbing.create",config:{sourceAssetId:assetId,targetLanguage:"fr-FR",estimate:{maximumUsd:2}}},job,run,persistCheckpoint:async()=>{checkpoints++;}}),
+  error=>error.code==="WORKFLOW_DUBBING_TASK_UNVERIFIED"&&error.blocked===true);
+ assert.equal(checkpoints,0);
+});
