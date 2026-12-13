@@ -29,7 +29,7 @@
 
 ## Public marketing
 
-A separate public marketing page is being built in PR #1623 at `/marketing.html`. It is not available on the production domain until the PR is reviewed, merged and separately deployed with the appropriate release approval.
+A separate public marketing page is being built in PR #1623 at `/marketing.html`. The accompanying [90-day go-to-market and profit plan](docs/GO-TO-MARKET-90-DAY-PLAN.md) defines agency pilots, pricing guardrails, unit economics and Uganda/international payment validation. It is not available on the production domain until the PR is reviewed, merged and separately deployed with the appropriate release approval.
 
 ---
 
