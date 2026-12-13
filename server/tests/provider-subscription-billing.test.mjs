@@ -38,6 +38,12 @@ test("provider billing readiness enables Paddle and Pesapal independently with s
   assert.equal(pesapalOnly.pesapal.enabled,true);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,SUPABASE_SERVICE_ROLE_KEY:""}).ready,false);
   assert.equal(getProviderSubscriptionBillingReadiness({...env,PADDLE_PESAPAL_BILLING_ENABLED:"false"}).ready,false);
+  const paddleCallbackBlocked=getProviderSubscriptionBillingReadiness({...env,PADDLE_RETURN_URL:"http://insecure.example/return"});
+  assert.equal(paddleCallbackBlocked.paddle.enabled,false);
+  assert.equal(paddleCallbackBlocked.pesapal.enabled,true);
+  const pesapalCallbackBlocked=getProviderSubscriptionBillingReadiness({...env,PESAPAL_CALLBACK_URL:"http://insecure.example/ipn"});
+  assert.equal(pesapalCallbackBlocked.pesapal.enabled,false);
+  assert.equal(pesapalCallbackBlocked.paddle.enabled,true);
   const paddleLiveBlocked=getProviderSubscriptionBillingReadiness({...env,PADDLE_API_BASE_URL:"https://api.paddle.com",PADDLE_ALLOW_LIVE:"false"});
   assert.equal(paddleLiveBlocked.paddle.enabled,false);
   assert.equal(paddleLiveBlocked.pesapal.enabled,true);
