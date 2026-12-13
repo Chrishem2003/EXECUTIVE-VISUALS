@@ -46,7 +46,8 @@ test("new sound-effect nodes default to SFX v3 while retaining legacy approval l
 
 test("dubbing configuration is scoped to private project media and validates locale and duration",()=>{
  assert.match(source,/function renderElevenLabsDubbingConfig/);
- assert.ok(source.includes('state.assets.filter(asset=>/^(audio|video)\\//i.test(asset.mediaType)'));
+ assert.ok(source.includes('const mediaAssets=Array.from(new Map([...state.assets,...state.workflowAssets])'));
+ assert.ok(source.includes('filter(asset=>/^(audio|video)\\//i.test(asset.mediaType))'));
  assert.match(source,/name="dubbingSourceAssetId"/);
  assert.match(source,/languagePattern=\/\^\[A-Za-z\]/);
  assert.match(source,/sourceDurationSeconds<0\.5\|\|sourceDurationSeconds>10800/);
