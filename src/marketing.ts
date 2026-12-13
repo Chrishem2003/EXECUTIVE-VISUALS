@@ -27,12 +27,6 @@ const roiMonthly = document.querySelector<HTMLOutputElement>("#roi-monthly");
 const roiAnnual = document.querySelector<HTMLOutputElement>("#roi-annual");
 const roiMessage = document.querySelector<HTMLElement>("#roi-message");
 
-const money = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 2
-});
-
 function updateRoiScenario(): void {
   if (!roiVolume || !roiCost || !roiCurrency || !roiReduction || !roiMonthly || !roiAnnual || !roiMessage) return;
 
