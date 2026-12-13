@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { startNeonStagingInProcessWorker } from "../neon-staging-in-process-worker.mjs";
 
 const base={
-  NODE_ENV:"staging",
+  NODE_ENV:"production",
+  RENDER_GIT_BRANCH:"feat/agency-business-intelligence-release-batch-2026-12-05",
   NEON_STAGING_RUNTIME_ENABLED:"true",
   NEON_STAGING_BRANCH_NAME:"executive-visuals-staging",
   NEON_STAGING_WORKER_IN_PROCESS_ENABLED:"true",
@@ -55,7 +56,7 @@ test("worker cannot start from production or main",async()=>{
   await assert.rejects(()=>startNeonStagingInProcessWorker({
     env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",RENDER_GIT_BRANCH:"main"},
     startWorker:async()=>({workerId:"x",close:async()=>{}})
-  }),/restricted to the isolated staging service/);
+  }),/restricted to the canonical staging Render branch/);
   await assert.rejects(()=>startNeonStagingInProcessWorker({
     env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",RENDER_GIT_BRANCH:"main"},
     startWorker:async()=>({workerId:"x",close:async()=>{}})
