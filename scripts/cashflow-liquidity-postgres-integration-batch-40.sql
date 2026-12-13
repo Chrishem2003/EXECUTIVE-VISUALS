@@ -17,6 +17,7 @@ declare
  v_downside jsonb;
  v_upside jsonb;
  v_horizon jsonb;
+ v_expected_monthly bigint;
  v_replay jsonb;
  v_stale jsonb;
 begin
@@ -88,8 +89,12 @@ begin
   where (monthly_row.value->>'periodStart')::date<=current_date+30 and (monthly_row.value->>'periodEnd')::date>=current_date+30;
  -- Calendar-month buckets include only transactions due on or before that bucket's actual end date.
  -- A +60-day vendor payment may fall in the next calendar month depending on today's date.
- if (v_horizon->>'projectedClosingMinor')::bigint <>
-    case when current_date+60 <= (v_horizon->>'periodEnd')::date then -450000 else 750000 end then
+ if current_date+60 <= (v_horizon->>'periodEnd')::date then
+  v_expected_monthly:=-450000;
+ else
+  v_expected_monthly:=750000;
+ end if;
+ if (v_horizon->>'projectedClosingMinor')::bigint<>v_expected_monthly then
   raise exception 'First calendar-month period did not reconcile transactions due through its actual end date: %',v_horizon;
  end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
