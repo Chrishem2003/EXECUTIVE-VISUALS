@@ -85,7 +85,7 @@ function makeAdapter(events=[],overrides={}){
   resolveActualCost:async()=>({amount:0.05,currency:"USD",evidenceId:"ledger-1",evidenceReference:"ledger:elevenlabs:1"}),
   settleOperation:async()=>({settled:true}),
   resolveSourceAsset:async()=>({buffer:mp3,filename:"source.mp3",mimeType:"audio/mpeg",durationSeconds:4}),
-  recordDubbingTask:async()=>({recorded:true}),getExistingDubbingTask:async()=>null,...adapterOverrides});
+  recordDubbingTask:async()=>({recorded:true,taskId:"77777777-7777-4777-8777-777777777777"}),getExistingDubbingTask:async()=>null,...adapterOverrides});
 }
 
 test("workflow sound-effect adapter defaults to ElevenLabs SFX v3 and forwards output format",async()=>{
@@ -168,7 +168,7 @@ test("ambiguous prior speech submission is blocked rather than billed twice",asy
 test("dubbing requires private source resolution and durable task journal",async()=>{
  const events=[],adapter=makeAdapter(events);
  const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
- assert.equal(result.status,"queued");assert.equal(result.provider,"elevenlabs");
+ assert.equal(result.status,"queued");assert.equal(result.provider,"elevenlabs");assert.equal(result.providerTaskId,"proj_1234567890:es");assert.equal(result.taskId,"77777777-7777-4777-8777-777777777777");
 });
 
 
@@ -194,7 +194,7 @@ test("dubbing retries replay the existing immutable workflow task without anothe
   getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"es",providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",state:"submitted"})
  });
  const result=await adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId,targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id});
- assert.equal(result.replayed,true);assert.equal(result.projectId,"proj_1234567890");assert.equal(result.languageId,"lang_1234567890");
+ assert.equal(result.replayed,true);assert.equal(result.projectId,"proj_1234567890");assert.equal(result.languageId,"lang_1234567890");assert.equal(result.providerTaskId,"proj_1234567890:lang_1234567890");
  assert.equal(providerCalls,0);assert.equal(beginCalls,0);
 });
 
