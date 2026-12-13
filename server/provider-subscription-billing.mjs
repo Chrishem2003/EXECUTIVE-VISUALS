@@ -582,11 +582,12 @@ export function createProviderSubscriptionBilling({
         status:200,result
       });
     }catch(error){
-      return jsonResponse(500,{
+      const status=Number(error?.status)||500;
+      return jsonResponse(status,{
         orderNotificationType:text(query.OrderNotificationType),
         orderTrackingId:text(query.OrderTrackingId),
         orderMerchantReference:text(query.OrderMerchantReference),
-        status:500,error:{code:error?.code||"PESAPAL_IPN_FAILED"}
+        status,error:{code:error?.code||"PESAPAL_IPN_FAILED"}
       });
     }
   }
