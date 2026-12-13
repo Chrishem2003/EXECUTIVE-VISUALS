@@ -17,6 +17,7 @@ import { calculateCreditPackOverageEconomics } from "./credit-pack-overage-econo
 import { selectApprovedSettlementFxEvidence } from "./approved-fx-rate-conversion.mjs";
 import { deriveInvoiceBackedCreditCostEvidence } from "./subscription-credit-cost-evidence.mjs";
 import { deriveInvoiceBackedModelCostEvidence } from "./model-invoice-cost-evidence.mjs";
+import { loadModelActualCostReport, validateModelActualCostPeriod } from "./model-actual-cost-report.mjs";
 import { analyzeWorkloadCostVariance } from "./workload-cost-variance.mjs";
 import { detectDuplicateInvoices, reconcileInvoiceTotals, reconcileProviderInvoiceLines, reconcilePaymentSettlement } from "./financial-reconciliation.mjs";
 import { assessFinancialCloseReadiness } from "./financial-close-readiness.mjs";
@@ -1378,10 +1379,35 @@ export function createFinancialIntelligenceApi({
         const result=await rpc("list_financial_margin_alerts",{p_actor_id:ownerId,p_limit:limit});
         return response(200,{marginAlerts:result||{alerts:[],count:0}});
       }
+      if(path==="/api/admin/finance/job-profitability"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const limit=query.limit==null?50:Number(query.limit);
+        const subjectOwnerId=query.ownerId==null||query.ownerId===""?null:String(query.ownerId);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>100)
+          return error(400,"FINANCIAL_JOB_PROFITABILITY_LIMIT_INVALID","Job profitability limit must be an integer between 1 and 100.");
+        if(subjectOwnerId!==null&&!UUID.test(subjectOwnerId))
+          return error(400,"FINANCIAL_JOB_PROFITABILITY_OWNER_INVALID","ownerId must be a verified account UUID.");
+        const result=await rpc("financial_job_profitability_report",{
+          p_actor_id:ownerId,p_owner_id:subjectOwnerId,p_limit:limit
+        });
+        return response(200,{jobProfitability:result||{jobs:[],count:0,limitations:[]}});
+      }
       if(path==="/api/admin/finance/profitability"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
         return response(200,{profitability:result||{byCurrency:[],customers:[],sharedCosts:[],limitations:[]}});
+      }
+      if(path==="/api/admin/finance/model-actual-costs"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        try{
+          const periodMonth=validateModelActualCostPeriod(query.periodMonth||new Date().toISOString().slice(0,7)+"-01");
+          const report=await loadModelActualCostReport({dbRequest,periodMonth});
+          return response(200,{modelActualCostEvidence:report,source:"immutable posted-invoice usage attribution",readOnly:true});
+        }catch(err){
+          const code=String(err?.code||"MODEL_ACTUAL_COST_REPORT_FAILED");
+          const status=code==="MODEL_ACTUAL_COST_PERIOD_INVALID"?400:422;
+          return error(status,code,String(err?.message||"Model actual-cost evidence could not be loaded safely.").slice(0,300));
+        }
       }
       if(path==="/api/admin/finance/scenario-baseline"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
