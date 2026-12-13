@@ -23,6 +23,7 @@
     <nav id="site-nav" class="site-nav" aria-label="Main navigation">
       <a href="#workflow">Workflow</a>
       <a href="#capabilities">Capabilities</a>
+      <a href="#roi">Agency ROI</a>
       <a href="#plans">Plans</a>
       <a class="nav-cta" href="/">Open the studio <span aria-hidden="true">↗</span></a>
     </nav>
@@ -73,6 +74,42 @@
           <article><span>02</span><div><h3>Multi-model production</h3><p>Provider selection and generation workflows, subject to configured credentials, permissions and availability.</p></div></article>
           <article><span>03</span><div><h3>Timeline and finishing</h3><p>Bring scenes and media together with editing, audio, captions and export preparation.</p></div></article>
           <article><span>04</span><div><h3>Review and governance</h3><p>Project access, approvals, asset history and cost-aware production controls.</p></div></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="roi" class="section roi-section wrap">
+      <div class="section-heading">
+        <p class="eyebrow">PLAN THE BUSINESS CASE</p>
+        <h2>Estimate the value of a smoother production workflow.</h2>
+        <p>Use your own production numbers to model a possible cost reduction. Change the assumptions to see how the scenario moves.</p>
+      </div>
+      <div class="roi-panel">
+        <div class="roi-inputs">
+          <label for="roi-volume">Deliverables produced each month
+            <input id="roi-volume" type="number" min="1" max="10000" step="1" inputmode="numeric" placeholder="e.g. 12">
+          </label>
+          <label for="roi-currency">Currency
+            <select id="roi-currency">
+              <option value="USD">USD — US Dollar</option>
+              <option value="UGX">UGX — Ugandan Shilling</option>
+            </select>
+          </label>
+          <label for="roi-cost">Current cost per deliverable
+            <input id="roi-cost" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" placeholder="e.g. 150">
+          </label>
+          <label for="roi-reduction">Estimated cost reduction (%)
+            <input id="roi-reduction" type="number" min="0" max="90" step="1" inputmode="numeric" placeholder="e.g. 20">
+          </label>
+          <p class="roi-privacy">Your assumptions stay in this browser. They are not submitted to Executive Visuals.</p>
+        </div>
+        <div class="roi-results" aria-live="polite" aria-atomic="true">
+          <span class="roi-result-label">ILLUSTRATIVE MONTHLY SAVINGS</span>
+          <output id="roi-monthly" class="roi-result-value">Enter your numbers</output>
+          <div class="roi-result-divider"></div>
+          <span class="roi-result-label">ILLUSTRATIVE ANNUALIZED VALUE</span>
+          <output id="roi-annual" class="roi-result-secondary">—</output>
+          <p id="roi-message" class="roi-disclaimer">Scenario only. Actual results depend on your workflow, provider costs, revisions and delivery requirements. This is not a savings guarantee.</p>
         </div>
       </div>
     </section>

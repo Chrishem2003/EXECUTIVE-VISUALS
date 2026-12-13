@@ -40,3 +40,20 @@ test("marketing navigation is keyboard and mobile accessible", () => {
 test("Vite builds the public marketing page as a separate HTML entry", () => {
   assert.match(viteConfig, /marketing:\s*resolve\(root, "marketing\.html"\)/);
 });
+
+test("agency ROI calculator is interactive, bounded and clearly labeled as an estimate", () => {
+  for (const id of ["roi-volume", "roi-cost", "roi-currency", "roi-reduction", "roi-monthly", "roi-annual"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+  assert.match(html, /Your assumptions stay in this browser/);
+  assert.match(html, /not a savings guarantee/i);
+  assert.match(html, /UGX — Ugandan Shilling/);
+  assert.match(script, /currency === "USD" \|\| currency === "UGX"/);
+  assert.match(script, /currency === "UGX" \? 0 : 2/);
+  assert.match(script, /currency === "UGX" \? 1000000000 : 100000/);
+  assert.match(script, /Number\.isInteger\(volume\)/);
+  assert.match(script, /reduction >= 0 && reduction <= 90/);
+  assert.match(script, /monthlySavings \* 12/);
+  assert.match(script, /addEventListener\("input", updateRoiScenario\)/);
+  assert.match(css, /\.roi-panel/);
+});
