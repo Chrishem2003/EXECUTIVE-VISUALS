@@ -118,6 +118,68 @@ export function createProviderSubscriptionBilling({
     ).map(item=>({...item,amount_minor:Number(item.amount_minor),credit_units:Number(item.credit_units)}));
   }
 
+  const creditPackFields="product_code,name,description,product_type,amount_minor,currency,credit_units,active,created_at,updated_at";
+
+  async function listAdminCreditPacks(){
+    const result=await dbRequest("billing_products?select="+creditPackFields+"&order=created_at.desc&limit=100");
+    return (Array.isArray(result.data)?result.data:[]);
+  }
+
+  function validateCreditPackDraft(input,{requireAll=false}={}){
+    const productCode=text(input.productCode??input.product_code).toLowerCase();
+    const name=text(input.name);
+    const description=String(input.description??"").trim();
+    const amountMinor=Number(input.amountMinor??input.amount_minor);
+    const creditUnits=Number(input.creditUnits??input.credit_units);
+    if((requireAll||input.productCode!==undefined||input.product_code!==undefined)&&
+       !/^[a-z0-9][a-z0-9_-]{2,59}$/.test(productCode))
+      throw Object.assign(new Error("Use a valid lowercase product code."),{code:"CREDIT_PACK_PRODUCT_CODE_INVALID",status:400});
+    if((requireAll||input.name!==undefined)&& (name.length<3||name.length>120))
+      throw Object.assign(new Error("Product name must contain 3 to 120 characters."),{code:"CREDIT_PACK_NAME_INVALID",status:400});
+    if(input.description!==undefined&&description.length>500)
+      throw Object.assign(new Error("Product description must be 500 characters or fewer."),{code:"CREDIT_PACK_DESCRIPTION_INVALID",status:400});
+    if((requireAll||input.amountMinor!==undefined||input.amount_minor!==undefined)&&
+       (!Number.isSafeInteger(amountMinor)||amountMinor<=0||amountMinor>1_000_000_000_000))
+      throw Object.assign(new Error("UGX price must be a positive integer amount in minor units within the supported ceiling."),{code:"CREDIT_PACK_AMOUNT_INVALID",status:400});
+    if((requireAll||input.creditUnits!==undefined||input.credit_units!==undefined)&&
+       (!Number.isSafeInteger(creditUnits)||creditUnits<=0||creditUnits>1_000_000_000))
+      throw Object.assign(new Error("Credit units must be a positive integer within the supported ceiling."),{code:"CREDIT_PACK_CREDITS_INVALID",status:400});
+    return {productCode,name,description,amountMinor,creditUnits};
+  }
+
+  async function createAdminCreditPack(input){
+    const draft=validateCreditPackDraft(input,{requireAll:true});
+    const result=await dbRequest("billing_products?select="+creditPackFields,{
+      method:"POST",body:{product_code:draft.productCode,name:draft.name,description:draft.description,
+        product_type:"credit_pack",amount_minor:draft.amountMinor,currency:"UGX",
+        credit_units:draft.creditUnits,active:false}
+    });
+    const row=Array.isArray(result.data)?result.data[0]||null:null;
+    if(!row)throw Object.assign(new Error("Credit pack was not created."),{code:"CREDIT_PACK_CREATE_EMPTY",status:502});
+    return row;
+  }
+
+  async function updateAdminCreditPack(productCode,input){
+    if(!/^[a-z0-9][a-z0-9_-]{2,59}$/.test(productCode))
+      throw Object.assign(new Error("Credit-pack product code is invalid."),{code:"CREDIT_PACK_PRODUCT_CODE_INVALID",status:400});
+    if(typeof input.active!=="boolean")
+      throw Object.assign(new Error("Set active to true or false to explicitly publish or disable this pack."),{code:"CREDIT_PACK_ACTIVE_STATE_REQUIRED",status:400});
+    if(input.active===true&&input.confirmPublish!==true)
+      throw Object.assign(new Error("Explicit publication confirmation is required before making a credit pack visible to customers."),{code:"CREDIT_PACK_PUBLISH_CONFIRMATION_REQUIRED",status:400});
+    const draft=validateCreditPackDraft(input);
+    const update={active:input.active,updated_at:new Date(now()).toISOString()};
+    if(input.name!==undefined)update.name=draft.name;
+    if(input.description!==undefined)update.description=draft.description;
+    if(input.amountMinor!==undefined||input.amount_minor!==undefined)update.amount_minor=draft.amountMinor;
+    if(input.creditUnits!==undefined||input.credit_units!==undefined)update.credit_units=draft.creditUnits;
+    const result=await dbRequest("billing_products?select="+creditPackFields+"&product_code=eq."+encodeURIComponent(productCode),{
+      method:"PATCH",body:update
+    });
+    const row=Array.isArray(result.data)?result.data[0]||null:null;
+    if(!row)throw Object.assign(new Error("Credit pack was not found."),{code:"CREDIT_PACK_NOT_FOUND",status:404});
+    return row;
+  }
+
   async function reserveCreditPackCheckout({ownerId,productCode,email,idempotencyKey}){
     const result=await rpc("reserve_credit_pack_purchase",{
       p_owner_id:ownerId,p_product_code:productCode,p_provider:"pesapal",
@@ -427,7 +489,25 @@ export function createProviderSubscriptionBilling({
 
   const service=createUnifiedSubscriptionBilling({providers,repository});
 
-  async function handle({method,path,ownerId,body={},idempotencyKey=""}={}){
+  async function handle({method,path,ownerId,body={},idempotencyKey="",isAdmin=false}={}){
+    if(path==="/api/admin/billing/credit-packs"||path.startsWith("/api/admin/billing/credit-packs/")){
+      if(!ownerId)return jsonResponse(401,{error:{code:"AUTHENTICATION_REQUIRED",message:"Sign in to manage credit packs."}});
+      if(!isAdmin)return jsonResponse(403,{error:{code:"ADMIN_REQUIRED",message:"An allowlisted platform administrator is required to manage credit packs."}});
+      try{
+        if(path==="/api/admin/billing/credit-packs"&&method==="GET")
+          return jsonResponse(200,{products:await listAdminCreditPacks()});
+        if(path==="/api/admin/billing/credit-packs"&&method==="POST")
+          return jsonResponse(201,{product:await createAdminCreditPack(body)});
+        const match=path.match(/^\\/api\\/admin\\/billing\\/credit-packs\\/([^/]+)$/);
+        if(match&&method==="PATCH"){
+          const productCode=decodeURIComponent(match[1]);
+          return jsonResponse(200,{product:await updateAdminCreditPack(productCode,body)});
+        }
+        return jsonResponse(405,{error:{code:"CREDIT_PACK_ADMIN_METHOD_NOT_ALLOWED",message:"Use GET or POST on the catalogue, or PATCH a product code."}});
+      }catch(error){
+        return jsonResponse(Number(error?.status)||502,{error:{code:error?.code||"CREDIT_PACK_ADMIN_OPERATION_FAILED",message:error?.message||"Credit-pack catalogue operation failed."}});
+      }
+    }
     if(path==="/api/billing/products"&&method==="GET"){
       if(!ownerId)return jsonResponse(401,{error:{code:"AUTHENTICATION_REQUIRED",message:"Sign in to view available credit packs."}});
       try{return jsonResponse(200,{products:await listActiveCreditPacks()});}
