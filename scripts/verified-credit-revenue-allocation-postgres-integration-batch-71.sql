@@ -104,6 +104,11 @@ begin
   update executive_visuals.billing_credit_revenue_allocation_runs
      set created_at='2026-11-22T09:00:00Z' where reservation_id=v_paid_reservation;
   -- Move the second settled job into December to verify cumulative source rounding across reporting periods.
+  -- Pin the first paid reservation to the November reporting period instead of the CI wall clock.
+  update executive_visuals.billing_credit_reservations
+     set settled_at='2026-11-22T09:00:00Z' where id=v_paid_reservation;
+  update executive_visuals.billing_credit_revenue_allocation_runs
+     set created_at='2026-11-22T09:00:00Z' where reservation_id=v_paid_reservation;
   update executive_visuals.billing_credit_reservations
      set settled_at='2026-12-01T00:00:00Z' where id=v_pending_reservation;
   update executive_visuals.billing_credit_revenue_allocation_runs
