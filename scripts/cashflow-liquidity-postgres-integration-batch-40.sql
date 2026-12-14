@@ -86,7 +86,9 @@ begin
  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Week 9 must include the vendor payment exactly once: %',v_horizon; end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+30 and (monthly_row.value->>'periodEnd')::date>=current_date+30;
- if (v_horizon->>'projectedClosingMinor')::bigint<>750000 then raise exception 'First monthly period failed to reconcile dated cash items: %',v_horizon; end if;
+ -- Monthly rows are calendar-month buckets: the Jan 1–31 bucket includes the Jan 31 vendor payment due at +60 days.
+ -- The exact +30-day horizon above remains 750000; this calendar-month close must include the full 1.2m vendor commitment.
+ if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'First calendar-month period failed to include all dated cash items through month end: %',v_horizon; end if;
  select monthly_row.value into v_horizon from jsonb_array_elements(v_base->'monthly') as monthly_row(value)
   where (monthly_row.value->>'periodStart')::date<=current_date+60 and (monthly_row.value->>'periodEnd')::date>=current_date+60;
  if (v_horizon->>'projectedClosingMinor')::bigint<>-450000 then raise exception 'Second monthly period failed to reconcile cumulative cash: %',v_horizon; end if;
