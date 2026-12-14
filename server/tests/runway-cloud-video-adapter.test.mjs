@@ -258,6 +258,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   const adapter = createRunwayCloudVideoAdapter({
     ...base,
     model: "aleph2",
+    assertActualCostReady: async () => true,
     prepareInput: async (input, context) => {
       assert.equal(input.sourceVideoAssetId, "source-asset");
       assert.equal(context.job.owner_id, "owner-1");
@@ -287,11 +288,15 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
     prompt: "Preserve the actor and camera motion; replace the background.",
     sourceVideoAssetId: "source-asset", keyframeAssetIds: ["guide-asset"]
   };
-  const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
+  const job = { id: "497f6eca-6276-4993-bfeb-53cbbbba6f08", owner_id: "owner-1" };
+  const prepared = await adapter.prepareInput(input, { job });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
   assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
-  const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  const submitted = await adapter.submit(prepared, { job });
+  assert.equal(submitted.taskId, id);
+  assert.equal(submitted.status, "queued");
+  assert.equal(submitted.metadata.usageTag, "evjob:" + job.id);
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
@@ -300,6 +305,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
     keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
     outputFormat: "mp4"
   });
+  assert.equal(post.options.headers["X-Runway-Tags"], "evjob:" + job.id);
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);
 });
 
