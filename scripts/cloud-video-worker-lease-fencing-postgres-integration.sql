@@ -15,8 +15,8 @@ end
 $generation_entitlement_fencing$;
 
 update executive_visuals.customer_subscriptions
-set entitlements_snapshot='{"ai_generation":false}'::jsonb
-where owner_id='123e4567-e89b-42d3-a456-426614174000';
+set status='cancelled',entitlements_snapshot='{"ai_generation":false}'::jsonb
+where owner_id='f923e456-789b-4abc-8def-123456789012';
 
 do $generation_entitlement_denied$
 begin

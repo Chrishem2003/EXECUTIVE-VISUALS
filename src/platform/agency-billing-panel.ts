@@ -12,8 +12,8 @@ export function createAgencyBillingPanel(apiRequest:ApiRequest,getProjectId:()=>
   if(!state.projectId)return;
   const base="/api/cloud/projects/"+encodeURIComponent(state.projectId);
   const [directory,usage]=await Promise.all([
-   apiRequest<{members:Member[];seatSummary?:Seats|null;seatSummaryError?:{message?:string}|null}>(base+"/members").catch(error=>({members:[],error} as any)),
-   apiRequest<{result:Usage[]}>(base+"/credit-pool/members").catch(error=>({result:[],error} as any))
+   apiRequest(base+"/members").catch(error=>({members:[],error} as any)),
+   apiRequest(base+"/credit-pool/members").catch(error=>({result:[],error} as any))
   ]);
   state.members=Array.isArray(directory.members)?directory.members:[];
   state.usage=Array.isArray(usage.result)?usage.result:[];
@@ -54,7 +54,7 @@ export function createAgencyBillingPanel(apiRequest:ApiRequest,getProjectId:()=>
     await apiRequest(base+"/credit-pool",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({monthlySpendLimitCredits:Number(data.get("monthlySpendLimitCredits"))})});
     state.message="Shared project wallet configured.";
    }else if(id==="agency-credit-pool-fund"){
-    const result=await apiRequest<{result:any}>(base+"/credit-pool/fund",{method:"POST",headers:{"content-type":"application/json","idempotency-key":"agency-pool-fund-"+crypto.randomUUID()},body:JSON.stringify({credits:Number(data.get("credits"))})});
+    const result=await apiRequest(base+"/credit-pool/fund",{method:"POST",headers:{"content-type":"application/json","idempotency-key":"agency-pool-fund-"+crypto.randomUUID()},body:JSON.stringify({credits:Number(data.get("credits"))})});
     const row=Array.isArray(result.result)?result.result[0]:result.result;
     state.poolBalance=Number(row?.pool_balance??0);state.personalBalance=Number(row?.personal_balance??0);state.message="Project wallet funded.";
     form.reset();
