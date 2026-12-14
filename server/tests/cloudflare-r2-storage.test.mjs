@@ -98,6 +98,27 @@ test("checks that the private bucket exists and treats missing objects as idempo
   assert.equal(calls[1].options.method, "DELETE");
 });
 
+
+test("verifies R2 private object bytes through a signed read-back and exact checksum",async()=>{
+ const bytes=Buffer.from("r2-private-object"),calls=[];
+ const storage=createCloudflareR2Storage({...config,fetchImpl:async(url,options)=>{
+  calls.push({url:String(url),options});
+  return new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
+ }});
+ const sha256=createHash("sha256").update(bytes).digest("hex");
+ const result=await storage.verifyObject(path,{expectedSize:bytes.length,expectedSha256:sha256,contentType:"video/mp4"});
+ assert.deepEqual(result,{bucket:"executive-visuals-media",path,size:bytes.length,sha256,contentType:"video/mp4"});
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].options.method,"GET");
+ assert.equal(new URL(calls[0].url).searchParams.get("X-Amz-Algorithm"),"AWS4-HMAC-SHA256");
+});
+
+test("rejects R2 private object read-back digest and content-type mismatches",async()=>{
+ const bytes=Buffer.from("r2-private-object");
+ const storage=createCloudflareR2Storage({...config,fetchImpl:async()=>new Response(bytes,{status:200,headers:{"content-type":"application/octet-stream","content-length":String(bytes.length)}})});
+ await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length,expectedSha256:"b".repeat(64),contentType:"video/mp4"}),error=>error.code==="R2_STORAGE_OBJECT_CONTENT_TYPE_MISMATCH");
+});
+
 test("rejects traversal, malformed UUID paths, unsupported media and oversized bytes before upload", async () => {
   let called = false;
   const storage = createCloudflareR2Storage({

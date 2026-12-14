@@ -351,6 +351,18 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261114130000_atomic_cloud_job_cancellation_settlement.sql
       - name: Verify owner cancellation wins over late worker completion
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-job-cancellation-settlement-postgres-integration.sql
+      - name: Apply shared project credit pool migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122100000_project_shared_credit_pools.sql
+      - name: Verify shared project wallet reservations, settlement and cancellation release
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-shared-credit-pool-postgres-integration.sql
+      - name: Apply project member spend controls migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122110000_project_member_spend_controls.sql
+      - name: Verify member attribution, monthly limits, pause and role enforcement
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration.sql
+      - name: Apply account-wide agency team seat entitlement enforcement
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122123000_project_team_seat_entitlements.sql
+      - name: Verify agency seat limits across multiple workspaces
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-team-seat-entitlements-postgres-integration.sql
       - name: Apply approved-shot task ledger worker fencing
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261111260000_video_generation_shot_worker_lease_fencing.sql
       - name: Verify stale video workers cannot submit, record, defer or finalize

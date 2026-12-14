@@ -142,7 +142,39 @@ test("returns validated global and owner storage usage from the private quota RP
 test("preserves database storage quota errors and compensates the uploaded object",async()=>{
  const f=fixture({quotaError:"CLOUD_ASSET_STORAGE_QUOTA_EXCEEDED"});
  await assert.rejects(()=>f.repo.create({ownerId,projectId,originalName:"over-quota.mp4",mediaType:"video/mp4",bytes}),error=>error.code==="CLOUD_ASSET_STORAGE_QUOTA_EXCEEDED");
- assert.deepEqual(f.storageCalls.map(call=>call.op),["upload","remove"]);
+ assert.deepEqual(f.storageCalls.map(call=>call.op),["upload","verifyObject","remove"]);
+});
+
+
+test("does not register a buffered asset when private storage read-back fails",async()=>{
+ const f=fixture({verifiedObjectError:Object.assign(new Error("private object digest mismatch"),{code:"CLOUD_STORAGE_OBJECT_SHA256_MISMATCH"})});
+ await assert.rejects(()=>f.repo.create({ownerId,projectId,originalName:"unverified.mp4",mediaType:"video/mp4",bytes}),error=>error.code==="CLOUD_STORAGE_OBJECT_SHA256_MISMATCH");
+ assert.deepEqual(f.storageCalls.map(call=>call.op),["upload","verifyObject","remove"]);
+ assert.equal(f.calls.some(call=>call.url.includes("/assets?")&&call.options.method==="POST"),false);
+});
+
+test("does not register a streamed asset when private storage read-back fails",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"ev-asset-file-readback-fails-")),file=join(root,"master.mp4");
+ await writeFile(file,bytes);
+ const f=fixture({verifiedObjectError:Object.assign(new Error("private object digest mismatch"),{code:"CLOUD_STORAGE_OBJECT_SHA256_MISMATCH"})});
+ await assert.rejects(()=>f.repo.createFromFile({ownerId,projectId,originalName:"master.mp4",mediaType:"video/mp4",filePath:file}),error=>error.code==="CLOUD_STORAGE_OBJECT_SHA256_MISMATCH");
+ assert.deepEqual(f.storageCalls.map(call=>call.op),["uploadFile","verifyObject","remove"]);
+ assert.equal(f.calls.some(call=>call.url.includes("/assets?")&&call.options.method==="POST"),false);
+ await rm(root,{recursive:true,force:true});
+});
+
+test("does not finalize an idempotent publication until the exact private object is read back",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"ev-asset-idempotent-readback-fails-")),file=join(root,"render.mp4");
+ await writeFile(file,bytes);
+ const f=fixture({verifiedObjectError:Object.assign(new Error("private object digest mismatch"),{code:"CLOUD_STORAGE_OBJECT_SHA256_MISMATCH"})});
+ await assert.rejects(()=>f.repo.createFromFileIdempotent({
+  ownerId,projectId,originalName:"render.mp4",mediaType:"video/mp4",filePath:file,
+  publicationKey:"job-readback-fails:output:v1",leaseContext,assertLease:async()=>true
+ }),error=>error.code==="CLOUD_STORAGE_OBJECT_SHA256_MISMATCH"&&error.reconciliationPending===true);
+ assert.ok(f.storageCalls.some(call=>call.op==="verifyObject"));
+ assert.equal(f.calls.some(call=>call.url.includes("/rpc/finalize_asset_publication_v1")),false);
+ assert.ok(f.calls.some(call=>call.url.includes("/asset_storage_cleanup")&&call.options.method==="POST"));
+ await rm(root,{recursive:true,force:true});
 });
 
 test("creates a cloud asset only after project authorization and verifies metadata ownership",async()=>{
@@ -173,7 +205,7 @@ test("denies upload before touching storage when project role authorization fail
 test("compensates an uploaded object when metadata persistence fails",async()=>{
  const f=fixture({insertResponse:[]});
  await assert.rejects(()=>f.repo.create({ownerId,projectId,originalName:"x.mp4",mediaType:"video/mp4",bytes}),/expected record/);
- assert.deepEqual(f.storageCalls.map(x=>x.op),["upload","remove"]);
+ assert.deepEqual(f.storageCalls.map(x=>x.op),["upload","verifyObject","remove"]);
 });
 
 test("reports cleanup pending when metadata insert fails and object removal also fails",async()=>{

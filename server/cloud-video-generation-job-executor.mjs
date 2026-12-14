@@ -1,3 +1,5 @@
+import { assertSubscriptionEntitlement } from "./subscription-entitlements.mjs";
+
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const RETRYABLE_SUBMISSION_CODES = new Set(["RUNWAY_RATE_LIMITED", "RUNWAY_SERVER_ERROR"]);
 function jobInput(job) {
@@ -21,6 +23,9 @@ export async function executeCloudVideoGenerationJob({
   ingestOutputs,
   resolveActualCost,
   customerCredits,
+  quoteCustomerCredits,
+  authorizeSubscription,
+  requireSubscription = false,
   signal,
   assertLease = async () => true
 } = {}) {
@@ -31,6 +36,9 @@ export async function executeCloudVideoGenerationJob({
   if (!ledger || typeof ledger.prepare !== "function" || typeof ledger.begin !== "function" ||
       typeof ledger.record !== "function" || typeof ledger.markUnknown !== "function") {
     throw new Error("Cloud video executor requires the Postgres submission ledger.");
+  }
+  if (requireSubscription && typeof authorizeSubscription !== "function") {
+    throw fail("Subscription enforcement requires a trusted server-side entitlement reader.", "SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE");
   }
   if (adapter !== undefined && typeof resolveAdapter === "function") {
     throw fail("Provide either a fixed adapter or an adapter resolver, not both.", "VIDEO_ADAPTER_CONFIGURATION_INVALID");
@@ -104,6 +112,22 @@ export async function executeCloudVideoGenerationJob({
           typeof preflightQuote.model !== "string" || !preflightQuote.model.trim()) {
         throw fail("Provider preflight quote is invalid or exceeds the approved reservation; no paid task was submitted.", "VIDEO_PREFLIGHT_REJECTED");
       }
+    }
+    if (requireSubscription) {
+      await ensureLease();
+      try {
+        const entitlements = await authorizeSubscription({ ownerId: job.owner_id, projectId: job.project_id });
+        assertSubscriptionEntitlement(entitlements, { path: "features.videoGeneration" });
+      } catch (error) {
+        if (error?.code === "SUBSCRIPTION_ENTITLEMENT_REQUIRED") throw error;
+        if (error?.code === "SUBSCRIPTION_RECORD_AMBIGUOUS") {
+          throw fail("Multiple active subscriptions require reconciliation; no provider request was submitted.", "SUBSCRIPTION_RECORD_AMBIGUOUS");
+        }
+        const retry = fail("Subscription access could not be verified; provider submission was deferred.", "VIDEO_SUBSCRIPTION_CHECK_RETRYABLE");
+        retry.retryAfterSeconds = 60;
+        throw retry;
+      }
+      await ensureLease();
     }
     await ensureLease();
     const began = await ledger.begin(job.id, workerId, job.lease_token);
@@ -219,19 +243,35 @@ export async function executeCloudVideoGenerationJob({
     throw fail("Actual provider cost does not match the approved reservation or lacks evidence.", "VIDEO_BUDGET_COST_UNRESOLVED");
   }
   let customerCreditSettlement = null;
+  let actualCustomerCredits = null;
   if (input.workflowQuoteId) {
     if (!customerCredits || typeof customerCredits.settleJob !== "function") {
       throw fail("Workflow generation completed without a customer-credit settlement service.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNAVAILABLE");
     }
-    if (!Number.isSafeInteger(cost.actualCredits) || cost.actualCredits < 0 || cost.actualCredits > 1000000000) {
-      throw fail("Provider cost evidence did not include an authoritative integer customer-credit amount.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+    if (typeof quoteCustomerCredits !== "function") {
+      throw fail("Verified provider cost cannot be settled without the shared customer-credit pricing policy.", "VIDEO_CUSTOMER_CREDIT_POLICY_UNCONFIGURED");
+    }
+    const amountMicrosFloat = cost.amount * 1000000;
+    // Round provider costs upward to the next USD micro-unit (with a tiny
+    // floating-point tolerance) so precision loss cannot understate cost.
+    const amountMicros = Math.ceil(amountMicrosFloat - 0.000001);
+    if (!Number.isSafeInteger(amountMicros) || amountMicros < 1) {
+      throw fail("Verified provider cost cannot be normalized to integer USD micro-units.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+    }
+    try {
+      actualCustomerCredits = quoteCustomerCredits({ currency: cost.currency, amountMicros });
+    } catch {
+      throw fail("Verified provider cost could not be converted using the shared customer-credit pricing policy.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
+    }
+    if (!Number.isSafeInteger(actualCustomerCredits) || actualCustomerCredits < 1 || actualCustomerCredits > 100000000) {
+      throw fail("Calculated customer-credit settlement amount is outside approved bounds.", "VIDEO_CUSTOMER_CREDIT_SETTLEMENT_UNRESOLVED");
     }
     try {
       customerCreditSettlement = await customerCredits.settleJob({
         jobId: job.id,
         ownerId: job.owner_id,
         provider: input.provider,
-        actualCredits: cost.actualCredits,
+        actualCredits: actualCustomerCredits,
         evidence: {
           provider: input.provider,
           evidenceType: "provider_task_receipt",
@@ -268,7 +308,8 @@ export async function executeCloudVideoGenerationJob({
     assetIds: Object.freeze([...ingested.assetIds]),
     usage: ingested.usage || null,
     actualAmount: cost.amount,
-    actualCredits: Number.isSafeInteger(cost.actualCredits) ? cost.actualCredits : null,
+    actualCredits: input.workflowQuoteId ? actualCustomerCredits : null,
+    providerCredits: Number.isSafeInteger(cost.providerCredits) ? cost.providerCredits : null,
     currency: cost.currency,
     costEvidenceReference: cost.evidenceReference,
     customerCreditSettlement

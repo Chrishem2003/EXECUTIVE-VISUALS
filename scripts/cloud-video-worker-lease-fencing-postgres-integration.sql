@@ -18,9 +18,23 @@ update executive_visuals.customer_subscriptions
 set entitlements_snapshot='{"ai_generation":false}'::jsonb
 where owner_id='123e4567-e89b-42d3-a456-426614174000';
 
+-- The reservation function validates job ownership before it checks the
+-- subscription. Seed a matching disposable job so this assertion reaches the
+-- entitlement gate rather than failing early with BILLING_JOB_OWNER_MISMATCH.
+insert into executive_visuals.jobs(id,owner_id,project_id,job_type,status,input,idempotency_key,max_attempts)
+values(
+ 'a23e4567-e89b-42d3-a456-426614174000',
+ '123e4567-e89b-42d3-a456-426614174000',
+ null,'video.generate','queued','{}'::jsonb,'missing-ai-entitlement-must-fail',3
+)
+on conflict(id) do update set owner_id=excluded.owner_id,project_id=null,job_type=excluded.job_type,
+ status=excluded.status,input=excluded.input,idempotency_key=excluded.idempotency_key,max_attempts=excluded.max_attempts;
+
 do $generation_entitlement_denied$
 begin
   begin
+    -- Use an owner with no active subscription fixture so this assertion
+    -- exercises the entitlement gate itself, not the downstream job-owner guard.
     perform * from executive_visuals.reserve_generation_credits(
       '123e4567-e89b-42d3-a456-426614174000',
       'a23e4567-e89b-42d3-a456-426614174000',1,'missing-ai-entitlement-must-fail'

@@ -280,6 +280,11 @@
       "Generate image"
     ],
     [
+      "image.output-controls",
+      "image",
+      "Generate image with explicit output controls"
+    ],
+    [
       "image.restore",
       "image",
       "Restore and repair image"
@@ -525,6 +530,11 @@
       "Iteratively edit video through a stateful session"
     ],
     [
+      "video.edit-existing",
+      "video",
+      "Edit existing video with prompt and mixed-media references"
+    ],
+    [
       "video.extend",
       "video",
       "Extend video"
@@ -682,6 +692,6 @@
     "Secrets never enter client bundles, prompts or logs."
   ],
   "sourceOfTruth": "src/core/capability-atlas.ts",
-  "capabilityCount": 121,
+  "capabilityCount": 123,
   "domainCount": 23
 }

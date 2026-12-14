@@ -7,6 +7,7 @@ import { createFlutterwaveAccessTokenProvider } from "./flutterwave-auth.mjs";
 import { normalizeGenAiUsage, parseProviderInvoiceCsv } from "./ai-cost-metering.mjs";
 import { normalizeWorkloadTelemetry } from "./ai-workload-telemetry.mjs";
 import { normalizeResourceUsage, normalizeModelPerformance, normalizeShadowRoutingRequest } from "./ai-resource-economics.mjs";
+import { estimateProviderVideoCost } from "./provider-video-cost-estimator.mjs";
 import { estimateWorkloadEconomics, compareWorkloadCandidates } from "./ai-workload-economics.mjs";
 import { analyzeWorkloadCostVariance } from "./workload-cost-variance.mjs";
 import { detectDuplicateInvoices, reconcileInvoiceTotals, reconcileProviderInvoiceLines, reconcilePaymentSettlement } from "./financial-reconciliation.mjs";
@@ -413,6 +414,19 @@ export function createFinancialIntelligenceApi({
       }
       if(path==="/api/billing/credits"&&method==="GET"){
         const result=await rpc("get_credit_balance",{p_owner_id:ownerId});
+        const balance=Array.isArray(result)?result[0]:result;
+        if(!balance||!Number.isSafeInteger(Number(balance.ledger_balance))||
+          !Number.isSafeInteger(Number(balance.reserved_credits))||
+          !Number.isSafeInteger(Number(balance.available_credits)))
+          throw Object.assign(new Error("Credit balance service returned an invalid result."),{code:"CREDIT_BALANCE_INVALID"});
+        return response(200,{credits:{
+          ledgerBalance:Number(balance.ledger_balance),
+          reserved:Number(balance.reserved_credits),
+          available:Number(balance.available_credits)
+        }});
+      }
+      if(path==="/api/billing/credits"&&method==="GET"){
+        const result=await rpc("get_generation_credit_balance",{p_owner_id:ownerId});
         const balance=Array.isArray(result)?result[0]:result;
         if(!balance||!Number.isSafeInteger(Number(balance.ledger_balance))||
           !Number.isSafeInteger(Number(balance.reserved_credits))||
@@ -996,6 +1010,25 @@ export function createFinancialIntelligenceApi({
           const status=code.startsWith("SUBSCRIPTION_")?400:503;
           return error(status,code||"SUBSCRIPTION_COST_EVIDENCE_UNAVAILABLE",
             err.message||"Verified invoice cost evidence is temporarily unavailable; no allowance has been calculated.");
+        }
+      }
+      if(path==="/api/admin/finance/model-rate-card-estimates"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const provider=String(body.provider||"").trim().toLowerCase();
+        const model=String(body.model||"").trim();
+        const currency=String(body.currency||"").trim().toUpperCase();
+        const version=String(body.rateCardVersion||"").trim();
+        if(!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(provider)||!model||model.length>160||
+          !/^[A-Z]{3}$/.test(currency)||!/^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$/.test(version))
+          return error(400,"PROVIDER_VIDEO_ESTIMATE_INVALID","Provide a valid provider, model, ISO currency and exact rate-card version.");
+        const rows=await dbRequest("ai_model_price_catalog?select=provider,model,currency,video_second_minor,effective_from,effective_to,rate_card_version,billing_unit,source_url,source_checked_at,source_fingerprint,verification_status,pricing_dimensions&provider=eq."+encodeURIComponent(provider)+"&model=eq."+encodeURIComponent(model)+"&currency=eq."+encodeURIComponent(currency)+"&rate_card_version=eq."+encodeURIComponent(version)+"&limit=2");
+        const row=Array.isArray(rows.data)&&rows.data.length===1?rows.data[0]:null;
+        if(!row)return error(404,"PROVIDER_VIDEO_RATE_CARD_NOT_FOUND","The exact governed provider rate-card version was not found.");
+        try{
+          const estimate=estimateProviderVideoCost({rateCard:row,request:body.request,now:new Date()});
+          return response(200,{estimate});
+        }catch(err){
+          return error(422,err.code||"PROVIDER_VIDEO_ESTIMATE_INVALID",err.message||"Provider video cost estimate could not be calculated.");
         }
       }
       if(path==="/api/admin/finance/model-rate-cards"&&method==="GET"){
