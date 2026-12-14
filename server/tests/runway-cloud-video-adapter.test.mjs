@@ -1418,3 +1418,19 @@ test("uploads Kling 4.5 first and last frames through the authorized private inp
  ]);
  assert.equal(JSON.parse(post.options.body).ratio,"auto_1080p");
 });
+
+
+test("passes Kling 4.5 prompt-driven automatic duration without substituting a fixed length",async()=>{
+ let body;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(_url,options)=>{body=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+ });
+ await adapter.submit({
+  provider:"runway",model:"kling_4_5",operation:"text-to-video",prompt:"A cinematic sequence",
+  durationAuto:true,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.equal(body.duration,"auto");
+ assert.equal(body.model,"kling_4_5");
+ assert.equal(body.ratio,"1920:1080");
+});
