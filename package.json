@@ -173,7 +173,10 @@
     "verify:neon-operator-review-evidence": "node --test server/tests/neon-video-transformation-operator-review-api.test.mjs server/tests/neon-video-transformation-operator-review-evidence-migration.test.mjs",
     "verify:neon-staging-identity": "node --test server/tests/neon-staging-identity.test.mjs server/tests/neon-staging-runtime.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/neon-staging-application-runtime.test.mjs server/tests/render-neon-worker-readiness.test.mjs",
     "verify:sqlite-source-preflight": "node --test server/tests/sqlite-migration-source-inspection.test.mjs server/tests/sqlite-postgres-migration-plan.test.mjs server/tests/staging-sqlite-inspection-policy.test.mjs server/tests/staging-sqlite-runtime-package.test.mjs server/tests/supabase-security-events.test.mjs",
-    "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs"
+    "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs",
+    "verify:cloud-workflow-state": "node --test server/tests/cloud-workflow-state.test.mjs",
+    "verify:cloud-workflow-audit": "node --test server/tests/cloud-workflow-audit.test.mjs",
+    "verify:cloud-workflow-cancellation": "node --test server/tests/cloud-workflow-cancellation.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
