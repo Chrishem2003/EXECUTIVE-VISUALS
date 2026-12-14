@@ -37,3 +37,6 @@ Use 480p previews for prompt iteration and only charge for 1080p enhancement aft
     npm run build
 
 No provider API call, paid generation, billing activation, migration or deployment is performed by this batch.
+
+
+The server-side provider catalog and Studio model picker now expose the Kling 4.5 contract while the remote model remains disabled until the governed worker, budget reservation, durable execution and private-output gates are separately accepted.
