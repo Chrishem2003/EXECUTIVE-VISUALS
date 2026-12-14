@@ -1,0 +1,69 @@
+name: Commercial release acceptance
+
+on:
+  pull_request:
+    branches:
+      - feat/agency-business-intelligence-release-batch-2026-12-05
+  push:
+    branches:
+      - feat/batch-303-commercial-release-acceptance-gate-2026-12-14
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commercial-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commercial-acceptance:
+    name: Pricing, credits, provider costs and marketing acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up supported Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Type-check commercial application
+        run: npm run typecheck
+
+      - name: Verify subscription and provider unit economics
+        run: npm run verify:commercial-economics
+
+      - name: Verify credit pricing and credit UI contract
+        run: npm run verify:credit-unit-economics
+
+      - name: Verify subscription customer profitability
+        run: npm run verify:subscription-economics
+
+      - name: Verify acquisition and lifetime economics
+        run: npm run verify:customer-lifetime-acquisition-economics
+
+      - name: Verify provider workload cost and variance
+        run: |
+          npm run verify:workload-economics
+          npm run verify:workload-variance
+          npm run verify:provider-rate-cards
+
+      - name: Verify financial reconciliation, close and audit evidence
+        run: |
+          npm run verify:financial-reconciliation
+          npm run verify:financial-close
+          npm run verify:financial-audit-ledger
+          npm run verify:financial-audit-export
+
+      - name: Verify customer-facing marketing site
+        run: npm run verify:marketing-site
+
+      - name: Build production frontend
+        run: npm run build
