@@ -5,14 +5,14 @@ import { createNeonObjectStorage } from "../neon-object-storage.mjs";
 
 const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   CLOUD_VIDEO_WORKER_ENABLED: "true",
   VIDEO_GATEWAY_ENABLED: "true",
   VIDEO_GATEWAY_ALLOW_REMOTE: "true",
   CLOUD_MEDIA_STORAGE_PROVIDER: "neon",
   SUPABASE_URL: "https://metadata.example.test",
   SUPABASE_SERVICE_ROLE_KEY: "test-server-secret",
-  NEON_STORAGE_ENDPOINT: "https://br-staging.storage.c-9.us-east-2.aws.neon.tech",
+  NEON_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
   NEON_STORAGE_REGION: "us-east-2",
   NEON_STORAGE_ACCESS_KEY_ID: "neon_test_key",
   NEON_STORAGE_SECRET_ACCESS_KEY: "s".repeat(40),

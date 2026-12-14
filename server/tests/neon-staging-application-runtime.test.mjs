@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createNeonStagingApprovalDispatch} from "../neon-staging-application-runtime.mjs";
+import {approvedNeonStagingIdentity} from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv={
+  ...approvedNeonStagingIdentity,
   NEON_STAGING_APPLICATION_DISPATCH_ENABLED:"true",
   NEON_STAGING_RUNTIME_ENABLED:"true",
-  NEON_STAGING_BRANCH_NAME:"executive-visuals-staging",
   AUTH_MODE:"supabase",
   SUPABASE_URL:"https://auth.example.test",
   SUPABASE_PUBLISHABLE_KEY:"public-test-key",
@@ -22,7 +23,7 @@ function readyRuntime(){
     async factory(args){
       state.quote=args.quoteCustomerCredits;
       return {
-        backend:"neon-postgres",branch:"executive-visuals-staging",
+        backend:"neon-postgres",branch:"staging",
         async checkReadiness(){return{applicationDispatchReady:true,ready:true};},
         async close(){state.closed=true;},
         videoApprovals:{approvals:{register(){},enqueue(){}}}

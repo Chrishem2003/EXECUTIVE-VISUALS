@@ -1,11 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { approvedNeonStagingIdentity, approvedNeonWorkerDatabaseUrl } from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv = {
+  ...approvedNeonStagingIdentity,
+  NEON_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
+  NEON_WORKER_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
+  NEON_WORKER_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+  NEON_WORKER_STORAGE_REGION: "us-east-2",
+  NEON_WORKER_STORAGE_ACCESS_KEY_ID: "worker-storage-key-id",
+  NEON_WORKER_STORAGE_SECRET_ACCESS_KEY: "worker-storage-secret-key",
+  NEON_WORKER_STORAGE_BUCKET: "executive-visuals-media",
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
   NEON_CUSTOMER_TARGET_MARGIN_BPS: "3000",
   NEON_CUSTOMER_PAYMENT_FEE_BPS: "0",
@@ -41,7 +49,7 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   const proc = processStub();
   let received, started = 0, closed = 0;
   const runtime = {
-    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging" }; },
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "staging" }; },
     async startVideoWorker() { started++; return { started: true }; },
     async close() { closed++; }
   };
