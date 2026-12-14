@@ -449,6 +449,12 @@ export function createRunwayCloudVideoAdapter({
       if (input.draft !== undefined && typeof input.draft !== "boolean") {
         throw fail("Draft mode must be an explicit boolean when supplied.", "RUNWAY_INPUT_INVALID");
       }
+      if (input.durationAuto !== undefined && typeof input.durationAuto !== "boolean") {
+        throw fail("Automatic duration must be an explicit boolean when supplied.", "RUNWAY_INPUT_INVALID");
+      }
+      if (input.durationAuto === true && selectedModel !== "kling_4_5") {
+        throw fail("Prompt-driven automatic duration is supported only by Kling 4.5.", "RUNWAY_INPUT_INVALID");
+      }
       if (input.draft === true && !["seedance2_5", "kling_4_5"].includes(selectedModel)) {
         throw fail("Draft previews are supported only by Seedance 2.5 and Kling 4.5.", "RUNWAY_INPUT_INVALID");
       }
@@ -537,7 +543,7 @@ export function createRunwayCloudVideoAdapter({
           if (mode === "reference") {
             const referencePayload = buildRunwayVideoPayload({
               model: selectedModel, prompt: String(input.prompt || "").trim(),
-              durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
+              durationSeconds: requestedDuration,
               aspectRatio: input.aspectRatio || "16:9",
               resolution: input.resolution || "provider_default", draft: input.draft === true
             });
@@ -617,6 +623,8 @@ export function createRunwayCloudVideoAdapter({
         throw fail("Reference collections require a model-specific verified adapter.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
       }
       const imageToVideo = input.operation === "image-to-video" || Boolean(input.startFrameAssetId);
+      const requestedDuration = selectedModel === "kling_4_5" && input.durationAuto === true
+        ? "auto" : input.durationSeconds === undefined ? 5 : input.durationSeconds;
       let payload;
       if (imageToVideo) {
         const seedanceReferenceMode = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) &&
