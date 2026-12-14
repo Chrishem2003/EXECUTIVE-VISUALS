@@ -1,3 +1,77 @@
+# Current release status — 14 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint is based on the current GitHub repository state and distinguishes merged code, CI evidence, staging acceptance and production acceptance.
+
+**GitHub main baseline before this documentation refresh:** `2ea44dc47682d04f199cc230a9da1eee9a2c3bd3` (commercial competitor pricing and agency margin guardrails, 13 December 2026).
+
+## Latest merged work
+
+- **PR #1626 — commercial competitor pricing and agency margin guardrails:** merged. The proposed $9 / $29 / $79 / $199 ladder remains a hypothesis; seat counts, included credits, concurrency, storage and overage rules must be defined before checkout publication.
+- **PR #1625 — CI reliability:** merged. Pins the FFmpeg toolchain to an immutable release and stabilizes the remediation clock test.
+- **PR #1624 — agency ROI scenario calculator:** merged. Browser-side scenario estimates use prospect-entered assumptions; they are not a savings guarantee.
+- **PR #1623 — public marketing page:** merged at `/marketing.html`; a fresh live production fetch returned HTTP 200 and confirmed the page and USD/UGX ROI calculator are being served. The first request after inactivity returned Render's 503 loading page, then health and marketing requests returned 200 after cold start.
+- **PR #882 — production launch gate and asset-egress audit:** merged into the stacked feature branch `feat/private-download-proxy-integration-batch-126-2026-11-26`, not into `main`. Its six recorded exact-head workflows passed, but its code is not part of the current production commit and still needs bottom-up integration.
+- Earlier 13 December merges include independent Paddle/Pesapal readiness, commercial release reporting and payment/billing safeguards. These code merges do not establish live merchant approval, sandbox webhook acceptance or live checkout readiness.
+- **PR #1633 — Batch 257 replay-safe payment webhook claim leases:** merged into the canonical staging branch, not main. The existing staging service deployed the resulting commit and returned HTTP 200 after cold start; billing remains disabled. PR #1636 adds further disposable PostgreSQL acceptance coverage and is now merged to the same staging branch.
+
+## 14 December canonical staging integration
+
+The following batches were merged into `integration/batch-281-operational-readiness-2026-12-14`. These are staging integration results, not production releases:
+
+- **PR #1670 — Batch 285:** subscription allowance/profitability scenarios, measured-cost gating and project-wallet affordability preflight. Exact-head Quality Checks 25/25 passed; financial, billing, Google Drive and Neon integration checks passed.
+- **PR #1672 — Batch 286:** Seedance 2.5 Flash cost-aware profile, 480p/720p pricing and private Runway upload/worker payload support. Exact-head Quality Checks 25/25 passed. The model remains disabled pending provider acceptance.
+- **PR #1673 — Batch 287:** encrypted PostgreSQL backup restoration rehearsal into a disposable PostgreSQL 17 instance, synthetic UUID-only auth identities, private object checksum verification and cleanup. Exact-head Quality Checks 25/25 passed. This is a synthetic CI rehearsal, not a live staging backup export/restore.
+- **PR #1674 — Batch 288:** Neon operator-review evidence migration and validated PNG/JPEG/GIF/WebP/PDF/text/VTT/JSON evidence handling, with API and migration tests.
+- **PR #1675 — Batch 289:** exact isolated Neon project/branch/endpoint/database identity enforcement across the API runtime, dedicated worker and Render readiness. Exact-head Quality Checks 25/25 passed; Neon/PostgreSQL financial integration, billing, financial intelligence, Google Drive and Cloudflare build/verification passed. The Cloudflare production deployment step was skipped.
+- **PR #1676 — Batch 290:** version-controlled commercial launch and unit-economics plan.
+- **PR #1677 — Batch 291:** current Runway Dev model-rate supplement to the existing 90-day go-to-market plan.
+
+PRs #1031 and #767 were closed as superseded after their relevant identity and Seedance work was preserved in the newer canonical staging merges. Their source branches were not deleted. The staging merges above do not authorize production deployment, live provider spending, live checkout, production migrations or paid infrastructure.
+
+## Current backlog and integration truth
+
+- **37 open pull requests** at the 14 December 2026 staging checkpoint. The backlog still contains stacked, stale and diverged branches; current-base reconciliation and exact-head CI are required before any merge.
+- The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
+- **PR #1636 — Batch 257 webhook acceptance hardening:** merged into the canonical staging branch after all three exact-head workflows passed. It adds failed-event reclaim, all terminal-state checks and unverified-event rejection to disposable PostgreSQL acceptance. The merge does not trigger a staging deploy; staging auto-deploy remains off.
+- **PR #1637 — AI video unit-cost and margin stress test:** new documentation-only commercial plan update with live model/API per-second price references and explicit 5-second contribution-margin examples. Draft; exact-head CI is running. It must not be merged to main while production commit auto-deploy remains enabled.
+- **PR #792 — customer-facing generation quote breakdown:** merged into its parent feature branch `feat/strict-provider-video-capabilities-batch-62-2026-11-22` after all five exact-head checks passed. This is stack consolidation only, not a mainline or deployment release.
+- **PR #793 — customer credit reservation/settlement:** its updated test fixtures and Quality/Billing/Financial workflows pass, but its branch is 6 commits ahead / 4 behind the updated Batch 63 parent. Its current diff is still a design contract, not an atomic reservation/settlement implementation. Keep draft until replayed and implemented.
+- **PR #1629 — subscription entitlement enforcement:** current head `00d02a86b35243942e4533039c2369aee90c9756` is 16 commits ahead of current `main` and 0 behind; all seven exact-head workflows passed. It remains open pending scope reconciliation and canonical staging acceptance. Its 27-file diff includes an additive Supabase team-seat migration and related UI/API changes, its PR description now explicitly lists the migration and seat-enforcement behavior. Hosted staging migration ordering/rollback and runtime acceptance remain outstanding before merge or application.
+- **PR #799 — consolidated credit pricing and profitability:** its branch is 38 commits ahead and 110 behind current `main`, with no submitted reviews. Rebuild the useful changes on current main and rerun exact-head CI; do not merge this branch as-is.
+- **PR #882 — production launch gate and asset-egress audit:** closed as merged into a stacked feature branch, not `main`; all six recorded exact-head workflows passed. Reconcile its unique launch-gate and asset-egress changes into the canonical current-main/staging integration before treating them as released.
+- PRs #1457, #1361 and #1276 are still draft integration work. Their latest recorded heads did not expose workflow runs in the inspected query; no CI pass is claimed from that absence.
+- Older feature stacks must be selectively replayed onto current main. Preserve useful changes; do not merge stale ancestry wholesale.
+
+## Release-critical blockers
+
+1. **Whole-application persistence cutover — issue #953:** live production `/api/health` returns 200 but reports `database=sqlite`, `storage=local-disk`, `persistence.dataDirectory=unverified` and `creativeArtifacts.durableAcrossDeploys=false`. Local asset uploads are disabled; the Supabase-canonical application state plus durable Neon execution path has not passed end-to-end acceptance.
+2. **Transformation execution — issue #994:** the real default-off Neon worker dependency bundle, private input/output handling, visual QA, exact task-level provider-cost evidence and one owner-approved staging run remain required.
+3. **Private storage:** prove authenticated upload/readback, checksum, unsigned denial, signed access, deletion, cleanup and tenant isolation against the exact canonical staging bucket.
+4. **Workers:** prove durable lease fencing, heartbeat, restart/recovery, retry, cancellation, duplicate-delivery protection and private output publication together.
+5. **Billing:** complete Paddle/Pesapal sandbox checkout and webhook reconciliation, subscription entitlements, customer credit reservation/settlement/refunds and replay safety.
+6. **Recovery and operations:** verify the historical SQLite source/backup path, perform a disposable restore rehearsal, and prove alert delivery before any staging restart or production promotion.
+7. **Commercial readiness:** base allowances and generation prices on verified provider costs and invoice evidence. No unlimited-generation promises or unbounded provider spend.
+
+## Commercial launch direction
+
+- Position Executive Visuals as a governed creative-production and agency-delivery operating system, not simply another model picker.
+- Lead with paid agency pilots: brief-to-approved-deliverable workflow, brand consistency, client review, delivery and measurable project margin.
+- Keep the proposed $9 / $29 / $79 / $199 tiers as private hypotheses until real unit economics and entitlements are accepted.
+- Separate workspace/seat fees from metered generation usage where measured costs require it. Quote expensive or variable video jobs before approval.
+- Treat Paddle and Pesapal as independent integrations; neither is considered live until merchant onboarding, sandbox/webhook tests and owner approval are complete.
+- Track paid pilots, activation, repeat usage, gross contribution margin, provider-cost variance, refunds and customer acquisition cost. Do not present illustrative ROI as achieved savings.
+
+## Deployment and safety boundary
+
+- Preserve production, the canonical staging service and all existing resources.
+- Retain the two-service architecture; do not create extra Render services.
+- Use Chris's workspace for staging-only verification.
+- No production deployment, production migration, shared-database migration, staging restart, paid provider execution, live checkout, paid infrastructure, secret change or destructive cleanup is authorized by this checkpoint.
+- Merge only after current-base reconciliation, exact-head CI, code review and the required staging acceptance. Production promotion requires a separate owner-approved release decision.
+- Report each capability separately as **implemented**, **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
+
+---
+
 # Current release status — 9 December 2026
 
 **Public release decision: NOT APPROVED.** This checkpoint records repository and CI evidence only. It does not claim that the open workflow stacks are merged, that live staging acceptance has passed, or that production has been deployed or accepted.

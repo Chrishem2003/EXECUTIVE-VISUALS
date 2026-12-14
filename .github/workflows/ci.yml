@@ -42,6 +42,12 @@ jobs:
           node --input-type=module -e "import('@contentauth/c2pa-node').then(({ Reader }) => { if (typeof Reader?.fromAsset !== 'function') process.exit(1); console.log('Official CAI Node SDK and native binary are installed.'); })"
       - run: npm run typecheck
       - run: npm run build
+      - name: Verify public marketing site contract
+        run: npm run verify:marketing-site
+      - name: Audit SQLite/PostgreSQL persistence parity (read-only)
+        run: npm run audit:persistence-parity
+      - name: Verify persistence parity inventory scanner
+        run: npm run verify:persistence-parity-audit
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
@@ -231,6 +237,10 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122120000_provider_customer_credit_separation.sql
       - name: Verify provider and customer credit reservations remain distinct
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-credit-unit-separation-postgres-integration.sql
+      - name: Apply approved customer-credit settlement ceiling
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122190000_billing_credit_reservation_ceiling_batch_64.sql
+      - name: Verify credit settlement ceiling, refunds and idempotency
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-credit-reservation-ceiling-postgres-integration.sql
       - name: Apply private Gemini provider-file mappings
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261105100000_google_provider_files.sql
       - name: Apply durable Gemini upload-attempt ledger
