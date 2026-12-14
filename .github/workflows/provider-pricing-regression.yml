@@ -6,7 +6,7 @@ on:
       - feat/agency-business-intelligence-release-batch-2026-12-05
   push:
     branches:
-      - feat/batch-304-runway-pricing-current-economics-2026-12-14
+      - feat/batch-305-kling45-pricing-cost-guard-2026-12-14
   workflow_dispatch:
 
 permissions:
@@ -28,8 +28,8 @@ jobs:
           node-version: 22.23.4
           cache: npm
       - run: npm ci
-      - name: Verify dated Runway pricing snapshot
-        run: node --test server/tests/runway-pricing-current-economics.test.mjs
+      - name: Verify current Runway provider pricing snapshots
+        run: node --test server/tests/runway-pricing-current-economics.test.mjs server/tests/runway-video-pricing.test.mjs
       - name: Verify commercial credit and margin controls
         run: npm run verify:commercial-economics
       - name: Build application
