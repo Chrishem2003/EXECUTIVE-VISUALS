@@ -62,7 +62,7 @@ export function parseAuthUserForeignKeys(schemaSql){
 async function restoreDatabaseAndObjects({databaseFile,extracted,manifest,restoreDatabaseUrl,restoreObjectsDir,runCommand}){
  const target=validateRestoreTarget(restoreDatabaseUrl);
  const schemaFile=join(dirname(databaseFile),"database-schema.sql");
- runCommand("pg_restore",["--schema-only","--no-owner","--no-acl","--file",schemaFile,databaseFile]);
+ await runCommand("pg_restore",["--schema-only","--no-owner","--no-acl","--file",schemaFile,databaseFile]);
  const schemaSql=await readFile(schemaFile,"utf8");
  const references=parseAuthUserForeignKeys(schemaSql);
 
@@ -75,18 +75,18 @@ async function restoreDatabaseAndObjects({databaseFile,extracted,manifest,restor
   "do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;",
   "do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;"
  ].join("\n");
- runCommand("psql",["-X","-v","ON_ERROR_STOP=1","--dbname",target,"--command",bootstrapSql]);
+ await runCommand("psql",["-X","-v","ON_ERROR_STOP=1","--dbname",target,"--command",bootstrapSql]);
 
  for(const section of ["pre-data","data"]){
-  runCommand("pg_restore",["--no-owner","--no-acl","--exit-on-error","--section="+section,"--dbname",target,databaseFile]);
+  await runCommand("pg_restore",["--no-owner","--no-acl","--exit-on-error","--section="+section,"--dbname",target,databaseFile]);
  }
  const placeholderSql=references.map(({table,column})=>
   "insert into auth.users (id) select distinct "+quoteIdentifier(column)+
   " from executive_visuals."+quoteIdentifier(table)+" where "+quoteIdentifier(column)+
   " is not null on conflict (id) do nothing;"
  ).join("\n");
- runCommand("psql",["-X","-v","ON_ERROR_STOP=1","--dbname",target,"--command",placeholderSql]);
- runCommand("pg_restore",["--no-owner","--no-acl","--exit-on-error","--section=post-data","--dbname",target,databaseFile]);
+ await runCommand("psql",["-X","-v","ON_ERROR_STOP=1","--dbname",target,"--command",placeholderSql]);
+ await runCommand("pg_restore",["--no-owner","--no-acl","--exit-on-error","--section=post-data","--dbname",target,databaseFile]);
 
  const verifySql=[
   "do $restore_verify$",
@@ -101,7 +101,7 @@ async function restoreDatabaseAndObjects({databaseFile,extracted,manifest,restor
   "end;",
   "$restore_verify$;"
  ].join("\n");
- runCommand("psql",["-X","-v","ON_ERROR_STOP=1","--dbname",target,"--command",verifySql]);
+ await runCommand("psql",["-X","-v","ON_ERROR_STOP=1","--dbname",target,"--command",verifySql]);
 
  const root=resolve(restoreObjectsDir);
  await mkdir(root,{recursive:true});
@@ -157,7 +157,7 @@ export async function verifyEncryptedStagingBackup({
    const cause=error instanceof Error?(error.name+": "+error.message).slice(0,160):String(typeof error);
    throw Object.assign(new Error("Encrypted staging backup authentication failed; the artifact or passphrase is incorrect ("+cause+")."),{code:"STAGING_BACKUP_DECRYPT_FAILED"});
   }
-  runCommand("tar",["-xzf",archive,"-C",extracted]);
+  await runCommand("tar",["-xzf",archive,"-C",extracted]);
   const manifestPath=join(extracted,"manifest.json");
   let manifest;
   try{manifest=JSON.parse(await readFile(manifestPath,"utf8"));}catch{
@@ -190,7 +190,7 @@ export async function verifyEncryptedStagingBackup({
   if(objectFiles.length!==manifest.objects.length)
    throw Object.assign(new Error("Backup contains unlisted or missing private object files."),{code:"STAGING_BACKUP_OBJECT_SET_MISMATCH"});
 
-  runCommand("pg_restore",["--list",databaseFile]);
+  await runCommand("pg_restore",["--list",databaseFile]);
   const restore=restoreDatabaseUrl
    ?await restoreDatabaseAndObjects({databaseFile,extracted,manifest,restoreDatabaseUrl,restoreObjectsDir,runCommand})
    :{databaseRestored:false,restoredObjectFiles:0,authUserReferenceColumns:0};
