@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { readCloudWorkerConfig,createCloudWorkerSupervisor } from "../cloud-worker-process.mjs";
 
 const env={CLOUD_WORKER_ENABLED:"true",CLOUD_MEDIA_WORKER_ENABLED:"true",CLOUD_TIMELINE_WORKER_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"server-secret"};
@@ -199,4 +200,13 @@ test("cloud video subscription enforcement requires the dedicated video worker f
   CLOUD_VIDEO_SUBSCRIPTION_ENTITLEMENTS_REQUIRED:"true"
  });
  assert.equal(enabled.video,true);
+});
+
+
+test("cloud worker process wires durable liveness heartbeats into lifecycle", async () => {
+  const source = await readFile(new URL("../cloud-worker-process.mjs", import.meta.url), "utf8");
+  assert.match(source, /createCloudWorkerHeartbeat/);
+  assert.match(source, /await heartbeat\.start\(/);
+  assert.match(source, /heartbeat\.setStatus\(/);
+  assert.match(source, /await heartbeat\.stop\(/);
 });
