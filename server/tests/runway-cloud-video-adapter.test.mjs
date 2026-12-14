@@ -1375,7 +1375,7 @@ test("submits Kling 4.5 480p draft preview and exact 1080p enhancement task",asy
  const calls=[];
  const adapter=createRunwayCloudVideoAdapter({
   ...base,model:"kling_4_5",
-  fetchImpl:async(url,options)=>{calls.push({url:String(url),body:options?.body?JSON.parse(options.body):null});return new Response(JSON.stringify({id}),{status:200});}
+  fetchImpl:async(url,options)=>{const target=String(url);calls.push({url:target,body:options?.body?JSON.parse(options.body):null});if(target.endsWith("/tasks/"+id))return new Response(JSON.stringify({id,status:"SUCCEEDED",createdAt:new Date().toISOString()}),{status:200});return new Response(JSON.stringify({id}),{status:200});}
  });
  await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",prompt:"Preview",durationSeconds:5,aspectRatio:"16:9",resolution:"480p",draft:true});
  await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",resolution:"1080p",draftTaskId:id});
@@ -1451,4 +1451,25 @@ test("submits Kling 4.5 image-to-video from one authorized opening frame",async(
  assert.equal(result.taskId,id);
  assert.equal(body.promptImage,"runway://ephemeral/kling-opening-frame");
  assert.equal(body.ratio,"auto_1080p");
+});
+
+
+test("rejects Kling 4.5 draft enhancement after 14 days before creating a paid task",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(url,options)=>{
+   const target=String(url);calls.push({url:target,method:options?.method||"GET"});
+   if(target.endsWith("/tasks/"+id))return new Response(JSON.stringify({
+    id,status:"SUCCEEDED",createdAt:new Date(Date.now()-15*24*60*60*1000).toISOString()
+   }),{status:200});
+   return new Response(JSON.stringify({id}),{status:200});
+  }
+ });
+ await assert.rejects(
+  adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",resolution:"1080p",draftTaskId:id}),
+  error=>error.code==="RUNWAY_DRAFT_ENHANCEMENT_WINDOW_EXPIRED"
+ );
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].method,"GET");
 });
