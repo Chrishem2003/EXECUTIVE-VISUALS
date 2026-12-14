@@ -49,7 +49,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(typeof durationAuto!=="boolean")throw fail("durationAuto must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   if(durationAuto&&!["gemini_omni_flash_1.2","seedance2_5","kling_4_5"].includes(model))throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(durationAuto&&durationSeconds!==undefined)throw fail("Provide either durationSeconds or durationAuto, not both.","RUNWAY_PRICE_INVALID_INPUT");
-  const duration=durationAuto?(model==="seedance2_5"?30:15):finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
+  const duration=durationAuto?(model==="seedance2_5"||model==="kling_4_5"?30:15):finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
   if(model==="seedance2_5"&&!durationAuto&&duration<4)throw fail("Seedance 2.5 durationSeconds must be between 4 and 30, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="kling_4_5"&&!durationAuto&&duration<3)throw fail("Kling 4.5 durationSeconds must be between 3 and 45, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
   const inputVideoLimit=model==="enhance_frame_rate"?300:30;
