@@ -490,3 +490,67 @@ test("Seedance image-to-video accepts a first keyframe and optional last keyfram
   promptImage: [{ uri: "runway://ephemeral/last-frame", position: "last" }]
  }), e => e.code === "VIDEO_GATEWAY_INVALID_INPUT");
 });
+
+
+test("Kling 4.5 gateway exposes only verified 480p and 1080p text and image contracts",()=>{
+ const models=listRunwayVideoModels();
+ const model=models.find(item=>item.id==="kling_4_5");
+ assert.ok(model);
+ assert.deepEqual(model.resolutions,["provider_default","480p","1080p"]);
+ assert.deepEqual(model.inputModes,["text-to-video","image-to-video"]);
+ assert.equal(model.minDurationSeconds,3);
+ assert.equal(model.maxDurationSeconds,45);
+ const capabilities=getRunwayVideoCapabilities("kling_4_5");
+ assert.equal(capabilities.startFrame,true);
+ assert.equal(capabilities.endFrame,true);
+ assert.deepEqual(capabilities.audioModes,["provider_default"]);
+ const direct=buildRunwayVideoPayload({model:"kling_4_5",prompt:"A cinematic mountain sunrise",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"});
+ assert.deepEqual(direct,{model:"kling_4_5",ratio:"1920:1080",promptText:"A cinematic mountain sunrise",duration:5});
+ const draft=buildRunwayVideoPayload({model:"kling_4_5",prompt:"A cinematic mountain sunrise",durationSeconds:5,aspectRatio:"16:9",resolution:"480p",draft:true});
+ assert.deepEqual(draft,{model:"kling_4_5",ratio:"854:480",promptText:"A cinematic mountain sunrise",duration:5,draft:true});
+ assert.throws(()=>buildRunwayVideoPayload({model:"kling_4_5",prompt:"A scene",durationSeconds:5,aspectRatio:"16:9",resolution:"720p"}),e=>e.code==="VIDEO_GATEWAY_UNSUPPORTED_CAPABILITY");
+});
+
+test("Kling 4.5 image-to-video preserves authorized first and last frames and provider-selected framing",()=>{
+ const payload=buildRunwayImageToVideoPayload({
+  model:"kling_4_5",prompt:"Move naturally between these frames",
+  promptImage:[
+   {uri:"runway://ephemeral/kling-first",position:"first"},
+   {uri:"runway://ephemeral/kling-last",position:"last"}
+  ],
+  durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.deepEqual(payload.promptImage,[
+  {uri:"runway://ephemeral/kling-first",position:"first"},
+  {uri:"runway://ephemeral/kling-last",position:"last"}
+ ]);
+ assert.equal(payload.ratio,"auto_1080p");
+ assert.throws(()=>buildRunwayImageToVideoPayload({
+  model:"kling_4_5",prompt:"Bad frame order",
+  promptImage:[{uri:"runway://ephemeral/kling-last",position:"last"}],
+  durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ }),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
+});
+
+
+test("Kling 4.5 supports provider-recognized automatic duration on text and image requests",()=>{
+ const text=buildRunwayVideoPayload({model:"kling_4_5",prompt:"A cinematic scene",durationSeconds:"auto",aspectRatio:"16:9",resolution:"1080p"});
+ assert.equal(text.duration,"auto");
+ const image=buildRunwayImageToVideoPayload({
+  model:"kling_4_5",prompt:"Animate this frame",promptImage:"runway://ephemeral/first-frame",
+  durationSeconds:"auto",aspectRatio:"16:9",resolution:"480p"
+ });
+ assert.equal(image.duration,"auto");
+ assert.equal(image.ratio,"auto_480p");
+});
+
+
+test("Kling 4.5 image-to-video accepts one authorized opening-frame URI",()=>{
+ const payload=buildRunwayImageToVideoPayload({
+  model:"kling_4_5",prompt:"Animate this opening frame",
+  promptImage:"runway://ephemeral/kling-opening-frame",
+  durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.equal(payload.promptImage,"runway://ephemeral/kling-opening-frame");
+ assert.equal(payload.ratio,"auto_1080p");
+});

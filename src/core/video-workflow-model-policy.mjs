@@ -3,7 +3,7 @@
  * execution allowlist. Legacy saved configurations remain visible but disabled
  * so users can understand and replace them without losing workflow history.
  */
-const RELEASE_BLOCKED_MODELS = new Set(["kling_4_flash", "gemini_omni_flash_1.2"]);
+const RELEASE_BLOCKED_MODELS = new Set(["kling_4_flash", "gemini_omni_flash_1.2", "kling_4_5"]);
 
 export function isVideoWorkflowModelReleaseBlocked(model) {
   return RELEASE_BLOCKED_MODELS.has(String(model || "").trim());
@@ -19,15 +19,17 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
     { id: "seedance2_5", label: "Seedance 2.5", disabled: false },
     { id: "aleph2", label: "Aleph 2.0 · Video Editing", disabled: false },
     { id: "kling_4", label: "Kling 4.0", disabled: false },
+    { id: "kling_4_5", label: "Kling 4.5 · Native audio", disabled: true },
     { id: "kling3.0_standard", label: "Kling 3.0 Standard", disabled: false },
     { id: "kling3.0_pro", label: "Kling 3.0 Pro", disabled: false },
     { id: "kling3.0_4k", label: "Kling 3.0 4K", disabled: false }
   ];
   const legacy = String(selectedModel || "").trim();
-  if (isVideoWorkflowModelReleaseBlocked(legacy)) {
+  if (isVideoWorkflowModelReleaseBlocked(legacy) && !options.some(option => option.id === legacy)) {
     const labels = {
       kling_4_flash: "Kling 4.0 Flash — unavailable (release gate)",
-      "gemini_omni_flash_1.2": "Gemini Omni Flash 1.2 — unavailable (release gate)"
+      "gemini_omni_flash_1.2": "Gemini Omni Flash 1.2 — unavailable (release gate)",
+      kling_4_5: "Kling 4.5 — unavailable (release gate)"
     };
     options.push({ id: legacy, label: labels[legacy], disabled: true });
   }

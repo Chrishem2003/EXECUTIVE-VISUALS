@@ -653,6 +653,36 @@ export const VIDEO_PROVIDER_CATALOG = freeze([
         }
       },
       {
+        id: "kling_4_5",
+        name: "Kling 4.5 (Runway Dev)",
+        availability: "disabled",
+        executionAdapter: "runway-cloud-worker",
+        gateway: "runway",
+        capabilities: {
+          textToVideo: true, imageToVideo: true, videoToVideo: false,
+          videoEdit: false, videoExtend: false, videoReframe: false,
+          nativeAudio: true, negativePrompt: false, seed: false,
+          startFrame: true, endFrame: true, motionReference: false,
+          referenceImages: false, referenceVideos: false, referenceAudio: false,
+          audioModes: ["provider_default"],
+          aspectRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+          resolutions: ["480p", "1080p"],
+          minDurationSeconds: 3, maxDurationSeconds: 45
+        },
+        constraints: {
+          defaultDurationSeconds: 5,
+          durationAutoReservationSeconds: 30,
+          nativeAudioIncluded: true,
+          videoToVideoSupported: false,
+          draftEnhancementWindowDays: 14,
+          creditsPerSecondByResolution: { "480p": 6.6, "1080p": 24.6 },
+          billingRounding: "ceil_total_generation",
+          pricingSnapshotDate: "2026-12-14",
+          creditUsdValue: 0.01,
+          source: "https://docs.dev.runwayml.com/guides/pricing/"
+        }
+      },
+      {
         id: "kling_4",
         name: "Kling 4.0 (Runway Dev)",
         availability: "disabled",

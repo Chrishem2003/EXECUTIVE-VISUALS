@@ -291,3 +291,40 @@ test("Seedance 2.5 auto duration reserves the documented 30-second maximum witho
     model:"gen4.5",durationAuto:true,pricingDate:"2026-12-11"
   }),error=>error.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
 });
+
+
+test("prices Kling 4.5 at the current dated 480p and 1080p rates",()=>{
+  const draft=estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"480p",pricingDate:"2026-12-14"});
+  const direct=estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-14"});
+  assert.equal(draft.estimatedCredits,33);
+  assert.equal(draft.estimatedUsd,0.33);
+  assert.equal(direct.estimatedCredits,123);
+  assert.equal(direct.estimatedUsd,1.23);
+  assert.equal(direct.evidenceType,"published_price_estimate");
+  assert.equal(direct.billable,false);
+  assert.equal(direct.settlementEligible,false);
+});
+
+test("supports Kling 4.5 duration bounds and the 30-second automatic reservation",()=>{
+  assert.equal(estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:3,resolution:"480p",pricingDate:"2026-12-14"}).estimatedCredits,20);
+  assert.equal(estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:45,resolution:"1080p",pricingDate:"2026-12-14"}).estimatedCredits,1107);
+  const automatic=estimateRunwayVideoCredits({model:"kling_4_5",durationAuto:true,resolution:"1080p",pricingDate:"2026-12-14"});
+  assert.equal(automatic.durationAutoReservationSeconds,30);
+  assert.equal(automatic.estimatedCredits,738);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:2,resolution:"480p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:46,resolution:"1080p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("rejects unsupported Kling 4.5 resolutions, video-to-video and reference audio",()=>{
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"4k",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"video",inputVideoSeconds:5,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",referenceAudioCount:1,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
+
+test("allows up to two Kling 4.5 image frames and refuses pre-release pricing dates",()=>{
+  const quote=estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"image",hasStartFrame:true,referenceImageCount:1,pricingDate:"2026-12-14"});
+  assert.equal(quote.estimatedCredits,123);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"image",hasStartFrame:true,referenceImageCount:2,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-13"}),e=>e.code==="RUNWAY_PRICE_DATE_UNAVAILABLE");
+});
