@@ -1434,3 +1434,21 @@ test("passes Kling 4.5 prompt-driven automatic duration without substituting a f
  assert.equal(body.model,"kling_4_5");
  assert.equal(body.ratio,"1920:1080");
 });
+
+
+test("submits Kling 4.5 image-to-video from one authorized opening frame",async()=>{
+ let body;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  prepareInput:async()=>({promptImageUri:"runway://ephemeral/kling-opening-frame"}),
+  fetchImpl:async(_url,options)=>{body=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"runway",model:"kling_4_5",operation:"image-to-video",prompt:"Animate this frame",
+  startFrameAssetId:"first",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ },{job:{owner_id:"owner-1"}});
+ const result=await adapter.submit(prepared);
+ assert.equal(result.taskId,id);
+ assert.equal(body.promptImage,"runway://ephemeral/kling-opening-frame");
+ assert.equal(body.ratio,"auto_1080p");
+});
