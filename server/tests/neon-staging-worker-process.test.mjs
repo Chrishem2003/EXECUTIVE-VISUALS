@@ -43,7 +43,7 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   const proc = processStub();
   let received, started = 0, closed = 0;
   const runtime = {
-    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "executive-visuals-staging" }; },
+    async checkReadiness() { return { workerReady: true, storage: { ready: true }, branch: "staging" }; },
     async startVideoWorker() { started++; return { started: true }; },
     async close() { closed++; }
   };
