@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - name: Verify current Runway provider pricing snapshots
         run: node --test server/tests/runway-pricing-current-economics.test.mjs server/tests/runway-video-pricing.test.mjs
+      - name: Verify provider catalog and model picker contracts
+        run: node --test server/tests/video-provider-registry.test.mjs server/tests/video-workflow-model-policy.test.mjs
       - name: Verify commercial credit and margin controls
         run: npm run verify:commercial-economics
       - name: Build application
