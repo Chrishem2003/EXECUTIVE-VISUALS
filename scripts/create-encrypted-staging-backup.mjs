@@ -136,7 +136,7 @@ export async function createEncryptedStagingBackup({env=process.env,fetchImpl=gl
 
   const dump=join(source,"database.dump");
   const childEnv={...process.env,PGPASSWORD:c.databasePassword,PGSSLMODE:"require"};
-  runCommand("pg_dump",["--format=custom","--no-owner","--no-acl","--file",dump,"--dbname",c.databaseUrl],{env:childEnv});
+  await runCommand("pg_dump",["--format=custom","--no-owner","--no-acl","--file",dump,"--dbname",c.databaseUrl],{env:childEnv});
   const objectEntries=await listPrivateObjects(c.origin,c.key,c.bucket,fetchImpl);
   const manifestEntries=[];
   for(let index=0;index<objectEntries.length;index++){
@@ -150,7 +150,7 @@ export async function createEncryptedStagingBackup({env=process.env,fetchImpl=gl
    database:{file:"database.dump",bytes:dbDigest.bytes,sha256:dbDigest.sha256},objects:manifestEntries};
   await writeFile(join(source,"manifest.json"),JSON.stringify(manifest,null,2),{mode:0o600,flag:"wx"});
   const archive=join(work,"backup.tar.gz");
-  runCommand("tar",["-czf",archive,"-C",source,"."],{env:process.env});
+  await runCommand("tar",["-czf",archive,"-C",source,"."],{env:process.env});
 
   const salt=randomBytes(16),nonce=randomBytes(12),derived=scryptSync(c.passphrase,salt,32);
   const cipher=createCipheriv("aes-256-gcm",derived,nonce);
