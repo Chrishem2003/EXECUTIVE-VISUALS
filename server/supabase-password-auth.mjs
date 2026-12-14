@@ -65,7 +65,7 @@ export async function getSupabaseUser({supabaseUrl,publishableKey,accessToken,fe
  if(!accessToken)return null;
  try{
   const payload=await request({supabaseUrl,publishableKey,path:"/auth/v1/user",accessToken,fetchImpl});
-  return payload?.id?{id:String(payload.id),email:String(payload.email||"")}:null;
+  return payload?.id?{id:String(payload.id),email:String(payload.email||""),emailVerified:Boolean(payload.email_confirmed_at)}:null;
  }catch(error){if(error?.status===401)return null;throw error;}
 }
 export async function revokeSupabaseSession({supabaseUrl,publishableKey,accessToken,fetchImpl=fetch}){
