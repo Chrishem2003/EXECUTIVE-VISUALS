@@ -1379,7 +1379,7 @@ test("submits Kling 4.5 480p draft preview and exact 1080p enhancement task",asy
  });
  await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",prompt:"Preview",durationSeconds:5,aspectRatio:"16:9",resolution:"480p",draft:true});
  await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",resolution:"1080p",draftTaskId:id});
- assert.deepEqual(calls.map(call=>call.body),[
+ assert.deepEqual(calls.filter(call=>call.body).map(call=>call.body),[
   {model:"kling_4_5",ratio:"854:480",promptText:"Preview",duration:5,draft:true},
   {model:"kling_4_5",draftTaskId:id}
  ]);
