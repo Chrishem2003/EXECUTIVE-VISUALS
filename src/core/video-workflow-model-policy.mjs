@@ -3,7 +3,7 @@
  * execution allowlist. Legacy saved configurations remain visible but disabled
  * so users can understand and replace them without losing workflow history.
  */
-const RELEASE_BLOCKED_MODELS = new Set(["kling_4_flash", "gemini_omni_flash_1.2"]);
+const RELEASE_BLOCKED_MODELS = new Set(["kling_4_flash", "gemini_omni_flash_1.2", "kling_4_5"]);
 
 export function isVideoWorkflowModelReleaseBlocked(model) {
   return RELEASE_BLOCKED_MODELS.has(String(model || "").trim());
@@ -28,7 +28,8 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
   if (isVideoWorkflowModelReleaseBlocked(legacy)) {
     const labels = {
       kling_4_flash: "Kling 4.0 Flash — unavailable (release gate)",
-      "gemini_omni_flash_1.2": "Gemini Omni Flash 1.2 — unavailable (release gate)"
+      "gemini_omni_flash_1.2": "Gemini Omni Flash 1.2 — unavailable (release gate)",
+      kling_4_5: "Kling 4.5 — unavailable (release gate)"
     };
     options.push({ id: legacy, label: labels[legacy], disabled: true });
   }
