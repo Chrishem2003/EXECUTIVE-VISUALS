@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
+import { buildSqlitePostgresMigrationPlan } from "../scripts/build-sqlite-postgres-migration-plan.mjs";
 import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
 import { evaluateStagingSqliteInspectionAccess } from "./staging-sqlite-inspection-policy.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
@@ -1159,6 +1160,41 @@ export function createAppServer() {
             send(res,200,{ok:true,environment:"canonical-staging",database:"sqlite",sourcePersistence:DATA_DIR_PERSISTENCE,report},cors);return;
           }catch(error){
             fail(res,503,error.code||"SQLITE_SOURCE_INSPECTION_FAILED","The staging SQLite source could not be inspected safely.");return;
+          }
+        }
+        if(path==="/api/admin/operations/sqlite-migration-plan"&&req.method==="GET"){
+          const access=evaluateStagingSqliteInspectionAccess({
+            serviceId:process.env.RENDER_SERVICE_ID||"",
+            enabled:process.env.STAGING_SQLITE_INSPECTION_ENABLED==="true",
+            user
+          });
+          if(!access.allowed){
+            if(access.reason==="recent_owner_mfa_required"){
+              fail(res,403,"OWNER_REAUTH_REQUIRED","Complete owner MFA again before building the migration plan.");return;
+            }
+            fail(res,404,"NOT_FOUND","API route not found.");return;
+          }
+          if(!rateAllowed("sqlite-migration-plan:"+user.id,1,5*60*1000)){
+            fail(res,429,"RATE_LIMITED","A review-only migration plan was built recently. Wait five minutes before retrying.");return;
+          }
+          try{
+            const inventory=await inspectSqliteMigrationSource(DB_FILE);
+            const contract=JSON.parse(await readFile(new URL("../docs/migrations/sqlite-postgres-table-dispositions.v1.json",import.meta.url),"utf8"));
+            const plan=await buildSqlitePostgresMigrationPlan({inventory,contract});
+            audit(db,user.id,"staging.sqlite_migration_plan_built","database","canonical-staging-sqlite",{
+              planOk:plan.ok===true,
+              planMode:plan.mode||"blocked",
+              metadataFingerprintSha256:plan.schema?.metadataFingerprintSha256||null,
+              tableCount:plan.schema?.actualApplicationTableCount||inventory.summary.tableCount,
+              blockers:plan.dispositionSummary?.requiringMigrationOrReconciliation??null
+            });
+            res.setHeader("cache-control","no-store");
+            if(!plan.ok){
+              send(res,409,{code:plan.code||"SQLITE_MIGRATION_PLAN_BLOCKED",message:plan.message||"The review-only migration plan is blocked.",plan,sourcePersistence:DATA_DIR_PERSISTENCE},cors);return;
+            }
+            send(res,200,{ok:true,environment:"canonical-staging",sourcePersistence:DATA_DIR_PERSISTENCE,plan},cors);return;
+          }catch(error){
+            fail(res,503,error.code||"SQLITE_MIGRATION_PLAN_FAILED","The review-only migration plan could not be built safely.");return;
           }
         }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
