@@ -645,7 +645,7 @@ export function createRunwayCloudVideoAdapter({
             promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
               Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
             referenceAudio: input.referenceAudio,
-            durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
+            durationSeconds: requestedDuration,
             aspectRatio: input.aspectRatio || "16:9",
             resolution: input.resolution || "provider_default", draft: input.draft === true,
             multiPrompt: input.multiPrompt,
@@ -659,7 +659,7 @@ export function createRunwayCloudVideoAdapter({
         payload = buildRunwayVideoPayload({
           model: selectedModel,
           prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
-          durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
+          durationSeconds: requestedDuration,
           aspectRatio: input.aspectRatio || "16:9",
           resolution: input.resolution || "provider_default", draft: input.draft === true,
           multiPrompt: input.multiPrompt,
