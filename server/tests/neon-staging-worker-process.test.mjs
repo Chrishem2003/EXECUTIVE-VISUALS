@@ -6,6 +6,12 @@ import { approvedNeonStagingIdentity, approvedNeonWorkerDatabaseUrl } from "./fi
 const baseEnv = {
   ...approvedNeonStagingIdentity,
   NEON_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
+  NEON_WORKER_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
+  NEON_WORKER_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+  NEON_WORKER_STORAGE_REGION: "us-east-2",
+  NEON_WORKER_STORAGE_ACCESS_KEY_ID: "worker-storage-key-id",
+  NEON_WORKER_STORAGE_SECRET_ACCESS_KEY: "worker-storage-secret-key",
+  NEON_WORKER_STORAGE_BUCKET: "executive-visuals-media",
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
