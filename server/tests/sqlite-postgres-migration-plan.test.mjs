@@ -48,6 +48,7 @@ test("migration plan covers all 27 source tables without executing a migration",
   assert.equal(result.dispositionSummary.candidateTargetSchemas, 1);
   assert.equal(result.dispositionSummary.missingTargetSchemas, 8);
   assert.equal(result.tables.find(table => table.sourceTable === "jobs").targetSystem, "supabase-postgres");
+  for (const table of result.tables) assert.equal(Object.hasOwn(table, "definitionSql"), false);
 });
 
 test("migration plan blocks missing or unexpected source tables", async () => {
