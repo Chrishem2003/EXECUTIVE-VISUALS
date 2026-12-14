@@ -29,6 +29,23 @@ CREATE TABLE executive_visuals.workflows(
   graph_hash text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE FUNCTION executive_visuals.is_project_owner(p_project_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,executive_visuals
+AS $
+  SELECT EXISTS(
+    SELECT 1 FROM executive_visuals.projects p
+    WHERE p.id=p_project_id AND p.owner_id=auth.uid()
+  )
+$;
+CREATE FUNCTION executive_visuals.has_project_role(p_project_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,executive_visuals
+AS $
+  SELECT EXISTS(
+    SELECT 1 FROM executive_visuals.project_members pm
+    WHERE pm.project_id=p_project_id AND pm.member_id=auth.uid()
+      AND pm.role IN ('owner','editor','reviewer','viewer')
+  )
+$;
 CREATE TABLE executive_visuals.project_workspace_documents(
   project_id uuid PRIMARY KEY REFERENCES executive_visuals.projects(id) ON DELETE CASCADE,
   revision integer NOT NULL, document jsonb NOT NULL,
