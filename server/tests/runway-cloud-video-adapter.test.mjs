@@ -1352,3 +1352,69 @@ test("marks documented Runway 429 rate limits as explicitly retryable", async ()
     error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60
   );
 });
+
+
+test("submits Kling 4.5 text-to-video with the current 1080p payload contract",async()=>{
+ let call;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(url,options)=>{call={url:String(url),options};return new Response(JSON.stringify({id}),{status:200});}
+ });
+ const result=await adapter.submit({
+  provider:"runway",model:"kling_4_5",operation:"text-to-video",
+  prompt:"A cinematic mountain sunrise",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.equal(result.taskId,id);
+ assert.equal(call.url,"https://api.dev.runwayml.com/v1/text_to_video");
+ assert.deepEqual(JSON.parse(call.options.body),{
+  model:"kling_4_5",ratio:"1920:1080",promptText:"A cinematic mountain sunrise",duration:5
+ });
+});
+
+test("submits Kling 4.5 480p draft preview and exact 1080p enhancement task",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(url,options)=>{calls.push({url:String(url),body:options?.body?JSON.parse(options.body):null});return new Response(JSON.stringify({id}),{status:200});}
+ });
+ await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",prompt:"Preview",durationSeconds:5,aspectRatio:"16:9",resolution:"480p",draft:true});
+ await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",resolution:"1080p",draftTaskId:id});
+ assert.deepEqual(calls.map(call=>call.body),[
+  {model:"kling_4_5",ratio:"854:480",promptText:"Preview",duration:5,draft:true},
+  {model:"kling_4_5",draftTaskId:id}
+ ]);
+});
+
+test("uploads Kling 4.5 first and last frames through the authorized private input resolver",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  prepareInput:async()=>({
+   firstFrame:{buffer:Buffer.alloc(512),filename:"first.png",mimeType:"image/png"},
+   lastFrame:{buffer:Buffer.alloc(512),filename:"last.png",mimeType:"image/png"}
+  }),
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);calls.push({url:target,options});
+   if(target.endsWith("/uploads")){
+    const n=calls.filter(item=>item.url.endsWith("/uploads")).length;
+    return new Response(JSON.stringify({uploadUrl:"https://uploads.runway.example/kling45-"+n,fields:{key:"kling45-"+n},runwayUri:"runway://ephemeral/kling45-"+n}),{status:200});
+   }
+   if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+   if(target.endsWith("/image_to_video"))return new Response(JSON.stringify({id}),{status:200});
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"runway",model:"kling_4_5",operation:"image-to-video",prompt:"Transition between frames",
+  startFrameAssetId:"first",endFrameAssetId:"last",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ },{job:{owner_id:"owner-1"}});
+ const result=await adapter.submit(prepared);
+ assert.equal(result.taskId,id);
+ const post=calls.find(item=>item.url.endsWith("/image_to_video"));
+ assert.ok(post);
+ assert.deepEqual(JSON.parse(post.options.body).promptImage,[
+  {uri:"runway://ephemeral/kling45-1",position:"first"},
+  {uri:"runway://ephemeral/kling45-2",position:"last"}
+ ]);
+ assert.equal(JSON.parse(post.options.body).ratio,"auto_1080p");
+});
