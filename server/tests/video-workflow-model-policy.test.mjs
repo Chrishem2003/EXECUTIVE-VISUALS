@@ -29,4 +29,5 @@ test("Kling 4.5 is discoverable but remains behind the disabled remote execution
   assert.ok(option);
   assert.equal(option.disabled,true);
   assert.equal(isVideoWorkflowModelReleaseBlocked("kling_4_5"),true);
+  assert.equal(getVideoWorkflowModelOptions("runway","kling_4_5").filter(item=>item.id==="kling_4_5").length,1);
 });
