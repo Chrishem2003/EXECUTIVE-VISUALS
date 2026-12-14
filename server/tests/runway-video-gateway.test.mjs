@@ -531,3 +531,15 @@ test("Kling 4.5 image-to-video preserves authorized first and last frames and pr
   durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
  }),e=>e.code==="VIDEO_GATEWAY_INVALID_INPUT");
 });
+
+
+test("Kling 4.5 supports provider-recognized automatic duration on text and image requests",()=>{
+ const text=buildRunwayVideoPayload({model:"kling_4_5",prompt:"A cinematic scene",durationSeconds:"auto",aspectRatio:"16:9",resolution:"1080p"});
+ assert.equal(text.duration,"auto");
+ const image=buildRunwayImageToVideoPayload({
+  model:"kling_4_5",prompt:"Animate this frame",promptImage:"runway://ephemeral/first-frame",
+  durationSeconds:"auto",aspectRatio:"16:9",resolution:"480p"
+ });
+ assert.equal(image.duration,"auto");
+ assert.equal(image.ratio,"auto_480p");
+});
