@@ -22,8 +22,8 @@ test("returns confirmation-required state when Supabase does not issue a session
 test("refreshes a session and validates user identity",async()=>{
  const refreshed=await refreshSupabaseSession({...config,refreshToken:"old-refresh",fetchImpl:mockFetch(session)});
  assert.equal(refreshed.accessToken,"access-token");
- const user=await getSupabaseUser({...config,accessToken:"access-token",fetchImpl:mockFetch({id:"user-1",email:"test@example.com"})});
- assert.equal(user.id,"user-1");
+ const user=await getSupabaseUser({...config,accessToken:"access-token",fetchImpl:mockFetch({id:"user-1",email:"test@example.com",email_confirmed_at:"2026-01-01T00:00:00Z"})});
+ assert.equal(user.id,"user-1");assert.equal(user.emailVerified,true);
 });
 
 test("requests recovery with normalized email and fixed HTTPS redirect",async()=>{let requested;const result=await requestSupabasePasswordRecovery({...config,email:"Test@example.com",redirectTo:"https://app.example.com/",fetchImpl:async(url,options)=>{requested={url:String(url),options};return{ok:true,status:200,text:async()=>""};}});assert.equal(result.ok,true);assert.equal(requested.url,"https://example.supabase.co/auth/v1/recover?redirect_to=https%3A%2F%2Fapp.example.com%2F");assert.deepEqual(JSON.parse(requested.options.body),{email:"test@example.com"});});
