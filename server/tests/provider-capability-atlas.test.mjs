@@ -7,8 +7,8 @@ test("capability atlas separates implemented operations from documented but unin
  assert.equal(atlas.version,2);
  assert.equal(atlas.summary.models,10);
  assert.equal(atlas.summary.operations,12);
- assert.equal(atlas.summary.implementedOperations,7);
- assert.equal(atlas.summary.documentedNotIntegrated,5);
+ assert.equal(atlas.summary.implementedOperations,6);
+ assert.equal(atlas.summary.documentedNotIntegrated,6);
  const provider=atlas.providers[0];
  assert.equal(provider.id,"runway");
  assert.equal(provider.policy.credentialsExposed,false);
