@@ -19,7 +19,7 @@ Credits are rounded up to the next whole credit. A 5-second estimate is 33 credi
 The dated estimator now:
 - recognizes kling_4_5 as a distinct model;
 - uses the 480p and 1080p rate tiers only;
-- enforces the 3–45 second duration range;
+- enforces the 3–45 second duration range and provider-recognized automatic duration (30-second reservation default);
 - reserves 30 seconds for automatic duration;
 - rejects video-to-video, reference audio and more than two image frames;
 - refuses dates before the model's 2026-12-14 release;
