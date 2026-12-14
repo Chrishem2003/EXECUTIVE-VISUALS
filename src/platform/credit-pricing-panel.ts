@@ -3,7 +3,7 @@ type RateCard={provider?:string;model?:string;currency?:string;inputPerMillionMi
 export function createCreditPricingPanel(apiRequest:ApiRequest,onUpdate:()=>void){
  const state:{loaded:boolean;loading:boolean;error:string;cards:RateCard[];limitations:string[];result:any;mode:string}={loaded:false,loading:false,error:"",cards:[],limitations:[],result:null,mode:""};
  const esc=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
- const money=(minor:number,currency="USD")=>{try{return new Intl.NumberFormat(undefined,{style:"currency",currency,maximumFractionDigits:2}).format(minor/100);}catch{return (minor/100).toFixed(2)+" "+currency;}};
+ const money=(minor:number,currency="USD")=>{try{const digits=new Intl.NumberFormat(undefined,{style:"currency",currency}).resolvedOptions().maximumFractionDigits;return new Intl.NumberFormat(undefined,{style:"currency",currency,maximumFractionDigits:digits}).format(minor/Math.pow(10,digits));}catch{return String(minor)+" "+currency;}};
  async function load(force=false){
   if(state.loading||state.loaded&&!force)return;state.loading=true;state.error="";
   try{const result=await apiRequest("/api/admin/finance/model-rate-cards?limit=200");state.cards=Array.isArray(result?.catalog?.rateCards)?result.catalog.rateCards:[];state.limitations=Array.isArray(result?.catalog?.limitations)?result.catalog.limitations.map((x:any)=>String(x)):[];state.loaded=true;}
