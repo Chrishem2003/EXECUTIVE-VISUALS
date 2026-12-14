@@ -543,7 +543,7 @@ export function createRunwayCloudVideoAdapter({
           if (mode === "reference") {
             const referencePayload = buildRunwayVideoPayload({
               model: selectedModel, prompt: String(input.prompt || "").trim(),
-              durationSeconds: requestedDuration,
+              durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
               aspectRatio: input.aspectRatio || "16:9",
               resolution: input.resolution || "provider_default", draft: input.draft === true
             });
