@@ -252,7 +252,7 @@ export function createProviderAwareCloudVideoWorkerComposition({
           throw new Error(isAleph2
             ? "Aleph 2.0 requires RUNWAY_API_USAGE_ENABLED=true and verified API-project usage reconciliation."
             : isVeo
-              ? "Veo requires RUNWAY_WORKSPACE_USAGE_ENABLED=true and linked Enterprise workspace usage."
+              ? "Veo requires the Enterprise workspace usage gate (RUNWAY_WORKSPACE_USAGE_ENABLED=true)."
               : "Runway cloud registration requires an authoritative task-level billing resolver.");
         }
         const modelBillingReadiness = isAleph2 || isVeo ? modelActualCostResolver.assertAvailable : null;
