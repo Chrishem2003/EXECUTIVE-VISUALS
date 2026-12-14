@@ -12,7 +12,7 @@ import { planWorkflowExecution, validateWorkflow, type WorkflowGraph } from "../
 import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard, resolveCreativeDurationSeconds, type CreativeIntentPlan, type CreativeStoryboard } from "../core/creative-intent";
 import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from "../core/campaign-delivery-pack.mjs";
 import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/brand-video-prompt.ts";
-import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
+import { type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
 import { buildCampaignExperimentPlan, DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS, type CampaignExperimentThresholds } from "../core/campaign-experiment-plan.ts";
 import { buildCampaignPerformanceLearning } from "../core/campaign-performance-learning.ts";
 import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyPortfolio } from "../core/agency-engagements.mjs";
@@ -2209,7 +2209,7 @@ document.addEventListener("change",async event=>{
  const status=document.getElementById("campaign-performance-status");
  if(file.size>5*1024*1024){if(status)status.textContent="CSV exceeds the 5 MB import limit.";input.value="";return;}
  if(status)status.textContent="Reading and validating the report locally…";
- try{campaignPerformanceImport=parseCampaignPerformanceCsv(await file.text());campaignPerformanceExperimentTargets={...DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS};render();}
+ try{const {parseCampaignPerformanceCsv}=await import("../core/campaign-performance-import.ts");campaignPerformanceImport=parseCampaignPerformanceCsv(await file.text());campaignPerformanceExperimentTargets={...DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS};render();}
  catch(error){if(status)status.textContent=error instanceof Error?error.message:"The campaign report could not be imported.";input.value="";}
 });
 document.addEventListener("click",event=>{
