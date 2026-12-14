@@ -1181,6 +1181,11 @@ export function createAppServer() {
             const inventory=await inspectSqliteMigrationSource(DB_FILE);
             const contract=JSON.parse(await readFile(new URL("../docs/migrations/sqlite-postgres-table-dispositions.v1.json",import.meta.url),"utf8"));
             const plan=await buildSqlitePostgresMigrationPlan({inventory,contract});
+            if(plan.ok===true&&(plan.mode!=="review-only-no-data-migration"||
+              plan.execution?.writesPerformed!==false||plan.execution?.sourceChanged!==false||
+              plan.execution?.targetChanged!==false||plan.execution?.productionTouched!==false)){
+              send(res,409,{code:"SQLITE_MIGRATION_PLAN_SAFETY_FAILED",message:"The generated plan did not prove its review-only, non-mutating safety boundary.",plan},cors);return;
+            }
             audit(db,user.id,"staging.sqlite_migration_plan_built","database","canonical-staging-sqlite",{
               planOk:plan.ok===true,
               planMode:plan.mode||"blocked",
