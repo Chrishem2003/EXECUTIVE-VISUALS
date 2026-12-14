@@ -167,7 +167,8 @@
     "verify:marketing-site": "node --test server/tests/marketing-site.test.mjs",
     "verify:credit-unit-economics": "node --test server/tests/credit-unit-economics.test.mjs server/tests/credit-unit-economics-ui-contract.test.mjs",
     "verify:generation-credit-grant-outbox": "node --test server/tests/generation-credit-grant-outbox.test.mjs",
-    "verify:neon-storage-live": "node scripts/verify-neon-object-storage-roundtrip.mjs"
+    "verify:neon-storage-live": "node scripts/verify-neon-object-storage-roundtrip.mjs",
+    "verify:subscription-allowance-profitability": "node --test server/tests/subscription-allowance-profitability.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
