@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { approvedNeonStagingIdentity, approvedNeonWorkerDatabaseUrl } from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv = {
+  ...approvedNeonStagingIdentity,
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
   NEON_CUSTOMER_TARGET_MARGIN_BPS: "3000",
   NEON_CUSTOMER_PAYMENT_FEE_BPS: "0",
