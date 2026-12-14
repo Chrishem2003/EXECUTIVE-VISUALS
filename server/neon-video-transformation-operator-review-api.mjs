@@ -29,16 +29,21 @@ function validateEvidenceType(bytes,contentType){
   const hex=Buffer.from(bytes.subarray(0,12)).toString("hex");
   const match=signatures.find(([type,prefix])=>hex.startsWith(prefix));
   if(match){if(match[0]!==contentType)throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","Evidence bytes do not match the declared content type.",400);return;}
-  if(contentType==="text/plain"){
-    if(bytes.includes(0)||bytes.some(byte=>byte>0x7e&&byte<0xa0))
-      throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","Evidence bytes do not match plain text.",400);
+  if(["text/plain","text/vtt","application/json"].includes(contentType)){
+    let value;
+    try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+    catch{throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","Evidence file is not valid UTF-8 text.",400);}
+    if(value.includes("\u0000"))throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","Evidence text contains a NUL byte.",400);
+    if(contentType==="text/vtt"&&!value.startsWith("WEBVTT"))throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","Evidence is not valid WebVTT.",400);
+    if(contentType==="application/json"){try{JSON.parse(value);}catch{throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","Evidence is not valid JSON.",400);}}
     return;
   }
   throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_TYPE_MISMATCH","The evidence format is not supported or does not match its declaration.",400);
 }
 function extensionFor(type){
-  return {"image/png":"png","image/jpeg":"jpg","image/gif":"gif","image/webp":"webp","application/pdf":"pdf","text/plain":"txt"}[type];
+  return {"image/png":"png","image/jpeg":"jpg","image/gif":"gif","image/webp":"webp","application/pdf":"pdf","text/plain":"txt","text/vtt":"vtt","application/json":"json"}[type];
 }
+
 async function readyRepository(runtime,authorizeOperator){
   const repository=runtime.createOperatorReviewRepository({authorizeOperator});
   const readiness=await repository.checkReadiness();
