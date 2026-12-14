@@ -206,7 +206,9 @@ test("cloud video subscription enforcement requires the dedicated video worker f
 test("cloud worker process wires durable liveness heartbeats into lifecycle", async () => {
   const source = await readFile(new URL("../cloud-worker-process.mjs", import.meta.url), "utf8");
   assert.match(source, /createCloudWorkerHeartbeat/);
-  assert.match(source, /await heartbeat\.start\(/);
-  assert.match(source, /heartbeat\.setStatus\(/);
-  assert.match(source, /await heartbeat\.stop\(/);
+  assert.match(source, /const safeWriteHeartbeat/);
+  assert.match(source, /setInterval\(safeWriteHeartbeat,30000\)/);
+  assert.match(source, /await safeWriteHeartbeat\(\)/);
+  assert.match(source, /heartbeatState\.status="stopping"/);
+  assert.match(source, /clearInterval\(heartbeatTimer\)/);
 });
