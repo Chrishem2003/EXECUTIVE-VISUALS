@@ -25,7 +25,7 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
     { id: "kling3.0_4k", label: "Kling 3.0 4K", disabled: false }
   ];
   const legacy = String(selectedModel || "").trim();
-  if (isVideoWorkflowModelReleaseBlocked(legacy)) {
+  if (isVideoWorkflowModelReleaseBlocked(legacy) && !options.some(option => option.id === legacy)) {
     const labels = {
       kling_4_flash: "Kling 4.0 Flash — unavailable (release gate)",
       "gemini_omni_flash_1.2": "Gemini Omni Flash 1.2 — unavailable (release gate)",
