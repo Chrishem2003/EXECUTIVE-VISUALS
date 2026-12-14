@@ -24,7 +24,7 @@ begin
     -- Use an owner with no active subscription fixture so this assertion
     -- exercises the entitlement gate itself, not the downstream job-owner guard.
     perform * from executive_visuals.reserve_generation_credits(
-      '923e4567-e89b-42d3-a456-426614174000',
+      'f923e456-789b-4abc-8def-123456789012',
       'a23e4567-e89b-42d3-a456-426614174000',1,'missing-ai-entitlement-must-fail'
     );
     raise exception 'generation credit reservation unexpectedly succeeded without AI entitlement';
