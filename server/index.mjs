@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
+import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
 import { evaluateStagingSqliteInspectionAccess } from "./staging-sqlite-inspection-policy.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
@@ -493,11 +494,11 @@ async function authenticate(req,res) {
   if(!user){
    const refreshed=await supabaseSessionRefresh.refresh({token:browserToken,config});
    if(!refreshed){supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
-   stored=refreshed.stored;user=refreshed.user;
+   stored=refreshed.stored;user=await getSupabaseUser({...config,accessToken:stored.accessToken})||refreshed.user;
   }
   if(!user||user.id!==stored.userId)return null;
   db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(user.id,user.email||user.id+"@supabase.invalid");
-  return {id:user.id,email:user.email||""};
+  return {id:user.id,email:user.email||"",emailVerified:user.emailVerified===true,...decodeSupabaseAssurance(stored.accessToken)};
  }
  const token=cookieValue(req,"ev_session");
  if(!token)return null;
