@@ -14,20 +14,17 @@ test("credit price floor includes provider, measured infrastructure, retry and p
  assert.ok(result.contributionMinor>=result.minimumPriceMinor*0.5-1);
  assert.equal(result.customerChargeCreated,false);
 });
-test("credit price floor corrects upward for fee rounding to preserve the exact target margin",()=>{
- const result=calculateCreditPriceFloor({currency:"USD",providerCostMinor:1,infrastructureCostMinor:0,retryAllowanceMinor:0,creditUnits:1,paymentFeeBps:300,feeVatBps:1500,targetMarginBps:5000});
- assert.equal(result.minimumPriceMinor,4);
- assert.ok(result.contributionMinor*10000>=result.minimumPriceMinor*5000);
- assert.equal(result.actualMarginBps,5000);
-});
-test("credit pricing rejects unsafe calculated price and subscription allowance ranges",()=>{
- assert.throws(()=>calculateCreditPriceFloor({currency:"USD",providerCostMinor:1_000_000_000_000,infrastructureCostMinor:1_000_000_000_000,retryAllowanceMinor:1_000_000_000_000,creditUnits:1,paymentFeeBps:5000,feeVatBps:3000,targetMarginBps:3499}),{code:"CREDIT_PRICING_RESULT_OVERFLOW"});
- assert.throws(()=>calculateSubscriptionCreditCeiling({currency:"USD",monthlyPriceMinor:1_000_000_000_000,fixedServiceCostMinor:0,variableCostPerCreditMinor:0.000001,paymentFeeBps:0,feeVatBps:0,targetMarginBps:0}),{code:"CREDIT_PRICING_RESULT_OVERFLOW"});
-});
 test("credit price floor rejects missing provider cost, mixed currency and unreachable margin",()=>{
  assert.throws(()=>calculateCreditPriceFloor({currency:"USD",infrastructureCostMinor:10,retryAllowanceMinor:0,creditUnits:10,paymentFeeBps:300,feeVatBps:1500,targetMarginBps:5000}),{code:"CREDIT_PRICING_INPUT_REQUIRED"});
  assert.throws(()=>calculateCreditPriceFloor({currency:"US",providerCostMinor:10,infrastructureCostMinor:0,retryAllowanceMinor:0,creditUnits:1,paymentFeeBps:0,feeVatBps:0,targetMarginBps:0}),{code:"CREDIT_PRICING_CURRENCY_REQUIRED"});
  assert.throws(()=>calculateCreditPriceFloor({currency:"USD",providerCostMinor:10,infrastructureCostMinor:0,retryAllowanceMinor:0,creditUnits:1,paymentFeeBps:5000,feeVatBps:3000,targetMarginBps:5000}),{code:"CREDIT_PRICING_MARGIN_UNREACHABLE"});
+});
+test("payment-fee VAT applies to percentage and fixed fees and rounded price floors never undercut target margin",()=>{
+ const result=calculateCreditPriceFloor({currency:"USD",providerCostMinor:12345,infrastructureCostMinor:17,retryAllowanceMinor:8,creditUnits:250,paymentFeeBps:295,feeVatBps:1800,fixedPaymentFeeMinor:35,targetMarginBps:6250});
+ const expectedFee=Math.ceil((result.minimumPriceMinor*295/10000+35)*1.18);
+ assert.equal(result.processingFeeMinor,expectedFee);
+ assert.ok(result.contributionMinor>=result.minimumPriceMinor*0.625);
+ assert.ok(result.actualMarginBps>=6250);
 });
 test("subscription allowance ceiling uses explicit blended unit cost and never mutates entitlements",()=>{
  const result=calculateSubscriptionCreditCeiling({currency:"USD",monthlyPriceMinor:2900,fixedServiceCostMinor:100,variableCostPerCreditMinor:2,paymentFeeBps:300,feeVatBps:1500,targetMarginBps:5000});

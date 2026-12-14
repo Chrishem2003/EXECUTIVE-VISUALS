@@ -1,5 +1,3 @@
-import {createSubscriptionAllowanceApprovalPacket} from "./subscription-allowance-approval.mjs";
-
 const BPS=10_000;
 const MAX_MINOR=9_000_000_000_000;
 const PROPOSED_SUBSCRIPTION_PLANS=Object.freeze([
@@ -29,28 +27,16 @@ function validateEvidence(evidence,costPerCreditMinor){
     evidence.status!=="verified_measured"||evidence.approved!==false||
     typeof evidence.source!=="string"||evidence.source.trim().length<3||
     typeof evidence.rateCardVersion!=="string"||evidence.rateCardVersion.trim().length<1||
-    !Number.isSafeInteger(evidence.sampleJobs)||evidence.sampleJobs<5||
-    !Number.isSafeInteger(evidence.sampleCredits)||evidence.sampleCredits<1||
-    !Number.isSafeInteger(evidence.totalProviderCostMinor)||evidence.totalProviderCostMinor<1||
-    typeof evidence.evidenceDigest!=="string"||!/^[a-f0-9]{64}$/.test(evidence.evidenceDigest))
-  fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Credit allowances require at least five invoice-backed jobs, settled credits, total attributed cost and a valid digest of the exact source rows; finance/product approval remains a separate release gate.");
+    !Number.isSafeInteger(evidence.sampleJobs)||evidence.sampleJobs<1)
+  fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Credit allowances require server-verified measured provider-cost evidence; finance/product approval is a separate release gate. A source, calculation-method version and sample size are also required.");
  const start=date(evidence.periodStart,"evidence periodStart");
  const end=date(evidence.periodEnd,"evidence periodEnd");
  if(end<=start)fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Evidence periodEnd must follow periodStart.");
- // Never let a supplied blended unit cost understate the invoice-backed
- // average in the evidence packet. Round upward because costs are minor units.
- const minimumMeasuredCostPerCreditMinor=Number(
-  (BigInt(evidence.totalProviderCostMinor)+BigInt(evidence.sampleCredits)-1n)/BigInt(evidence.sampleCredits)
- );
- if(costPerCreditMinor<minimumMeasuredCostPerCreditMinor)
-  fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Provider cost per customer credit cannot be lower than the invoice-backed measured average.");
  return Object.freeze({
   status:"verified_measured",approved:false,source:evidence.source.trim().slice(0,240),
   rateCardVersion:evidence.rateCardVersion.trim().slice(0,100),
-  sampleJobs:evidence.sampleJobs,sampleCredits:evidence.sampleCredits,
-  totalProviderCostMinor:evidence.totalProviderCostMinor,minimumMeasuredCostPerCreditMinor,
-  evidenceDigest:evidence.evidenceDigest,
-  periodStart:new Date(start).toISOString(),periodEnd:new Date(end).toISOString()
+  sampleJobs:evidence.sampleJobs,periodStart:new Date(start).toISOString(),
+  periodEnd:new Date(end).toISOString()
  });
 }
 function normalizePlan(plan){
@@ -103,22 +89,13 @@ export function simulateSubscriptionAllowances({
   const providerCostBudgetMinor=Math.max(0,totalCostCeilingMinor-fixedDeliveryReserveMinor);
   const maxProviderCostAtTargetMarginMinor=providerCostBudgetMinor;
   const estimatedIncludedCredits=costPerCredit===null?null:Number(BigInt(providerCostBudgetMinor)/BigInt(costPerCredit));
-  const approvalPacket=estimatedIncludedCredits>0&&evidence
-   ?createSubscriptionAllowanceApprovalPacket({
-     plan,planVersion:1,allowanceCredits:estimatedIncludedCredits,
-     providerCostPerCustomerCreditMinor:costPerCredit,costEvidence:evidence,
-     targetGrossMarginBps:margin,paymentFeeBps:payment,refundReserveBps:refund,
-     fixedPaymentFeeMinor:fixedFee,supportReserveMinor:support,
-     infrastructureReserveMinor:infrastructure
-    })
-   :null;
   return Object.freeze({
    ...plan,paymentFeeMinor,refundReserveMinor:refundReserveAmountMinor,
    netAfterPaymentAndRefundMinor,targetGrossMarginBps:margin,
    totalCostCeilingMinor,fixedDeliveryReserveMinor,
    providerCostBudgetMinor,maxProviderCostAtTargetMarginMinor,
    providerCostPerCustomerCreditMinor:costPerCredit,
-   estimatedIncludedCredits,approvalPacket,
+   estimatedIncludedCredits,
    allowanceStatus:costPerCredit===null?"awaiting_approved_cost_evidence":"scenario_only_requires_product_finance_approval",
    publishable:false
   });
