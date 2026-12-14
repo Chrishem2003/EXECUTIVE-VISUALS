@@ -3,6 +3,7 @@ import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migratio
 import { buildSqlitePostgresMigrationPlan } from "../scripts/build-sqlite-postgres-migration-plan.mjs";
 import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
 import { evaluateStagingSqliteInspectionAccess } from "./staging-sqlite-inspection-policy.mjs";
+import { writeSupabaseSecurityEvent } from "./supabase-security-events.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -1143,6 +1144,7 @@ export function createAppServer() {
           }
           try{
             const report=await inspectSqliteMigrationSource(DB_FILE);
+            await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.sqlite_source_inspected",subjectId:"canonical-staging-sqlite",assuranceLevel:"aal2",details:{tableCount:report.summary.tableCount,totalRows:report.summary.totalRows,sourceSha256:report.source.sha256,quickCheck:report.integrity.quickCheck,foreignKeyViolationCount:report.integrity.foreignKeyViolationCount}});
             audit(db,user.id,"staging.sqlite_source_inspected","database","canonical-staging-sqlite",{
               tableCount:report.summary.tableCount,
               totalRows:report.summary.totalRows,
@@ -1181,6 +1183,7 @@ export function createAppServer() {
             const inventory=await inspectSqliteMigrationSource(DB_FILE);
             const contract=JSON.parse(await readFile(new URL("../docs/migrations/sqlite-postgres-table-dispositions.v1.json",import.meta.url),"utf8"));
             const plan=await buildSqlitePostgresMigrationPlan({inventory,contract});
+            await writeSupabaseSecurityEvent({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,actorId:user.id,eventType:"owner.sqlite_migration_plan_built",subjectId:"canonical-staging-sqlite",assuranceLevel:"aal2",details:{planOk:plan.ok===true,planMode:plan.mode||"blocked",metadataFingerprintSha256:plan.schema?.metadataFingerprintSha256||null,tableCount:plan.schema?.actualApplicationTableCount||inventory.summary.tableCount,blockers:plan.dispositionSummary?.requiringMigrationOrReconciliation??null}});
             if(plan.ok===true&&(plan.mode!=="review-only-no-data-migration"||
               plan.execution?.writesPerformed!==false||plan.execution?.sourceChanged!==false||
               plan.execution?.targetChanged!==false||plan.execution?.productionTouched!==false)){
