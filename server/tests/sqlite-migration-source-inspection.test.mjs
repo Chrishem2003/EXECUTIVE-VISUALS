@@ -40,10 +40,10 @@ test("SQLite migration source inspection is read-only and never returns row valu
     assert.equal(report.summary.unexpectedApplicationTables.length, 0);
     assert.equal(report.summary.totalRows, 2);
     assert.equal(report.tables.find((table) => table.name === "projects").foreignKeys[0].referencedTable, "users");
-    assert.match(report.tables.find((table) => table.name === "projects").definitionSql, /CHECK\(status IN/);
+    assert.equal(Object.hasOwn(report.tables.find((table) => table.name === "projects"), "definitionSql"), false);
     assert.equal(report.tables.find((table) => table.name === "projects").indexes.some((index) => index.name === "projects_owner_idx"), true);
     assert.equal(report.triggers.some((trigger) => trigger.name === "projects_owner_guard"), true);
-    assert.match(report.triggers.find((trigger) => trigger.name === "projects_owner_guard").definitionSql, /owner immutable/);
+    assert.equal(Object.hasOwn(report.triggers.find((trigger) => trigger.name === "projects_owner_guard"), "definitionSql"), false);
     assert.equal(report.sourceValuesExported, false);
     assert.equal(report.source.fingerprintScope, "main-database-file-only");
     assert.equal(JSON.stringify(report.integrity).includes("rowId"), false);
