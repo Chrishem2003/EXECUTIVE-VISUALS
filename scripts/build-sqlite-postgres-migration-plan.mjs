@@ -111,7 +111,6 @@ export async function buildSqlitePostgresMigrationPlan({ inventory, contract, ex
     .map(table => ({
       name: table.name,
       rowCount: table.rowCount,
-      definitionSql: table.definitionSql ?? null,
       columns: table.columns,
       indexes: table.indexes ?? [],
       foreignKeys: table.foreignKeys
