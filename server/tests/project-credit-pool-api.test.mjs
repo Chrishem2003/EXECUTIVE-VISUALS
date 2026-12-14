@@ -78,8 +78,8 @@ test("cloud project routes parse mutation bodies and expose the guarded shared c
  const cloudApi=await readFile(new URL("../cloud-timeline-api.mjs",import.meta.url),"utf8");
  const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
  const agencyPanel=await readFile(new URL("../../src/platform/agency-billing-panel.ts",import.meta.url),"utf8");
- assert.match(index,/path\.includes\("\/credit-pool"\).*req\.method==="POST"\|\|req\.method==="PUT"/);
- assert.match(index,/PROJECT_CREDIT_POOL_API_ENABLED/);
+ assert.match(cloudApi,/createProjectCreditPoolApi/);
+ assert.match(cloudApi,/PROJECT_CREDIT_POOL_API_ENABLED/);
  assert.ok(cloudApi.includes("projectCreditPoolMatch=path.match"));
  assert.ok(cloudApi.includes("/credit-pool"));
  assert.match(cloudApi,/project\.ownerId!==ownerId/);
