@@ -83,10 +83,10 @@ test("cloud project routes parse mutation bodies and expose the guarded shared c
  assert.ok(cloudApi.includes("projectCreditPoolMatch=path.match"));
  assert.ok(cloudApi.includes("/credit-pool"));
  assert.match(cloudApi,/project\.ownerId!==ownerId/);
- assert.match(app,/project-credit-pool-configure/);
- assert.match(app,/project-credit-pool-fund/);
- assert.match(app,/data-project-credit-member-policy/);
- assert.match(app,/project-member-add/);
+ assert.match(agencyPanel,/agency-credit-pool-configure/);
+ assert.match(agencyPanel,/agency-credit-pool-fund/);
+ assert.match(agencyPanel,/data-agency-seat-policy/);
+ assert.match(agencyPanel,/agency-seat-invite/);
  assert.match(agencyPanel,/Account team seats/);
  assert.match(agencyPanel,/available_seats/);
  assert.match(agencyPanel,/agency-seat-invite/);
