@@ -1,4 +1,7 @@
 import { createServer } from "node:http";
+import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
+import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
+import { evaluateStagingSqliteInspectionAccess } from "./staging-sqlite-inspection-policy.mjs";
 import { generateCreativeDirection } from "./creative-director.mjs";
 import { generateStoryboard } from "./storyboard-compiler.mjs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
@@ -491,11 +494,11 @@ async function authenticate(req,res) {
   if(!user){
    const refreshed=await supabaseSessionRefresh.refresh({token:browserToken,config});
    if(!refreshed){supabaseSessionStore.delete(browserToken);clearSupabaseSessionCookies(res);return null;}
-   stored=refreshed.stored;user=refreshed.user;
+   stored=refreshed.stored;user=await getSupabaseUser({...config,accessToken:stored.accessToken})||refreshed.user;
   }
   if(!user||user.id!==stored.userId)return null;
   db.prepare("INSERT INTO users(id,email,auth_source) VALUES(?,?, 'supabase') ON CONFLICT(id) DO UPDATE SET email=excluded.email,auth_source=excluded.auth_source").run(user.id,user.email||user.id+"@supabase.invalid");
-  return {id:user.id,email:user.email||""};
+  return {id:user.id,email:user.email||"",emailVerified:user.emailVerified===true,...decodeSupabaseAssurance(stored.accessToken)};
  }
  const token=cookieValue(req,"ev_session");
  if(!token)return null;
@@ -1122,6 +1125,42 @@ export function createAppServer() {
       }
       if(path.startsWith("/api/admin/operations/")){
         if(!isPlatformAdministrator(user)){fail(res,403,"ADMIN_REQUIRED","An explicitly allowlisted platform administrator is required.");return;}
+        if(path==="/api/admin/operations/sqlite-source-inspection"&&req.method==="GET"){
+          const access=evaluateStagingSqliteInspectionAccess({
+            serviceId:process.env.RENDER_SERVICE_ID||"",
+            enabled:process.env.STAGING_SQLITE_INSPECTION_ENABLED==="true",
+            user
+          });
+          if(!access.allowed){
+            if(access.reason==="recent_owner_mfa_required"){
+              fail(res,403,"OWNER_REAUTH_REQUIRED","Complete owner MFA again before inspecting the staging database.");return;
+            }
+            fail(res,404,"NOT_FOUND","API route not found.");return;
+          }
+          if(!rateAllowed("sqlite-source-inspection:"+user.id,1,5*60*1000)){
+            fail(res,429,"RATE_LIMITED","A staging database inspection was run recently. Wait five minutes before retrying.");return;
+          }
+          try{
+            const report=await inspectSqliteMigrationSource(DB_FILE);
+            audit(db,user.id,"staging.sqlite_source_inspected","database","canonical-staging-sqlite",{
+              tableCount:report.summary.tableCount,
+              totalRows:report.summary.totalRows,
+              sourceSha256:report.source.sha256,
+              quickCheck:report.integrity.quickCheck,
+              foreignKeyViolationCount:report.integrity.foreignKeyViolationCount
+            });
+            res.setHeader("cache-control","no-store");
+            if(report.integrity.quickCheck!=="ok"||report.integrity.foreignKeyViolationCount>0){
+              send(res,409,{code:"SQLITE_SOURCE_INTEGRITY_FAILED",message:"The staging SQLite source failed read-only integrity checks. No migration should proceed.",report},cors);return;
+            }
+            if(report.summary.missingApplicationTables.length>0||report.summary.unexpectedApplicationTables.length>0){
+              send(res,409,{code:"SQLITE_SOURCE_SCHEMA_MISMATCH",message:"The staging SQLite source does not match the reviewed 27-table application schema. Reconcile the schema before planning a backfill.",report},cors);return;
+            }
+            send(res,200,{ok:true,environment:"canonical-staging",database:"sqlite",sourcePersistence:DATA_DIR_PERSISTENCE,report},cors);return;
+          }catch(error){
+            fail(res,503,error.code||"SQLITE_SOURCE_INSPECTION_FAILED","The staging SQLite source could not be inspected safely.");return;
+          }
+        }
         if(path==="/api/admin/operations/overview"&&req.method==="GET"){
           send(res,200,{overview:getAdminOperationsOverview(db,{authMode:AUTH_MODE,dataPersistence:DATA_DIR_PERSISTENCE,persistentDataRequired:REQUIRE_PERSISTENT_DATA_DIR})},cors);return;
         }
