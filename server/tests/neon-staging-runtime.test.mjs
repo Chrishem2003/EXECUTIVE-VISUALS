@@ -4,7 +4,7 @@ import { createNeonStagingRuntime } from "../neon-staging-runtime.mjs";
 
 const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
 
@@ -28,7 +28,7 @@ test("composes Neon queue, submission and financial adapters without network act
   };
   const runtime = await createNeonStagingRuntime({ env, pool });
   assert.equal(runtime.backend, "neon-postgres");
-  assert.equal(runtime.branch, "executive-visuals-staging");
+  assert.equal(runtime.branch, "staging");
   assert.equal(typeof runtime.queue.claim, "function");
   assert.equal(typeof runtime.submissions.prepare, "function");
   assert.equal(typeof runtime.financials.reserve, "function");
