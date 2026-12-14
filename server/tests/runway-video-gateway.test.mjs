@@ -543,3 +543,14 @@ test("Kling 4.5 supports provider-recognized automatic duration on text and imag
  assert.equal(image.duration,"auto");
  assert.equal(image.ratio,"auto_480p");
 });
+
+
+test("Kling 4.5 image-to-video accepts one authorized opening-frame URI",()=>{
+ const payload=buildRunwayImageToVideoPayload({
+  model:"kling_4_5",prompt:"Animate this opening frame",
+  promptImage:"runway://ephemeral/kling-opening-frame",
+  durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.equal(payload.promptImage,"runway://ephemeral/kling-opening-frame");
+ assert.equal(payload.ratio,"auto_1080p");
+});
