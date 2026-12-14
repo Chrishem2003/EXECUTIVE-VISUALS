@@ -19,7 +19,7 @@ export function getVideoWorkflowModelOptions(provider, selectedModel = "") {
     { id: "seedance2_5", label: "Seedance 2.5", disabled: false },
     { id: "aleph2", label: "Aleph 2.0 · Video Editing", disabled: false },
     { id: "kling_4", label: "Kling 4.0", disabled: false },
-    { id: "kling_4_5", label: "Kling 4.5 · Native audio", disabled: false },
+    { id: "kling_4_5", label: "Kling 4.5 · Native audio", disabled: true },
     { id: "kling3.0_standard", label: "Kling 3.0 Standard", disabled: false },
     { id: "kling3.0_pro", label: "Kling 3.0 Pro", disabled: false },
     { id: "kling3.0_4k", label: "Kling 3.0 4K", disabled: false }
