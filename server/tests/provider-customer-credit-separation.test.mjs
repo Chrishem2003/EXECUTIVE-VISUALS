@@ -34,7 +34,9 @@ test("cloud quote API computes customer credits server-side and calls the provid
   assert.match(index, /resolveCustomerCreditPolicy/);
   assert.match(index, /quoteCustomerCredits/);
   assert.match(index, /video-shot-preflight/);
-  assert.match(billingApi, /rpc\("get_generation_credit_balance"/);
+  assert.match(billingApi, /estimateProviderVideoCost/);
+  assert.match(billingApi, /provider-video-cost-estimator\\.mjs/);
+  assert.match(billingApi, /rpc\\("get_generation_credit_balance"/);
 });
 
 test("customer credit conversion reuses shared cost-plus margin and fee economics", () => {
