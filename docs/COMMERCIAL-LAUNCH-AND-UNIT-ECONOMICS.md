@@ -115,3 +115,15 @@ Competitors increasingly sell credit-metered generation, tiered model access and
 - Do not turn on billing, generation providers, local uploads or customer-facing credit allowances until the corresponding end-to-end acceptance passes.
 - Do not merge divergent PR stacks wholesale. Selectively replay useful changes onto the canonical staging baseline, run exact-head CI and deploy staging only.
 - Production, existing customer data, secrets, databases, payment configuration and paid infrastructure remain unchanged without explicit approval.
+
+## Uganda-first payment acceptance
+
+Pesapal's official Uganda online-payments pages currently advertise Visa/Mastercard and mobile money, including MTN MoMo and Airtel Money, and acceptance in UGX and USD. Its payments-page information describes settlement to a local bank account in two business days. This makes Pesapal a practical candidate for a Uganda-first pilot and manual/one-off campaign invoices.
+
+- Official Uganda online payments: https://www.pesapal.com/ug/business/online
+- Official Uganda product overview: https://www.pesapal.com/ug
+- Official payment-page and settlement details: https://www.pesapal.com/ug/business/online/payments-page
+
+Do not infer that recurring SaaS subscriptions, automatic renewals, refunds or every webhook/IPN scenario are enabled for this merchant account from those marketing pages. Confirm the account's approved merchant profile, API credentials, supported recurring-payment contract, callback signature verification, transaction-status polling, refund path, currency settlement and reconciliation in Pesapal's current technical documentation and sandbox before activating checkout. Keep subscription renewal disabled until those tests pass. Preserve Paddle as a separate merchant-of-record option only after its Uganda merchant onboarding and payout eligibility are confirmed directly with Paddle for this business.
+
+For the initial pilot, prefer a supervised invoice/payment-link flow if automated recurring billing is not yet accepted. Reconcile every payment to a unique customer/order ID before granting subscription access or credits.
