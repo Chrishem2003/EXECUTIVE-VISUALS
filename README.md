@@ -14,9 +14,23 @@
 - Earlier 13 December merges include independent Paddle/Pesapal readiness, commercial release reporting and payment/billing safeguards. These code merges do not establish live merchant approval, sandbox webhook acceptance or live checkout readiness.
 - **PR #1633 — Batch 257 replay-safe payment webhook claim leases:** merged into the canonical staging branch, not main. The existing staging service deployed the resulting commit and returned HTTP 200 after cold start; billing remains disabled. PR #1636 adds further disposable PostgreSQL acceptance coverage and is now merged to the same staging branch.
 
+## 14 December canonical staging integration
+
+The following batches were merged into `integration/batch-281-operational-readiness-2026-12-14`. These are staging integration results, not production releases:
+
+- **PR #1670 — Batch 285:** subscription allowance/profitability scenarios, measured-cost gating and project-wallet affordability preflight. Exact-head Quality Checks 25/25 passed; financial, billing, Google Drive and Neon integration checks passed.
+- **PR #1672 — Batch 286:** Seedance 2.5 Flash cost-aware profile, 480p/720p pricing and private Runway upload/worker payload support. Exact-head Quality Checks 25/25 passed. The model remains disabled pending provider acceptance.
+- **PR #1673 — Batch 287:** encrypted PostgreSQL backup restoration rehearsal into a disposable PostgreSQL 17 instance, synthetic UUID-only auth identities, private object checksum verification and cleanup. Exact-head Quality Checks 25/25 passed. This is a synthetic CI rehearsal, not a live staging backup export/restore.
+- **PR #1674 — Batch 288:** Neon operator-review evidence migration and validated PNG/JPEG/GIF/WebP/PDF/text/VTT/JSON evidence handling, with API and migration tests.
+- **PR #1675 — Batch 289:** exact isolated Neon project/branch/endpoint/database identity enforcement across the API runtime, dedicated worker and Render readiness. Exact-head Quality Checks 25/25 passed; Neon/PostgreSQL financial integration, billing, financial intelligence, Google Drive and Cloudflare build/verification passed. The Cloudflare production deployment step was skipped.
+- **PR #1676 — Batch 290:** version-controlled commercial launch and unit-economics plan.
+- **PR #1677 — Batch 291:** current Runway Dev model-rate supplement to the existing 90-day go-to-market plan.
+
+PRs #1031 and #767 were closed as superseded after their relevant identity and Seedance work was preserved in the newer canonical staging merges. Their source branches were not deleted. The staging merges above do not authorize production deployment, live provider spending, live checkout, production migrations or paid infrastructure.
+
 ## Current backlog and integration truth
 
-- **62 open pull requests: 62 drafts and none ready for review** at this checkpoint, including this documentation refresh.
+- **37 open pull requests** at the 14 December 2026 staging checkpoint. The backlog still contains stacked, stale and diverged branches; current-base reconciliation and exact-head CI are required before any merge.
 - The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
 - **PR #1636 — Batch 257 webhook acceptance hardening:** merged into the canonical staging branch after all three exact-head workflows passed. It adds failed-event reclaim, all terminal-state checks and unverified-event rejection to disposable PostgreSQL acceptance. The merge does not trigger a staging deploy; staging auto-deploy remains off.
 - **PR #1637 — AI video unit-cost and margin stress test:** new documentation-only commercial plan update with live model/API per-second price references and explicit 5-second contribution-margin examples. Draft; exact-head CI is running. It must not be merged to main while production commit auto-deploy remains enabled.
