@@ -470,9 +470,19 @@ export function createRunwayCloudVideoAdapter({
             input.operation !== "text-to-video") {
           throw fail("Draft enhancement requires a valid preview task, the 1080p tier and the text-to-video enhancement operation.", "RUNWAY_INPUT_INVALID");
         }
+        const sourceDraftTaskId = taskId(input.draftTaskId);
+        if (selectedModel === "kling_4_5") {
+          const preview = await request("/tasks/" + sourceDraftTaskId);
+          const createdAt = Date.parse(preview.createdAt || "");
+          const ageMs = Date.now() - createdAt;
+          if (preview.id !== sourceDraftTaskId || preview.status !== "SUCCEEDED" ||
+              !Number.isFinite(createdAt) || ageMs < 0 || ageMs > 14 * 24 * 60 * 60 * 1000) {
+            throw fail("Kling 4.5 enhancement requires the exact succeeded preview task created within the last 14 days.", "RUNWAY_DRAFT_ENHANCEMENT_WINDOW_EXPIRED");
+          }
+        }
         const submitted = await request("/text_to_video", {
           method: "POST", submission: true,
-          body: { model: selectedModel, draftTaskId: taskId(input.draftTaskId) }
+          body: { model: selectedModel, draftTaskId: sourceDraftTaskId }
         });
         return { taskId: taskId(submitted.id), status: "queued", metadata: { operation: selectedModel === "kling_4_5" ? "kling-4.5-draft-enhancement" : "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId } };
       }
