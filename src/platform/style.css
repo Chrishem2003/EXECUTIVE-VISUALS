@@ -2104,3 +2104,16 @@ body{
 .campaign-learning-warning{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:9px;color:var(--muted);font-size:10px;line-height:1.6}
 @media(max-width:720px){.campaign-learning-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.campaign-learning-campaigns>div{flex-direction:column}.campaign-learning-campaigns>div small{text-align:left}}
 @media(max-width:440px){.campaign-learning-grid{grid-template-columns:1fr}}
+
+/* Batch 280 — agency seat and shared-credit controls */
+.agency-team-seat-panel{margin-top:18px}
+.agency-team-seat-panel .agency-seat-members{display:grid;gap:9px;margin:14px 0}
+.agency-seat-member{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px}
+.agency-seat-member>div{display:grid;gap:4px;min-width:180px}
+.agency-seat-member small,.agency-credit-controls small{color:var(--muted,#a39bb8);font-size:11px}
+.agency-seat-member .inline-form{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.agency-seat-member input{width:125px}
+.agency-credit-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.agency-credit-controls form{padding:12px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:10px}
+.agency-credit-controls label{display:grid;gap:6px;font-size:12px}
+@media(max-width:700px){.agency-credit-controls{grid-template-columns:1fr}}
