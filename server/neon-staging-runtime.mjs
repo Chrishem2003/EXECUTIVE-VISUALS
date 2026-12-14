@@ -92,7 +92,7 @@ export async function createNeonStagingRuntime({
       ]);
       return Object.freeze({
         backend: "neon-postgres",
-        branch: "executive-visuals-staging",
+        branch: "staging",
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           (!storage || storageStatus?.ready === true),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
@@ -114,7 +114,7 @@ export async function createNeonStagingRuntime({
 
     return Object.freeze({
       backend: "neon-postgres",
-      branch: "executive-visuals-staging",
+      branch: "staging",
       queue,
       submissions,
       financials,
