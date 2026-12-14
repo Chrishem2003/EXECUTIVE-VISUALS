@@ -4,7 +4,7 @@ import {readFile} from "node:fs/promises";
 
 const root=new URL("../../",import.meta.url);
 const [migration,api]=await Promise.all([
- readFile(new URL("supabase/migrations/20261122140000_project_scoped_generation_credit_preflight.sql",root),"utf8"),
+ readFile(new URL("supabase/migrations/20261214183000_project_scoped_generation_credit_preflight_batch285.sql",root),"utf8"),
  readFile(new URL("server/cloud-timeline-api.mjs",root),"utf8")
 ]);
 
