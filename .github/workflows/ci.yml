@@ -431,6 +431,59 @@ jobs:
       - name: Verify tenant-scoped workflow run, audit and cancellation repositories
         run: node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-state.test.mjs server/tests/cloud-workflow-audit.test.mjs server/tests/cloud-workflow-cancellation.test.mjs
 
+  workflow-repository-postgres:
+    name: Durable workflow enqueue and evidence ledger PostgreSQL integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: executive_visuals_repository_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d executive_visuals_repository_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Locate disposable PostgreSQL service container
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:16' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$container_id" ]]; then
+            echo "PostgreSQL 16 service container was not found." >&2
+            docker ps -a
+            exit 1
+          fi
+          echo "WORKFLOW_REPOSITORY_POSTGRES_CONTAINER=$container_id" >> "$GITHUB_ENV"
+      - name: Bootstrap disposable workflow repository schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < scripts/workflow-repository-postgres-bootstrap.sql
+      - name: Apply workspace metadata, evidence and workflow enqueue schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130183000_atomic_evidence_record_workflow.sql
+      - name: Verify atomic workflow enqueue, replay, tenant access and evidence ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < scripts/workflow-repository-postgres-integration.sql
+      - name: Verify workspace metadata, workflow and evidence repository contracts
+        run: node --test server/tests/cloud-application-metadata.test.mjs server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs server/tests/cloud-workflow-run-migration.test.mjs
+
   product-verification:
     name: Product verification ${{ matrix.batch }}
     runs-on: ubuntu-latest

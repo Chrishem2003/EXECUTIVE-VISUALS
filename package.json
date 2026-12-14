@@ -176,7 +176,10 @@
     "verify:cloud-workflow-runs": "node --test server/tests/cloud-workflow-runs.test.mjs",
     "verify:cloud-workflow-state": "node --test server/tests/cloud-workflow-state.test.mjs",
     "verify:cloud-workflow-audit": "node --test server/tests/cloud-workflow-audit.test.mjs",
-    "verify:cloud-workflow-cancellation": "node --test server/tests/cloud-workflow-cancellation.test.mjs"
+    "verify:cloud-workflow-cancellation": "node --test server/tests/cloud-workflow-cancellation.test.mjs",
+    "verify:cloud-application-metadata": "node --test server/tests/cloud-application-metadata.test.mjs",
+    "verify:cloud-evidence-ledger": "node --test server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs",
+    "verify:cloud-workflow-run-migration": "node --test server/tests/cloud-workflow-run-migration.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

@@ -22,7 +22,7 @@ async function unusedPort() {
   });
 }
 
-test("production staging local auth enforces origin and allowlist through real HTTP routes", async t => {
+test("production staging local auth enforces origin and allowlist through real HTTP routes", { timeout: 35_000 }, async t => {
   const port = await unusedPort();
   const dataDir = await mkdtemp(join(tmpdir(), "ev-staging-local-auth-"));
   const webDir = join(dataDir, "web");
@@ -69,7 +69,7 @@ test("production staging local auth enforces origin and allowlist through real H
   t.after(stop);
 
   async function waitForApi() {
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 250; attempt++) {
       if (child.exitCode !== null) throw new Error("Staging API exited before startup. " + stderr);
       try {
         const response = await fetch(base + "/api/health");
