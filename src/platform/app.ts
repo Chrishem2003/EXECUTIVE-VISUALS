@@ -12,13 +12,13 @@ import { planWorkflowExecution, validateWorkflow, type WorkflowGraph } from "../
 import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard, resolveCreativeDurationSeconds, type CreativeIntentPlan, type CreativeStoryboard } from "../core/creative-intent";
 import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from "../core/campaign-delivery-pack.mjs";
 import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/brand-video-prompt.ts";
-import { type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
+import type { CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
 import { buildCampaignExperimentPlan, DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS, type CampaignExperimentThresholds } from "../core/campaign-experiment-plan.ts";
 import { buildCampaignPerformanceLearning } from "../core/campaign-performance-learning.ts";
 import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyPortfolio } from "../core/agency-engagements.mjs";
 import { buildAgencyActionPlan, formatAgencyActionPlanCsv } from "../core/agency-action-plan.mjs";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
-import { type CampaignObjective } from "../core/campaign-objective-playbook.ts";
+import { resolveCampaignObjectivePlaybook, type CampaignObjective } from "../core/campaign-objective-playbook.ts";
 import { listCampaignCreativeRecipes, resolveCampaignCreativeRecipe, type CampaignCreativeRecipeId } from "../core/campaign-creative-recipes.ts";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
@@ -2820,7 +2820,6 @@ document.addEventListener("change",async event=>{
   return;
  }
  if(target.name!=="objective"||!target.closest("#campaign-variant-matrix"))return;
- const {resolveCampaignObjectivePlaybook}=await import("../core/campaign-objective-playbook.ts");
  const form=target.closest<HTMLFormElement>("#campaign-variant-matrix");
  if(!form)return;
  const recommended=resolveCampaignObjectivePlaybook(target.value).recommendedFormats;
