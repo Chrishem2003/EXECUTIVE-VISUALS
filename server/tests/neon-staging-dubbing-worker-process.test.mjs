@@ -22,7 +22,11 @@ const env = {
   NEON_WORKER_STORAGE_REGION: "us-east-2",
   NEON_WORKER_STORAGE_ACCESS_KEY_ID: "worker-storage-key-id",
   NEON_WORKER_STORAGE_SECRET_ACCESS_KEY: "worker-storage-secret-key",
-  NEON_WORKER_STORAGE_BUCKET: "executive-visuals-media"
+  NEON_WORKER_STORAGE_BUCKET: "executive-visuals-media",
+  NEON_CUSTOMER_CREDITS_PER_USD: "100",
+  NEON_CUSTOMER_TARGET_MARGIN_BPS: "3000",
+  NEON_CUSTOMER_PAYMENT_FEE_BPS: "0",
+  NEON_CUSTOMER_SUPPORT_RESERVE_BPS: "0"
 };
 const provider = {
   adapters: [{ provider: "fal", model: "staging-test-model" }],
