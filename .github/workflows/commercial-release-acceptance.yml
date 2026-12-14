@@ -55,6 +55,13 @@ jobs:
           npm run verify:workload-variance
           npm run verify:provider-rate-cards
 
+      - name: Verify financial reconciliation, close and audit evidence
+        run: |
+          npm run verify:financial-reconciliation
+          npm run verify:financial-close
+          npm run verify:financial-audit-ledger
+          npm run verify:financial-audit-export
+
       - name: Verify customer-facing marketing site
         run: npm run verify:marketing-site
 
