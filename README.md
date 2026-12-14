@@ -1,8 +1,8 @@
-# Current release status — 13 December 2026
+# Current release status — 14 December 2026
 
 **Public release decision: NOT APPROVED.** This checkpoint is based on the current GitHub repository state and distinguishes merged code, CI evidence, staging acceptance and production acceptance.
 
-**Current GitHub main:** `2ea44dc47682d04f199cc230a9da1eee9a2c3bd3` (latest commit: commercial competitor pricing and agency margin guardrails, 13 December 2026).
+**GitHub main baseline before this documentation refresh:** `2ea44dc47682d04f199cc230a9da1eee9a2c3bd3` (commercial competitor pricing and agency margin guardrails, 13 December 2026).
 
 ## Latest merged work
 
