@@ -16,5 +16,6 @@ test("staging migration-plan endpoint uses the owner-gated read-only inspector a
   assert.match(server, /inspectSqliteMigrationSource\(DB_FILE\)/);
   assert.match(server, /buildSqlitePostgresMigrationPlan\(\{inventory,contract\}\)/);
   assert.match(server, /sqlite-migration-plan/);
-  assert.match(server, /executeMigration/);
+  assert.match(server, /review-only-no-data-migration/);
+  assert.match(server, /plan\.execution\?\.writesPerformed!==false/);
 });
