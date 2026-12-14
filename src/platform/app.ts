@@ -12,17 +12,14 @@ import { planWorkflowExecution, validateWorkflow, type WorkflowGraph } from "../
 import { compileCreativeIntent, formatCreativeIntent, compileCreativeStoryboard, resolveCreativeDurationSeconds, type CreativeIntentPlan, type CreativeStoryboard } from "../core/creative-intent";
 import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from "../core/campaign-delivery-pack.mjs";
 import { buildBrandDirectedVideoPrompt, hasBrandVisualDirection } from "../core/brand-video-prompt.ts";
-import { estimateCampaignEconomics } from "../core/campaign-economics.ts";
-import { buildCampaignSensitivityScenarios } from "../core/campaign-sensitivity.ts";
 import { parseCampaignPerformanceCsv, type CampaignPerformanceImport } from "../core/campaign-performance-import.ts";
 import { buildCampaignExperimentPlan, DEFAULT_CAMPAIGN_EXPERIMENT_THRESHOLDS, type CampaignExperimentThresholds } from "../core/campaign-experiment-plan.ts";
 import { buildCampaignPerformanceLearning } from "../core/campaign-performance-learning.ts";
 import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyPortfolio } from "../core/agency-engagements.mjs";
-import { formatAgencyClientHandoffHtml } from "../core/agency-client-handoff.mjs";
 import { buildAgencyActionPlan, formatAgencyActionPlanCsv } from "../core/agency-action-plan.mjs";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
-import { resolveCampaignObjectivePlaybook, type CampaignObjective } from "../core/campaign-objective-playbook.ts";
-import { listCampaignCreativeRecipes, resolveCampaignCreativeRecipe, type CampaignCreativeRecipeId } from "../core/campaign-creative-recipes.ts";
+import { type CampaignObjective } from "../core/campaign-objective-playbook.ts";
+import { listCampaignCreativeRecipes, type CampaignCreativeRecipeId } from "../core/campaign-creative-recipes.ts";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
 import { auditProductClaimEvidence, type ProductClaimEvidenceReport } from "../core/product-claim-evidence";
@@ -2267,7 +2264,7 @@ document.addEventListener("submit",event=>{
   save();render();
  }catch(error){alert(error instanceof Error?error.message:"Client engagement could not be saved.");}
 });
-document.addEventListener("submit",event=>{
+document.addEventListener("submit",async event=>{
  const form=event.target as HTMLFormElement;
  if(form.id!=="campaign-economics")return;
  event.preventDefault();
@@ -2289,6 +2286,9 @@ document.addEventListener("submit",event=>{
    productionCost:Number(data.get("productionCost")||0),
    otherFixedCosts:Number(data.get("otherFixedCosts")||0)
   };
+  const [{estimateCampaignEconomics},{buildCampaignSensitivityScenarios}]=await Promise.all([
+   import("../core/campaign-economics.ts"),import("../core/campaign-sensitivity.ts")
+  ]);
   const estimate=estimateCampaignEconomics(assumptions);
   const sensitivity=buildCampaignSensitivityScenarios(assumptions);
   const allowed=["USD","UGX","EUR","GBP","KES","NGN"];
@@ -2802,9 +2802,10 @@ document.addEventListener("click",event=>{
   (button as HTMLButtonElement).disabled=false;
  });
 });
-document.addEventListener("change",event=>{
+document.addEventListener("change",async event=>{
  const target=event.target as HTMLSelectElement;
  if(target.name==="recipeId"&&target.closest("#campaign-variant-matrix")){
+  const {resolveCampaignCreativeRecipe}=await import("../core/campaign-creative-recipes.ts");
   const recipe=resolveCampaignCreativeRecipe(target.value);
   const form=target.closest<HTMLFormElement>("#campaign-variant-matrix");
   if(!form)return;
@@ -2820,6 +2821,7 @@ document.addEventListener("change",event=>{
   return;
  }
  if(target.name!=="objective"||!target.closest("#campaign-variant-matrix"))return;
+ const {resolveCampaignObjectivePlaybook}=await import("../core/campaign-objective-playbook.ts");
  const form=target.closest<HTMLFormElement>("#campaign-variant-matrix");
  if(!form)return;
  const recommended=resolveCampaignObjectivePlaybook(target.value).recommendedFormats;
@@ -2865,12 +2867,13 @@ document.addEventListener("click",async event=>{
  catch{if(status)status.textContent="Clipboard access is unavailable in this browser. Select and copy the matrix from the cards instead.";}
 });
 
-document.addEventListener("click",event=>{
+document.addEventListener("click",async event=>{
  const button=(event.target as HTMLElement).closest<HTMLElement>("[data-agency-client-handoff]");
  if(!button)return;
  const engagement=state.agencyEngagements.find(item=>item.id===button.dataset.agencyClientHandoff);
  if(!engagement){alert("This client engagement is no longer available. Refresh the project and try again.");return;}
  try{
+  const {formatAgencyClientHandoffHtml}=await import("../core/agency-client-handoff.mjs");
   const html=formatAgencyClientHandoffHtml(engagement);
   const blob=new Blob([html],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
   const safeName=engagement.engagementName.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,64)||"client-project";
