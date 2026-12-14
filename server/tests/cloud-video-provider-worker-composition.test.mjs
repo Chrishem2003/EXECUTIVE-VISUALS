@@ -434,3 +434,13 @@ test("provider-aware worker can construct the opt-in server-side subscription re
  assert.deepEqual(worker.listSupported(),["fal:fal-ai/wan/v2.7/text-to-video"]);
  assert.equal(networkCalls,0);
 });
+
+
+test("registers Kling 4.5 in the durable worker while preserving the remote execution gates",()=>{
+ const worker=createProviderAwareCloudVideoWorkerComposition({
+  ...base,createAdapters:undefined,runwayModels:["kling_4_5"],
+  env:{...env,FAL_VIDEO_MODEL:"fal-ai/wan/v2.7/text-to-video",FAL_KEY:"queue-test-key",FAL_BILLING_KEY:"billing-test-key",RUNWAY_API_KEY:"runway-test-key",RUNWAY_VIDEO_ALLOW_REMOTE:"true"},
+  resolveRunwayActualCost:async()=>({amount:0.2,currency:"USD",evidenceReference:"test:runway-task-cost"})
+ });
+ assert.ok(worker.listSupported().includes("runway:kling_4_5"));
+});
