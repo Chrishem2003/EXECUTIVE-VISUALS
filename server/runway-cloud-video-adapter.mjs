@@ -643,7 +643,8 @@ export function createRunwayCloudVideoAdapter({
             model: selectedModel,
             prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
             promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
-              Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
+              Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes :
+                selectedModel === "kling_4_5" ? input.promptImageUri : "data:image/png;base64,AA==",
             referenceAudio: input.referenceAudio,
             durationSeconds: requestedDuration,
             aspectRatio: input.aspectRatio || "16:9",
