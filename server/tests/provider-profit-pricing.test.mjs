@@ -27,3 +27,26 @@ test("rounds credits upward and rejects incomplete or unsafe commercial policies
   {providerCostUsd:0.2,targetGrossMargin:-0.1,creditsPerUsd:100}
  ]) assert.throws(()=>priceProviderOperation(input),error=>error.code==="PROVIDER_PROFIT_POLICY_INVALID");
 });
+
+test("commercial prices preserve the target margin across small, large and fee-heavy operations",()=>{
+ const cases=[
+  {providerCostUsd:0.000001,operatingCostUsd:0,paymentFeeRate:0.029,paymentFeeFixedUsd:0.1,targetGrossMargin:0.55,minimumMarkup:0,creditsPerUsd:100},
+  {providerCostUsd:7.123456,operatingCostUsd:0.234567,paymentFeeRate:0.035,paymentFeeFixedUsd:0.25,targetGrossMargin:0.62,minimumMarkup:0.15,creditsPerUsd:1000},
+  {providerCostUsd:100000,operatingCostUsd:250,paymentFeeRate:0.029,paymentFeeFixedUsd:0.3,targetGrossMargin:0.65,minimumMarkup:0.2,creditsPerUsd:100},
+  {providerCostUsd:0.4,operatingCostUsd:0.02,paymentFeeRate:0.2,paymentFeeFixedUsd:0.01,targetGrossMargin:0.7,minimumMarkup:0,creditsPerUsd:100}
+ ];
+ for(const input of cases){
+  const result=priceProviderOperation(input);
+  assert.ok(result.grossMargin+1e-12>=input.targetGrossMargin);
+  assert.ok(result.customerAmountUsd>=result.providerCostUsd+result.operatingCostUsd);
+  assert.ok(result.paymentFeeUsd>=input.paymentFeeFixedUsd);
+  assert.ok(Number.isSafeInteger(result.customerCredits));
+  assert.equal(result.customerCredits,Math.ceil(result.customerAmountUsd*input.creditsPerUsd-1e-9));
+ }
+});
+
+test("rejects a commercial price whose credit conversion exceeds the safe ledger bound",()=>{
+ assert.throws(()=>priceProviderOperation({
+  providerCostUsd:1000000,targetGrossMargin:0.5,creditsPerUsd:1000000000
+ }),error=>error.code==="PROVIDER_PROFIT_POLICY_INVALID");
+});
