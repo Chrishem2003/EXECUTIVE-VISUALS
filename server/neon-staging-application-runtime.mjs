@@ -37,7 +37,7 @@ export async function createNeonStagingApprovalDispatch({
       quoteCustomerCredits,
       enableVideoApprovals: true
     });
-    if(runtime?.backend!=="neon-postgres"||runtime?.branch!=="executive-visuals-staging"){
+    if(runtime?.backend!=="neon-postgres"||runtime?.branch!=="staging"){
       throw new Error("Neon runtime identity does not match the approved staging branch.");
     }
     const readiness=await runtime.checkReadiness();
