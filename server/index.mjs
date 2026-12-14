@@ -1324,6 +1324,44 @@ export function createAppServer() {
         });
         send(res,200,{recommendation,evidenceConfigured:evidence.configured,rejectedEvidenceRecords:evidence.rejectedCount,automaticRouting:false},cors);return;
       }
+      if(path==="/api/video-shot-preflight"&&req.method==="POST"){
+        if(!rateAllowed("video-shot-preflight:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many shot preflight requests. Try again shortly.");return;}
+        const body=await readJson(req,32*1024);
+        const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
+        const catalog=getProviderCatalog(process.env);
+        const result=preflightVideoProduction({shots:body.shots,providerCatalog:catalog,pricingCatalog:pricing,lumaUsdPerCredit:process.env.LUMA_USD_PER_CREDIT});
+        if(result.readyForApproval===true&&result.pricing?.quote){
+          const configured=resolveCustomerCreditPolicy(process.env);
+          if(!configured.configured){
+            result.status="pricing_unverified";result.readyForApproval=false;
+            result.pricing={...result.pricing,customerCreditQuote:{available:false,reason:"Customer credit pricing is not configured with a verified currency, credit value, fees, reserves and margin target."}};
+            result.reason="Provider pricing is available, but customer-credit pricing is not configured. No approval or paid submission is allowed.";
+          }else{
+            try{
+              const pricedShots=result.pricing.quote.shots;
+              if(!Array.isArray(pricedShots)||pricedShots.length!==body.shots.length)throw new Error("Per-shot provider cost evidence is incomplete.");
+              const perShotCredits=pricedShots.map((shot,index)=>{
+                const customerQuote=quoteCustomerCredits({available:true,estimated:true,currency:shot.currency,amount:shot.amount,pricing:shot.pricing},configured.policy);
+                if(!customerQuote.available||!Number.isSafeInteger(customerQuote.customerCredits)||customerQuote.customerCredits<1||customerQuote.customerCredits>100000000)
+                  throw new Error("Per-shot customer credit quote is outside safe bounds.");
+                return{shotId:String(shot.shotId||body.shots[index]?.id||"shot-"+(index+1)),credits:customerQuote.customerCredits};
+              });
+              const totalCredits=perShotCredits.reduce((sum,item)=>sum+item.credits,0);
+              if(!Number.isSafeInteger(totalCredits)||totalCredits<1||totalCredits>100000000)throw new Error("Total customer credit quote is outside safe bounds.");
+              result.pricing={...result.pricing,quote:{...result.pricing.quote,customerCreditQuote:{
+                unit:"customer_credits",totalCredits,perShot:perShotCredits,pricingBasis:"server-side provider cost, margin, retry, infrastructure and fee policy"
+              }}};
+              result.status="customer_credit_settlement_pending";result.readyForApproval=false;
+              result.reason="Provider cost and customer credit estimates are available, but the direct storyboard shot queue is held until atomic customer-credit reservation and authoritative provider-usage settlement are implemented. Use the customer-credit-gated workflow route for paid cloud generation.";
+            }catch{
+              result.status="pricing_unverified";result.readyForApproval=false;
+              result.pricing={...result.pricing,customerCreditQuote:{available:false,reason:"Customer credits could not be calculated safely for every shot."}};
+              result.reason="Customer credits could not be calculated safely for every shot. No approval or paid submission is allowed.";
+            }
+          }
+        }
+        send(res,200,result,cors);return;
+      }
       if(path==="/api/video-production-approvals"&&req.method==="POST"){
         if(!rateAllowed("video-production-approval:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many production approval requests. Try again shortly.");return;}
         const body=await readJson(req,48*1024);

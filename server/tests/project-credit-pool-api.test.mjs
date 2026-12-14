@@ -77,6 +77,7 @@ test("cloud project routes parse mutation bodies and expose the guarded shared c
  const index=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
  const cloudApi=await readFile(new URL("../cloud-timeline-api.mjs",import.meta.url),"utf8");
  const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
+ const agencyPanel=await readFile(new URL("../../src/platform/agency-billing-panel.ts",import.meta.url),"utf8");
  assert.match(index,/path\.includes\("\/credit-pool"\).*req\.method==="POST"\|\|req\.method==="PUT"/);
  assert.match(index,/PROJECT_CREDIT_POOL_API_ENABLED/);
  assert.ok(cloudApi.includes("projectCreditPoolMatch=path.match"));
@@ -86,10 +87,11 @@ test("cloud project routes parse mutation bodies and expose the guarded shared c
  assert.match(app,/project-credit-pool-fund/);
  assert.match(app,/data-project-credit-member-policy/);
  assert.match(app,/project-member-add/);
- assert.match(app,/Account team seats/);
- assert.match(app,/limits\.teamSeats/);
- assert.match(app,/canAddMember=active&&Boolean\(seats\)/);
- assert.match(app,/data-project-member-remove/);
+ assert.match(agencyPanel,/Account team seats/);
+ assert.match(agencyPanel,/available_seats/);
+ assert.match(agencyPanel,/agency-seat-invite/);
+ assert.match(agencyPanel,/data-agency-seat-policy/);
+ assert.match(agencyPanel,/data-agency-seat-remove/);
  assert.match(cloudApi,/projectMembersMatch/);
 });
 

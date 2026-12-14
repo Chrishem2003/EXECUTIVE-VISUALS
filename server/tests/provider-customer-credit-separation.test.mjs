@@ -31,8 +31,9 @@ test("cloud quote API computes customer credits server-side and calls the provid
   assert.match(api, /quoteCustomerCredits\(\{currency:\"USD\",amountMicros:providerCostMicros\}\)/);
   assert.match(api, /rpc\/record_video_workflow_quote_with_customer_credits/);
   assert.match(api, /estimatedProviderCredits:estimate\.estimatedCredits,estimatedCustomerCredits/);
-  assert.match(index, /createCustomerCreditQuotePolicy/);
-  assert.match(index, /CUSTOMER_CREDITS_PER_USD/);
+  assert.match(index, /resolveCustomerCreditPolicy/);
+  assert.match(index, /quoteCustomerCredits/);
+  assert.match(index, /video-shot-preflight/);
   assert.match(billingApi, /rpc\("get_generation_credit_balance"/);
 });
 
