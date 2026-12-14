@@ -19,3 +19,8 @@ Initial setup must use the staging app and staging webhook. After a successful r
 GitHub Actions schedule is best-effort, not a guaranteed uptime monitor or paging SLA. A production service should eventually have an independent external monitor.
 
 No real alert delivery is claimed until the manual `test-alert` workflow reports HTTP 2xx from the configured endpoint.
+
+
+## Automation status — 14 December 2026
+
+The scheduled monitoring trigger is intentionally disabled. Run health checks and test-alert delivery only through an owner-triggered workflow dispatch in the staging environment. Do not enable recurring alerts until the staging alert destination, thresholds, ownership and escalation path have been verified. Production monitoring configuration is unchanged.
