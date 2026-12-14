@@ -19,7 +19,7 @@ import { normalizeAgencyEngagements, summarizeAgencyEngagement, summarizeAgencyP
 import { buildAgencyActionPlan, formatAgencyActionPlanCsv } from "../core/agency-action-plan.mjs";
 import { type CampaignVariantMatrix } from "../core/campaign-variant-matrix";
 import { type CampaignObjective } from "../core/campaign-objective-playbook.ts";
-import { listCampaignCreativeRecipes, type CampaignCreativeRecipeId } from "../core/campaign-creative-recipes.ts";
+import { listCampaignCreativeRecipes, resolveCampaignCreativeRecipe, type CampaignCreativeRecipeId } from "../core/campaign-creative-recipes.ts";
 import { buildCampaignVariantDelivery } from "../core/campaign-variant-delivery";
 import { auditCampaignCopy, type CampaignCopyAudit } from "../core/campaign-copy-compliance";
 import { auditProductClaimEvidence, type ProductClaimEvidenceReport } from "../core/product-claim-evidence";
@@ -2805,7 +2805,6 @@ document.addEventListener("click",event=>{
 document.addEventListener("change",async event=>{
  const target=event.target as HTMLSelectElement;
  if(target.name==="recipeId"&&target.closest("#campaign-variant-matrix")){
-  const {resolveCampaignCreativeRecipe}=await import("../core/campaign-creative-recipes.ts");
   const recipe=resolveCampaignCreativeRecipe(target.value);
   const form=target.closest<HTMLFormElement>("#campaign-variant-matrix");
   if(!form)return;
