@@ -425,6 +425,19 @@ export function createFinancialIntelligenceApi({
           available:Number(balance.available_credits)
         }});
       }
+      if(path==="/api/billing/credits"&&method==="GET"){
+        const result=await rpc("get_generation_credit_balance",{p_owner_id:ownerId});
+        const balance=Array.isArray(result)?result[0]:result;
+        if(!balance||!Number.isSafeInteger(Number(balance.ledger_balance))||
+          !Number.isSafeInteger(Number(balance.reserved_credits))||
+          !Number.isSafeInteger(Number(balance.available_credits)))
+          throw Object.assign(new Error("Credit balance service returned an invalid result."),{code:"CREDIT_BALANCE_INVALID"});
+        return response(200,{credits:{
+          ledgerBalance:Number(balance.ledger_balance),
+          reserved:Number(balance.reserved_credits),
+          available:Number(balance.available_credits)
+        }});
+      }
       if(path==="/api/billing/credits/usage"&&method==="GET"){
         const result=await rpc("get_customer_credit_spend_summary",{p_owner_id:ownerId});
         const summary=Array.isArray(result)?result[0]:result;
