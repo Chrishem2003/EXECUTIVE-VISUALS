@@ -8,7 +8,7 @@ const base={
 };
 const evidence={
  status:"verified_measured",approved:false,source:"reconciled provider usage ledger",
- rateCardVersion:"runway-2026-11-v1",sampleJobs:100,
+ rateCardVersion:"runway-2026-11-v1",sampleJobs:100,sampleCredits:50000,totalProviderCostMinor:1000,evidenceDigest:"b".repeat(64),
  periodStart:"2026-10-01T00:00:00.000Z",periodEnd:"2026-11-01T00:00:00.000Z"
 };
 
@@ -39,6 +39,18 @@ test("calculates conservative credit scenarios from verified evidence while keep
  assert.equal(result.costEvidence.rateCardVersion,"runway-2026-11-v1");
 });
 
+test("rejects a subscription unit-cost assumption below the invoice-backed measured average",()=>{
+ const higherMeasuredCost={...evidence,totalProviderCostMinor:100001};
+ assert.throws(()=>simulateSubscriptionAllowances({
+  ...base,providerCostPerCustomerCreditMinor:2,costEvidence:higherMeasuredCost
+ }),{code:"SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID"});
+ const conservative=simulateSubscriptionAllowances({
+  ...base,providerCostPerCustomerCreditMinor:3,costEvidence:higherMeasuredCost
+ });
+ assert.equal(conservative.costEvidence.minimumMeasuredCostPerCreditMinor,3);
+ assert.ok(conservative.plans.every(plan=>plan.publishable===false));
+});
+
 test("rejects approval-marked, incomplete or time-inverted cost evidence",()=>{
  for(const costEvidence of [
   {...evidence,approved:true},
@@ -46,6 +58,8 @@ test("rejects approval-marked, incomplete or time-inverted cost evidence",()=>{
   {...evidence,source:""},
   {...evidence,rateCardVersion:""},
   {...evidence,sampleJobs:0},
+  {...evidence,evidenceDigest:"bad"},
+  {...evidence,totalProviderCostMinor:0},
   {...evidence,periodEnd:evidence.periodStart}
  ]){
   assert.throws(()=>simulateSubscriptionAllowances({...base,providerCostPerCustomerCreditMinor:2,costEvidence}),
