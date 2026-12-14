@@ -85,18 +85,14 @@ export async function inspectSqliteMigrationSource(filename) {
         onDelete: key.on_delete
       }));
       const count = db.prepare(`SELECT COUNT(*) AS count FROM ${quoted}`).get().count;
-      return { name: table, rowCount: Number(count), columns, indexes, foreignKeys, definitionSql: objects.find((object) => object.type === "table" && object.name === table)?.sql ?? null };
+      return { name: table, rowCount: Number(count), columns, indexes, foreignKeys };
     });
 
     const triggers = objects.filter((item) => item.type === "trigger").map((item) => ({
       name: item.name,
-      table: item.tbl_name,
-      definitionSql: item.sql
+      table: item.tbl_name
     }));
-    const views = objects.filter((item) => item.type === "view").map((item) => ({
-      name: item.name,
-      definitionSql: item.sql
-    }));
+    const views = objects.filter((item) => item.type === "view").map((item) => ({ name: item.name }));
 
     const report = {
       reportVersion: 1,
