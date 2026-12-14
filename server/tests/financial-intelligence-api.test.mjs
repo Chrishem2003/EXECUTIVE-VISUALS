@@ -1727,3 +1727,121 @@ test("subscription cancellation reconciliation keeps ambiguous provider identity
  assert.equal(result.body.error.code,"SUBSCRIPTION_RECONCILIATION_REQUIRES_REVIEW");
  assert.equal(result.body.reconciliation.reviewRequired,true);
 });
+
+
+test("customer credit activity history is owner-scoped, bounded and omits private evidence",async()=>{
+ let requestUrl="";
+ const ledger=[{
+  id:"44444444-4444-4444-8444-444444444444",amount:500,event_type:"grant",
+  reference_id:"55555555-5555-4555-8555-555555555555",description:"Monthly subscription grant",
+  created_at:"2026-11-22T08:00:00Z",idempotency_key:"private-key",evidence:{providerToken:"must-not-leak"}
+ }];
+ const service=api(async url=>{requestUrl=String(url);return json(ledger);});
+ const result=await service.handle({method:"GET",path:"/api/billing/credits/history",ownerId:owner,query:{limit:"20",offset:"0"}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.entries.length,1);
+ assert.equal(result.body.entries[0].amount,500);
+ assert.equal(result.body.entries[0].eventType,"grant");
+ assert.equal(result.body.hasMore,false);
+ assert.ok(requestUrl.includes("/billing_credit_ledger?"));
+ assert.ok(requestUrl.includes("owner_id=eq."+owner));
+ assert.ok(requestUrl.includes("limit=21"));
+ assert.ok(requestUrl.includes("order=created_at.desc,id.desc"));
+ assert.equal(Object.hasOwn(result.body.entries[0],"evidence"),false);
+ assert.equal(Object.hasOwn(result.body.entries[0],"idempotency_key"),false);
+});
+
+test("customer credit activity history returns a bounded next page and continuation flag",async()=>{
+ let requestUrl="";
+ const ledger=Array.from({length:21},(_,index)=>({
+  id:"00000000-0000-4000-8000-"+String(index+1).padStart(12,"0"),
+  amount:index%2===0?100:-25,event_type:index%2===0?"grant":"generation_settlement",
+  reference_id:null,description:"Credit activity "+(index+1),
+  created_at:new Date(Date.UTC(2026,10,22,12,0,index)).toISOString()
+ }));
+ const service=api(async url=>{requestUrl=String(url);return json(ledger);});
+ const result=await service.handle({method:"GET",path:"/api/billing/credits/history",ownerId:owner,query:{limit:"20",offset:"20"}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.entries.length,20);
+ assert.equal(result.body.hasMore,true);
+ assert.equal(result.body.limit,20);
+ assert.equal(result.body.offset,20);
+ assert.ok(requestUrl.includes("limit=21"));
+ assert.ok(requestUrl.includes("offset=20"));
+});
+
+test("customer credit activity history rejects invalid pagination before database access",async()=>{
+ const service=api(async()=>{throw new Error("Invalid pagination must not query the ledger.");});
+ for(const query of [{limit:"0"},{limit:"101"},{offset:"-1"},{offset:"100001"},{limit:"1.5"}]){
+  const result=await service.handle({method:"GET",path:"/api/billing/credits/history",ownerId:owner,query});
+  assert.equal(result.status,400);
+  assert.equal(result.body.error.code,"CREDIT_HISTORY_PAGINATION_INVALID");
+ }
+});
+
+test("customer credit activity history fails closed on malformed ledger rows",async()=>{
+ const service=api(async()=>json([{id:"not-a-uuid",amount:0,event_type:"grant",created_at:"invalid"}]));
+ const result=await service.handle({method:"GET",path:"/api/billing/credits/history",ownerId:owner});
+ assert.equal(result.status,502);
+ assert.equal(result.body.error.code,"CREDIT_HISTORY_INVALID");
+});
+
+test("admin AI usage reconciliation distinguishes estimates from invoice-confirmed costs and customer credits",async()=>{
+ const usageId="44444444-4444-4444-8444-444444444444";
+ const jobId="55555555-5555-4555-8555-555555555555";
+ const invoiceId="66666666-6666-4666-8666-666666666666";
+ const calls=[];
+ const service=api(async url=>{
+  const target=String(url);calls.push(target);
+  if(target.includes("/platform_admins?"))return json([{role:"billing_admin"}]);
+  if(target.includes("/ai_usage_cost_events?"))return json([{
+   id:usageId,occurred_at:"2026-11-22T08:00:00Z",period_month:"2026-11-01",owner_id:owner,
+   project_id:null,job_id:jobId,operation_id:"op-123",provider:"runway",requested_model:"seedance2_5",
+   response_model:"seedance2_5",operation:"video",status:"succeeded",video_seconds:5,currency:"USD",
+   cost_minor:340,cost_basis:"catalog_estimate",invoice_line_reference:"line-1"
+  }]);
+  if(target.includes("/financial_cost_attribution_links?"))return json([{
+   usage_event_id:usageId,amount_minor:360,currency:"USD",invoice_import_id:invoiceId,
+   invoice_line_id:"77777777-7777-4777-8777-777777777777",created_at:"2026-11-22T09:00:00Z"
+  }]);
+  if(target.includes("/billing_credit_reservations?"))return json([{job_id:jobId,reserved_credits:500,actual_credits:420,state:"settled"}]);
+  throw new Error("Unexpected request: "+target);
+ });
+ const result=await service.handle({method:"GET",path:"/api/admin/finance/ai-usage-reconciliation",ownerId:owner,query:{limit:"20",periodMonth:"2026-11-01"}});
+ assert.equal(result.status,200,JSON.stringify({body:result.body,calls}));
+ const event=result.body.events[0];
+ assert.equal(event.estimateMinor,340);
+ assert.equal(event.invoiceConfirmedMinor,360);
+ assert.equal(event.estimateVarianceMinor,20);
+ assert.equal(event.invoiceEvidenceStatus,"invoice_confirmed");
+ assert.equal(event.customerCreditsReserved,500);
+ assert.equal(event.customerCreditsSettled,420);
+ assert.equal(result.body.summary.invoiceConfirmed,1);
+ assert.ok(calls.some(url=>url.includes("period_month=eq.2026-11-01")));
+ assert.ok(calls.some(url=>url.includes("usage_event_id=in.("+usageId+")")));
+ assert.ok(calls.some(url=>url.includes("job_id=in.("+jobId+")")));
+});
+
+test("admin AI usage reconciliation denies non-finance admins before reading financial evidence",async()=>{
+ const service=api(async url=>{
+  if(String(url).includes("/platform_admins?"))return json([{role:"support"}]);
+  throw new Error("Unauthorized caller must not read financial evidence.");
+ });
+ const result=await service.handle({method:"GET",path:"/api/admin/finance/ai-usage-reconciliation",ownerId:owner});
+ assert.equal(result.status,403);
+ assert.equal(result.body.error.code,"FINANCIAL_ADMIN_REQUIRED");
+});
+
+test("admin AI usage reconciliation rejects invalid month and pagination before usage reads",async()=>{
+ let usageRead=false;
+ const service=api(async url=>{
+  if(String(url).includes("/platform_admins?"))return json([{role:"billing_admin"}]);
+  usageRead=true;throw new Error("Invalid filters must not read usage.");
+ });
+ for(const query of [{limit:"0"},{limit:"101"},{offset:"-1"},{periodMonth:"2026-13-01"},{periodMonth:"2026-11-22"}]){
+  const result=await service.handle({method:"GET",path:"/api/admin/finance/ai-usage-reconciliation",ownerId:owner,query});
+  assert.equal(result.status,400);
+  assert.equal(result.body.error.code,"AI_USAGE_RECONCILIATION_FILTER_INVALID");
+ }
+ assert.equal(usageRead,false);
+});

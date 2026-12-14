@@ -31,6 +31,7 @@ import { getProviderCapabilityAtlas } from "./provider-capability-atlas.mjs";
 import { estimateVideoGenerationCost, estimateVideoProductionCost, parseVideoPricingCatalog } from "./video-cost-estimator.mjs";
 import { compareCommercialProductionCandidates, parseVideoModelQualityEvidence, quoteCustomerCredits, resolveCustomerCreditPolicy } from "./customer-credit-economics.mjs";
 import { preflightVideoProduction } from "./video-shot-preflight.mjs";
+import { adviseVideoModels } from "./video-model-advisor.mjs";
 import { buildVideoGenerationApproval } from "./video-generation-approval.mjs";
 import { ensureRemoteUsageTable, getRemoteUsagePolicy } from "./usage-guardrails.mjs";
 import { createCloudTimelineApi } from "./cloud-timeline-api.mjs";
@@ -1281,6 +1282,26 @@ export function createAppServer() {
           fail(res,409,"TRANSFORMATION_ADAPTER_UNAVAILABLE","No verified video-transformation adapter is enabled. The approved plan remains saved; no provider request or charge was made.");return;
         }
       }
+      if(path==="/api/video-model-advisor"&&req.method==="POST"){
+        if(!rateAllowed("video-model-advisor:"+user.id,20,60000)){fail(res,429,"RATE_LIMITED","Too many model-advisor requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        try{
+          const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
+          const catalog=getProviderCatalog(process.env);
+          const result=adviseVideoModels({
+            request:body.request||body.shot||body,
+            providerCatalog:catalog,
+            pricingCatalog:pricing,
+            lumaUsdPerCredit:process.env.LUMA_USD_PER_CREDIT,
+            preferredProvider:body.preferredProvider||null,
+            maxBudget:body.maxBudget??null,
+            budgetCurrency:body.budgetCurrency||null
+          });
+          send(res,200,result,cors);return;
+        }catch(error){
+          fail(res,400,error.code||"VIDEO_MODEL_ADVISOR_INPUT_INVALID",error.message||"Model recommendations could not be calculated.");return;
+        }
+      }
       if(path==="/api/video-cost-estimate"&&req.method==="POST"){
         if(!rateAllowed("video-cost-estimate:"+user.id,30,60000)){fail(res,429,"RATE_LIMITED","Too many cost estimate requests. Try again shortly.");return;}
         const body=await readJson(req,16*1024);
@@ -1298,6 +1319,49 @@ export function createAppServer() {
         const configured=resolveCustomerCreditPolicy(process.env);
         const customerCreditQuote=quoteCustomerCredits(quote,configured.configured?configured.policy:null);
         send(res,200,{...quote,customerCreditQuote},cors);return;
+      }
+      if(path==="/api/video-model-advisor"&&req.method==="POST"){
+        if(!rateAllowed("video-model-advisor:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many model advisor requests. Try again shortly.");return;}
+        const body=await readJson(req,16*1024);
+        const request=body?.request;
+        const validAspectRatios=new Set(["16:9","9:16","1:1","4:3","3:4","21:9"]);
+        if(!request||typeof request!=="object"||Array.isArray(request)||
+          typeof request.prompt!=="string"||!request.prompt.trim()||request.prompt.length>4000||
+          request.rightsConfirmed!==true||
+          !Number.isInteger(request.durationSeconds)||request.durationSeconds<1||request.durationSeconds>180||
+          !validAspectRatios.has(request.aspectRatio)||
+          !["provider_default","360p","480p","540p","720p","1080p","1440p","2160p"].includes(request.resolution)||
+          !["provider_default","generated","none","reference"].includes(request.audioMode)||
+          !Number.isInteger(request.referenceImageCount)||request.referenceImageCount<0||request.referenceImageCount>12){
+          fail(res,400,"VIDEO_MODEL_ADVISOR_INPUT_INVALID","Provide a prompt, supported output settings, and confirmation that you have rights to all supplied material.");return;
+        }
+        const pricing=parseVideoPricingCatalog(process.env.VIDEO_MODEL_PRICING_JSON||"");
+        const candidates=[];
+        for(const record of pricing.records){
+          const quote=estimateVideoGenerationCost({
+            provider:record.provider,model:record.model,durationSeconds:request.durationSeconds,
+            resolution:request.resolution,audioMode:request.audioMode,referenceImageCount:request.referenceImageCount
+          },pricing);
+          if(!quote.available)continue;
+          candidates.push({
+            provider:record.provider,model:record.model,currency:quote.currency,
+            estimatedCost:{amount:quote.amount,currency:quote.currency},
+            billableSeconds:quote.billableSeconds,breakdown:quote.breakdown,
+            pricing:quote.pricing
+          });
+        }
+        const recommendations={};
+        for(const candidate of candidates){
+          const current=recommendations[candidate.currency];
+          if(!current||candidate.estimatedCost.amount<current.estimatedCost.amount)
+            recommendations[candidate.currency]=candidate;
+        }
+        send(res,200,{
+          status:candidates.length?"recommendations_available":"pricing_unavailable",
+          candidates,recommendations,
+          requestsSubmitted:false,providerCallsMade:0,
+          disclaimer:"These are estimates from configured, time-valid provider rate cards. No provider request, generation, credit reservation or charge was submitted."
+        },cors);return;
       }
       if(path==="/api/video-model-recommendations"&&req.method==="POST"){
         if(!rateAllowed("video-model-recommendations:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many model recommendation requests. Try again shortly.");return;}

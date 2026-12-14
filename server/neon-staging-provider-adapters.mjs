@@ -26,8 +26,8 @@ export function createNeonStagingProviderAdapters({
   timeoutMs = 30000
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true" ||
-      env.NEON_STAGING_BRANCH_NAME !== "executive-visuals-staging") {
-    throw new Error("Neon staging provider adapters require the explicitly enabled executive-visuals-staging runtime.");
+      env.NEON_STAGING_BRANCH_NAME !== "staging") {
+    throw new Error("Neon staging provider adapters require the explicitly enabled staging runtime.");
   }
   if (env.CLOUD_VIDEO_WORKER_ENABLED !== "true" ||
       env.VIDEO_GATEWAY_ENABLED !== "true" ||

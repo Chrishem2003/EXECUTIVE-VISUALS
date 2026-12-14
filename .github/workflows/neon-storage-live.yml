@@ -9,13 +9,6 @@ on:
       - "scripts/verify-neon-object-storage-roundtrip.mjs"
       - "server/tests/neon-object-storage-acceptance.test.mjs"
       - ".github/workflows/neon-storage-live.yml"
-  push:
-    branches: [main]
-    paths:
-      - "server/neon-object-storage.mjs"
-      - "server/cloud-asset-service.mjs"
-      - "scripts/verify-neon-object-storage-roundtrip.mjs"
-      - ".github/workflows/neon-storage-live.yml"
 
 permissions:
   contents: read
@@ -25,8 +18,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  static-contract:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --check scripts/verify-neon-object-storage-roundtrip.mjs
+      - run: node --test server/tests/neon-object-storage-acceptance.test.mjs
   live-private-storage-roundtrip:
-    if: ${{ vars.NEON_STORAGE_INTEGRATION_ENABLED == 'true' }}
+    environment: staging
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.NEON_STORAGE_INTEGRATION_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

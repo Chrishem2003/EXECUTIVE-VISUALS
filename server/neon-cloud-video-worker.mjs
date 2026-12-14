@@ -154,7 +154,7 @@ export function createNeonCloudVideoWorker({
   quoteCustomerCredits
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true" ||
-      env.NEON_STAGING_BRANCH_NAME !== "executive-visuals-staging") {
+      env.NEON_STAGING_BRANCH_NAME !== "staging") {
     throw new Error("Neon video worker requires the explicitly enabled staging runtime and approved staging branch.");
   }
   if (env.CLOUD_VIDEO_WORKER_ENABLED !== "true" ||

@@ -1,3 +1,4 @@
+import {resolveNeonStagingIdentity} from "./neon-staging-identity.mjs";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,12 +32,21 @@ export async function startNeonStagingWorkerProcess({
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
     throw new Error("Neon staging background worker is disabled; set NEON_STAGING_WORKER_PROCESS_ENABLED=true only on the isolated staging worker service.");
   }
-  if (env.NEON_STAGING_RUNTIME_ENABLED !== "true" ||
-      env.NEON_STAGING_BRANCH_NAME !== "executive-visuals-staging") {
-    throw new Error("Neon staging worker requires the explicitly enabled executive-visuals-staging runtime.");
+  if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
+    throw new Error("Neon staging worker requires the explicitly enabled staging runtime.");
   }
+  const workerEnv = Object.freeze({
+    ...env,
+    NEON_DATABASE_URL: env.NEON_WORKER_DATABASE_URL,
+    NEON_STORAGE_ENDPOINT: env.NEON_WORKER_STORAGE_ENDPOINT,
+    NEON_STORAGE_REGION: env.NEON_WORKER_STORAGE_REGION,
+    NEON_STORAGE_ACCESS_KEY_ID: env.NEON_WORKER_STORAGE_ACCESS_KEY_ID,
+    NEON_STORAGE_SECRET_ACCESS_KEY: env.NEON_WORKER_STORAGE_SECRET_ACCESS_KEY,
+    NEON_STORAGE_BUCKET: env.NEON_WORKER_STORAGE_BUCKET
+  });
+  resolveNeonStagingIdentity({env:workerEnv,requireEndpointBinding:true,expectedRole:"executive_visuals_worker_login"});
 
-  const provider = createProviderAdapters({ env, fetchImpl });
+  const provider = createProviderAdapters({ env: workerEnv, fetchImpl });
   if (!provider || !Array.isArray(provider.adapters) || provider.adapters.length < 1 ||
       !provider.storage || typeof provider.authorizeJob !== "function") {
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
@@ -47,8 +57,8 @@ export async function startNeonStagingWorkerProcess({
   const listeners = [];
   try {
     runtime = await createRuntime({
-      env, Pool, storage: provider.storage, includeStorage: true,
-      quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env }),
+      env: workerEnv, Pool, storage: provider.storage, includeStorage: true,
+      quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env: workerEnv }),
       workerAdapters: provider.adapters,
       workerAuthorizeJob: provider.authorizeJob,
       workerId,
