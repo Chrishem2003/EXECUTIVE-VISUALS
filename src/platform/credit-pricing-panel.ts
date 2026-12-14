@@ -7,7 +7,7 @@ export function createCreditPricingPanel(apiRequest:ApiRequest,onUpdate:()=>void
  async function load(force=false){
   if(state.loading||state.loaded&&!force)return;state.loading=true;state.error="";
   try{const result=await apiRequest("/api/admin/finance/model-rate-cards?limit=200");state.cards=Array.isArray(result?.catalog?.rateCards)?result.catalog.rateCards:[];state.limitations=Array.isArray(result?.catalog?.limitations)?result.catalog.limitations.map((x:any)=>String(x)):[];state.loaded=true;}
-  catch(error){state.error=error instanceof Error?error.message:"Provider rate cards could not be loaded.";}
+  catch(error){state.error=error instanceof Error?error.message:"Provider rate cards could not be loaded.";state.loaded=true;}
   finally{state.loading=false;onUpdate();}
  }
  function renderResult(){
