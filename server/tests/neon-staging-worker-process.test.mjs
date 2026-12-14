@@ -5,6 +5,7 @@ import { approvedNeonStagingIdentity, approvedNeonWorkerDatabaseUrl } from "./fi
 
 const baseEnv = {
   ...approvedNeonStagingIdentity,
+  NEON_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
