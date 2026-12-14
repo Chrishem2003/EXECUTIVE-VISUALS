@@ -118,7 +118,7 @@ export function createNeonVideoTransformationOperatorReviewApi({runtime}={}){
       await authorize(actorId,authorizeOperator);
       const repository=await repositoryFor(authorizeOperator);
       const evidence=await repository.getEvidence({actorId,evidenceId});
-      if(!evidence||typeof evidence.objectPath!=="string"||!evidence.objectPath.startsWith(actorId+"/"))
+      if(!evidence||typeof evidence.objectPath!=="string"||!evidence.objectPath.trim())
         throw fault("VIDEO_TRANSFORMATION_OPERATOR_EVIDENCE_NOT_FOUND","Private operator evidence was not found.",404);
       const signedUrl=await runtime.storage.createSignedUrl(evidence.objectPath);
       if(typeof signedUrl!=="string"||!signedUrl.startsWith("https://"))
