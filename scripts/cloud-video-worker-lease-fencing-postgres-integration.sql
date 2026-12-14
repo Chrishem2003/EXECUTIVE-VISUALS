@@ -21,8 +21,10 @@ where owner_id='123e4567-e89b-42d3-a456-426614174000';
 do $generation_entitlement_denied$
 begin
   begin
+    -- Use an owner with no active subscription fixture so this assertion
+    -- exercises the entitlement gate itself, not the downstream job-owner guard.
     perform * from executive_visuals.reserve_generation_credits(
-      '123e4567-e89b-42d3-a456-426614174000',
+      '923e4567-e89b-42d3-a456-426614174000',
       'a23e4567-e89b-42d3-a456-426614174000',1,'missing-ai-entitlement-must-fail'
     );
     raise exception 'generation credit reservation unexpectedly succeeded without AI entitlement';
