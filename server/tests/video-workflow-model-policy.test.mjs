@@ -27,6 +27,6 @@ test("Luma model selection is not polluted by Runway release-gated models", () =
 test("Kling 4.5 is discoverable but remains behind the disabled remote execution gate",()=>{
   const option=getVideoWorkflowModelOptions("runway").find(item=>item.id==="kling_4_5");
   assert.ok(option);
-  assert.equal(option.disabled,false);
-  assert.equal(isVideoWorkflowModelReleaseBlocked("kling_4_5"),false);
+  assert.equal(option.disabled,true);
+  assert.equal(isVideoWorkflowModelReleaseBlocked("kling_4_5"),true);
 });
