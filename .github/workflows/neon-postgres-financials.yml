@@ -163,6 +163,8 @@ jobs:
         run: npm ci
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
+      - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
+        run: npm run verify:neon-staging-identity
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Wait for disposable PostgreSQL
