@@ -55,5 +55,6 @@ test("agency ROI calculator is interactive, bounded and clearly labeled as an es
   assert.match(script, /reduction >= 0 && reduction <= 90/);
   assert.match(script, /monthlySavings \* 12/);
   assert.match(script, /addEventListener\("input", updateRoiScenario\)/);
+  assert.doesNotMatch(script, /\b(?:fetch|XMLHttpRequest|sendBeacon)\b/);
   assert.match(css, /\.roi-panel/);
 });
