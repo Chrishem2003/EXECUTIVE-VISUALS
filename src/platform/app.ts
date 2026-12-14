@@ -1,5 +1,5 @@
 import "./style.css";
-import { buildFinancialGovernanceAssessment } from "./financial-governance";
+import type { GovernanceAssessment } from "./financial-governance";
 import { initNavigation } from "./navigation";
 import { isAdminOperationsAllowed, initializeAdminOperationsCapability } from "./admin-operations-capability";
 import { CAPABILITY_ATLAS, type CapabilityDefinition } from "../core/capability-atlas";
@@ -36,6 +36,10 @@ import { getVideoWorkflowOperationOptions } from "../core/video-workflow-operati
 import { buildModelStoryboardGenerationShots } from "../core/model-storyboard-generation";
 import { buildSeriesProductionPlan, buildEpisodeTimelineDocument, buildEpisodeShotPackage, buildSeriesPlanFromStoryboard, matchGeneratedStoryboardAssets, upsertStoryBibleEntry, setSeriesStoryBibleGlobalRules, setEpisodeDirectionOverrides, setEpisodeStoryBibleBindings, updateEpisodeShotDirection, type SeriesProductionPlan, type SeriesEpisode } from "../core/series-production";
 import { renderRuntimeWorkspace, renderAssetLibrary, renderAiUpscaleReadiness, renderEngineStatus, renderRuntimeOverview, renderImageModelOptions, renderImageModelNote, renderReferenceImageOptions, renderVideoModelOptions, renderVideoResolutionOptions, renderVideoAspectRatioOptions, renderVideoDurationOptions, renderVideoModelNote, selectedVideoModel, loadCreativeDraft, getCurrentProjectId, canEditCurrentProject, initRuntime } from "./runtime";
+
+let financialGovernanceModule: typeof import("./financial-governance") | null = null;
+let financialGovernanceLoading = false;
+let financialGovernanceLoadError = false;
 
 type TimelineWorkspaceModule=typeof import("./timeline-workspace");
 type WorkflowWorkspaceModule=typeof import("./workflow-workspace");
@@ -1330,7 +1334,7 @@ function remediationReviewerInbox(){
  const labels:Record<string,string>={overdue:"Overdue",due_soon:"Due within 72h",on_track:"On track",completed:"Completed",unknown:"Due date unknown"};
  return '<section class="reviewer-inbox"><div class="reviewer-inbox-head"><div><div class="eyebrow">INDEPENDENT REVIEW · BATCH 55</div><h3>My reviewer inbox</h3><p>Only actions assigned to your reviewer account in projects you can currently access.</p></div><button class="secondary" data-remediation-review-refresh>↻ Refresh inbox</button></div><div class="reviewer-inbox-stats"><span><b>'+count("awaitingReview")+'</b> Awaiting review</span><span><b>'+count("overdue")+'</b> Overdue</span><span><b>'+count("dueSoon")+'</b> Due soon</span><span><b>'+count("onTrack")+'</b> On track</span></div>'+(actions.length?'<div class="reviewer-inbox-list">'+actions.map((a:any)=>'<article class="reviewer-inbox-item"><div><span class="control-status '+esc(String(a.status))+'">'+esc(String(a.status).replaceAll("_"," "))+'</span> <span class="sla-state '+esc(String(a.slaState||"unknown"))+'">'+esc(labels[a.slaState]||"Unknown")+'</span><h4>'+esc(String(a.title))+'</h4><p>'+esc(String(a.controlId))+' · '+esc(String(a.severity).toUpperCase())+' · Due '+esc(new Date(String(a.dueAt)).toLocaleDateString())+'</p><div class="reviewer-inbox-evidence">'+(a.evidence||[]).map((e:any)=>e.assetId?'<a href="/api/assets/'+esc(String(e.assetId))+'/file" target="_blank" rel="noopener">'+esc(String(e.fileName||e.label))+'</a>':"").join("")+'</div></div><div class="reviewer-inbox-actions"><button class="secondary" data-remediation-project-open="'+esc(String(a.projectId||""))+'">Open register</button>'+(a.status==="pending_review"?'<button class="primary" data-remediation-transition="verified" data-remediation-id="'+esc(String(a.id))+'">Verify after review</button>':"")+'</div></article>').join("")+'</div>':'<div class="governance-empty">'+(count("total")?"No matching reviewer actions.":"No actions are currently assigned to you as an independent reviewer.")+'</div>')+'<small class="reviewer-inbox-footnote">SLA is calculated from the server due date: overdue after the deadline; due soon within '+Number(inbox.policy?.dueSoonHours||72)+' hours. Escalation is visibility-only in this batch; no automatic reassignment or notifications are sent.</small></section>';
 }
-function remediationPanel(governance:ReturnType<typeof buildFinancialGovernanceAssessment>){
+function remediationPanel(governance:GovernanceAssessment){
  const actions=financeState.remediations||[],projects=financeState.projects||[],known=new Set(actions.map(a=>String(a.findingId)));
  const candidates=governance.findings.filter(f=>!known.has(f.id)&&!["evidence_gap","not_assessed"].includes(f.status));
  const open=actions.filter(a=>a.status!=="verified"),overdue=open.filter(a=>Date.parse(String(a.dueAt))<Date.now());
@@ -1347,8 +1351,19 @@ function invoiceBackedAllowancePanel():string{
  return '<section class="panel credit-pricing-panel credit-invoice-evidence"><div class="eyebrow">INVOICE-BACKED UNIT ECONOMICS · BATCH 268</div><h2>Measured subscription allowance simulator</h2><p>Reads reconciled invoice attribution and settled customer-credit reservations on the server. Browser-supplied costs and evidence are rejected. This is a historical scenario only; it cannot publish plan allowances or change customer entitlements.</p><div class="form-grid"><label>Reporting month · first day<input id="finance-evidence-period" type="date" value="'+esc(financeState.invoiceAllowancePeriod)+'"></label><label>Target contribution margin · basis points<input id="finance-evidence-margin" type="number" min="0" max="9500" step="1" value="7000"></label><label>Payment fee · basis points<input id="finance-evidence-payment-fee" type="number" min="0" max="10000" step="1" value="350"></label><label>VAT on payment fee · basis points<input id="finance-evidence-fee-vat" type="number" min="0" max="3000" step="1" placeholder="Enter verified assumption"></label><label>Fixed payment fee · USD cents<input id="finance-evidence-fixed-fee" type="number" min="0" step="1" value="30"></label><label>Refund reserve · basis points<input id="finance-evidence-refund" type="number" min="0" max="10000" step="1" value="200"></label><label>Support reserve · USD cents<input id="finance-evidence-support" type="number" min="0" step="1" value="20"></label><label>Infrastructure reserve · USD cents<input id="finance-evidence-infra" type="number" min="0" step="1" value="30"></label></div><button class="primary" data-finance-invoice-allowance>Calculate from verified invoice evidence</button>'+evidencePanel+(limitations.length?'<ul class="governance-limitations">'+limitations.map((x:string)=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<p class="governance-footnote">At least five complete jobs are required. Every included usage event must have exactly one immutable invoice attribution in USD, and every job must have exactly one settled customer-credit reservation. Truncated samples, failed jobs, duplicate links, non-USD records and ambiguous reservations are excluded. All allowances remain unpublished pending separate finance and product approval.</p></section>';
 }
 function financeWorkspace(){
+ if(!financialGovernanceModule){
+  if(!financialGovernanceLoading&&!financialGovernanceLoadError){
+   financialGovernanceLoading=true;
+   void import("./financial-governance").then(module=>{
+    financialGovernanceModule=module;financialGovernanceLoading=false;render();
+   }).catch(()=>{
+    financialGovernanceLoading=false;financialGovernanceLoadError=true;render();
+   });
+  }
+  return '<section class="panel"><div class="eyebrow">FINANCIAL INTELLIGENCE</div><h2>'+(financialGovernanceLoadError?'Financial governance could not be loaded':'Loading financial governance…')+'</h2><p>'+(financialGovernanceLoadError?'The financial workspace is temporarily unavailable. Retry the module load or refresh the application.':'Loading the protected financial governance workspace on demand.')+'</p>'+(financialGovernanceLoadError?'<button class="secondary" data-finance-governance-retry>Retry loading</button>':'')+'</section>';
+ }
  const d=financeState.data||{};
- const governance=buildFinancialGovernanceAssessment({commandCentre:d,liquidityAlerts:financeState.liquidityAlerts,marginAlerts:financeState.marginAlerts,cashflowReconciliation:financeState.cashflowReconciliation,disputes:financeState.disputes,auditVerification:financeState.auditVerification,auditEvents:financeState.auditEvents,closeWorkflow:financeState.closeWorkflow,scenarioSnapshots:financeState.scenarioSnapshots});
+ const governance=financialGovernanceModule.buildFinancialGovernanceAssessment({commandCentre:d,liquidityAlerts:financeState.liquidityAlerts,marginAlerts:financeState.marginAlerts,cashflowReconciliation:financeState.cashflowReconciliation,disputes:financeState.disputes,auditVerification:financeState.auditVerification,auditEvents:financeState.auditEvents,closeWorkflow:financeState.closeWorkflow,scenarioSnapshots:financeState.scenarioSnapshots});
  const currencies=Array.isArray(d.byCurrency)?d.byCurrency:[];
  const tiers=Array.isArray(d.tiers)?d.tiers:[];
  const customers=Array.isArray(d.customerProfiles)?d.customerProfiles:[];
@@ -2065,7 +2080,8 @@ if(t.closest("[data-finance-audit-append]")){void (async()=>{
  }
 
 if(t.closest("[data-finance-governance-export]")){
- const bundle={schemaVersion:1,reportType:"financial-governance-assessment",generatedAt:new Date().toISOString(),assessment:buildFinancialGovernanceAssessment({commandCentre:financeState.data,liquidityAlerts:financeState.liquidityAlerts,marginAlerts:financeState.marginAlerts,cashflowReconciliation:financeState.cashflowReconciliation,disputes:financeState.disputes,auditVerification:financeState.auditVerification,auditEvents:financeState.auditEvents,closeWorkflow:financeState.closeWorkflow,scenarioSnapshots:financeState.scenarioSnapshots})};
+ if(!financialGovernanceModule){financeState.error="Financial governance is still loading. Retry the export after the workspace finishes loading.";render();return;}
+ const bundle={schemaVersion:1,reportType:"financial-governance-assessment",generatedAt:new Date().toISOString(),assessment:financialGovernanceModule.buildFinancialGovernanceAssessment({commandCentre:financeState.data,liquidityAlerts:financeState.liquidityAlerts,marginAlerts:financeState.marginAlerts,cashflowReconciliation:financeState.cashflowReconciliation,disputes:financeState.disputes,auditVerification:financeState.auditVerification,auditEvents:financeState.auditEvents,closeWorkflow:financeState.closeWorkflow,scenarioSnapshots:financeState.scenarioSnapshots})};
  const url=URL.createObjectURL(new Blob([JSON.stringify(bundle,null,2)],{type:"application/json;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="executive-visuals-financial-governance-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);return;
 }
 if(t.closest("[data-finance-governance-audit-refresh]")){void(async()=>{try{financeState.auditEvents=await apiRequest<FinanceDashboard>("/api/admin/finance/audit/events");financeState.error="Audit evidence refreshed.";}catch(error){financeState.error=error instanceof Error?error.message:"Audit evidence could not be refreshed.";}render();})();return;}
@@ -2917,5 +2933,10 @@ document.addEventListener("click",event=>{
   }catch(error){financeState.error=error instanceof Error?error.message:"Credit pricing scenario failed.";}
   render();
  })();
+});
+document.addEventListener("click",event=>{
+ const button=(event.target as HTMLElement).closest<HTMLElement>("[data-finance-governance-retry]");
+ if(!button)return;
+ financialGovernanceLoadError=false;render();
 });
 render();initNavigation();window.addEventListener("ev:admin-operations-capability",()=>renderNav());void initializeAdminOperationsCapability();void initRuntime();
