@@ -395,3 +395,35 @@ test("Runway Model Router refuses a conflicting explicit multi-model allowlist",
  assert.match(video.reason,/Clear RUNWAY_VIDEO_MODELS/);
  assert.equal(findProviderForCapability(catalog,"video.generate",{allowRemote:true}),null);
 });
+
+test("Runway Nano Banana 3 pricing is visible without claiming an executable image adapter",()=>{
+ const catalog=getProviderCatalog({
+  IMAGE_GATEWAY_PROVIDER:"runway",IMAGE_GATEWAY_ENABLED:"true",IMAGE_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_API_KEY:"server-only-test-key"
+ });
+ const image=catalog.providers.find(item=>item.id==="image");
+ assert.equal(image.provider,"runway");
+ assert.equal(image.status,"disabled");
+ assert.equal(image.enabled,false);
+ assert.equal(image.configured,false);
+ assert.equal(image.credentialsConfigured,true);
+ assert.deepEqual(image.capabilities,[]);
+ assert.equal(image.availableModels.length,1);
+ const model=image.availableModels[0];
+ assert.equal(model.id,"nano_banana_3");
+ assert.equal(model.availability,"pricing_verified_adapter_pending");
+ assert.equal(model.readiness,"adapter_required");
+ assert.equal(model.executable,false);
+ assert.equal(model.executionAdapter,null);
+ assert.equal(model.available,false);
+ assert.equal(model.executionVerified,false);
+ assert.match(model.reason,/execution adapter.*not integrated/i);
+ assert.equal(findProviderForCapability(catalog,"image.generate",{allowRemote:true}),null);
+ assert.equal(JSON.stringify(catalog).includes("server-only-test-key"),false);
+});
+test("Nano Banana 3 does not appear under unrelated Gemini or generic image gateways",()=>{
+ const gemini=getProviderCatalog({IMAGE_GATEWAY_PROVIDER:"gemini",GEMINI_API_KEY:"test",GEMINI_IMAGE_MODEL:"gemini-3-pro-image"});
+ assert.equal(gemini.providers.find(item=>item.id==="image").availableModels.some(model=>model.id==="nano_banana_3"),false);
+ const generic=getProviderCatalog({IMAGE_GATEWAY_PROVIDER:"openai-compatible",IMAGE_GATEWAY_URL:"https://gateway.example.test/v1",IMAGE_GATEWAY_MODEL:"image-model"});
+ assert.deepEqual(generic.providers.find(item=>item.id==="image").availableModels,[]);
+});

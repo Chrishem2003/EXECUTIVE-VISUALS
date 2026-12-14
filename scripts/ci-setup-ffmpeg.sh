@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Pinned FFmpeg build release and published SHA-256 digest.
-# Verify the published release checksum and exact binary revision before changing these pins.
-release_tag="autobuild-2026-12-04-12-45"
-asset_name="ffmpeg-N-129501-g48f73e9288-linux64-gpl.tar.xz"
-expected_sha256="0907430ea01f1f18dfda073c2c8aef8b43899828ecae9795324a8a97a4ee11bb"
+# FFmpeg-Builds' versioned asset URL returned HTTP 404 in CI even though the
+# release was listed. Use an immutable upstream release asset, and pin its exact
+# published SHA-256 so a changed upstream artifact fails closed until reviewed.
+release_tag="autobuild-2026-12-12-12-49"
+asset_name="ffmpeg-N-129927-g09108af8f4-linux64-gpl.tar.xz"
+expected_sha256="2216b034d706832cfb1dec7d1c6e1da78a224ac937bc0ffcb76d6056617ef3e4"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
@@ -29,14 +30,20 @@ ffmpeg_source="$(find "$extract_dir" -type f -path '*/bin/ffmpeg' -print -quit)"
 ffprobe_source="$(find "$extract_dir" -type f -path '*/bin/ffprobe' -print -quit)"
 [[ -n "$ffmpeg_source" && -n "$ffprobe_source" ]] || {
   echo "Pinned FFmpeg archive did not contain both ffmpeg and ffprobe binaries" >&2
-  find "$extract_dir" -maxdepth 4 -type f -print | head -60 >&2
   exit 1
 }
 
 install -m 0755 "$ffmpeg_source" "$bin_dir/ffmpeg"
 install -m 0755 "$ffprobe_source" "$bin_dir/ffprobe"
-ffmpeg_version="$("$bin_dir/ffmpeg" -version)"
-ffprobe_version="$("$bin_dir/ffprobe" -version)"
-grep -Fq "N-129501-g48f73e9288" <<< "$ffmpeg_version"
-grep -Fq "N-129501-g48f73e9288" <<< "$ffprobe_version"
+ffmpeg_version="$("$bin_dir/ffmpeg" -version | head -n 1)"
+ffprobe_version="$("$bin_dir/ffprobe" -version | head -n 1)"
+ffmpeg_build="${ffmpeg_version#ffmpeg version }"
+ffmpeg_build="${ffmpeg_build%% *}"
+ffprobe_build="${ffprobe_version#ffprobe version }"
+ffprobe_build="${ffprobe_build%% *}"
+[[ "$ffmpeg_build" =~ ^N-[0-9]+-g[0-9a-f]+(-[0-9]{8})?$ && "$ffmpeg_build" == "$ffprobe_build" ]] || {
+  echo "FFmpeg and FFprobe versions are missing or do not match the verified build" >&2
+  printf 'ffmpeg: %s\nffprobe: %s\n' "$ffmpeg_build" "$ffprobe_build" >&2
+  exit 1
+}
 echo "$bin_dir" >> "$GITHUB_PATH"

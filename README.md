@@ -1,3 +1,118 @@
+# Current release status — 13 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint supersedes the older dated status sections below. It distinguishes code merged to GitHub from CI verification, live staging acceptance and production acceptance.
+
+**Current GitHub main:** `b7d024c496d8b12668dabd3c4935382b78f8aa77` (PR #1623 merged on 13 December 2026).
+
+## Latest verified changes
+
+- **PR #1622 — FFmpeg CI recovery:** merged to main after exact-head verification. The replacement FFmpeg static asset is SHA-256 pinned; FFmpeg and FFprobe presence/build identity are checked. The final exact-head run reported 29 successful checks, 2 neutral checks and no failures or pending checks.
+- **PR #1623 — public marketing landing page:** merged to main. Its exact-head quality/build and integration checks completed without failures. The Cloudflare workflow ran on the merge commit, built and verified the application, and explicitly skipped the production deployment step.
+- **PR #1624 — agency ROI scenario calculator:** open; exact-head CI is running. The calculator uses prospect-entered assumptions only, performs browser-side estimates, and does not collect or transmit the inputs.
+- **PR #966 — time-dependent remediation fixture:** retargeted to main for review, but not merge-ready. Its retry exposed a separate FFmpeg archive SHA-256 mismatch in three product-verification jobs; do not bypass that failure or merge until the media asset pin is independently repaired and exact-head CI passes.
+- **Open pull requests:** 87 at the time of this checkpoint, including PR #1624. The backlog contains long stacked and diverged branches; mergeability alone is not evidence that a branch is safe to merge into main.
+
+## Release-critical blockers
+
+1. **Workflow source of truth:** issue [#953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953) remains open. The active API executor has SQLite-backed workflow lifecycle and related persistence paths; the Supabase-canonical application state + durable Neon execution path is not yet accepted end to end.
+2. **Private storage:** staging round-trip, real-role tenant isolation, cleanup and recovery acceptance still require live evidence on the one canonical staging environment.
+3. **Workers and providers:** durable leases, retries, cancellation, duplicate delivery, private output ingestion and actual provider-cost settlement must be accepted together.
+4. **Billing:** Paddle/Pesapal sandbox webhook, subscription entitlement, credit reservation/settlement and refund reconciliation remain release gates.
+5. **Recovery:** no verified historical SQLite backup has been established. Do not restart or redeploy the ephemeral staging service to attempt recovery.
+6. **Commercial readiness:** pricing, per-model credit allowances and margin floors must be grounded in verified provider costs before being published or enabled for paid use.
+
+## Deployment and safety boundary
+
+- Preserve the existing production and canonical staging services and their resources.
+- Keep the two-service architecture; do not create additional Render services.
+- No production deploy, production migration, shared database migration, staging restart, paid provider execution, live checkout, paid infrastructure, secret change or destructive cleanup is authorized by this checkpoint.
+- Cloudflare production deployment is guarded by a manual workflow dispatch from `main`, an explicit confirmation input and a configured deployment token. Pull-request runs only build and verify; they do not deploy.
+- Report each capability separately as **implemented**, **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
+
+## Public marketing
+
+The public marketing page is merged at `/marketing.html`. The accompanying [90-day go-to-market and profit plan](docs/GO-TO-MARKET-90-DAY-PLAN.md) defines agency pilots, pricing guardrails, unit economics and Uganda/international payment validation. The [agency ROI scenario calculator](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1624) is still under review. The marketing page is not available on the production domain until a separately approved production deployment is completed.
+
+---
+
+# Current release status — 9 December 2026
+
+**Public release decision: NOT APPROVED.** This checkpoint records repository and CI evidence only. It does not claim that the open workflow stacks are merged, that live staging acceptance has passed, or that production has been deployed or accepted.
+
+**Current GitHub main:** `5ba4335e6f6554e2da11716d3ecd08deee3e7511` (verified 9 December 2026). The 9 December batches below are open draft pull requests and are not part of main.
+
+## 9 December implementation and CI evidence
+
+The following exact PR heads have completed their listed GitHub Actions workflow runs successfully:
+
+- **PR #1443 — Batch 557:** provider submission is checked against the exact immutable reservation and quote at adapter submission checkpoints; regression repairs. 3/3 listed workflows succeeded.
+- **PR #1441 — Batch 555:** reservation integrity regression matrix across seven external provider node families. 4/4 listed workflows succeeded.
+- **PR #1440 — Batch 554:** durable workflow snapshot identity and retry-admission validation. 4/4 listed workflows succeeded.
+- **PR #1439 — Batch 553:** preserves storage verification and cleanup failures. 3/3 listed workflows succeeded.
+- **PR #1438 — Batch 552:** validates private-storage upload receipts before readback. 3/3 listed workflows succeeded.
+- **PR #1437 — Batch 551:** binds private-storage acceptance to the exact bucket identity. 3/3 listed workflows succeeded.
+- **PR #1436 — Batch 550:** adds the missing staging-only private-storage round-trip acceptance runner and manual workflow. 8/8 listed workflows succeeded.
+- **PR #1435 — Batch 549:** gates all external provider node families on exact financial reservations. 4/4 listed workflows succeeded.
+
+These are code/CI results, not live storage acceptance. The PRs remain open and draft. They form multiple dependent stacks: #1437–#1439 build on #1436; #1441 builds on the provider reservation work in #1435; #1443 builds on #1441. #1440 is a separate workflow-admission change. Review and integrate bottom-up only after checking each exact base/head relationship and rerunning CI on the final integrated head.
+
+## Release blockers remain
+
+1. The active API workflow executor still has SQLite-backed lifecycle paths; the PostgreSQL cutover in issue #953 is not complete.
+2. The isolated staging private-storage round-trip and tenant-isolation acceptance have not been demonstrated by these CI runs.
+3. Durable worker restart/recovery, cancellation, duplicate-delivery protection and full end-to-end creative workflow acceptance remain required.
+4. Exact quote → approval → reservation → provider execution → actual-cost settlement/release must be proven end to end.
+5. The customer journey from brief through storyboard, editable timeline, private assets, finishing, review and delivery remains a release gate.
+6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, backup/restore and operational alert delivery remain outstanding.
+
+## Safety and deployment boundary
+
+- Preserve the existing production and canonical staging services, databases and unrelated resources.
+- Do not infer a live production deployment from a workflow name or a green CI run.
+- No production migration, deploy, restart, paid provider execution, live checkout, new paid infrastructure, secret change, merge or destructive cleanup is authorized by this checkpoint.
+- Keep provider execution and customer-facing paid generation fail-closed until their independent gates pass.
+- Report capabilities separately as **implemented**, **CI verified**, **staging accepted** and **production accepted**. These states are not interchangeable.
+
+Historical checkpoints below are retained for audit context; this dated checkpoint supersedes older current-status labels.
+
+---
+
+# Current release status — 8 December 2026
+
+**Public release decision: NOT APPROVED.** This is a release-truth checkpoint, not a claim that the open Neon workflow stack is merged, deployed or accepted in live staging.
+
+**Current GitHub main:** `6fd4109ea73ec264aba43102f4e3d5f6c68e1599` (latest repository read on 8 December 2026). **Latest production deployment:** not re-verified in this checkpoint; do not infer deployment from the current GitHub main SHA.
+
+## Verified implementation status
+
+- The active application workflow executor on main (`server/workflow-executor.mjs`) still imports the SQLite-backed `db.mjs` helpers and performs synchronous SQLite reads/writes for workflow runs, node runs, project workspace context, asset authorization and model usage. The separate Neon runtime and cloud workers do not yet replace the API workflow dispatcher. See [workflow cutover blocker #953](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/953).
+- The end-to-end productization tracker remains open: [#1196](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/issues/1196). The public customer path must not be represented as complete until the customer UI, real API/domain paths, authorization, persistence and tests all work together.
+- The latest workflow implementation stack is still open and unmerged: [#1332](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1332), [#1337](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1337), [#1339](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1339), [#1340](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1340) and [#1341](https://github.com/Chrishem2003/EXECUTIVE-VISUALS/pull/1341). Review stack order and exact base/head relationships before merging.
+- Batch 449 PR #1341 adds a gated FFmpeg-to-Neon workflow adapter. At the 8 December 2026 audit, its exact head had 22 successful checks, 8 queued/in progress, 1 skipped and no reported failures. This is **pending CI**, not a passing exact-head run. Its runtime adapter factory still requires a real staging composition with the tenant-scoped asset repository, cloud-media executor and durable compute-cost settlement callback.
+- PR #1337 latest exact-head CI now has a successful current run: 33 checks passed and 1 was skipped. A separate earlier attempt on the same head had 27 cancelled jobs; those cancellations are historical and are not the latest run result. Live private-storage upload/read-back and tenant-isolation acceptance are still outstanding. A green code build alone is not live storage acceptance.
+- The active SQLite source/history on the Free staging filesystem is not considered safely recoverable. No redeploy/restart or new export endpoint is an acceptable recovery experiment. Reconcile historical records only from an independently verified WAL-consistent backup or an independently verified host-support recovery path.
+
+## Release blockers that remain
+
+1. One PostgreSQL source of truth for workflow runs, nodes, approvals, cancellation, recovery, workspace context, asset authorization, usage and cost accounting; no SQLite fallback or dual-write.
+2. Durable queue/worker lease, heartbeat, fencing, retries, cancellation, crash recovery and duplicate-delivery acceptance.
+3. Private object-storage upload/read-back, tenant isolation, revocation, publication and recovery acceptance on the canonical staging service.
+4. Exact provider quote → explicit approval → reservation → execution → actual-cost settlement/refund/release with idempotent ledger evidence.
+5. Complete customer journey: brief → editable storyboard → approved generation → private assets → timeline → finishing/QC → client review → delivery receipt.
+6. Paddle/Pesapal sandbox and webhook/entitlement reconciliation, tested backups/restore and operational alert delivery.
+7. Fresh exact-head CI and manual staging acceptance for every release-critical stack.
+
+## Safety and deployment boundary
+
+- Keep the existing production + canonical staging service architecture. Do not add services or paid infrastructure.
+- No production deploy, production schema change, shared database migration, staging restart, paid provider execution, public uploads or live checkout is authorized by this checkpoint.
+- Do not request or place secrets in chat or source control.
+- Mark each capability separately as **merged**, **CI verified**, **staging accepted** or **production accepted**. These states are not interchangeable.
+
+Historical checkpoints below are retained for audit context; the dated status above supersedes their older "current" labels.
+
+---
+
 # Current release status — 18 November 2026
 
 GitHub `main` now includes the verified 17 November production-editor and media-reliability batch through PR #696, merge commit `f5131d1b6635cc995a2b6202a3c38db3659c575c`. Merged work includes: PR #691 bounded cleanup of abandoned B2 multipart sessions (worker disabled by default); PR #692 bounded browser part-upload retries with fresh signed URLs; PR #693 eight validated directional wipe/slide transitions in local/cloud FFmpeg rendering; PR #694 accurate browser preview composition for those transitions; PR #695 live storyboard-to-timeline attachment status; and PR #696 validated attachment of authorized, probed project videos to exact storyboard shots as editable clips with lineage and undo/history support.

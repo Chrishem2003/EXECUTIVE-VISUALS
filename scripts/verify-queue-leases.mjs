@@ -58,5 +58,19 @@ try{
  assert.equal(blockedJob.completed_at,now,"blocked queue jobs must become terminal");
  assert.equal(JSON.parse(blockedJob.error_json).code,"WORKFLOW_BLOCKED");
  assert.equal(db.prepare("SELECT event_type FROM job_events WHERE job_id='workflow-blocked' ORDER BY id DESC LIMIT 1").get().event_type,"job.blocked");
- console.log("Queue lease checks passed: exclusive claims, owner-only heartbeats, stale-worker recovery, bounded retries, delayed scheduling and blocked-workflow reconciliation.");
+
+ // Neon owns durable workflow execution. The local SQLite worker must not
+ // recover or claim legacy workflow.execute rows, while media jobs remain eligible.
+ db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts,lease_expires_at) VALUES('workflow-expired','u1','workflow.execute','running','{}',1,2,'2026-10-31T11:59:00.000Z')").run();
+ db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts) VALUES('workflow-queued','u1','workflow.execute','queued','{}',0,2)").run();
+ db.prepare("INSERT INTO jobs(id,owner_id,job_type,status,input_json,attempt_count,max_attempts) VALUES('media-safe','u1','media.probe','queued','{}',0,2)").run();
+ const neonQueueOptions={excludeJobTypes:["workflow.execute"]};
+ assert.equal(recoverExpiredJobs(db,now,neonQueueOptions),0,"Neon mode must not recover legacy SQLite workflow leases");
+ assert.equal(db.prepare("SELECT status FROM jobs WHERE id='workflow-expired'").get().status,"running");
+ const mediaClaim=claimNextJob(db,"neon-mode-api-worker",90000,now,neonQueueOptions);
+ assert.equal(mediaClaim.job_type,"media.probe","excluding workflows must not disable ordinary media jobs");
+ assert.equal(db.prepare("SELECT status FROM jobs WHERE id='workflow-queued'").get().status,"queued","legacy workflow jobs must remain unclaimed");
+ assert.throws(()=>claimNextJob(db,"worker",90000,now,{excludeJobTypes:[""]}),/excludeJobTypes/);
+ assert.throws(()=>recoverExpiredJobs(db,now,{excludeJobTypes:[42]}),/excludeJobTypes/);
+ console.log("Queue lease checks passed: exclusive claims, owner-only heartbeats, stale-worker recovery, bounded retries, delayed scheduling, blocked-workflow reconciliation and Neon/SQLite workflow isolation.");
 }finally{db.close();await rm(root,{recursive:true,force:true});}

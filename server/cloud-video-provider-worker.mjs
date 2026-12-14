@@ -17,6 +17,9 @@ export function createProviderAwareCloudVideoWorker({
   ledger,
   adapters,
   customerCredits,
+  quoteCustomerCredits,
+  authorizeSubscription,
+  requireSubscription = false,
   deferSeconds = 30
 } = {}) {
   if (!Array.isArray(adapters) || adapters.length < 1 || adapters.length > 100) {
@@ -36,6 +39,9 @@ export function createProviderAwareCloudVideoWorker({
     enqueue,
     ledger,
     customerCredits,
+    quoteCustomerCredits,
+    authorizeSubscription,
+    requireSubscription,
     resolveAdapter: router.resolveAdapter,
     deferSeconds
   });

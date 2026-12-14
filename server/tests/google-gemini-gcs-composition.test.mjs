@@ -63,7 +63,7 @@ test("composes caller-readable GCS object verification with Gemini registration 
           name: "files/gcs-file-123",
           uri: "https://generativelanguage.googleapis.com/v1beta/files/gcs-file-123",
           mimeType: "video/mp4", sizeBytes: "1024", state: "ACTIVE",
-          expirationTime: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+          expirationTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
         }] });
       }
       throw new Error("Unexpected provider request: " + url);
@@ -114,7 +114,6 @@ test("uses the governed source repository by default and exposes scoped source r
   };
   const composition = createGoogleGeminiGcsFilesComposition({
     env, sourceRepository, repository,
-    now: () => Date.parse("2026-11-05T00:00:00.000Z"),
     getAccessToken: async () => token,
     authorizePrivateAsset: async () => ({ id: assetId, ownerId, projectId }),
     fetchImpl: async (url, options) => {
@@ -123,7 +122,7 @@ test("uses the governed source repository by default and exposes scoped source r
         name: "files/gcs-file-456",
         uri: "https://generativelanguage.googleapis.com/v1beta/files/gcs-file-456",
         mimeType: "video/mp4", sizeBytes: "1024", state: "ACTIVE",
-        expirationTime: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+        expirationTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
       }] });
       throw new Error("Unexpected provider request: " + url);
     }

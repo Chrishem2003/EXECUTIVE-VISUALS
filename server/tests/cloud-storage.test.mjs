@@ -76,6 +76,40 @@ test("signed URLs are short-lived, validated and pinned to the configured origin
  await assert.rejects(()=>foreign.createSignedUrl(path),/unsafe signed URL/);
 });
 
+
+test("verifies private Supabase object bytes by streaming read-back and matching size, MIME and SHA-256", async () => {
+  const bytes=Buffer.from("verified-private-object");
+  const calls=[];
+  const storage=createCloudStorage({...config,fetchImpl:async(url,options)=>{
+    calls.push({url:String(url),options});
+    if(options.method==="POST")return response({signedURL:"/object/sign/executive-visuals-media/"+path+"?token=verify"});
+    return new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
+  }});
+  const result=await storage.verifyObject(path,{expectedSize:bytes.length,expectedSha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4"});
+  assert.deepEqual(result,{bucket:"executive-visuals-media",path,size:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4"});
+  assert.equal(calls[0].options.method,"POST");
+  assert.equal(calls[1].options.method,"GET");
+  assert.equal(calls[1].options.redirect,"error");
+});
+
+test("rejects Supabase object read-back checksum, size and media-type mismatches", async () => {
+  const bytes=Buffer.from("wrong-private-object");
+  const storage=createCloudStorage({...config,fetchImpl:async(_url,options)=>{
+    if(options.method==="POST")return response({signedURL:"/object/sign/executive-visuals-media/"+path+"?token=verify"});
+    return new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
+  }});
+  await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length,expectedSha256:"a".repeat(64),contentType:"video/mp4"}),error=>error.code==="CLOUD_STORAGE_OBJECT_SHA256_MISMATCH");
+  await assert.rejects(()=>storage.verifyObject(path,{expectedSize:bytes.length+1,expectedSha256:createHash("sha256").update(bytes).digest("hex"),contentType:"video/mp4"}),error=>error.code==="CLOUD_STORAGE_OBJECT_SIZE_MISMATCH");
+});
+
+
+test("rejects a signed URL that points to a different private object in the same bucket",async()=>{
+ const otherPath=uuid+"/423e4567-e89b-42d3-a456-426614174000/other.mp4";
+ const storage=createCloudStorage({...config,fetchImpl:async()=>response({signedURL:"/object/sign/executive-visuals-media/"+otherPath+"?token=wrong-object"})});
+ await assert.rejects(()=>storage.createSignedUrl(path),/unsafe signed URL/);
+ await assert.rejects(()=>storage.verifyObject(path,{expectedSize:4,expectedSha256:"a".repeat(64),contentType:"video/mp4"}),/unsafe verification URL/);
+});
+
 test("lists an exact asset prefix with Storage List V2 cursor pagination",async()=>{
  const calls=[];
  const storage=createCloudStorage({...config,fetchImpl:async(url,options)=>{
