@@ -18,4 +18,5 @@ test("staging migration-plan endpoint uses the owner-gated read-only inspector a
   assert.match(server, /sqlite-migration-plan/);
   assert.match(server, /review-only-no-data-migration/);
   assert.match(server, /plan\.execution\?\.writesPerformed!==false/);
+  assert.match(server, /writeSupabaseSecurityEvent/);
 });
