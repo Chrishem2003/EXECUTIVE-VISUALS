@@ -35,6 +35,35 @@ test("subscription allowance ceiling uses explicit blended unit cost and never m
  assert.ok(result.projectedMarginBps>=5000);
  assert.equal(result.subscriptionEntitlementChanged,false);
 });
+test("credit price floor applies VAT to the percentage and fixed processing fees and returns the true minimum minor-unit price",()=>{
+ const input={currency:"USD",providerCostMinor:100,infrastructureCostMinor:0,retryAllowanceMinor:0,creditUnits:10,
+  paymentFeeBps:300,feeVatBps:1500,fixedPaymentFeeMinor:30,targetMarginBps:5000};
+ const result=calculateCreditPriceFloor(input);
+ const feeBeforeVat=Math.ceil(result.minimumPriceMinor*input.paymentFeeBps/10000)+input.fixedPaymentFeeMinor;
+ const expectedFee=feeBeforeVat+Math.ceil(feeBeforeVat*input.feeVatBps/10000);
+ assert.equal(result.processingFeeMinor,expectedFee);
+ assert.equal(result.minimumPriceMinor,290);
+ assert.ok(result.contributionMinor*10000>=result.minimumPriceMinor*input.targetMarginBps);
+ const lowerPrice=result.minimumPriceMinor-1;
+ const lowerFee=Math.ceil(lowerPrice*input.paymentFeeBps/10000)+input.fixedPaymentFeeMinor;
+ const lowerTotalFee=lowerFee+Math.ceil(lowerFee*input.feeVatBps/10000);
+ const lowerContribution=lowerPrice-lowerTotalFee-input.providerCostMinor;
+ assert.ok(lowerContribution*10000<lowerPrice*input.targetMarginBps);
+});
+
+test("subscription credit ceiling includes VAT on fixed processing fees and caps one credit below the margin boundary",()=>{
+ const input={currency:"USD",monthlyPriceMinor:2900,fixedServiceCostMinor:100,variableCostPerCreditMinor:2,
+  paymentFeeBps:300,feeVatBps:1500,fixedPaymentFeeMinor:30,targetMarginBps:5000};
+ const result=calculateSubscriptionCreditCeiling(input);
+ const feeBeforeVat=Math.ceil(input.monthlyPriceMinor*input.paymentFeeBps/10000)+input.fixedPaymentFeeMinor;
+ assert.equal(result.processingFeeMinor,feeBeforeVat+Math.ceil(feeBeforeVat*input.feeVatBps/10000));
+ assert.ok(result.maximumIncludedCredits>0);
+ assert.ok(result.projectedContributionMinor*10000>=input.monthlyPriceMinor*input.targetMarginBps);
+ const nextCreditContribution=result.projectedContributionMinor-input.variableCostPerCreditMinor;
+ assert.ok(nextCreditContribution*10000<input.monthlyPriceMinor*input.targetMarginBps);
+ assert.equal(result.subscriptionEntitlementChanged,false);
+});
+
 test("credit pricing scenario API is finance-admin only and returns a non-binding calculation",async()=>{
  const denied=api(async url=>{if(String(url).includes("/platform_admins?"))return json([{role:"support"}]);throw new Error("Unauthorized request must stop before pricing.");});
  const blocked=await denied.handle({method:"POST",path:"/api/admin/finance/credit-pricing/scenario",ownerId:owner,body:{currency:"USD"}});
