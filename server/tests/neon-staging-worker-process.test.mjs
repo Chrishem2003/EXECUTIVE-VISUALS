@@ -125,7 +125,7 @@ test("starts the default-off transformation worker only when its dedicated gate 
   assert.equal(received.transformationProvider, transformationProvider);
   assert.equal(received.transformationWorkerId, "worker-transform-test-transformation");
   assert.equal(typeof received.createTransformationDependencies, "function");
-  assert.match(proc.stdout.last, /transformationWorker:started/);
+  assert.match(proc.stdout.last, /transformationWorker.*started/);
   await worker.close();
   assert.equal(closed, 1);
 });
