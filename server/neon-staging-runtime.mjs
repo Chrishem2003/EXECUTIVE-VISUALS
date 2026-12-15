@@ -123,7 +123,7 @@ export async function createNeonStagingRuntime({
       resolvedTransformationDependencies = await createTransformationDependencies({
         env, pool, storage, queue, plans: videoTransformations, tasks: videoTransformations.tasks,
         financials, customerCredits: financials, provider: transformationProvider,
-        quoteCustomerCredits, workerId: transformationWorkerId, fetchImpl
+        quoteCustomerCredits, workerId: transformationWorkerId
       });
       if (!resolvedTransformationDependencies || typeof resolvedTransformationDependencies !== "object" ||
           Array.isArray(resolvedTransformationDependencies)) {
