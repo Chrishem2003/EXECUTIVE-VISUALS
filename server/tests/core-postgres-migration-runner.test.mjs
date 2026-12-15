@@ -11,6 +11,7 @@ const connectionString = "postgresql://migration:secret@" + hostname + "/executi
 test("core migration plan sorts numeric migrations and derives ledger versions", () => {
   const plan = buildCorePostgresMigrationPlan([
     "0004-core-worker-leases.sql",
+    "0002a-core-application-runtime-role-grants.sql",
     "README.md",
     "0001-core-application-schema.sql",
     "0003-core-runtime-persistence.sql",
@@ -19,6 +20,7 @@ test("core migration plan sorts numeric migrations and derives ledger versions",
   assert.deepEqual(plan.map(item => item.version), [
     "0001_core_application_schema",
     "0002_core_application_rls",
+    "0002a_core_application_runtime_role_grants",
     "0003_core_runtime_persistence",
     "0004_core_worker_leases"
   ]);
