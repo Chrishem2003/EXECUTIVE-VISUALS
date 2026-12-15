@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const migration = await readFile(new URL("../../database/neon/migrations/0031_workflow_runtime_default_deny_existing_tables.sql", import.meta.url), "utf8");
 
 const expectedTables = [
-  "workflow_asset_upload_intents",
+  "workflow_asset_upload_reservations",
   "workflow_assets",
   "workflow_cancellation_requests",
   "workflow_financial_quotes",
