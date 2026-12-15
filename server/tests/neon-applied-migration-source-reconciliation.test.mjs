@@ -43,7 +43,7 @@ test("Neon migration directory contains no duplicate numeric version prefixes", 
 
 
 test("financial integration applies restored migration history in order", async () => {
-  const workflow = await readFile(new URL("../../.github/workflows/neon-postgres-financials.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml", import.meta.url), "utf8");
   const expected = [
     "0010_tenant_scoped_queue_read_rpcs.sql",
     "0011_tenant_scoped_video_approval_rpcs.sql",
@@ -76,7 +76,7 @@ test("financial integration applies restored migration history in order", async 
 
 
 test("Neon disposable integration provisions runtime roles before role-grant migrations", async () => {
-  const workflow = await readFile(new URL("../../.github/workflows/neon-postgres-financials.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml", import.meta.url), "utf8");
   const roles = await readFile(new URL("../../scripts/prepare-neon-runtime-roles-postgres.sql", import.meta.url), "utf8");
   assert.match(roles, /CREATE ROLE executive_visuals_api_login NOLOGIN/);
   assert.match(roles, /CREATE ROLE executive_visuals_worker_login NOLOGIN/);
