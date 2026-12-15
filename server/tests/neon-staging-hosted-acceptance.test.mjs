@@ -35,7 +35,6 @@ class FakePool {
       assert.match(sql, /pg_policies/);
       assert.match(sql, /has_table_privilege/);
       assert.match(sql, /api_owned_tables/);
-      assert.match(sql, /has_table_privilege/);
       assert.match(sql, /api_unprotected_tables/);
       return { rows: [{
         application_schema_exists: true,
