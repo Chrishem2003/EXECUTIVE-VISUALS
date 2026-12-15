@@ -518,6 +518,8 @@ test("persists provider submission intent and blocks automatic replay until reco
  assert.equal(providerAttempts,1);
  assert.equal(f.rows[0].status,"running");
  assert.equal(f.rows[0].output.providerSubmission.requestHash,"a".repeat(64));
+ assert.equal(f.rows[0].output.providerSubmission.reservationId,"reservation-1");
+ assert.equal(f.rows[0].output.providerSubmission.quoteId,"quote-1");
  assert.equal(f.rows[0].output.providerSubmission.submissionState,"submitting");
 
  const second=createNeonWorkflowWorker({workerId,queue:{
