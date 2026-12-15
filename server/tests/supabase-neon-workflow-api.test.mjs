@@ -51,11 +51,19 @@ test("requires ready Neon registry assets before reusing locked workflow outputs
  f.workflow.graph.nodes[0].lockedOutputIds=["523e4567-e89b-42d3-a456-426614174000"];
  const blocked=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
  assert.equal(blocked.status,503);assert.equal(blocked.body.error.code,"NEON_WORKFLOW_ASSET_REGISTRY_UNAVAILABLE");
- const ready=fixture({assetRepository:{async get(input){assert.equal(input.ownerId,actor);assert.equal(input.projectId,project);return{...input,state:"ready"};}},
+ const ready=fixture({assetRepository:{async get(input){assert.equal(input.ownerId,actor);assert.equal(input.projectId,project);return{id:input.assetId,ownerId:input.ownerId,projectId:input.projectId,state:"ready"};}},
   planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:[],reusedNodeIds:["prompt"]})});
  ready.workflow.graph.nodes[0].lockedOutputIds=["523e4567-e89b-42d3-a456-426614174000"];
  const accepted=await ready.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
  assert.equal(accepted.status,202);
+});
+test("rejects locked output receipts whose tenant identity does not match the workflow",async()=>{
+ const f=fixture({assetRepository:{async get(input){return{id:input.assetId,ownerId:"523e4567-e89b-42d3-a456-426614174000",projectId:input.projectId,state:"ready"};}},
+  planTarget:(_graph,target)=>({valid:true,target,includedNodeIds:["prompt"],executionOrder:["prompt"],runNodeIds:[],reusedNodeIds:["prompt"]})});
+ f.workflow.graph.nodes[0].lockedOutputIds=["523e4567-e89b-42d3-a456-426614174000"];
+ const result=await f.api.handle({method:"POST",path:"/api/workflows/"+workflowId+"/run",user:{id:actor},readJson:async()=>({})});
+ assert.equal(result.status,422);assert.equal(result.body.error.code,"LOCKED_OUTPUT_MISSING");
+ assert.equal(f.calls.some(x=>x[0]==="execute"),false);
 });
 test("same idempotency key maps to the same immutable run identity",async()=>{
  const f=fixture();
