@@ -797,10 +797,10 @@ export async function createNeonStagingRuntime({
         !resolvedWorkflowSettlementResolver ? "WORKFLOW_IMAGE_SETTLEMENT_NOT_CONFIGURED" : "NEON_WORKFLOW_WORKER_NOT_RELEASED";
       const workflowBlockers = Object.freeze([
         // Neon worker repositories are not yet the active API lifecycle source.
-        // Keep every SQLite-backed dependency explicit until issue #953 is closed.
+        // Keep every remaining SQLite-backed API dependency explicit until the durable Supabase workflow API is complete.
         "SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED",
         "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
-        "SQLITE_WORKFLOW_QUEUE_NOT_PORTED",
+        
         "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
         "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
         "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED",
