@@ -229,6 +229,16 @@ For small subscriptions, the fixed fee is material. Keep expensive generation as
 
 Before enabling either provider in production, collect written evidence for: seller approval; supported merchant country and business type; settlement currency and beneficiary account; all transaction, refund, chargeback and payout fees; recurring-payment support; webhook signature verification; refund API behavior; and the provider's production support path. Test sandbox webhook replay, duplicate event handling, subscription cancellation/past-due states, refund reversals, credit-grant idempotency and ledger reconciliation before live checkout.
 
+### Additional merchant-of-record candidate: Dodo Payments (Uganda)
+
+Dodo's current official accepted-country list explicitly includes Uganda. Eligibility is not determined by incorporation alone: for a registered entity, every director and beneficial owner must verify with a government-issued identity document from an accepted country, and the incorporation country must also qualify. Confirm the exact ownership/KYC facts with Dodo before building or enabling a live integration.
+
+Dodo's published Standard pricing is 4% + $0.40 for domestic US card/wallet transactions, with +1.5% for international cards/APMs and +0.5% for subscriptions, add-ons and usage-based billing. Its pricing page also lists $1 per refund, $30 per dispute, a $25 USD SWIFT payout fee for non-US businesses, and a $5 fee for payouts below $1,000. Do not apply the US domestic headline rate to a Ugandan or international customer mix; calculate the actual fee schedule for the approved account, currency and payment method.
+
+**Product-policy gate:** Dodo explicitly welcomes SaaS and AI products, but AI content-generation tools (including video, image, text and voice) are a review-required category. Before selecting it as the primary MoR, send Dodo a truthful product description and demo of Executive Visuals, including provider routing, customer uploads, generated-media policies, voice features and rights controls. Obtain written category approval. Do not misclassify the product or activate billing while review is pending.
+
+Decision: keep Dodo as a candidate alongside Paddle, not as an assumed approved provider. Prefer the provider that confirms (1) Uganda seller/beneficial-owner eligibility, (2) AI video SaaS acceptance in writing, (3) viable payout rail and settlement currency, and (4) lowest all-in fee for the expected customer geography and subscription mix. Pesapal remains the local-processing candidate for UGX/mobile-money customers, subject to merchant onboarding and written pricing.
+
 ### Current official references
 
 - Paddle published pricing: https://www.paddle.com/pricing
