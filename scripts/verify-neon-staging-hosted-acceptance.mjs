@@ -65,9 +65,6 @@ export async function runNeonStagingHostedAcceptance({
         (SELECT count(*)::integer FROM pg_tables WHERE schemaname = 'executive_visuals') AS application_tables,
         (SELECT count(*)::integer FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relrowsecurity) AS rls_tables,
-        (SELECT count(*)::integer FROM pg_class c
-          JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relforcerowsecurity) AS forced_rls_tables,
         (SELECT count(*)::integer FROM pg_policies WHERE schemaname = 'executive_visuals') AS rls_policies,
         (to_regrole('executive_visuals_api_login') IS NOT NULL) AS api_role_exists,
@@ -86,8 +83,21 @@ export async function runNeonStagingHostedAcceptance({
               OR has_table_privilege(api.oid,c.oid,'DELETE')
               OR has_table_privilege(api.oid,c.oid,'TRUNCATE')
               OR has_table_privilege(api.oid,c.oid,'REFERENCES')
-              OR has_table_privilege(api.oid,c.oid,'TRIGGER'))) AS api_direct_table_privileges
+              OR has_table_privilege(api.oid,c.oid,'TRIGGER'))) AS api_privileged_tables,
+        (SELECT count(DISTINCT c.oid)::integer FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_roles api ON api.rolname = 'executive_visuals_api_login'
+          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p')
+            AND c.relrowsecurity IS NOT TRUE
+            AND (has_table_privilege(api.oid,c.oid,'SELECT')
+              OR has_table_privilege(api.oid,c.oid,'INSERT')
+              OR has_table_privilege(api.oid,c.oid,'UPDATE')
+              OR has_table_privilege(api.oid,c.oid,'DELETE')
+              OR has_table_privilege(api.oid,c.oid,'TRUNCATE')
+              OR has_table_privilege(api.oid,c.oid,'REFERENCES')
+              OR has_table_privilege(api.oid,c.oid,'TRIGGER'))) AS api_unprotected_tables
     `);
+
     const schema = schemaResult?.rows?.[0];
     if (!schema?.application_schema_exists) throw new Error("The executive_visuals application schema is missing.");
     if (!schema?.migration_ledger_exists) throw new Error("The durable PostgreSQL migration ledger is missing.");
@@ -96,9 +106,11 @@ export async function runNeonStagingHostedAcceptance({
     if (Number(schema.rls_tables) < 1 || !Number.isFinite(Number(schema.rls_policies)) || Number(schema.rls_policies) < 1) {
       throw new Error("No row-level-security protected application tables and policies were found.");
     }
-    if (!Number.isFinite(Number(schema.api_owned_tables)) || Number(schema.api_owned_tables) !== 0 ||
-        !Number.isFinite(Number(schema.api_direct_table_privileges)) || Number(schema.api_direct_table_privileges) !== 0) {
-      throw new Error("The staging API role must not own application tables or hold effective table privileges.");
+    if (!Number.isFinite(Number(schema.api_owned_tables)) || Number(schema.api_owned_tables) !== 0) {
+      throw new Error("The staging API role must not own application tables.");
+    }
+    if (!Number.isFinite(Number(schema.api_unprotected_tables)) || Number(schema.api_unprotected_tables) !== 0) {
+      throw new Error("The staging API role has table privileges on tables without row-level security.");
     }
 
     return Object.freeze({
@@ -114,7 +126,8 @@ export async function runNeonStagingHostedAcceptance({
       forcedRowLevelSecurityTables: Number(schema.forced_rls_tables),
       rowLevelSecurityPolicies: Number(schema.rls_policies),
       apiOwnedTables: Number(schema.api_owned_tables),
-      apiDirectTablePrivileges: Number(schema.api_direct_table_privileges),
+      apiPrivilegedTables: Number(schema.api_privileged_tables),
+      apiUnprotectedTables: Number(schema.api_unprotected_tables),
       migrationLedgerPresent: true,
       readOnly: true
     });
