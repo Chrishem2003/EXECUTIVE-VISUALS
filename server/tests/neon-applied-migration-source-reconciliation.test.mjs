@@ -122,5 +122,8 @@ test("private workflow asset upload adapters use durable reservations and verifi
   assert.match(runtime, /workflowAssetUploads/);
   assert.match(api, /handleNeonWorkflowAssetUploadHttp/);
   assert.match(api, /workflowAuthorizeProjectWrite/);
-  assert.match(api, /getProjectAccess\(db,actorId,projectId\)/);
+  assert.match(api, /createSupabaseProjectAccessRepository/);
+  assert.match(api, /workflowAuthorizeProjectWrite:\(\{actorId,projectId\}\)=>neonWorkflowProjectAccess/);
+  assert.match(api, /workflowAuthorizeProjectRead:\(\{actorId,projectId\}\)=>neonWorkflowProjectAccess/);
+  assert.match(api, /workflowWorkspaceContext:async\(\{ownerId,projectId\}\)=>neonWorkflowProjectAccess/);
 });
