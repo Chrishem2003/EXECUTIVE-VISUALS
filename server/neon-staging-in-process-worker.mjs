@@ -27,7 +27,7 @@ export async function startNeonStagingInProcessWorker({
     throw new Error("The in-process Neon worker is restricted to the canonical staging Render branch.");
   }
   if(env.NEON_STAGING_RUNTIME_ENABLED!=="true"||
-     env.NEON_STAGING_BRANCH_NAME!=="executive-visuals-staging"){
+     env.NEON_STAGING_BRANCH_NAME!=="staging"){
     throw new Error("The in-process Neon worker requires the exact isolated staging runtime identity.");
   }
   if(env.CLOUD_VIDEO_WORKER_ENABLED!=="true"||
