@@ -98,6 +98,8 @@ test("private workflow asset upload adapters use durable reservations and verifi
   const repository = await readFile(new URL("../neon-workflow-asset-repository.mjs", import.meta.url), "utf8");
   const http = await readFile(new URL("../neon-workflow-asset-upload-http.mjs", import.meta.url), "utf8");
   const storage = await readFile(new URL("../neon-object-storage.mjs", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../neon-staging-runtime.mjs", import.meta.url), "utf8");
+  const api = await readFile(new URL("../index.mjs", import.meta.url), "utf8");
   assert.match(service, /assets\.reserveUpload/);
   assert.match(service, /assets\.completeUpload/);
   assert.match(service, /assets\.cancelUpload/);
@@ -107,4 +109,9 @@ test("private workflow asset upload adapters use durable reservations and verifi
   assert.match(repository, /async cancelUpload/);
   assert.match(http, /\/api\/workflow-assets\/uploads/);
   assert.match(storage, /createSignedUploadUrl/);
+  assert.match(runtime, /createNeonWorkflowAssetUploadService/);
+  assert.match(runtime, /workflowAssetUploads/);
+  assert.match(api, /handleNeonWorkflowAssetUploadHttp/);
+  assert.match(api, /workflowAuthorizeProjectWrite/);
+  assert.match(api, /getProjectAccess\(db,actorId,projectId\)/);
 });
