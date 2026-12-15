@@ -802,7 +802,7 @@ export async function createNeonStagingRuntime({
         "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
         
         "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
-        "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
+        
         "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED",
         ...(workflowExecutionStatus.ready === true ? [] : [
           workflowExecutionStatus.schemaReady === true ? "NEON_WORKFLOW_ROLE_PRIVILEGES_INVALID" : "NEON_WORKFLOW_MIGRATION_NOT_READY"
@@ -876,6 +876,7 @@ export async function createNeonStagingRuntime({
           imageExecutionReady: workflowImageExecutionReady,
           imageExecutionBlocker: workflowImageExecutionBlocker,
           assetRegistryReady: workflowAssetStatus.ready === true,
+          workspaceContextReady: typeof workflowWorkspaceContext === "function",
           assetUploadConfigured: Boolean(workflowAssetUploads),
           assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
           assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
