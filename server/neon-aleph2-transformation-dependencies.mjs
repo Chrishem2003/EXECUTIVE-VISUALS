@@ -87,7 +87,7 @@ export async function createNeonAleph2TransformationDependencies({
   throw new Error("The provider registry does not contain the explicitly allowlisted Runway Aleph 2.0 boundary.");
  const runwayAdapter=runway.runwayAdapter;
  if(typeof runwayAdapter.assertActualCostReady!=="function"||await runwayAdapter.assertActualCostReady()!==true)
-  throw fail("Runway linked-workspace task billing is not ready; no transformation jobs may be claimed.","RUNWAY_TASK_BILLING_DISABLED");
+  throw fail("Runway API-project tagged usage billing is not ready; no transformation jobs may be claimed.","RUNWAY_TASK_BILLING_DISABLED");
  if(typeof runwayAdapter.resolveActualCost!=="function"||typeof runwayAdapter.submit!=="function"||
     typeof runwayAdapter.getStatus!=="function"||typeof runwayAdapter.ingestOutputs!=="function")
   throw new Error("Runway Aleph 2.0 adapter is incomplete.");
@@ -132,7 +132,7 @@ export async function createNeonAleph2TransformationDependencies({
       qaEvidence?.evidence?.taskId!==taskId||qaEvidence?.evidence?.providerTaskId!==providerTaskId||
       qaEvidence?.evidence?.requestHash!==requestHash||qaEvidence?.evidence?.sourceAssetId!==sourceAssetId||
       typeof costEvidenceId!=="string"||
-      !new RegExp("^runway-workspace-task-usage:"+providerTaskId+":\\d+net-credits:[a-f0-9]{64}$").test(costEvidenceId))
+      !/^runway-api-tag-usage:evjob:[0-9a-f-]{36}:aleph2:\\d+:[a-f0-9]{64}$/.test(costEvidenceId))
     throw fail("Aleph 2.0 publication provenance is incomplete or not bound to its durable job, plan, task and evidence.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const objects=output?.privateObjects;
    if(!Array.isArray(objects)||objects.length!==1)
@@ -257,38 +257,29 @@ export async function createNeonAleph2TransformationDependencies({
    }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
   }
  });
- const resolveActualCost=async({adapterId,providerTaskId,result,task,providerSubmittedAt}={})=>{
+ const resolveActualCost=async({adapterId,providerTaskId,result,task,providerSubmittedAt,job}={})=>{
   if(adapterId!==adapter.id||typeof providerTaskId!=="string"||!UUID.test(providerTaskId)||
      result?.taskId!==providerTaskId||String(result?.status||"").toLowerCase()!=="succeeded"||
      task?.provider!=="runway"||task?.model!=="aleph2"||task?.providerTaskId!==providerTaskId||
      typeof providerSubmittedAt!=="string"||!Number.isFinite(Date.parse(providerSubmittedAt))||
-     task?.providerSubmittedAt!==providerSubmittedAt)
-   throw fail("Aleph 2.0 cost reconciliation requires the exact succeeded Runway task and persisted submission timestamp.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+     task?.providerSubmittedAt!==providerSubmittedAt||!UUID.test(String(job?.id||"")))
+   throw fail("Aleph 2.0 cost reconciliation requires the exact succeeded Runway task, durable job tag and persisted submission timestamp.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   const cost=await adapter.resolveActualCost({
-   input:{provider:"runway",model:"aleph2"},
-   task:{provider:"runway",model:"aleph2",taskId:providerTaskId,status:"succeeded"},
-   providerTaskId,
-   submissionMetadata:{submittedAt:providerSubmittedAt}
+   providerTaskId,result,job,task:{...task,providerTaskId},providerSubmittedAt
   });
-  const evidence=typeof cost?.evidenceReference==="string"?cost.evidenceReference:"";
-  const match=evidence.match(new RegExp("^runway-workspace-task-usage:"+providerTaskId+":(\\d+)net-credits:([a-f0-9]{64})$"));
-  const amountMicros=typeof cost?.amount==="number"&&Number.isFinite(cost.amount)&&cost.amount>=0
-   ?Math.round(cost.amount*1_000_000):NaN;
-  const netCredits=match?Number(match[1]):NaN;
-  if(cost?.currency!=="USD"||!Number.isSafeInteger(amountMicros)||amountMicros%10000!==0||
-     !match||!Number.isSafeInteger(netCredits)||netCredits<0||amountMicros!==netCredits*10000||
-     cost?.model!=="aleph2"||String(cost?.providerTool||"").trim().toLowerCase()!=="aleph 2.0"||
-     !Number.isSafeInteger(cost?.creditsCharged)||cost.creditsCharged<1||
-     !Number.isSafeInteger(cost?.refundedCredits)||cost.refundedCredits<0||
-     cost.creditsCharged-cost.refundedCredits!==netCredits||
-     !Number.isSafeInteger(cost?.transactionCount)||cost.transactionCount<1)
-   throw fail("Runway returned no exact, internally consistent Aleph 2.0 usage and refund evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  const evidence=typeof cost?.evidenceId==="string"?cost.evidenceId:"";
+  const expectedTag="evjob:"+job.id.toLowerCase();
+  const match=evidence.match(new RegExp("^runway-api-tag-usage:"+expectedTag+":aleph2:(\\d+):([a-f0-9]{64})$"));
+  const amountMicros=cost?.actualCostMicros;
+  if(cost?.currency!=="USD"||!Number.isSafeInteger(amountMicros)||amountMicros<0||
+     !match||Number(match[1])!==amountMicros)
+   throw fail("Runway returned no exact, internally consistent Aleph 2.0 API-project usage evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
   return Object.freeze({actualCostMicros:amountMicros,currency:"USD",evidenceId:evidence});
  };
  const settleCustomerCredits=async({ownerId,jobId,taskId,actualCostMicros,currency,idempotencyKey,providerTaskId,costEvidenceId}={})=>{
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(jobId||""))||!UUID.test(String(providerTaskId||""))||
      !UUID.test(String(taskId||""))||!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||
-     actualCostMicros%10000!==0||currency!=="USD"||typeof costEvidenceId!=="string"||
+     currency!=="USD"||typeof costEvidenceId!=="string"||
      !new RegExp("^runway-workspace-task-usage:"+providerTaskId+":\\d+net-credits:[a-f0-9]{64}$").test(costEvidenceId)||
      typeof idempotencyKey!=="string"||!idempotencyKey.trim())
    throw fail("Aleph 2.0 customer-credit settlement requires exact task, idempotency and linked-workspace usage evidence.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
@@ -305,7 +296,7 @@ export async function createNeonAleph2TransformationDependencies({
  const authorizeJob=async context=>await provider.authorizeJob(context)===true;
  const authorizeSubmit=async context=>{
   if(env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED!=="true"||env.RUNWAY_ALEPH2_ENABLED!=="true"||
-     env.RUNWAY_ALEPH2_ALLOW_REMOTE!=="true"||env.RUNWAY_WORKSPACE_USAGE_ENABLED!=="true")return false;
+     env.RUNWAY_ALEPH2_ALLOW_REMOTE!=="true"||env.RUNWAY_API_USAGE_ENABLED!=="true")return false;
   return await provider.authorizeSubmit(context)===true;
  };
  return Object.freeze({
