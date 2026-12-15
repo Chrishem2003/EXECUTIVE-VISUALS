@@ -185,3 +185,19 @@ test("hosted acceptance fails closed when required privilege metrics are absent"
   await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: MissingMetricsPool }), /without row-level security/);
   assert.equal(MissingMetricsPool.instances.at(-1).ended, true);
 });
+
+test("hosted acceptance rejects a schema with no RLS policies", async () => {
+  class NoRlsPoliciesPool extends FakePool {
+    async query(sql) {
+      if (sql.includes("to_regnamespace")) return { rows: [{
+        application_schema_exists: true, migration_ledger_exists: true,
+        application_tables: 24, rls_tables: 21, forced_rls_tables: 18,
+        rls_policies: 0, api_role_exists: true, api_owned_tables: 0,
+        api_privileged_tables: 7, api_unprotected_tables: 0
+      }] };
+      return super.query(sql);
+    }
+  }
+  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: NoRlsPoliciesPool }), /row-level-security protected/);
+  assert.equal(NoRlsPoliciesPool.instances.at(-1).ended, true);
+});
