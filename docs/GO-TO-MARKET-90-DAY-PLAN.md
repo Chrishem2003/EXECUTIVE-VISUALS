@@ -204,6 +204,39 @@ Treat payment-provider approval and payout verification as a launch dependency, 
 - **Paddle:** Uganda does not appear on Paddle's current unsupported supplier-country list. Paddle describes monthly payouts, with a minimum threshold of $100 and wire transfer or Payoneer payout options. This is not a guarantee of account approval or payout to a particular Ugandan bank; complete onboarding and verify payout details before relying on it.
 - Keep sandbox credentials and webhook routes separate from production. Do not activate live checkout until subscription lifecycle, duplicate webhook protection, entitlements, credit grants, refunds and reconciliation are tested.
 
+## 6A. Payment-provider decision update (15 December 2026)
+
+This addendum supersedes any assumption that a payment provider is already approved or configured.
+
+### Recommended evaluation order
+
+1. **Paddle for international SaaS subscriptions**, conditional on a successful seller application and payout verification. Paddle's published pay-as-you-go rate is 5% + $0.50 per checkout transaction. A current independent Uganda seller-country check lists Paddle as potentially available for software businesses, but approval is subject to Paddle's review; this is not a guarantee of onboarding or a specific payout rail. Confirm the unsupported-country policy, required business documents, payout route, currency conversion and payout threshold directly with Paddle before committing the checkout implementation.
+2. **Pesapal Uganda for local UGX/USD collection and mobile-money reach**, conditional on an approved Ugandan merchant account. Its official Uganda business page lists UGX and USD acceptance, Mastercard/Visa/AMEX and mobile money/bank transfer options. Its FAQ says a business merchant agreement and supporting documents are required; transaction fees are quoted rather than published as a numeric rate, and its stated bank settlement window is up to 72 working hours. Obtain a written quote covering cards and each mobile-money rail.
+3. **Do not assume Stripe is available to a Uganda-registered seller.** Do not build a workaround based on an unowned foreign entity or another person's account.
+
+### Payment economics and launch controls
+
+Paddle's published fee produces the following illustrative net amounts before tax, refunds, foreign-exchange, payout, provider and infrastructure costs:
+
+| Checkout amount | Published fee formula | Amount after fee |
+|---:|---:|---:|
+| $9.00 | 5% + $0.50 | $8.05 |
+| $29.00 | 5% + $0.50 | $27.05 |
+| $79.00 | 5% + $0.50 | $74.55 |
+| $199.00 | 5% + $0.50 | $188.55 |
+
+For small subscriptions, the fixed fee is material. Keep expensive generation as separately quoted/credited usage, encourage higher-value campaign packages where appropriate, and do not confuse post-processing-fee revenue with contribution profit.
+
+Before enabling either provider in production, collect written evidence for: seller approval; supported merchant country and business type; settlement currency and beneficiary account; all transaction, refund, chargeback and payout fees; recurring-payment support; webhook signature verification; refund API behavior; and the provider's production support path. Test sandbox webhook replay, duplicate event handling, subscription cancellation/past-due states, refund reversals, credit-grant idempotency and ledger reconciliation before live checkout.
+
+### Current official references
+
+- Paddle published pricing: https://www.paddle.com/pricing
+- Paddle supplier-country eligibility: https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle
+- Uganda seller-country research (secondary source; confirm directly with Paddle): https://getpaidatlas.com/country/uganda
+- Pesapal Uganda business solutions: https://www.pesapal.com/ug/business
+- Pesapal Uganda merchant FAQ: https://www.pesapal.com/ug/business/faqs
+
 ## 7. Dashboard metrics
 
 Review weekly:
