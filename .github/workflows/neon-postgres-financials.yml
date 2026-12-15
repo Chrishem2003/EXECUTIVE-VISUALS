@@ -163,6 +163,8 @@ jobs:
           cache: npm
       - name: Install locked Node dependencies
         run: npm ci
+      - name: Verify applied Neon migration sources and replay order
+        run: node --test server/tests/neon-applied-migration-source-reconciliation.test.mjs
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
       - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
