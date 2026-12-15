@@ -14,6 +14,7 @@ $role$;
 
 GRANT USAGE ON SCHEMA executive_visuals_core TO ev_core_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA executive_visuals_core TO ev_core_app;
+REVOKE ALL ON TABLE executive_visuals_core.schema_migrations FROM ev_core_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA executive_visuals_core TO ev_core_app;
 
 -- RLS helper functions and approved worker RPCs must be callable by the runtime
