@@ -8,6 +8,7 @@ on:
       - "server/neon-workflow-*.mjs"
       - "server/neon-staging-*.mjs"
       - "server/tests/neon-workflow-*.test.mjs"
+      - "server/tests/neon-object-storage.test.mjs"
       - "server/tests/neon-staging-*.test.mjs"
       - "package.json"
   workflow_dispatch:
@@ -44,7 +45,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Verify Neon workflow migration and repository contracts
-        run: npm run verify:neon-postgres && npm run verify:neon-workflow-assets && node --test server/tests/neon-workflow-*.test.mjs server/tests/neon-applied-migration-source-reconciliation.test.mjs
+        run: npm run verify:neon-postgres && npm run verify:neon-workflow-assets && node --test server/tests/neon-workflow-*.test.mjs server/tests/neon-object-storage.test.mjs server/tests/neon-applied-migration-source-reconciliation.test.mjs
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Wait for disposable PostgreSQL
