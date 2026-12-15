@@ -30,7 +30,10 @@ function fixture(){
    assetId:outputAssetId,ownerId,projectId,objectPath:projectId+"/"+outputAssetId+"/original.mp4",
    mediaType:"video/mp4",byteSize:bytes.length,sha256:sha,originalName:"generated.mp4",private:true
   }]};},
-  async resolveActualCost(){return{amount:0.01,currency:"USD",evidenceReference:"runway-usage-evidence"};}
+  async resolveActualCost(args){calls.push(["provider.actual-cost",args]);return{
+   amount:0.01,currency:"USD",evidenceReference:"runway-workspace-task-usage:"+providerTaskId+":1net-credits:"+"b".repeat(64),
+   creditsCharged:1,refundedCredits:0,transactionCount:1,model:"aleph2",providerTool:"aleph 2.0"
+  };}
  };
  const sourceResolver={async prepare(input,{job}){calls.push(["source.prepare",input,job]);return{
   sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
@@ -133,6 +136,58 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
  assert.ok(qa.warnings.length>=6);
  assert.match(qa.evidenceId,/^aleph2-qa:[a-f0-9]{64}$/);
  assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,1);
+});
+
+test("actual-cost composition maps the durable succeeded task into the linked-workspace usage contract",async()=>{
+ const f=fixture();
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ const submittedAt="2026-12-09T18:45:12.345Z";
+ const result=await deps.resolveActualCost({adapterId:"runway:aleph2",providerTaskId,
+  result:{taskId:providerTaskId,status:"succeeded"},
+  task:{provider:"runway",model:"aleph2",providerTaskId,providerSubmittedAt:submittedAt},
+  providerSubmittedAt:submittedAt});
+ assert.deepEqual(result,{actualCostMicros:10000,currency:"USD",
+  evidenceId:"runway-workspace-task-usage:"+providerTaskId+":1net-credits:"+"b".repeat(64)});
+ const call=f.calls.find(item=>item[0]==="provider.actual-cost")[1];
+ assert.deepEqual(call.input,{provider:"runway",model:"aleph2"});
+ assert.deepEqual(call.task,{provider:"runway",model:"aleph2",taskId:providerTaskId,status:"succeeded"});
+ assert.deepEqual(call.submissionMetadata,{submittedAt});
+});
+
+test("actual-cost composition rejects task identity, timestamp, price and usage-evidence mismatches",async()=>{
+ const submittedAt="2026-12-09T18:45:12.345Z";
+ const base={adapterId:"runway:aleph2",providerTaskId,result:{taskId:providerTaskId,status:"succeeded"},
+  task:{provider:"runway",model:"aleph2",providerTaskId,providerSubmittedAt:submittedAt},providerSubmittedAt:submittedAt};
+ for(const patch of [
+  {adapterId:"runway:other"},
+  {result:{taskId:sourceAssetId,status:"succeeded"}},
+  {result:{taskId:providerTaskId,status:"running"}},
+  {task:{provider:"other",model:"aleph2",providerTaskId,providerSubmittedAt:submittedAt}},
+  {providerSubmittedAt:"2026-12-09T18:45:12.346Z"}
+ ]){
+  const f=fixture();
+  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+  await assert.rejects(deps.resolveActualCost({...base,...patch}),error=>error.code==="VIDEO_TRANSFORM_COST_UNVERIFIED");
+ }
+ for(const patch of [
+  {amount:0.02},
+  {evidenceReference:"runway-usage-evidence"},
+  {creditsCharged:2},
+  {refundedCredits:1},
+  {providerTool:"veo 3.1"}
+ ]){
+  const f=fixture();
+  const original=f.runwayAdapter.resolveActualCost;
+  f.runwayAdapter.resolveActualCost=async args=>({...await original(args),...patch});
+  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+  await assert.rejects(deps.resolveActualCost(base),error=>error.code==="VIDEO_TRANSFORM_COST_UNVERIFIED");
+ }
 });
 
 test("settlement uses exact provider task evidence and the existing Neon credit ledger",async()=>{
