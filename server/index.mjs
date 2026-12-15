@@ -365,7 +365,7 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
  authorizeSubscription:cloudVideoSubscriptionEntitlementReader,requireSubscription:cloudVideoSubscriptionEntitlementsRequired,
  audit:(ownerId,...args)=>audit(db,ownerId,...args)
 }):null;
-const neonWorkflowProjectAccess=AUTH_MODE==="supabase"&&process.env.SUPABASE_URL&&resolveSupabaseServerKey(process.env)
+const neonWorkflowProjectAccess=AUTH_MODE==="supabase"&&process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&process.env.NEON_STAGING_BRANCH_NAME==="staging"&&process.env.SUPABASE_URL&&resolveSupabaseServerKey(process.env)
  ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:resolveSupabaseServerKey(process.env),fetchImpl:fetch})
  :null;
 const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED==="true"
