@@ -6,7 +6,10 @@ const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
   NEON_STAGING_BRANCH_NAME: "staging",
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
-  NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true"
+  NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true",
+  CLOUD_VIDEO_WORKER_ENABLED: "true",
+  VIDEO_GATEWAY_ENABLED: "true",
+  VIDEO_GATEWAY_ALLOW_REMOTE: "true"
 };
 
 function fakePool() {
