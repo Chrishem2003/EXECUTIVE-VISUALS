@@ -74,7 +74,7 @@ test("Neon transformation worker remains opt-in and requires private storage plu
   const readiness=await runtime.checkReadiness();
   assert.equal(readiness.videoTransformations.ready,true);
   assert.equal(readiness.transformationWorkerReady,true);
-  assert.equal(readiness.transformationWorkerProcess.running,false);
+  assert.equal(runtime.transformationWorkerProcess.status().running,false);
   assert.equal(pool.calls.some(sql=>sql.includes("video_transformation_plans")),true);
   await runtime.close();
 });
