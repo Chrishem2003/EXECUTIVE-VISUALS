@@ -1,4 +1,5 @@
 import { createRunwayAleph2PreflightQuote } from "./runway-aleph2-pricing.mjs";
+import { runwayUsageTagForJob } from "./runway-task-actual-cost-resolver.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATUS_MAP=Object.freeze({queued:"QUEUED",pending:"PENDING",running:"RUNNING",processing:"PROCESSING",
  succeeded:"SUCCEEDED",failed:"FAILED",cancelled:"CANCELLED",canceled:"CANCELLED",throttled:"THROTTLED"});
@@ -68,7 +69,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
   id,provider:"runway",model:"aleph2",capabilities:declared,
   async preflight(context){
    if(typeof runwayAdapter.assertActualCostReady!=="function")
-    throw fail("Aleph 2.0 requires linked-workspace per-task billing readiness before submission.","RUNWAY_TASK_BILLING_DISABLED");
+    throw fail("Aleph 2.0 requires API-project tagged usage reconciliation readiness before submission.","RUNWAY_API_USAGE_DISABLED");
    await runwayAdapter.assertActualCostReady();
    if(typeof preflightQuote==="function")return preflightQuote({...context,provider:"runway",model:"aleph2",adapterId:id});
    const plan=context?.plan||{};
@@ -154,7 +155,7 @@ export function createRunwayAleph2TransformationAdapter({runwayAdapter,capabilit
     job,input:{provider:"runway",model:"aleph2"},
     providerTaskId,
     task:{taskId:providerTaskId,status:String(result?.status||"").toLowerCase(),provider:"runway",model:"aleph2"},
-    submissionMetadata:{submittedAt:new Date(submittedAt).toISOString()}
+    submissionMetadata:{submittedAt:new Date(submittedAt).toISOString(),usageTag:runwayUsageTagForJob(job?.id)}
    });
    if(!resolved||typeof resolved.currency!=="string"||!/^[A-Z]{3}$/.test(resolved.currency))
     throw fail("Runway did not return authoritative currency evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
