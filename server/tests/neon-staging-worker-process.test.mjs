@@ -5,11 +5,12 @@ import { createSafeWorkerEventLogger, startNeonStagingWorkerProcess } from "../n
 const baseEnv = {
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   CLOUD_VIDEO_WORKER_ENABLED: "true",
   VIDEO_GATEWAY_ENABLED: "true",
   VIDEO_GATEWAY_ALLOW_REMOTE: "true",
-  NEON_CUSTOMER_CREDITS_PER_USD: "100"
+  NEON_CUSTOMER_CREDITS_PER_USD: "100",
+  NEON_CUSTOMER_TARGET_MARGIN_BPS: "6000"
 };
 const provider = {
   adapters: [{ provider: "fal", model: "fal-ai/wan/v2.7/text-to-video" }],
