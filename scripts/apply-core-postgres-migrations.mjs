@@ -10,17 +10,18 @@ const APPROVED_STAGING_BRANCH_SLUG = "rapid-cherry-bemy096c";
 
 export function buildCorePostgresMigrationPlan(entries) {
   const files = entries
-    .filter(name => /^\\d{4}[a-z]?-[a-z0-9-]+\\.sql$/.test(name))
+    .filter(name => /^\d{4}[a-z]?-[a-z0-9-]+\.sql$/.test(name))
     .sort((a, b) => a.localeCompare(b, "en"));
   const seen = new Set();
   return files.map(name => {
-    const prefix = name.match(/^(\\d{4}[a-z]?)-/)[1];
-    if (seen.has(prefix)) throw new Error("Duplicate core PostgreSQL migration sequence: " + prefix);
-    seen.add(prefix);
+    const sequenceKey = name.match(/^(\d{4}[a-z]?)-/)[1];
+    if (seen.has(sequenceKey)) throw new Error("Duplicate core PostgreSQL migration sequence: " + sequenceKey);
+    seen.add(sequenceKey);
     return {
       name,
-      version: name.replace(/\\.sql$/, "").replaceAll("-", "_"),
-      sequence: Number(prefix.slice(0, 4)),\n      sequenceSuffix: prefix.slice(4)
+      version: name.replace(/\.sql$/, "").replaceAll("-", "_"),
+      sequence: Number(sequenceKey.slice(0, 4)),
+      sequenceSuffix: sequenceKey.slice(4)
     };
   });
 }
@@ -48,7 +49,7 @@ export function validateCorePostgresMigrationTarget({
       !url.hostname.endsWith(".neon.tech") ||
       url.hostname !== expectedHostname ||
       !url.hostname.includes(expectedBranchSlug) ||
-      url.pathname.replace(/^\\//, "") !== expectedDatabase ||
+      url.pathname.replace(/^\//, "") !== expectedDatabase ||
       url.searchParams.get("sslmode") !== "require" ||
       !url.username || !url.password) {
     throw new Error("Migration target does not exactly match the explicitly allowlisted Neon staging hostname, branch slug, database and TLS requirements.");
@@ -97,7 +98,7 @@ async function run() {
     if (identity.rows[0]?.database !== target.database) {
       throw new Error("Connected database identity does not match the allowlisted staging database.");
     }
-    process.stdout.write("Connected to allowlisted staging database " + target.database + " using role " + identity.rows[0].role + ".\n");
+    process.stdout.write("Connected to allowlisted staging database " + target.database + " using migration role " + identity.rows[0].role + ".\n");
 
     for (const item of plan) {
       const ledger = await pool.query("SELECT to_regclass('executive_visuals_core.schema_migrations') IS NOT NULL AS exists");
@@ -123,20 +124,18 @@ async function run() {
       if (!verified.rowCount) throw new Error("Migration completed without recording its version: " + item.version);
       process.stdout.write("VERIFIED " + item.version + "\n");
     }
+
     const runtimeRole = String(process.env.CORE_POSTGRES_RUNTIME_LOGIN_ROLE || "").trim();
     if (!/^[A-Za-z_][A-Za-z0-9_$]{0,62}$/.test(runtimeRole)) {
       throw new Error("Set CORE_POSTGRES_RUNTIME_LOGIN_ROLE to the dedicated non-owner login role used by the staging application.");
     }
-    const roleCheck = await pool.query(
-      `SELECT r.rolcanlogin, r.rolsuper, r.rolbypassrls, r.rolinherit,
-         EXISTS (
-           SELECT 1 FROM pg_class c
-           JOIN pg_namespace n ON n.oid = c.relnamespace
-           WHERE n.nspname = 'executive_visuals_core' AND c.relowner = r.oid
-         ) AS owns_core_objects
-       FROM pg_roles r WHERE r.rolname = $1`,
-      [runtimeRole]
-    );
+    const roleCheckSql =
+      "SELECT r.rolcanlogin, r.rolsuper, r.rolbypassrls, r.rolinherit, " +
+      "EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +
+      "WHERE n.nspname = 'executive_visuals_core' AND c.relowner = r.oid) " +
+      "OR EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspname = 'executive_visuals_core' AND n.nspowner = r.oid) " +
+      "AS owns_core_objects FROM pg_roles r WHERE r.rolname = $1";
+    const roleCheck = await pool.query(roleCheckSql, [runtimeRole]);
     const role = roleCheck.rows[0];
     if (!role || !role.rolcanlogin || role.rolsuper || role.rolbypassrls || !role.rolinherit || role.owns_core_objects) {
       throw new Error("Runtime login role must exist, inherit privileges, be non-superuser, not BYPASSRLS, and own no core schema objects.");
