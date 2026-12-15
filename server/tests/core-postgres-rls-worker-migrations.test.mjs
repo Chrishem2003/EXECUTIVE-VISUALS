@@ -19,10 +19,10 @@ test("core PostgreSQL RLS migration scopes policies to transaction-local authent
 
 test("core PostgreSQL runtime role is non-owner, non-login and has least-privilege grants", async () => {
   const sql = await migration("0002a-core-application-runtime-role-grants.sql");
-  assert.match(sql, /CREATE ROLE ev_core_app NOLOGIN NOSUPERUSER[\\s\\S]*NOBYPASSRLS/);
+  assert.match(sql, /CREATE ROLE ev_core_app NOLOGIN NOSUPERUSER[\s\S]*NOBYPASSRLS/);
   assert.match(sql, /GRANT USAGE ON SCHEMA executive_visuals_core TO ev_core_app/);
   assert.match(sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES/);
-  assert.match(sql, /REVOKE ALL ON TABLE executive_visuals_core\\.schema_migrations FROM ev_core_app/);
+  assert.match(sql, /REVOKE ALL ON TABLE executive_visuals_core\.schema_migrations FROM ev_core_app/);
   assert.match(sql, /REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core FROM PUBLIC/);
   assert.match(sql, /GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA executive_visuals_core TO ev_core_app/);
   assert.match(sql, /0002a_core_application_runtime_role_grants/);
