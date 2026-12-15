@@ -13,7 +13,7 @@ function fixture({project=true,applyResult={revision:{id:"revision-1"},duplicate
   async getProject(actor,id){calls.push(["project",actor,id]);return project?{id}:null;}
  };
  const service={async apply(input){calls.push(["apply",input]);if(error)throw error;return applyResult;}};
- const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return input.revisionId==="revision-1"?{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}}:null;}};
+ const revisionStore={async list(input){calls.push(["list",input]);return[{id:"revision-1",revision:1,checksum:"a".repeat(64)}];},async get(input){calls.push(["get",input]);return input.revisionId==="revision-1"&&input.seriesId===SERIES&&input.seasonId===SEASON?{id:"revision-1",seriesId:SERIES,seasonId:SEASON,otioSnapshot:{OTIO_SCHEMA:"Timeline.1"}}:null;}};
  return {api:createCorePostgresSeasonOtioConformExecutionApi({service,revisionStore,repository}),calls};
 }
 const req=(method,path,body)=>({method,path,user:{id:ACTOR,email:"actor@example.test"},readJson:async()=>body});
@@ -70,7 +70,7 @@ test("revision history list returns metadata while individual retrieval returns 
  const detail=await api.handle(req("GET",revisionPath));
  assert.equal(detail.status,200);
  assert.equal(detail.body.revision.otioSnapshot.OTIO_SCHEMA,"Timeline.1");
- assert.deepEqual(calls.find(item=>item[0]==="get")[1],{actorId:ACTOR,projectId:PROJECT,revisionId:"revision-1"});
+ assert.deepEqual(calls.find(item=>item[0]==="get")[1],{actorId:ACTOR,projectId:PROJECT,seriesId:SERIES,seasonId:SEASON,revisionId:"revision-1"});
 });
 
 test("revision detail rejects cross-series or cross-season identifiers and unknown revisions",async()=>{
@@ -79,4 +79,6 @@ test("revision detail rejects cross-series or cross-season identifiers and unkno
  assert.equal(other.status,404);
  const wrongSeries=await api.handle(req("GET",revisionsPath.replace("/series/"+SERIES+"/","/series/other-series/")+"/revision-1"));
  assert.equal(wrongSeries.status,404);
+ const wrongSeason=await api.handle(req("GET",revisionsPath.replace("/seasons/"+SEASON+"/","/seasons/other-season/")+"/revision-1"));
+ assert.equal(wrongSeason.status,404);
 });
