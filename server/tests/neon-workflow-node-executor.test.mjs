@@ -175,20 +175,20 @@ test("runs governed speech generation and persists only a settled private asset 
 
 test("runs governed transcription and persists validated word-level transcript after settlement",async()=>{
  const calls=[],checkpoints=[];
- const audioAdapter={provider:"elevenlabs",async transcribeAudio(input){calls.push(input);await input.onSubmitting({model:"scribe_v3",operation:"speech_to_text.transcribe",requestHash:"b".repeat(64)});return {provider:"elevenlabs",model:"scribe_v3",operation:"speech_to_text.transcribe",transcript:"Hello world",languageCode:"en",words:[{text:"Hello",start:0,end:0.4},{text:"world",start:0.5,end:0.9}],usage:{audioSeconds:4},settlement:{settled:true}};},async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async alignAudio(){}};
+ const audioAdapter={provider:"elevenlabs",async transcribeAudio(input){calls.push(input);await input.onSubmitting({model:"scribe_v3",operation:"speech_to_text.transcribe",requestHash:"b".repeat(64),reservationId:"reservation-1",quoteId:"quote-1"});return {provider:"elevenlabs",model:"scribe_v3",operation:"speech_to_text.transcribe",transcript:"Hello world",languageCode:"en",words:[{text:"Hello",start:0,end:0.4},{text:"world",start:0.5,end:0.9}],usage:{audioSeconds:4},settlement:{settled:true}};},async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async alignAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"transcribe-1",kind:"audio.transcribe",config:{sourceAssetId:assetId,estimate:{maximumUsd:0.05}},outputs:[{id:"transcript"}]},job,run,persistCheckpoint:async value=>checkpoints.push(value)});
  assert.equal(calls.length,1);assert.equal(calls[0].ownerId,ownerId);assert.equal(calls[0].projectId,projectId);
  assert.equal(output.transcript,"Hello world");assert.equal(output.words.length,2);assert.equal(output.settled,true);
- assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[1].transcript,"Hello world");
+ assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[0].reservationId,"reservation-1");assert.equal(checkpoints[0].quoteId,"quote-1");assert.equal(checkpoints[1].transcript,"Hello world");
 });
 test("runs governed forced alignment and persists word timings only after settlement",async()=>{
  const calls=[],checkpoints=[];
- const audioAdapter={provider:"elevenlabs",async alignAudio(input){calls.push(input);await input.onSubmitting({model:"forced-alignment",operation:"forced_alignment.create",requestHash:"c".repeat(64)});return {provider:"elevenlabs",model:"forced-alignment",operation:"forced_alignment.create",words:[{text:"Hello",start:0,end:0.5}],loss:0.02,usage:{audioSeconds:4},settlement:{settled:true}};},async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){}};
+ const audioAdapter={provider:"elevenlabs",async alignAudio(input){calls.push(input);await input.onSubmitting({model:"forced-alignment",operation:"forced_alignment.create",requestHash:"c".repeat(64),reservationId:"reservation-2",quoteId:"quote-2"});return {provider:"elevenlabs",model:"forced-alignment",operation:"forced_alignment.create",words:[{text:"Hello",start:0,end:0.5}],loss:0.02,usage:{audioSeconds:4},settlement:{settled:true}};},async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){}};
  const execute=createNeonWorkflowNodeExecutor({audioAdapter});
  const output=await execute({node:{id:"align-1",kind:"audio.align",config:{sourceAssetId:assetId,text:"Hello",estimate:{maximumUsd:0.05}},outputs:[{id:"words"}]},job,run,persistCheckpoint:async value=>checkpoints.push(value)});
  assert.equal(calls.length,1);assert.equal(calls[0].text,"Hello");assert.equal(output.words[0].start,0);assert.equal(output.settled,true);
- assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[1].words.length,1);
+ assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[0].reservationId,"reservation-2");assert.equal(checkpoints[0].quoteId,"quote-2");assert.equal(checkpoints[1].words.length,1);
 });
 test("does not submit audio when no governed provider adapter is registered",async()=>{
  const execute=createNeonWorkflowNodeExecutor();
