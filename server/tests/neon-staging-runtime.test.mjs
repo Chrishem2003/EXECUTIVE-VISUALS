@@ -253,3 +253,26 @@ test("Neon runtime exposes durable workflow asset metadata and reports registry 
   assert.equal(status.ready, true, "the additive asset registry probe must not change existing core readiness");
   await runtime.close();
 });
+
+
+test("Neon workflow execution application is composed only behind its explicit staging flag and remains fail-closed before worker acceptance", async () => {
+  const pool = { async query() { throw new Error("Workflow execution composition must not perform database I/O."); }, async end() {} };
+  const authorize = async () => true;
+  const disabled = await createNeonStagingRuntime({ env, pool: { async query() { throw new Error("No query expected."); }, async end() {} } });
+  assert.equal(disabled.workflowExecutionApplication, null);
+  await disabled.close();
+  const runtime = await createNeonStagingRuntime({
+    env: { ...env, NEON_WORKFLOW_EXECUTION_APPLICATION_ENABLED: "true" },
+    pool, workflowAuthorizeProjectWrite: authorize, workflowAuthorizeProjectRead: authorize
+  });
+  assert.equal(typeof runtime.workflowExecutionApplication.create, "function");
+  const result = await runtime.workflowExecutionApplication.create({
+    runId: "123e4567-e89b-42d3-a456-426614174001",
+    workflowId: "123e4567-e89b-42d3-a456-426614174002",
+    actorId: "123e4567-e89b-42d3-a456-426614174003",
+    projectId: "123e4567-e89b-42d3-a456-426614174004"
+  });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error.code, "NEON_WORKFLOW_DISPATCH_NOT_READY");
+  await runtime.close();
+});

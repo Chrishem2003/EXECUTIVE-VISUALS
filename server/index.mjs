@@ -372,14 +372,17 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
+  workflowAuthorizeProjectWrite:({actorId,projectId})=>canWriteProject(db,actorId,projectId)===true,
+  workflowAuthorizeProjectRead:({actorId,projectId})=>Boolean(getProjectAccess(db,actorId,projectId)),
+  workflowExecutionOptions:{
+   audit:(actorId,...args)=>audit(db,actorId,...args)
+  },
   storageOptions:{
    endpoint:process.env.NEON_STORAGE_ENDPOINT,
    region:process.env.NEON_STORAGE_REGION,
    accessKeyId:process.env.NEON_STORAGE_ACCESS_KEY_ID,
    secretAccessKey:process.env.NEON_STORAGE_SECRET_ACCESS_KEY,
-   bucket:process.env.NEON_STORAGE_BUCKET||"executive-visuals-media",
-   workflowAuthorizeProjectWrite:({actorId,projectId})=>canWriteProject(db,actorId,projectId)===true,
-   workflowAuthorizeProjectRead:({actorId,projectId})=>Boolean(getProjectAccess(db,actorId,projectId))
+   bucket:process.env.NEON_STORAGE_BUCKET||"executive-visuals-media"
   }
  }
 });
@@ -400,7 +403,7 @@ const supabaseWorkflowRepository=supabaseWorkflowDefinitionsEnabled
  ?createSupabaseWorkflowRepository({projectAccess:supabaseWorkflowProjectAccess})
  :null;
 const supabaseNeonWorkflowApi=supabaseWorkflowRepository
- ?createSupabaseNeonWorkflowApi({workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseWorkflowProjectAccess})
+ ?createSupabaseNeonWorkflowApi({workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseWorkflowProjectAccess,executionApplication:neonStagingApprovalRuntime.runtime?.workflowExecutionApplication||null})
  :null;
 if(neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime?.financials&&resolveSupabaseServerKey(process.env)){
   generationCreditGrantRelay=createGenerationCreditGrantOutboxRelay({

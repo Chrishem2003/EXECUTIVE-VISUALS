@@ -11,6 +11,8 @@ import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
 import { createNeonVideoTransformationWorker, createTransformationActualCostResolver } from "./neon-video-transformation-worker.mjs";
+import { createNeonWorkflowExecutionRepository } from "./neon-workflow-execution-repository.mjs";
+import { createNeonWorkflowExecutionApplication } from "./neon-workflow-execution-application.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -27,6 +29,7 @@ export async function createNeonStagingRuntime({
   quoteCustomerCredits = null,
   workflowAuthorizeProjectWrite = null,
   workflowAuthorizeProjectRead = null,
+  workflowExecutionOptions = null,
   workflowAssetUploadUrlTtlSeconds = 300,
   workflowAssetDownloadUrlTtlSeconds = 300,
   workflowAssetBrowserCorsVerified = env.NEON_WORKFLOW_ASSET_CORS_VERIFIED === "true",
@@ -75,6 +78,28 @@ export async function createNeonStagingRuntime({
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
+    const workflowExecutionRequested = env.NEON_WORKFLOW_EXECUTION_APPLICATION_ENABLED === "true";
+    let workflowExecutionRepository = null;
+    let workflowExecutionApplication = null;
+    if (workflowExecutionRequested) {
+      if (typeof workflowAuthorizeProjectWrite !== "function" || typeof (workflowAuthorizeProjectRead || workflowAuthorizeProjectWrite) !== "function") {
+        throw new Error("Neon workflow execution application requires explicit project read and write authorization.");
+      }
+      if (workflowExecutionOptions !== null && (!workflowExecutionOptions || typeof workflowExecutionOptions !== "object" || Array.isArray(workflowExecutionOptions))) {
+        throw new Error("Neon workflow execution options must be a plain configuration object.");
+      }
+      workflowExecutionRepository = createNeonWorkflowExecutionRepository({ pool });
+      workflowExecutionApplication = createNeonWorkflowExecutionApplication({
+        repository: workflowExecutionRepository,
+        quoteWorkflow: workflowExecutionOptions?.quoteWorkflow ?? null,
+        authorizeProjectWrite: workflowAuthorizeProjectWrite,
+        authorizeProjectRead: workflowAuthorizeProjectRead || workflowAuthorizeProjectWrite,
+        authorizeProjectApproval: workflowExecutionOptions?.authorizeProjectApproval || workflowAuthorizeProjectWrite,
+        audit: workflowExecutionOptions?.audit || (async () => {}),
+        isDispatchReady: workflowExecutionOptions?.isDispatchReady || (() => false),
+        clock: workflowExecutionOptions?.clock || (() => new Date())
+      });
+    }
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const workflowAssetUploads = storage && typeof workflowAuthorizeProjectWrite === "function"
       ? createNeonWorkflowAssetUploadService({
@@ -203,6 +228,7 @@ export async function createNeonStagingRuntime({
         videoApprovals: approvalStatus || { configured: false, ready: false },
         storage: storageStatus,
         workflowAssets: workflowAssetStatus,
+        workflowExecution: workflowExecutionRepository ? { configured: true, ready: false, dispatchReady: false } : { configured: false, ready: false, dispatchReady: false },
         assetUploadConfigured: Boolean(workflowAssetUploads),
         assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
         assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
@@ -232,6 +258,8 @@ export async function createNeonStagingRuntime({
       videoEnqueue,
       workflowAssets,
       workflowAssetUploads,
+      workflowExecutionRepository,
+      workflowExecutionApplication,
       videoApprovals,
       customerCredits: financials,
       storage,
