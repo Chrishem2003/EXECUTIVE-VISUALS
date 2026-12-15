@@ -8,7 +8,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const MIME_TYPES = new Set([
   "image/jpeg", "image/png", "image/webp", "image/gif",
   "video/mp4", "video/webm", "video/quicktime", "video/x-matroska",
-  "audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/ogg",
+  "audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/ogg", "audio/flac",
   "application/pdf", "text/plain", "text/vtt", "application/json"
 ]);
 
@@ -261,7 +261,60 @@ export function createNeonObjectStorage({
       return base + safePath + "?" + canonicalQuery(query);
     },
 
-    async verifyObject(path, { expectedSize, expectedSha256, contentType } = {}) {
+    async createSignedUploadUrl(path, contentType, expiresIn = 300, metadata = {}) {
+      const safePath = objectPath(path);
+      if (!MIME_TYPES.has(contentType)) throw new Error("Unsupported Neon media content type.");
+      if (!Number.isInteger(expiresIn) || expiresIn < 30 || expiresIn > 900) {
+        throw new Error("Neon signed upload URL expiry must be between 30 and 900 seconds.");
+      }
+      if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+        throw new Error("Neon signed upload metadata must be an object.");
+      }
+      const ownerId = String(metadata.ownerId || "");
+      const projectId = String(metadata.projectId || "");
+      const assetId = String(metadata.assetId || "");
+      const expectedSize = metadata.expectedSize;
+      if (!UUID.test(ownerId) || !UUID.test(projectId) || !UUID.test(assetId) ||
+          !Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes) {
+        throw new Error("Neon signed upload metadata must contain valid owner, project, asset and byte-size identities.");
+      }
+      const segments = String(path || "").split("/");
+      if (segments.length < 4 || segments[0] !== ownerId || segments[1] !== projectId || segments[2] !== assetId) {
+        throw new Error("Neon signed upload path must match its owner/project/asset metadata.");
+      }
+      const { amzDate, date } = timestamp();
+      const scope = date + "/" + signingRegion + "/s3/aws4_request";
+      const query = new Map([
+        ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+        ["X-Amz-Credential", keyId + "/" + scope],
+        ["X-Amz-Date", amzDate],
+        ["X-Amz-Expires", String(expiresIn)],
+        ["X-Amz-SignedHeaders", "content-type;host;if-none-match;x-amz-meta-asset-id;x-amz-meta-expected-size;x-amz-meta-owner-id;x-amz-meta-project-id"]
+      ]);
+      const headers = {
+        host,
+        "content-type": contentType,
+        "if-none-match": "*",
+        "x-amz-meta-asset-id": assetId,
+        "x-amz-meta-expected-size": String(expectedSize),
+        "x-amz-meta-owner-id": ownerId,
+        "x-amz-meta-project-id": projectId
+      };
+      const canonicalHeaders = Object.keys(headers).sort()
+        .map(name => name + ":" + String(headers[name]).trim() + "\n").join("");
+      const signedHeaderNames = Object.keys(headers).sort().join(";");
+      const canonicalRequest = [
+        "PUT", safePath, canonicalQuery(query), canonicalHeaders, signedHeaderNames, "UNSIGNED-PAYLOAD"
+      ].join("\n");
+      const stringToSign = [
+        "AWS4-HMAC-SHA256", amzDate, scope,
+        createHash("sha256").update(canonicalRequest).digest("hex")
+      ].join("\n");
+      query.set("X-Amz-Signature", hmac(signingKey(secret, date, signingRegion), stringToSign, "hex"));
+      return base + safePath + "?" + canonicalQuery(query);
+    },
+
+    async verifyObject(path, { expectedSize, expectedSha256, contentType, expectedMetadata } = {}) {
       const safePath = objectPath(path);
       if (!Number.isSafeInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes) {
         throw new Error("Neon object verification size is invalid.");
@@ -279,6 +332,28 @@ export function createNeonObjectStorage({
       }
       if (contentType && actualType !== contentType) {
         throw Object.assign(new Error("Neon object media type does not match the upload reservation."), { code: "NEON_OBJECT_MEDIA_TYPE_MISMATCH" });
+      }
+      if (expectedMetadata !== undefined) {
+        const metadataHeaders = {
+          ownerId: "x-amz-meta-owner-id",
+          projectId: "x-amz-meta-project-id",
+          assetId: "x-amz-meta-asset-id",
+          expectedSize: "x-amz-meta-expected-size"
+        };
+        if (!expectedMetadata || typeof expectedMetadata !== "object" || Array.isArray(expectedMetadata) ||
+            Object.keys(expectedMetadata).length !== 4 ||
+            Object.keys(expectedMetadata).some(key => !Object.hasOwn(metadataHeaders, key))) {
+          throw new Error("Neon object expected metadata must contain owner, project, asset and expected-size values.");
+        }
+        for (const [key, header] of Object.entries(metadataHeaders)) {
+          const expected = String(expectedMetadata[key]);
+          const actual = response.headers?.get?.(header);
+          if (!expected || actual !== expected) {
+            throw Object.assign(new Error("Neon object metadata does not match the upload reservation."), {
+              code: "NEON_OBJECT_METADATA_MISMATCH"
+            });
+          }
+        }
       }
       const digest = createHash("sha256");
       let size = 0;
