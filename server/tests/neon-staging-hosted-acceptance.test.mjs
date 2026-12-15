@@ -32,6 +32,8 @@ class FakePool {
       }] };
     }
     if (sql.includes("to_regnamespace")) {
+      assert.match(sql, /executive_visuals\.schema_migrations/);
+      assert.doesNotMatch(sql, /executive_visuals_meta/);
       assert.match(sql, /pg_policies/);
       assert.match(sql, /has_table_privilege/);
       assert.match(sql, /api_owned_tables/);
