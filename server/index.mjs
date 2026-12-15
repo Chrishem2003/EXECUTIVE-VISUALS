@@ -49,6 +49,8 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
+import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { startNeonStagingInProcessWorker } from "./neon-staging-in-process-worker.mjs";
@@ -381,6 +383,25 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
+const supabaseWorkflowDefinitionsEnabled=AUTH_MODE==="supabase"&&
+ process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&
+ process.env.NEON_STAGING_BRANCH_NAME==="staging"&&
+ process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true";
+const supabaseWorkflowProjectAccess={
+ async authorize({actorId,projectId,action}={}){
+  const access=getProjectAccess(db,actorId,projectId);
+  if(!access)return false;
+  if(action==="read")return true;
+  if(action==="write"||action==="approve")return ["owner","editor","reviewer"].includes(access.access_role);
+  return false;
+ }
+};
+const supabaseWorkflowRepository=supabaseWorkflowDefinitionsEnabled
+ ?createSupabaseWorkflowRepository({projectAccess:supabaseWorkflowProjectAccess})
+ :null;
+const supabaseNeonWorkflowApi=supabaseWorkflowRepository
+ ?createSupabaseNeonWorkflowApi({workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseWorkflowProjectAccess})
+ :null;
 if(neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime?.financials&&resolveSupabaseServerKey(process.env)){
   generationCreditGrantRelay=createGenerationCreditGrantOutboxRelay({
     supabaseUrl:process.env.SUPABASE_URL,
@@ -2044,6 +2065,22 @@ export function createAppServer() {
           audit(db,user.id,"timeline.archived","timeline",record.id,{},record.project_id);
           send(res,200,{ok:true},cors);return;
         }
+      }
+      const durableWorkflowRoute=path==="/api/workflows"||path.startsWith("/api/workflows/")||path.startsWith("/api/workflow-runs/");
+      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
+        const browserToken=cookieValue(req,"ev_supabase_session");
+        const storedSession=supabaseSessionStore?.get(browserToken);
+        const durableResponse=await supabaseNeonWorkflowApi.handle({
+          method:req.method,path,user,readJson:()=>readJson(req,1024*1024),
+          searchParams:url.searchParams,headers:req.headers,accessToken:storedSession?.accessToken||null
+        });
+        if(durableResponse){send(res,durableResponse.status,durableResponse.body,cors);return;}
+        fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","The durable workflow API did not recognize this route.");
+        return;
+      }
+      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
+        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
+        return;
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
