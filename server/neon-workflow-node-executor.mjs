@@ -19,7 +19,7 @@ const nodeCapabilityRequirements=Object.freeze({
   "quality-check":"quality",
   timeline:"timeline",
   "voice.generate":"audio","audio.speech.generate":"audio",
-  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio",
+  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio","audio.transcribe":"audio","audio.align":"audio",
   approval:"control"
 });
 const unsupportedNodeReasons=Object.freeze({
@@ -330,7 +330,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       output.text=formatKnowledgeForWorkflow(result);
       output.workspaceRevision=Number(context.revision)||0;
       output.workspaceUpdatedAt=context.updatedAt||null;
-    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"){
+    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.transcribe"||node.kind==="audio.align"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
@@ -357,6 +357,29 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         output=outputFor(node,result.assetId);
         Object.assign(output,{assetId:result.assetId,audio:result.assetId,mediaType:"audio",provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true});
         if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
+      }else if(node.kind==="audio.transcribe"){
+        const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,
+          diarize:config.diarize??true,numSpeakers:config.numSpeakers,tagAudioEvents:config.tagAudioEvents??true,estimate,signal,idempotencyKey,job,run,node,financialContext,
+          onSubmitting:async detail=>{await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+        if(!result||result.provider!=="elevenlabs"||typeof result.transcript!=="string"||!result.transcript.trim()||!Array.isArray(result.words)||result.words.length<1||result.settlement?.settled!==true){
+          throw blocked("Transcription was not validated and financially settled.","WORKFLOW_TRANSCRIPTION_RESULT_UNVERIFIED");
+        }
+        output=outputFor(node,result.transcript);
+        Object.assign(output,{transcript:result.transcript,words:result.words,languageCode:result.languageCode||null,languageProbability:result.languageProbability??null,
+          sourceAssetId,provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,settled:true,settlement:result.settlement});
+        await persistCheckpoint(output);
+      }else if(node.kind==="audio.align"){
+        const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
+        const text=requiredText(config.text??values.transcript??values.text,"Transcript text",200000);
+        const result=await audioAdapter.alignAudio({ownerId,projectId,sourceAssetId,text,estimate,signal,idempotencyKey,job,run,node,financialContext,
+          onSubmitting:async detail=>{await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+        if(!result||result.provider!=="elevenlabs"||!Array.isArray(result.words)||result.words.length<1||result.settlement?.settled!==true){
+          throw blocked("Forced alignment was not validated and financially settled.","WORKFLOW_ALIGNMENT_RESULT_UNVERIFIED");
+        }
+        output=outputFor(node,result.words);
+        Object.assign(output,{words:result.words,loss:result.loss??null,sourceAssetId,provider:"elevenlabs",model:result.model,operation:result.operation,usage:result.usage,settled:true,settlement:result.settlement});
+        await persistCheckpoint(output);
       }else{
         const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const targetLanguage=requiredText(config.targetLanguage,"Target language",20);
