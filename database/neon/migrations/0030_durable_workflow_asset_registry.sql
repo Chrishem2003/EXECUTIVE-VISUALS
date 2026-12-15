@@ -36,6 +36,9 @@ CREATE INDEX ev_workflow_assets_owner_project_created
   ON executive_visuals.workflow_assets(owner_id,project_id,created_at DESC)
   WHERE state='ready';
 
+-- Application and worker roles must use the narrowly scoped RPCs below.
+REVOKE ALL ON TABLE executive_visuals.workflow_assets FROM PUBLIC, executive_visuals_api_login, executive_visuals_worker_login;
+
 CREATE OR REPLACE FUNCTION executive_visuals.register_workflow_asset_v1(
   p_asset_id uuid,p_owner_id uuid,p_project_id uuid,p_object_path text,
   p_media_type text,p_byte_size bigint,p_sha256 text,p_original_name text,p_metadata jsonb DEFAULT '{}'::jsonb
