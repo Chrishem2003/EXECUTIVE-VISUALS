@@ -280,9 +280,9 @@ export async function createNeonAleph2TransformationDependencies({
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(jobId||""))||!UUID.test(String(providerTaskId||""))||
      !UUID.test(String(taskId||""))||!Number.isSafeInteger(actualCostMicros)||actualCostMicros<0||
      currency!=="USD"||typeof costEvidenceId!=="string"||
-     !new RegExp("^runway-workspace-task-usage:"+providerTaskId+":\\d+net-credits:[a-f0-9]{64}$").test(costEvidenceId)||
+     !new RegExp("^runway-api-tag-usage:evjob:"+jobId.toLowerCase()+":aleph2:\\d+:[a-f0-9]{64}$").test(costEvidenceId)||
      typeof idempotencyKey!=="string"||!idempotencyKey.trim())
-   throw fail("Aleph 2.0 customer-credit settlement requires exact task, idempotency and linked-workspace usage evidence.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
+   throw fail("Aleph 2.0 customer-credit settlement requires exact task, idempotency and API-project tagged usage evidence.","TRANSFORMATION_CUSTOMER_SETTLEMENT_INVALID");
   const actualCredits=actualCostMicros===0?0:quoteCustomerCredits({currency,amountMicros:actualCostMicros});
   const settled=await financials.settleJob({jobId,ownerId,provider:"runway",actualCredits,evidence:{
    provider:"runway",evidenceType:"provider_usage_reconciliation",evidenceId:providerTaskId,
