@@ -72,6 +72,13 @@ test("explicit release approval requires the exact staging database identity",as
 });
 
 
+test("worker rejects the production-capable Neon branch alias",async()=>{
+  await assert.rejects(()=>startNeonStagingInProcessWorker({
+    env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",NEON_STAGING_BRANCH_NAME:"executive-visuals-staging"},
+    startWorker:async()=>({workerId:"x",close:async()=>{}})
+  }),/exact isolated staging runtime identity/);
+});
+
 test("worker readiness failures leave the staging API process available",async()=>{
  const writes=[];
  const result=await startNeonStagingInProcessWorker({
