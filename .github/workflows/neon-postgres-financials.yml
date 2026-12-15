@@ -64,6 +64,7 @@ on:
       - "scripts/prepare-subscription-allowance-approvals-postgres.sql"
       - "scripts/verify-subscription-allowance-approvals-postgres.sql"
       - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
+      - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   pull_request:
     paths:
@@ -127,6 +128,7 @@ on:
       - "scripts/prepare-subscription-allowance-approvals-postgres.sql"
       - "scripts/verify-subscription-allowance-approvals-postgres.sql"
       - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
+      - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
@@ -161,6 +163,8 @@ jobs:
           cache: npm
       - name: Install locked Node dependencies
         run: npm ci
+      - name: Verify applied Neon migration sources and replay order
+        run: node --test server/tests/neon-applied-migration-source-reconciliation.test.mjs
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
       - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
@@ -176,6 +180,7 @@ jobs:
           exit 1
       - name: Apply Neon queue, submission and financial migrations to disposable PostgreSQL
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-neon-runtime-roles-postgres.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0001_worker_queue.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0002_video_submission_ledger.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0003_video_financial_controls.sql
@@ -185,7 +190,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0007_video_approval_bridge.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0008_retryable_submission_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0009_safe_queued_video_cancellation.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_financial_replay_lifecycle_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_tenant_scoped_queue_read_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0011_tenant_scoped_video_approval_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0012_video_commercial_policy_snapshots.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0013_batch_178_audio_localization_vector_artifacts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0014_financial_replay_lifecycle_guard.sql
       - name: Verify durable subscription allowance proposals, dual approvals and publication
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-subscription-allowance-approvals-postgres.sql
