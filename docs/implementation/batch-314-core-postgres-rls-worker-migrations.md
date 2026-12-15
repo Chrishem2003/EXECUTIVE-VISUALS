@@ -5,6 +5,7 @@
 This batch brings the core application schema forward from the already-present 0001 foundation:
 
 - 0002: transaction-local actor identity, project/member/workspace row-level security, immutable tenant scope and restricted migration-ledger access.
+- 0002a: a dedicated `ev_core_app` NOLOGIN/NOBYPASSRLS role, schema/table/sequence/function grants, and a protected migration ledger. The runner grants this group role to a separately verified non-owner runtime login.
 - 0003: large-media-safe BIGINT columns, runtime indexes and append-only model-usage policies.
 - 0004: durable worker claim/renew/assert/settle/recovery/cancellation functions with lease-token fencing.
 - A deterministic migration runner with SHA-256 plan output and explicit staging target allowlisting.
@@ -22,7 +23,7 @@ Applying requires all of the following:
 4. A dedicated migration URL using TLS and a Neon pooled endpoint.
 5. Exact hostname, branch-slug and database allowlist values.
 
-The script refuses production targets, hostname mismatches, branch-slug mismatches, database mismatches and non-TLS URLs. It verifies each migration's version marker after execution and skips versions already recorded in the core schema ledger.
+The script is pinned in code to the approved isolated Neon staging branch slug `rapid-cherry-bemy096c` and refuses other branch slugs, hostname mismatches, database mismatches and non-TLS URLs. It also refuses a runtime login that is a superuser, BYPASSRLS role, non-inheriting role, or owner of core schema objects. It verifies each migration's version marker after execution and skips versions already recorded in the core schema ledger.
 
 ## Explicitly not performed
 
