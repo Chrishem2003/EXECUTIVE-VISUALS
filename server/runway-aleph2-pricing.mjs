@@ -2,8 +2,17 @@ const OUTPUT_SURCHARGES = Object.freeze({
   mp4: 0,
   prores: 5,
   png_sequence: 5,
-  sdr_rec709_10bit: 20
+  hdr10: 20,
+  hlg: 20,
+  sdr_rec709_10bit: 20,
+  hdr_pq_12bit_master: 20,
+  hdr_prores: 20,
+  hdr_png_sequence: 20,
+  hdr_exr_sequence: 20,
+  hdr_exr_acescg_sequence_1_3: 20,
+  hdr_exr_acescg_sequence_2_0: 20
 });
+const HDR_OUTPUT_FORMATS = new Set(Object.keys(OUTPUT_SURCHARGES).filter(format => format.startsWith("hdr_") || ["hdr10","hlg","sdr_rec709_10bit"].includes(format)));
 
 const fail = (message, code = "RUNWAY_ALEPH2_QUOTE_INVALID") =>
   Object.assign(new Error(message), { code });
@@ -28,7 +37,7 @@ export function quoteRunwayAleph2({
   }
   const billableSeconds = Math.ceil(durationSeconds);
   const baseCredits = Math.max(56, billableSeconds * 28);
-  const surchargeRate = outputFormat === "sdr_rec709_10bit" && width !== null && width * height > 4_000_000
+  const surchargeRate = HDR_OUTPUT_FORMATS.has(outputFormat) && width !== null && width * height > 4_000_000
     ? 40
     : OUTPUT_SURCHARGES[outputFormat];
   const credits = baseCredits + billableSeconds * surchargeRate;
