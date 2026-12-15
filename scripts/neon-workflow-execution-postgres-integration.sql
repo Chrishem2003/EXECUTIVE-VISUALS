@@ -37,7 +37,7 @@ BEGIN
     lease_heartbeat_at=clock_timestamp()
   WHERE id=v_job AND status='queued';
 
-  SET LOCAL ROLE executive_visuals_worker_login;
+  PERFORM set_config('role','executive_visuals_worker_login',true);
   v_changed:=executive_visuals.set_workflow_run_state_v1(v_job,'workflow-ci',v_token,v_run,'running',NULL);
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'run start rejected for current lease'; END IF;
   v_changed:=executive_visuals.set_workflow_node_state_v1(v_job,'workflow-ci',v_token,v_run,'prompt','pending','running',1,'{"prompt":"hello"}'::jsonb,NULL,NULL);
@@ -50,7 +50,7 @@ BEGIN
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'approval checkpoint was not persisted'; END IF;
   v_changed:=executive_visuals.set_workflow_run_state_v1(v_job,'workflow-ci',v_token,v_run,'awaiting_approval',NULL);
   IF v_changed IS DISTINCT FROM true THEN RAISE EXCEPTION 'approval wait transition rejected'; END IF;
-  RESET ROLE;
+  PERFORM set_config('role','none',true);
 
   SELECT executive_visuals.get_workflow_execution_v1(v_run,v_owner) INTO v_execution;
   IF v_execution->'run'->>'status'<>'awaiting_approval'
@@ -69,9 +69,15 @@ BEGIN
       'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'API login unexpectedly has worker transition permission';
   END IF;
-  IF NOT has_function_privilege('executive_visuals_api_login',
+  -- The API must use the atomic create+financial-reservation wrapper.
+  -- Queue-only workflow creation is intentionally revoked after migration 0018.
+  IF has_function_privilege('executive_visuals_api_login',
       'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') THEN
-    RAISE EXCEPTION 'API login lacks workflow creation permission';
+    RAISE EXCEPTION 'API login unexpectedly has legacy queue-only workflow creation permission';
+  END IF;
+  IF NOT has_function_privilege('executive_visuals_api_login',
+      'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'API login lacks atomic workflow creation and financial admission permission';
   END IF;
   IF NOT has_function_privilege('executive_visuals_worker_login',
       'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') THEN
