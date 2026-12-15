@@ -67,9 +67,10 @@ test("financial integration applies restored migration history in order", async 
     "0029_workflow_provider_operation_reconciliation.sql",
     "0030_workflow_internal_ffmpeg_compute_settlement.sql",
     "0031_workflow_runtime_default_deny_existing_tables.sql",
-    "0032_transformation_keyframes_api_lifecycle.sql",
-    "0033_provider_submission_evidence.sql",
-    "0034_transformation_provider_submission_timestamp.sql"
+    "0032_durable_video_transformations.sql",
+    "0033_transformation_keyframes_api_lifecycle.sql",
+    "0034_provider_submission_evidence.sql",
+    "0035_transformation_provider_submission_timestamp.sql"
   ];
   const positions = expected.map((filename) => workflow.indexOf(filename));
   assert.ok(positions.every((position) => position >= 0), "all migrations must be applied by the integration workflow");
