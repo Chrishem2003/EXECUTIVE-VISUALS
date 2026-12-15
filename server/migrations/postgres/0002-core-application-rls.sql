@@ -687,4 +687,8 @@ END;
 $$;
 
 REVOKE ALL ON TABLE executive_visuals_core.schema_migrations FROM PUBLIC;
+INSERT INTO executive_visuals_core.schema_migrations(version)
+VALUES ('0002_core_application_rls')
+ON CONFLICT (version) DO NOTHING;
+
 COMMIT;
