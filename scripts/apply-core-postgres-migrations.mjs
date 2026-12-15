@@ -6,6 +6,7 @@ import { Pool } from "pg";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../server/migrations/postgres/", import.meta.url));
 const APPLY_CONFIRMATION = "APPLY_TO_ISOLATED_STAGING";
+const APPROVED_STAGING_BRANCH_SLUG = "rapid-cherry-bemy096c";
 
 export function buildCorePostgresMigrationPlan(entries) {
   const files = entries
@@ -34,6 +35,9 @@ export function validateCorePostgresMigrationTarget({
 }) {
   if (target !== "staging") throw new Error("Core PostgreSQL migrations may only target an explicitly named staging environment.");
   if (confirmation !== APPLY_CONFIRMATION) throw new Error("Set CORE_POSTGRES_MIGRATION_CONFIRM=APPLY_TO_ISOLATED_STAGING to authorize this staging migration run.");
+  if (expectedBranchSlug !== APPROVED_STAGING_BRANCH_SLUG) {
+    throw new Error("This runner is restricted to the approved isolated Neon staging branch slug.");
+  }
   if (!expectedHostname || !expectedBranchSlug || !expectedDatabase) {
     throw new Error("Expected Neon hostname, branch slug and database must all be explicitly allowlisted.");
   }
