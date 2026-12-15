@@ -142,10 +142,10 @@ export function createNeonWorkflowWorker({
     let outputs=new Map();
     for(const [nodeId,row] of checkpoints)if(["completed","skipped"].includes(row.status)&&object(row.output))outputs.set(nodeId,row.output);
     const hasPendingProviderSubmission=()=>ordered.some(node=>{
-      if(node.kind!=="video.generate"&&node.kind!=="audio.dubbing.create")return false;
       const checkpoint=checkpoints.get(node.id);
+      const submission=checkpoint?.output?.providerSubmission??checkpoint?.output;
       return checkpoint&&!["completed","skipped"].includes(checkpoint.status)&&
-        ["submitting","submitted"].includes(checkpoint.output?.submissionState);
+        ["submitting","submitted"].includes(submission?.submissionState);
     });
     const abortController=new AbortController();
     let leaseLost=false,heartbeatError=null,cancellationObserved=false,activeNode=null;
@@ -245,6 +245,17 @@ export function createNeonWorkflowWorker({
         await assertLease();
         const checkpoint=checkpoints.get(node.id);
         if(checkpoint.status==="completed"||checkpoint.status==="skipped")continue;
+        const pendingSubmission=checkpoint.output?.providerSubmission??checkpoint.output;
+        if(pendingSubmission?.submissionState==="submitting"){
+          const error={code:"WORKFLOW_PROVIDER_SUBMISSION_RECONCILIATION_REQUIRED",
+            message:"A previous worker persisted a provider submission intent without a durable completion result. Reconcile the provider request before retrying this node."};
+          const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
+            expectedStatus:checkpoint.status,status:"blocked",attempt:checkpoint.attempt||0,input:checkpoint.input||null,output:checkpoint.output,error});
+          await requireMutation(changed,"Unresolved provider submission could not be fenced for reconciliation.");
+          const finished=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"blocked",error});
+          await requireMutation(finished,"Provider reconciliation block could not be finalized.");
+          return Object.freeze({claimed:true,finished:true,status:"blocked",runId:execution.run.id,nodeId:node.id,code:error.code});
+        }
         if(checkpoint.status==="awaiting_approval"){
           const paused=await repository.setRunState({jobId,workerId,leaseToken,runId:execution.run.id,status:"awaiting_approval"});
           await requireMutation(paused,"Approval pause lost its lease fence.");
@@ -306,10 +317,13 @@ export function createNeonWorkflowWorker({
           }
           const persistCheckpoint=async output=>{
             if(!object(output))throw fail("Workflow submission checkpoint must be a JSON object.","WORKFLOW_CHECKPOINT_OUTPUT_INVALID");
+            const submissionOutput=output.submissionState==="submitting"
+              ?{...output,nodeId:node.id,providerSubmission:{...output,nodeId:node.id}}
+              :output;
             const changed=await repository.setNodeState({jobId,workerId,leaseToken,runId:execution.run.id,nodeId:node.id,
-              expectedStatus:"running",status:"running",attempt,input:nodeInput,output});
+              expectedStatus:"running",status:"running",attempt,input:nodeInput,output:submissionOutput});
             await requireMutation(changed,"Workflow provider submission receipt could not be persisted under the current lease.");
-            checkpoints.set(node.id,{...checkpoints.get(node.id),status:"running",attempt,input:nodeInput,output});
+            checkpoints.set(node.id,{...checkpoints.get(node.id),status:"running",attempt,input:nodeInput,output:submissionOutput});
           };
           const output=await executeNode({
             node,snapshot:execution.run.snapshot,run:execution.run,job,
