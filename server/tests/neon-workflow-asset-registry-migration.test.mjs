@@ -6,7 +6,7 @@ const migration = await readFile(new URL("../../database/neon/migrations/0016_du
 
 test("stores bounded tenant-scoped asset metadata with strict object identity", () => {
   assert.match(migration, /CREATE TABLE executive_visuals\.workflow_assets/);
-  assert.match(migration, /CREATE INDEX IF NOT EXISTS ev_workflow_assets_owner_project_created/);
+  assert.match(migration, /CREATE INDEX ev_workflow_assets_owner_project_created/);
   assert.match(migration, /owner_id uuid NOT NULL/);
   assert.match(migration, /project_id uuid NOT NULL/);
   assert.match(migration, /byte_size bigint NOT NULL CHECK \(byte_size BETWEEN 1 AND 262144000\)/);
@@ -40,7 +40,7 @@ test("lookup and quarantine are scoped by asset, owner and project", () => {
 
 test("migration creates the asset registry and uses non-destructive function replacement", () => {
   assert.match(migration, /CREATE TABLE executive_visuals\.workflow_assets/);
-  assert.match(migration, /CREATE INDEX IF NOT EXISTS ev_workflow_assets_owner_project_created/);
+  assert.match(migration, /CREATE INDEX ev_workflow_assets_owner_project_created/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION executive_visuals\.register_workflow_asset_v1/);
   assert.doesNotMatch(migration, /\b(?:DROP TABLE|TRUNCATE)\b/i);
 });
