@@ -41,6 +41,7 @@ class FakePool {
         application_tables: 24,
         rls_tables: 21,
         forced_rls_tables: 18,
+        api_role_exists: true,
         api_owned_tables: 0,
         api_direct_table_privileges: 0,
         rls_policies: 34
