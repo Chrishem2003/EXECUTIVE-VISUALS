@@ -72,7 +72,6 @@ export async function createNeonStagingRuntime({
     }
     const queue = createNeonPostgresQueue({ pool });
     const videoTransformations = createNeonVideoTransformationRepository({ pool });
-    const videoTransformations = createNeonVideoTransformationRepository({ pool });
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
