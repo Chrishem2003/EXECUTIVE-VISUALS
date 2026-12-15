@@ -60,4 +60,8 @@ CREATE POLICY model_usage_events_project_insert ON executive_visuals_core.model_
 DROP POLICY IF EXISTS model_usage_events_project_update ON executive_visuals_core.model_usage_events;
 DROP POLICY IF EXISTS model_usage_events_project_delete ON executive_visuals_core.model_usage_events;
 
+INSERT INTO executive_visuals_core.schema_migrations(version)
+VALUES ('0003_core_runtime_persistence')
+ON CONFLICT (version) DO NOTHING;
+
 COMMIT;
