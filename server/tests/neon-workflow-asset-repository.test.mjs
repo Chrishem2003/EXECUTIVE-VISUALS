@@ -17,7 +17,7 @@ test("registers immutable owner/project-scoped asset metadata through the SQL RP
  const receipt=await repository.register({assetId,ownerId,projectId,objectPath:asset.objectPath,mediaType:asset.mediaType,
   byteSize:asset.byteSize,sha256,originalName:asset.originalName});
  assert.deepEqual(receipt,{assetId,replayed:false});
- assert.deepEqual(verified,{path:asset.objectPath,options:{expectedSize:12,expectedSha256:sha256,contentType:"image/png"}});
+ assert.deepEqual(verified,{path:asset.objectPath,options:{expectedSize:12,expectedSha256:sha256,contentType:"image/png",expectedMetadata:{ownerId,projectId,assetId,expectedSize:12}}});
  assert.match(call.sql,/register_workflow_asset_v1/);
  assert.equal(call.values[0],assetId);
  assert.equal(call.values[1],ownerId);
