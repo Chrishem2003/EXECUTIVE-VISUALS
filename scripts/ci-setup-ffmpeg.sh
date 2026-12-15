@@ -3,10 +3,10 @@ set -euo pipefail
 
 # Immutable upstream release tag plus the release-published SHA-256 manifest.
 # Change the tag/version only after checking the upstream release and its manifest.
-release_tag="autobuild-2026-11-24-12-41"
-asset_name="ffmpeg-N-129267-g9ec5cf1aac-linux64-gpl.tar.xz"
+release_tag="autobuild-2026-12-14-12-45"
+asset_name="ffmpeg-N-129980-g60a52807d7-linux64-gpl.tar.xz"
 checksums_name="checksums.sha256"
-expected_version="N-129267-g9ec5cf1aac"
+expected_version="N-129980-g60a52807d7"
 
 archive="$RUNNER_TEMP/$asset_name"
 checksums="$RUNNER_TEMP/$checksums_name"
