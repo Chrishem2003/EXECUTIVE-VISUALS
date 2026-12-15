@@ -1,16 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSafeWorkerEventLogger, startNeonStagingWorkerProcess } from "../neon-staging-worker-process.mjs";
+import { approvedNeonStagingIdentity, approvedNeonWorkerDatabaseUrl } from "./fixtures/neon-staging-identity.mjs";
 
 const baseEnv = {
+  ...approvedNeonStagingIdentity,
+  NEON_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
+  NEON_WORKER_DATABASE_URL: approvedNeonWorkerDatabaseUrl,
+  NEON_WORKER_STORAGE_ENDPOINT: "https://br-rapid-cherry-bemy096c.storage.c-9.us-east-2.aws.neon.tech",
+  NEON_WORKER_STORAGE_REGION: "us-east-2",
+  NEON_WORKER_STORAGE_ACCESS_KEY_ID: "worker-storage-key-id",
+  NEON_WORKER_STORAGE_SECRET_ACCESS_KEY: "worker-storage-secret-key",
+  NEON_WORKER_STORAGE_BUCKET: "executive-visuals-media",
   NEON_STAGING_WORKER_PROCESS_ENABLED: "true",
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "staging",
   CLOUD_VIDEO_WORKER_ENABLED: "true",
   VIDEO_GATEWAY_ENABLED: "true",
   VIDEO_GATEWAY_ALLOW_REMOTE: "true",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
-  NEON_CUSTOMER_TARGET_MARGIN_BPS: "6000"
+  NEON_CUSTOMER_TARGET_MARGIN_BPS: "6000",
+  NEON_CUSTOMER_PAYMENT_FEE_BPS: "0",
+  NEON_CUSTOMER_SUPPORT_RESERVE_BPS: "0"
 };
 const provider = {
   adapters: [{ provider: "fal", model: "fal-ai/wan/v2.7/text-to-video" }],
