@@ -82,7 +82,7 @@ test("fails closed and closes the runtime when staging readiness is incomplete",
         async close() { closed++; }
       };
     }
-  }), /PostgreSQL, financial ledger, queue and private storage/);
+  }), /enabled worker, PostgreSQL, financial ledger, queue and private storage/);
   assert.equal(closed, 1);
 });
 
@@ -95,4 +95,37 @@ test("validates worker polling and recovery limits before starting", async () =>
     async createRuntime() { runtimeCreated = true; return {}; }
   }), /NEON_WORKER_IDLE_POLL_MS/);
   assert.equal(runtimeCreated, false);
+});
+
+
+test("starts the default-off transformation worker only when its dedicated gate and readiness are enabled", async () => {
+  const proc = processStub();
+  const transformationProvider = {
+    adapters: [],
+    transformation: { runwayAdapter: {} },
+    storage: { async checkReadiness() { return { ready: true }; } },
+    authorizeJob: async () => true,
+    authorizeSubmit: async () => true
+  };
+  let received, videoStarted = 0, transformationStarted = 0, closed = 0;
+  const runtime = {
+    async checkReadiness() { return { transformationWorkerReady: true, workerReady: false, storage: { ready: true }, branch: "staging" }; },
+    async startVideoWorker() { videoStarted++; return { started: true }; },
+    async startTransformationWorker() { transformationStarted++; return { started: true }; },
+    async close() { closed++; }
+  };
+  const worker = await startNeonStagingWorkerProcess({
+    env: { ...baseEnv, NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED: "true", RUNWAY_ALEPH2_ENABLED: "true", RUNWAY_API_USAGE_ENABLED: "true" },
+    processRef: proc, workerId: "worker-transform-test",
+    createProviderAdapters() { return transformationProvider; },
+    async createRuntime(args) { received = args; return runtime; }
+  });
+  assert.equal(videoStarted, 0, "transformation-only mode must not start the generic generation worker");
+  assert.equal(transformationStarted, 1);
+  assert.equal(received.transformationProvider, transformationProvider);
+  assert.equal(received.transformationWorkerId, "worker-transform-test-transformation");
+  assert.equal(typeof received.createTransformationDependencies, "function");
+  assert.match(proc.stdout.last, /transformationWorker:started/);
+  await worker.close();
+  assert.equal(closed, 1);
 });
