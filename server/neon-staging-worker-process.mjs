@@ -105,7 +105,7 @@ export async function startNeonStagingWorkerProcess({
     env,fetchImpl,authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl,
     workflowOnly:!videoWorkerRequested
   }):null;
-  if(providerRequested&&(!provider||!Array.isArray(provider.adapters)||provider.adapters.length<1||
+  if(providerRequested&&(!provider||!Array.isArray(provider.adapters)||(provider.adapters.length<1&&!provider.transformation)||
     !provider.storage||typeof provider.authorizeJob!=="function")){
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
   }
