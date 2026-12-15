@@ -49,6 +49,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
@@ -769,7 +770,7 @@ export function createAppServer() {
     if(req.method==="OPTIONS"){res.writeHead(204,{"access-control-allow-methods":"GET,POST,PUT,DELETE,OPTIONS","access-control-allow-headers":"content-type,authorization,x-file-name,x-project-id,idempotency-key","access-control-max-age":"600",...cors});res.end();return;}
     const url=new URL(req.url||"/","http://localhost");
     const path=url.pathname;
-    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"){
+    if(AUTH_MODE==="supabase"&&!["GET","HEAD","OPTIONS"].includes(req.method)&&path!=="/api/webhooks/flutterwave"&&path!=="/api/webhooks/paddle"&&path!=="/api/webhooks/elevenlabs/dubbing"){
       const forwardedProto=String(req.headers["x-forwarded-proto"]||"").split(",")[0].trim();
       const scheme=forwardedProto==="https"||req.socket.encrypted?"https":"http";
       try{
@@ -878,6 +879,15 @@ export function createAppServer() {
           clearSupabaseSessionCookies(res);
         }else setCookie(res,"",0);
         send(res,200,{ok:true},cors);return;
+      }
+      if(path==="/api/webhooks/elevenlabs/dubbing"){
+        const webhookResponse=await handleNeonWorkflowElevenLabsWebhookHttp({
+          method:req.method,path,headers:req.headers,
+          readRawBody:maxBytes=>readRawBody(req,maxBytes),
+          receiver:neonStagingApprovalRuntime.enabled
+            ?neonStagingApprovalRuntime.runtime?.workflowDubbingWebhookReceiver:null
+        });
+        if(webhookResponse){send(res,webhookResponse.status,webhookResponse.body,cors);return;}
       }
       if(path==="/api/webhooks/paddle"&&req.method==="POST"){
         if(!providerSubscriptionBilling){fail(res,503,"PADDLE_PESAPAL_BILLING_DISABLED","Paddle/Pesapal billing is not configured for this environment.");return;}
