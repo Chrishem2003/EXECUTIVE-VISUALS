@@ -18,7 +18,7 @@ const baseEnv = {
   VIDEO_GATEWAY_ENABLED: "true",
   VIDEO_GATEWAY_ALLOW_REMOTE: "true",
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
-  NEON_CUSTOMER_TARGET_MARGIN_BPS: "3000",
+  NEON_CUSTOMER_TARGET_MARGIN_BPS: "6000",
   NEON_CUSTOMER_PAYMENT_FEE_BPS: "0",
   NEON_CUSTOMER_SUPPORT_RESERVE_BPS: "0"
 };
@@ -63,7 +63,7 @@ test("starts only after durable Neon worker and private-storage readiness pass",
   });
   assert.equal(started, 1);
   assert.equal(received.includeStorage, true);
-  assert.equal(received.quoteCustomerCredits({ currency: "USD", amountMicros: 1250000 }), 125);
+  assert.equal(received.quoteCustomerCredits({ currency: "USD", amountMicros: 1250000 }), 313);
   assert.deepEqual(received.workerAdapters, provider.adapters);
   assert.equal(received.workerAuthorizeJob, provider.authorizeJob);
   assert.equal(received.workerId, "worker-test");
