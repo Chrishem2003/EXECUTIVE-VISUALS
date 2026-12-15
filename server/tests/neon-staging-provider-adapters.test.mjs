@@ -151,7 +151,7 @@ test("Runway Neon registration fails closed without explicit output hosts or rem
   }), /Runway Model Router requires its explicit remote gate/);
 });
 
-test("composes Aleph 2.0 only behind dedicated remote, workspace-billing and output-host gates",()=>{
+test("composes Aleph 2.0 only behind dedicated remote, API-project usage billing and output-host gates",()=>{
  const runwayEnv={...env,RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",
   RUNWAY_API_USAGE_ENABLED:"true",RUNWAY_API_KEY:"runway-test-key",
   RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com"};
@@ -165,8 +165,8 @@ test("composes Aleph 2.0 only behind dedicated remote, workspace-billing and out
  assert.equal(result.adapters.length,0);
  assert.equal(result.transformation.runwayAdapter.provider,"runway");
  assert.equal(result.transformation.runwayAdapter.model,"aleph2");
- assert.equal(result.readiness.billing,"runway-linked-workspace-task-usage");
- assert.deepEqual(result.readiness.providers,[{provider:"runway",model:"aleph2",billing:"runway-linked-workspace-task-usage"}]);
+ assert.equal(result.readiness.billing,"runway-api-tagged-task-usage");
+ assert.deepEqual(result.readiness.providers,[{provider:"runway",model:"aleph2",billing:"runway-api-tagged-task-usage"}]);
  assert.equal(networkCalls,0);
 });
 
