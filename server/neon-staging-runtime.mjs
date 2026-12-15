@@ -6,6 +6,7 @@ import { createNeonVideoEnqueue } from "./neon-postgres-video-enqueue.mjs";
 import { createNeonVideoGenerationRepositories } from "./neon-postgres-video-approvals.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
+import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 
@@ -22,6 +23,12 @@ export async function createNeonStagingRuntime({
   storageOptions = {},
   includeStorage = false,
   quoteCustomerCredits = null,
+  workflowAuthorizeProjectWrite = null,
+  workflowAuthorizeProjectRead = null,
+  workflowAssetUploadUrlTtlSeconds = 300,
+  workflowAssetDownloadUrlTtlSeconds = 300,
+  workflowAssetBrowserCorsVerified = env.NEON_WORKFLOW_ASSET_CORS_VERIFIED === "true",
+  workflowAssetConditionalPutVerified = env.NEON_WORKFLOW_ASSET_CONDITIONAL_PUT_VERIFIED === "true",
   enableVideoApprovals = false,
   workerAdapters = null,
   workerAuthorizeJob = null,
@@ -55,6 +62,18 @@ export async function createNeonStagingRuntime({
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
     const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
+    const workflowAssetUploads = storage && typeof workflowAuthorizeProjectWrite === "function"
+      ? createNeonWorkflowAssetUploadService({
+          assets: workflowAssets,
+          storage,
+          authorizeProjectWrite: workflowAuthorizeProjectWrite,
+          authorizeProjectRead: workflowAuthorizeProjectRead || workflowAuthorizeProjectWrite,
+          uploadUrlTtlSeconds: workflowAssetUploadUrlTtlSeconds,
+          downloadUrlTtlSeconds: workflowAssetDownloadUrlTtlSeconds,
+          assertUploadReady: async () => (await checkReadiness()).assetUploadReady === true,
+          assertDownloadReady: async () => (await checkReadiness()).assetDownloadReady === true
+        })
+      : null;
     const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
@@ -108,6 +127,18 @@ export async function createNeonStagingRuntime({
         videoApprovals: approvalStatus || { configured: false, ready: false },
         storage: storageStatus,
         workflowAssets: workflowAssetStatus,
+        assetUploadConfigured: Boolean(workflowAssetUploads),
+        assetDownloadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true),
+        assetDownloadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
+          : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"
+          : workflowAssetStatus.ready !== true ? "WORKFLOW_ASSET_REGISTRY_NOT_READY"
+          : workflowAssetBrowserCorsVerified !== true ? "WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED" : null,
+        assetUploadReady: Boolean(workflowAssetUploads && storageStatus?.ready === true && workflowAssetStatus.ready === true && workflowAssetBrowserCorsVerified === true && workflowAssetConditionalPutVerified === true),
+        assetUploadBlocker: !workflowAssetUploads ? "WORKFLOW_ASSET_UPLOAD_SERVICE_NOT_CONFIGURED"
+          : storageStatus?.ready !== true ? "WORKFLOW_ASSET_STORAGE_NOT_READY"
+          : workflowAssetStatus.ready !== true ? "WORKFLOW_ASSET_REGISTRY_NOT_READY"
+          : workflowAssetBrowserCorsVerified !== true ? "WORKFLOW_ASSET_BROWSER_CORS_NOT_VERIFIED"
+          : workflowAssetConditionalPutVerified !== true ? "WORKFLOW_ASSET_CONDITIONAL_PUT_NOT_VERIFIED" : null,
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -124,6 +155,7 @@ export async function createNeonStagingRuntime({
       financials,
       videoEnqueue,
       workflowAssets,
+      workflowAssetUploads,
       videoApprovals,
       customerCredits: financials,
       storage,

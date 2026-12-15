@@ -195,6 +195,23 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0012_video_commercial_policy_snapshots.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0013_batch_178_audio_localization_vector_artifacts.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0014_financial_replay_lifecycle_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0015_durable_workflow_execution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0016_durable_workflow_asset_registry.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0017_workflow_execution_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0018_workflow_financial_admission.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0019_workflow_financial_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0020_workflow_budget_approval_resolution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_deferred_video_polling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0023_workflow_asset_upload_reservations_and_flac.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0024_workflow_dubbing_settlement_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0025_workflow_heygen_video_translation_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0026_workflow_provider_operation_journal.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0027_workflow_dubbing_financial_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0031_workflow_runtime_default_deny_existing_tables.sql
       - name: Verify durable subscription allowance proposals, dual approvals and publication
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-subscription-allowance-approvals-postgres.sql

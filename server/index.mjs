@@ -49,6 +49,7 @@ import { createCloudPublicationAuditApi } from "./cloud-publication-audit-api.mj
 import { createCloudVideoGenerationRepositories } from "./cloud-video-generation-repositories.mjs";
 import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dispatch.mjs";
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
+import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { startNeonStagingInProcessWorker } from "./neon-staging-in-process-worker.mjs";
 import { validateSrt, validateWebVtt } from "./caption-validation.mjs";
@@ -374,7 +375,9 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
    region:process.env.NEON_STORAGE_REGION,
    accessKeyId:process.env.NEON_STORAGE_ACCESS_KEY_ID,
    secretAccessKey:process.env.NEON_STORAGE_SECRET_ACCESS_KEY,
-   bucket:process.env.NEON_STORAGE_BUCKET||"executive-visuals-media"
+   bucket:process.env.NEON_STORAGE_BUCKET||"executive-visuals-media",
+   workflowAuthorizeProjectWrite:({actorId,projectId})=>canWriteProject(db,actorId,projectId)===true,
+   workflowAuthorizeProjectRead:({actorId,projectId})=>Boolean(getProjectAccess(db,actorId,projectId))
   }
  }
 });
@@ -1553,6 +1556,17 @@ export function createAppServer() {
         if(!rateAllowed("video-production-submit:"+user.id,10,60000)){fail(res,429,"RATE_LIMITED","Too many generation submissions. Try again shortly.");return;}
         const result=await videoApprovalSubmitDispatch.submit({approvalId:videoSubmitMatch[1],ownerId:user.id});
         send(res,result.status,result.body,cors);return;
+      }
+      if(path.startsWith("/api/workflow-assets")){
+        if(!neonStagingApprovalRuntime.enabled){fail(res,503,"NEON_WORKFLOW_ASSET_UPLOAD_DISABLED","Private workflow asset uploads are not enabled in this staging runtime.");return;}
+        if(!rateAllowed("neon-workflow-assets:"+user.id,40,60000)){fail(res,429,"RATE_LIMITED","Too many workflow asset requests. Try again shortly.");return;}
+        const assetUploadBody=req.method==="GET"?undefined:await readJson(req,1024*1024);
+        const assetUploadResponse=await handleNeonWorkflowAssetUploadHttp({
+          service:neonStagingApprovalRuntime.runtime?.workflowAssetUploads||null,
+          method:req.method,path,actorId:user.id,body:assetUploadBody,
+          query:Object.fromEntries(url.searchParams.entries())
+        });
+        if(assetUploadResponse){send(res,assetUploadResponse.status,assetUploadResponse.body,cors);return;}
       }
       const neonVideoJobStatusMatch=path.match(/^\/api\/neon-staging\/video-generation-jobs\/([0-9a-f-]{36})$/i);
       if(neonVideoJobStatusMatch&&req.method==="GET"){

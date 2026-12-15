@@ -64,14 +64,19 @@ BEGIN
     RAISE EXCEPTION 'approval wait did not atomically block and release the queue lease';
   END IF;
 
-  -- The API can create/read, but cannot mutate worker state.
+  -- The API can create only through the atomic financial reservation wrapper;
+  -- the queue-only creation RPC remains revoked so workflows cannot bypass admission.
   IF has_function_privilege('executive_visuals_api_login',
       'executive_visuals.set_workflow_run_state_v1(uuid,text,uuid,uuid,text,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'API login unexpectedly has worker transition permission';
   END IF;
-  IF NOT has_function_privilege('executive_visuals_api_login',
+  IF has_function_privilege('executive_visuals_api_login',
       'executive_visuals.create_workflow_execution_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,integer)','EXECUTE') THEN
-    RAISE EXCEPTION 'API login lacks workflow creation permission';
+    RAISE EXCEPTION 'API login unexpectedly has queue-only workflow creation permission';
+  END IF;
+  IF NOT has_function_privilege('executive_visuals_api_login',
+      'executive_visuals.create_workflow_execution_financial_v1(uuid,uuid,uuid,uuid,integer,text,jsonb,jsonb,jsonb,jsonb,integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'API login lacks atomic financial workflow creation permission';
   END IF;
   IF NOT has_function_privilege('executive_visuals_worker_login',
       'executive_visuals.set_workflow_node_state_v1(uuid,text,uuid,uuid,text,text,text,integer,jsonb,jsonb,jsonb)','EXECUTE') THEN

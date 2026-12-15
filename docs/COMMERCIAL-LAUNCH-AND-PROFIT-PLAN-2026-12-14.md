@@ -142,3 +142,38 @@ Until then, keep staging isolated, keep live provider spending disabled, and use
 Do not optimize for signups alone. Optimize for **retained paying customers whose recurring revenue exceeds their provider, payment, infrastructure and support costs**.
 
 A smaller set of profitable agency customers is a better launch signal than a large free user base that consumes expensive video generations.
+
+
+## 10. Market and payment reference refresh — 15 December 2026
+
+This refresh adds current public reference evidence; it does not change published Executive Visuals prices, enable a payment provider or authorize live billing.
+
+### Competitor packaging
+
+- Higgsfield's current plan guidance describes individual and business tiers built around monthly credits, model access, parallel generation, credit packs and team-shared balances. Its business guidance also highlights admin spend controls and pooled workspace credits. This supports the proposed packaging direction: a clear subscription for collaboration and workspace value, bounded included usage, and separately metered top-ups.
+- Runway's official pricing page currently presents annual-billing equivalents of US$12/month for Standard, US$28/month for Pro and US$76/month for Max, with higher monthly list prices when billed month-to-month. Its plans specify monthly credit allowances and top-up behavior. Do not copy a competitor's credit count: provider cost and generation mix differ, so Executive Visuals allowances must remain cost-derived.
+
+### Uganda payment readiness
+
+- Paddle's official supported-country guidance says it serves software businesses globally except its published unsupported-country list. Uganda is not on that list. This is a preliminary eligibility signal only: Paddle must still approve the supplier, product and payout details. Its payout help page describes monthly payouts, a minimum US$100 threshold and bank transfer or Payoneer options; confirm the user's actual payout route and bank charges before launch.
+- Pesapal Uganda's official online-payments page lists Visa, Mastercard, AMEX and mobile money, with UGX and USD collection. Its recurring-payment documentation describes scheduled Visa/Mastercard payments and requires the merchant to fetch transaction status after a recurring IPN. Therefore, treat an IPN as a prompt to verify the transaction, not as proof of paid status.
+- Flutterwave's current Uganda pricing page lists 3% for local wallets/mobile money and 4.8% for international card transactions, excluding VAT and other applicable taxes. Its Uganda help guidance describes local and international card/mobile-money collection and KYC requirements. Keep it disabled until merchant verification, settlement destination and owner approval are complete.
+
+### Commercial decisions
+
+1. Keep the public plan prices as hypotheses until five to ten design partners have completed repeat projects and real provider usage has been reconciled.
+2. Separate workspace subscription value from variable AI generation spend; do not sell unlimited premium video.
+3. For Uganda, prioritize a verified local mobile-money/card route for one-time checkout and credit packs. Use recurring card billing only where the merchant account and customer consent support it. For mobile-money customers without a recurring mandate, use renewal reminders and customer-initiated payment links.
+4. For international subscriptions, evaluate Paddle as merchant of record after supplier and payout approval. Do not enable it merely because the country appears eligible.
+5. Include gateway fees, VAT/tax handling, FX, payout fees, refund exposure and chargebacks in every plan's contribution-margin floor.
+
+### Public references checked 15 December 2026
+
+- [Higgsfield — How do plans work?](https://higgsfield.ai/creator-hub/help-center/plans/how-do-higgsfield-plans-work)
+- [Runway — Official pricing](https://runway.com/pricing)
+- [Paddle — Supported supplier countries](https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle)
+- [Paddle — Payout timing and methods](https://www.paddle.com/help/manage/get-paid/when-and-how-do-i-get-paid)
+- [Pesapal Uganda — Online payments](https://www.pesapal.com/ug/business/online)
+- [Pesapal — Recurring payments integration](https://developer.pesapal.com/how-to-integrate/e-commerce/api-30-json/recurringpayments)
+- [Flutterwave Uganda — Pricing](https://www.flutterwave.com/ug/pricing)
+- [Flutterwave — Uganda merchant onboarding](https://www.flutterwave.com/ng/support/general/heres-all-you-need-to-know-about-operating-a-flutterwave-account-in-uganda)

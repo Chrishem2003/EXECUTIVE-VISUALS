@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 
-const migration=await readFile(new URL("../../database/neon/migrations/0029_operator_review_verified_evidence.sql",import.meta.url),"utf8");
+const migration=await readFile(new URL("../../database/neon/pending/0029_operator_review_verified_evidence.sql",import.meta.url),"utf8");
 
 test("stores only bounded private evidence metadata and denies direct table access",()=>{
  assert.match(migration,/video_transformation_submission_operator_review_evidence/);
