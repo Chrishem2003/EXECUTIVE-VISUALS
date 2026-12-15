@@ -553,9 +553,9 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
   "SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED",
   "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
   "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
-  "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
   "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED"
  ])assert.ok(blockers.includes(blocker),"missing explicit blocker: "+blocker);
+ assert.equal(blockers.includes("SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED"),false);
  assert.equal(blockers.includes("SQLITE_WORKFLOW_QUEUE_NOT_PORTED"),false);
  assert.equal(status.workflowExecution.dispatchReady,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED");
