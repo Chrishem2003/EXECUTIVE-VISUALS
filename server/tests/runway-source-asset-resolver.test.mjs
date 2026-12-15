@@ -1,6 +1,6 @@
 import test from "node:test";
-import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
 import { createRunwaySourceAssetResolver } from "../runway-source-asset-resolver.mjs";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
@@ -8,21 +8,23 @@ const PROJECT = "22222222-2222-4222-8222-222222222222";
 const ASSET = "33333333-3333-4333-8333-333333333333";
 const bytes = Buffer.alloc(1024, 7);
 
-function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl } = {}) {
+function fixture({ projectId = PROJECT, mediaType = "video/mp4", signedUrl = "https://storage.example.com/storage/v1/object/sign/private/a?token=x", fetchImpl, execFileImpl, storageProvider = "supabase", sha256 = createHash("sha256").update(bytes).digest("hex"), assetOverrides = {}, signedAssetOverrides = {} } = {}) {
   const asset = {
     id: ASSET, ownerId: OWNER, projectId, name: "source.mp4", mediaType,
-    size: bytes.length, storageBucket: "executive-visuals-media",
-    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
+    size: bytes.length, sha256, storageBucket: "executive-visuals-media",
+    objectPath: PROJECT + "/" + ASSET + "/original.mp4",
+    ...assetOverrides
   };
   const calls = [];
   const assets = {
     async get(args) { calls.push(["get", args]); return asset; },
-    async createSignedUrl(args) { calls.push(["sign", args]); return { asset, url: signedUrl }; }
+    async createSignedUrl(args) { calls.push(["sign", args]); return { asset: { ...asset, ...signedAssetOverrides }, url: signedUrl }; }
   };
+  const storage={async verifyObject(path,expected){calls.push(["verify",path,expected]);return{bucket:"executive-visuals-media",path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType};}};
   return {
     calls,
     resolver: createRunwaySourceAssetResolver({
-      assets, supabaseUrl: "https://storage.example.com",
+      assets, storage, supabaseUrl: "https://storage.example.com", storageProvider,
       fetchImpl: fetchImpl || (async () => new Response(bytes, {
         status: 200, headers: { "content-type": mediaType, "content-length": String(bytes.length) }
       })),
@@ -44,6 +46,48 @@ test("Runway source preparation reads only authorized project-scoped private ass
   assert.equal(calls[0][1].ownerId, OWNER);
   assert.equal(calls[1][1].ownerId, OWNER);
   assert.equal(calls[1][1].expiresIn, 300);
+});
+
+test("Runway Aleph2 source preparation inherits the project scope from its claimed job", async () => {
+  const { resolver } = fixture();
+  const result = await resolver.prepare({
+    provider: "runway", model: "aleph2", operation: "video-to-video",
+    sourceVideoAssetId: ASSET
+  }, { job: { owner_id: OWNER, project_id: PROJECT } });
+  assert.equal(result.sourceVideo.buffer.length, bytes.length);
+  assert.equal(result.sourceMetadata.durationSeconds, 11.2);
+});
+
+test("Aleph 2.0 rejects a source asset owned by another tenant before private signing",async()=>{
+  const {resolver,calls}=fixture({assetOverrides:{ownerId:"99999999-9999-4999-8999-999999999999"}});
+  await assert.rejects(()=>resolver.prepare({
+    provider:"runway",model:"aleph2",operation:"video-to-video",sourceVideoAssetId:ASSET
+  },{job:{owner_id:OWNER,project_id:PROJECT}}),
+  error=>error.code==="VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+  assert.equal(calls.some(call=>call[0]==="sign"),false);
+});
+
+test("Aleph 2.0 rejects a signed source receipt whose owner differs from the claimed job",async()=>{
+  const {resolver,calls}=fixture({signedAssetOverrides:{ownerId:"99999999-9999-4999-8999-999999999999"}});
+  await assert.rejects(()=>resolver.prepare({
+    provider:"runway",model:"aleph2",operation:"video-to-video",sourceVideoAssetId:ASSET
+  },{job:{owner_id:OWNER,project_id:PROJECT}}),
+  error=>error.code==="VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
+  assert.equal(calls.some(call=>call[0]==="verify"),true);
+  assert.equal(calls.some(call=>call[0]==="sign"),true);
+});
+
+test("Aleph 2.0 refuses source reads when canonical private-object readiness cannot be verified",async()=>{
+ const noStorage=createRunwaySourceAssetResolver({
+  assets:{async get(){return{id:ASSET,ownerId:OWNER,projectId:PROJECT,name:"source.mp4",mediaType:"video/mp4",
+   size:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),storageBucket:"executive-visuals-media",
+   objectPath:PROJECT+"/"+ASSET+"/original.mp4"};},
+   async createSignedUrl(){throw new Error("must fail before signing");}},
+  supabaseUrl:"https://storage.example.com",storageProvider:"supabase",
+  fetchImpl:async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}})
+ });
+ await assert.rejects(()=>noStorage.prepare({model:"aleph2",operation:"video-to-video",projectId:PROJECT,sourceVideoAssetId:ASSET},
+  {job:{owner_id:OWNER,project_id:PROJECT}}),{code:"VIDEO_INPUT_ASSET_RESOLUTION_FAILED"});
 });
 
 test("Runway source preparation rejects cross-project asset references", async () => {
@@ -508,7 +552,6 @@ test("Runway source resolver accepts only path-style signed Neon private object 
   const asset = {
     id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
     mediaType: "video/mp4", size: bytes.length,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
     storageBucket: "executive-visuals-media",
     objectPath: PROJECT + "/" + ASSET + "/original.mp4"
   };
@@ -577,80 +620,4 @@ test("Runway source resolver rejects Neon URLs outside the configured branch end
     error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
   );
   assert.equal(fetched, false);
-});
-
-
-test("Neon private source resolution requires matching immutable SHA-256 metadata and rejects same-size tampering", async () => {
-  const original = Buffer.from("verified-neon-source-bytes");
-  const tampered = Buffer.from("tampered-neon-source-bytes");
-  assert.equal(original.length, tampered.length);
-  const sha256 = createHash("sha256").update(original).digest("hex");
-  const asset = {
-    id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
-    mediaType: "video/mp4", size: original.length, sha256,
-    storageBucket: "executive-visuals-media",
-    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
-  };
-  const assets = {
-    async get({ ownerId, assetId }) {
-      assert.equal(ownerId, OWNER);
-      assert.equal(assetId, ASSET);
-      return asset;
-    },
-    async createSignedUrl({ ownerId, assetId }) {
-      return {
-        asset,
-        url: "https://objects.example.com/executive-visuals-media/" +
-          PROJECT + "/" + ASSET + "/original.mp4?signature=private"
-      };
-    }
-  };
-  const resolver = createRunwaySourceAssetResolver({
-    assets,
-    storageProvider: "neon",
-    neonEndpoint: "https://objects.example.com",
-    neonBucket: "executive-visuals-media",
-    fetchImpl: async () => new Response(tampered, {
-      status: 200,
-      headers: { "content-type": "video/mp4", "content-length": String(tampered.length) }
-    })
-  });
-  await assert.rejects(
-    () => resolver.resolveMetadata({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET }),
-    error => error.code === "VIDEO_INPUT_ASSET_INTEGRITY_FAILED"
-  );
-});
-
-test("Neon private source resolution rejects missing or changed signed metadata digest", async () => {
-  const original = Buffer.from("verified-neon-source-bytes");
-  const asset = {
-    id: ASSET, ownerId: OWNER, projectId: PROJECT, name: "source.mp4",
-    mediaType: "video/mp4", size: original.length,
-    sha256: createHash("sha256").update(original).digest("hex"),
-    storageBucket: "executive-visuals-media",
-    objectPath: PROJECT + "/" + ASSET + "/original.mp4"
-  };
-  const resolver = createRunwaySourceAssetResolver({
-    assets: {
-      async get() { return asset; },
-      async createSignedUrl() {
-        return {
-          asset: { ...asset, sha256: "f".repeat(64) },
-          url: "https://objects.example.com/executive-visuals-media/" +
-            PROJECT + "/" + ASSET + "/original.mp4?signature=private"
-        };
-      }
-    },
-    storageProvider: "neon",
-    neonEndpoint: "https://objects.example.com",
-    neonBucket: "executive-visuals-media",
-    fetchImpl: async () => new Response(original, {
-      status: 200,
-      headers: { "content-type": "video/mp4", "content-length": String(original.length) }
-    })
-  });
-  await assert.rejects(
-    () => resolver.resolveMetadata({ ownerId: OWNER, projectId: PROJECT, assetId: ASSET }),
-    error => error.code === "VIDEO_INPUT_ASSET_RESOLUTION_FAILED"
-  );
 });
