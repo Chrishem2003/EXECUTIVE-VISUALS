@@ -36,7 +36,23 @@ test("unapplied financial replay guard follows the actual staging ledger version
 test("Neon migration directory contains no duplicate numeric version prefixes", async () => {
   const filenames = await readdir(new URL("../../database/neon/migrations/", import.meta.url));
   const versions = filenames
-    .filter((filename) => /^\\d{4}_.+\\.sql$/.test(filename))
+    .filter((filename) => /^\d{4}_.+\.sql$/.test(filename))
     .map((filename) => filename.slice(0, 4));
   assert.equal(new Set(versions).size, versions.length, "migration version prefixes must be unique");
+});
+
+
+test("financial integration applies restored migration history in order", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-postgres-financials.yml", import.meta.url), "utf8");
+  const expected = [
+    "0010_tenant_scoped_queue_read_rpcs.sql",
+    "0011_tenant_scoped_video_approval_rpcs.sql",
+    "0012_video_commercial_policy_snapshots.sql",
+    "0013_batch_178_audio_localization_vector_artifacts.sql",
+    "0014_financial_replay_lifecycle_guard.sql"
+  ];
+  const positions = expected.map((filename) => workflow.indexOf(filename));
+  assert.ok(positions.every((position) => position >= 0), "all migrations must be applied by the integration workflow");
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "migrations must be applied in numeric ledger order");
+  assert.doesNotMatch(workflow, /0010_financial_replay_lifecycle_guard\.sql/);
 });
