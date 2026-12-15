@@ -109,6 +109,9 @@ export async function runNeonStagingHostedAcceptance({
     if (!Number.isFinite(Number(schema.rls_tables)) || Number(schema.rls_tables) < 1 || !Number.isFinite(Number(schema.rls_policies)) || Number(schema.rls_policies) < 1) {
       throw new Error("No row-level-security protected application tables and policies were found.");
     }
+    if (!Number.isFinite(Number(schema.api_privileged_tables)) || Number(schema.api_privileged_tables) < 0) {
+      throw new Error("The staging API table privilege metrics could not be verified.");
+    }
     if (!Number.isFinite(Number(schema.api_owned_tables)) || Number(schema.api_owned_tables) !== 0) {
       throw new Error("The staging API role must not own application tables.");
     }
