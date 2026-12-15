@@ -1,4 +1,9 @@
 import { createServer } from "node:http";
+import { Pool } from "pg";
+import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
+import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
+import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
+import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
 import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
 import { buildSqlitePostgresMigrationPlan } from "../scripts/build-sqlite-postgres-migration-plan.mjs";
 import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
@@ -131,6 +136,49 @@ const MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","m
 const RETRYABLE_MEDIA_JOBS = new Set(["media.probe","media.thumbnail","media.transcode","media.audio_extract","media.audio-clean","media.audio-master","media.proxy","media.denoise","media.color","media.resize","media.interpolate","media.upscale","timeline.render"]);
 const SUPABASE_SERVER_KEY=resolveSupabaseServerKey(process.env);
 const db = openDatabase(DB_FILE);
+const corePostgresProjectsEnabled = process.env.CORE_POSTGRES_PROJECTS_ENABLED === "true";
+let corePostgresPool = null;
+let corePostgresProjectApi = null;
+let corePostgresRuntimeApi = null;
+if (corePostgresProjectsEnabled) {
+  if (AUTH_MODE !== "supabase") throw new Error("Core PostgreSQL projects require verified Supabase authentication.");
+  const connectionString = String(process.env.CORE_POSTGRES_DATABASE_URL || "").trim();
+  let databaseUrl;
+  try { databaseUrl = new URL(connectionString); } catch { throw new Error("CORE_POSTGRES_DATABASE_URL must be a valid Neon pooled PostgreSQL URL."); }
+  if (!["postgres:", "postgresql:"].includes(databaseUrl.protocol) ||
+      !/\.neon\.tech$/i.test(databaseUrl.hostname) ||
+      !/-pooler\./i.test(databaseUrl.hostname) ||
+      databaseUrl.searchParams.get("sslmode") !== "require" ||
+      databaseUrl.username === "" || databaseUrl.password === "") {
+    throw new Error("CORE_POSTGRES_DATABASE_URL must use the dedicated Neon pooled endpoint with sslmode=require.");
+  }
+  const requestedPoolMax = Number(process.env.NEON_POSTGRES_POOL_MAX || 3);
+  const poolMax = Number.isSafeInteger(requestedPoolMax) ? Math.max(1, Math.min(10, requestedPoolMax)) : 3;
+  corePostgresPool = new Pool({
+    connectionString,
+    max: poolMax,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000,
+    ssl: { rejectUnauthorized: true }
+  });
+  try {
+    const schema = await corePostgresPool.query(
+      "SELECT to_regclass('executive_visuals_core.projects') AS projects, to_regclass('executive_visuals_core.project_workspace_documents') AS workspaces"
+    );
+    if (!schema.rows[0]?.projects || !schema.rows[0]?.workspaces) {
+      throw new Error("The executive_visuals_core schema is not fully provisioned on the configured isolated branch.");
+    }
+  } catch (error) {
+    await corePostgresPool.end().catch(() => {});
+    corePostgresPool = null;
+    throw new Error("Core PostgreSQL startup verification failed: " + String(error?.message || error));
+  }
+  const projectRepository = createCorePostgresProjectRepository(corePostgresPool);
+  const runtimeRepository = createCorePostgresRuntimeRepository(corePostgresPool);
+  corePostgresProjectApi = createCorePostgresProjectApi({ repository: projectRepository });
+  // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
+  corePostgresRuntimeApi = createCorePostgresRuntimeApi({ repository: runtimeRepository, workflowExecutionEnabled: false });
+}
 const supabaseSessionStore = process.env.SUPABASE_SESSION_ENCRYPTION_KEY ? createSupabaseSessionStore({ db, encryptionKey: process.env.SUPABASE_SESSION_ENCRYPTION_KEY }) : null;
 const supabaseSessionRefresh = supabaseSessionStore ? createSupabaseSessionRefreshCoordinator({store:supabaseSessionStore,refreshSession:refreshSupabaseSession,getUser:getSupabaseUser}) : null;
 const googleGeminiFilesEnabled=process.env.GOOGLE_GEMINI_FILES_ENABLED==="true";
@@ -947,6 +995,11 @@ export function createAppServer() {
       }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
+      if (corePostgresProjectApi && path.startsWith("/api/core-postgres/")) {
+        const apiRequest = { method: req.method, path, user, readJson: () => readJson(req) };
+        const result = await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest);
+        if (result) { send(res, result.status, result.body, cors); return; }
+      }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
         if(!googleDriveOAuth||!googleDriveConnectionStore){fail(res,503,"GOOGLE_DRIVE_OAUTH_NOT_CONFIGURED","Google Drive connection is not enabled.");return;}
         try{const connection=await googleDriveConnectionStore.get(user.id);send(res,200,{connected:Boolean(connection),email:connection?.email||null,grantedScopes:connection?.grantedScopes||[]},cors);return;}
@@ -2623,6 +2676,6 @@ if (process.env.NODE_ENV!=="test") {
   const server=createAppServer();
   server.listen(PORT,HOST,()=>process.stdout.write(`Executive Visuals API listening on http://${HOST}:${PORT}\n`));
   let shuttingDown=false;
-  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
+  const shutdown=async()=>{if(shuttingDown)return;shuttingDown=true;if(workerTimer)clearInterval(workerTimer);if(cloudWorkflowResumeTimer)clearInterval(cloudWorkflowResumeTimer);if(embeddedCloudWorkerSupervisor){try{await embeddedCloudWorkerSupervisor.stop();}catch(error){process.stderr.write("Embedded cloud worker shutdown failed: "+String(error?.message||error)+"\\n");}}for(const child of activeProcesses.values())if(!child.killed)child.kill("SIGTERM");server.close(async()=>{try{await neonStagingApprovalRuntime.close();}catch(error){process.stderr.write("Neon staging shutdown failed: "+String(error?.message||error)+"\\n");}await corePostgresPool?.end().catch(error=>process.stderr.write("Core PostgreSQL pool shutdown failed: "+String(error?.message||error)+"\\n"));db.close();process.exit(0);});setTimeout(()=>process.exit(1),10000).unref();};
   process.on("SIGINT",shutdown);process.on("SIGTERM",shutdown);
 }
