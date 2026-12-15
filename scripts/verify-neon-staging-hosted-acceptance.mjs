@@ -61,7 +61,7 @@ export async function runNeonStagingHostedAcceptance({
     const schemaResult = await pool.query(`
       SELECT
         to_regnamespace('executive_visuals') IS NOT NULL AS application_schema_exists,
-        to_regclass('executive_visuals_meta.schema_migrations') IS NOT NULL AS migration_ledger_exists,
+        to_regclass('executive_visuals.schema_migrations') IS NOT NULL AS migration_ledger_exists,
         (SELECT count(*)::integer FROM pg_tables WHERE schemaname = 'executive_visuals') AS application_tables,
         (SELECT count(*)::integer FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
