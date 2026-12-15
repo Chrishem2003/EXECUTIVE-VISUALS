@@ -24,8 +24,8 @@ test("staging default-deny migration enables RLS on every existing durable workf
 });
 
 test("staging workflow runtime tables remain default-deny without bypass policies", () => {
-  assert.doesNotMatch(migration, /CREATE\\s+POLICY/i);
-  assert.doesNotMatch(migration, /FORCE\\s+ROW LEVEL SECURITY/i);
-  assert.doesNotMatch(migration, /DROP\\s+TABLE|TRUNCATE/i);
+  assert.doesNotMatch(migration, /CREATE\s+POLICY/i);
+  assert.doesNotMatch(migration, /FORCE\s+ROW LEVEL SECURITY/i);
+  assert.doesNotMatch(migration, /DROP\s+TABLE|TRUNCATE/i);
   assert.match(migration, /SECURITY DEFINER RPCs/);
 });
