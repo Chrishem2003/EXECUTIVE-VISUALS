@@ -122,10 +122,10 @@ test("rejects negative or malformed authoritative actual-cost micros instead of 
 test("allows zero-cost evidence and converts amount only when integer micros are absent",async()=>{
  const {adapter,runwayAdapter}=fixture();
  runwayAdapter.resolveActualCost=async()=>({actualCostMicros:0,currency:"USD",evidenceReference:"runway:usage:zero"});
- assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+ assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
   {actualCostMicros:0,currency:"USD",evidenceId:"runway:usage:zero"});
  runwayAdapter.resolveActualCost=async()=>({amount:0.125,currency:"USD",evidenceReference:"runway:usage:amount"});
- assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+ assert.deepEqual(await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
   {actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:amount"});
 });
 
