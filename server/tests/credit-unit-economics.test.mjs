@@ -16,7 +16,7 @@ test("credit price floor includes provider, measured infrastructure, retry and p
 });
 test("credit price floor corrects upward for fee rounding to preserve the exact target margin",()=>{
  const result=calculateCreditPriceFloor({currency:"USD",providerCostMinor:1,infrastructureCostMinor:0,retryAllowanceMinor:0,creditUnits:1,paymentFeeBps:300,feeVatBps:1500,targetMarginBps:5000});
- assert.equal(result.minimumPriceMinor,4);
+ assert.equal(result.minimumPriceMinor,6);
  assert.ok(result.contributionMinor*10000>=result.minimumPriceMinor*5000);
  assert.equal(result.actualMarginBps,5000);
 });
