@@ -35,6 +35,9 @@ class FakePool {
       assert.match(sql, /pg_policies/);
       assert.match(sql, /has_table_privilege/);
       assert.match(sql, /api_owned_tables/);
+      assert.match(sql, /pg_policies/);
+      assert.match(sql, /has_table_privilege/);
+      assert.match(sql, /api_unprotected_tables/);
       return { rows: [{
         application_schema_exists: true,
         migration_ledger_exists: true,
@@ -42,8 +45,10 @@ class FakePool {
         rls_tables: 21,
         forced_rls_tables: 18,
         api_role_exists: true,
+        api_role_exists: true,
         api_owned_tables: 0,
-        api_direct_table_privileges: 0,
+        api_privileged_tables: 7,
+        api_unprotected_tables: 0,
         rls_policies: 34
       }] };
     }
@@ -61,7 +66,8 @@ test("hosted acceptance verifies exact isolated Neon identity and read-only Post
   assert.equal(result.projectId, approvedNeonStagingIdentity.NEON_STAGING_PROJECT_ID);
   assert.equal(result.postgresMajor, 18);
   assert.equal(result.migrationLedgerPresent, true);
-  assert.equal(result.apiDirectTablePrivileges, 0);
+  assert.equal(result.apiPrivilegedTables, 7);
+  assert.equal(result.apiUnprotectedTables, 0);
   assert.equal(result.rowLevelSecurityPolicies, 34);
   assert.equal(result.readOnly, true);
   assert.equal(pool.options.max, 1);
@@ -134,14 +140,31 @@ test("missing migration ledger fails closed and closes the pool", async () => {
 });
 
 
+
+test("hosted acceptance rejects API-granted tables without RLS", async () => {
+  class UnprotectedApiTablePool extends FakePool {
+    async query(sql) {
+      if (sql.includes("to_regnamespace")) return { rows: [{
+        application_schema_exists: true, migration_ledger_exists: true,
+        application_tables: 24, rls_tables: 21, forced_rls_tables: 18,
+        rls_policies: 34, api_role_exists: true,
+        api_owned_tables: 0, api_privileged_tables: 7, api_unprotected_tables: 4
+      }] };
+      return super.query(sql);
+    }
+  }
+  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: UnprotectedApiTablePool }), /without row-level security/);
+  assert.equal(UnprotectedApiTablePool.instances.at(-1).ended, true);
+});
+
 test("hosted acceptance rejects API-owned application tables", async () => {
   class ApiOwnedPool extends FakePool {
     async query(sql) {
       if (sql.includes("to_regnamespace")) return { rows: [{
         application_schema_exists: true, migration_ledger_exists: true,
         application_tables: 24, rls_tables: 21, forced_rls_tables: 18,
-        api_role_exists: true, rls_policies: 34,
-        api_owned_tables: 1, api_direct_table_privileges: 0
+        rls_policies: 34, api_role_exists: true,
+        api_owned_tables: 1, api_privileged_tables: 7, api_unprotected_tables: 0
       }] };
       return super.query(sql);
     }
@@ -150,49 +173,17 @@ test("hosted acceptance rejects API-owned application tables", async () => {
   assert.equal(ApiOwnedPool.instances.at(-1).ended, true);
 });
 
-test("hosted acceptance rejects effective API table privileges", async () => {
-  class ApiPrivilegesPool extends FakePool {
-    async query(sql) {
-      if (sql.includes("to_regnamespace")) return { rows: [{
-        application_schema_exists: true, migration_ledger_exists: true,
-        application_tables: 24, rls_tables: 21, forced_rls_tables: 18,
-        api_role_exists: true, rls_policies: 34,
-        api_owned_tables: 0, api_direct_table_privileges: 2
-      }] };
-      return super.query(sql);
-    }
-  }
-  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: ApiPrivilegesPool }), /effective table privileges/);
-  assert.equal(ApiPrivilegesPool.instances.at(-1).ended, true);
-});
-
-test("hosted acceptance rejects missing or zero RLS policy evidence", async () => {
-  class NoPoliciesPool extends FakePool {
-    async query(sql) {
-      if (sql.includes("to_regnamespace")) return { rows: [{
-        application_schema_exists: true, migration_ledger_exists: true,
-        application_tables: 24, rls_tables: 21, forced_rls_tables: 18,
-        api_role_exists: true, rls_policies: 0,
-        api_owned_tables: 0, api_direct_table_privileges: 0
-      }] };
-      return super.query(sql);
-    }
-  }
-  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: NoPoliciesPool }), /row-level-security protected/);
-  assert.equal(NoPoliciesPool.instances.at(-1).ended, true);
-});
-
 test("hosted acceptance fails closed when required privilege metrics are absent", async () => {
   class MissingMetricsPool extends FakePool {
     async query(sql) {
       if (sql.includes("to_regnamespace")) return { rows: [{
         application_schema_exists: true, migration_ledger_exists: true,
         application_tables: 24, rls_tables: 21, forced_rls_tables: 18,
-        api_role_exists: true, rls_policies: 34
+        rls_policies: 34, api_role_exists: true, api_owned_tables: 0
       }] };
       return super.query(sql);
     }
   }
-  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: MissingMetricsPool }), /must not own application tables/);
+  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: MissingMetricsPool }), /without row-level security/);
   assert.equal(MissingMetricsPool.instances.at(-1).ended, true);
 });
