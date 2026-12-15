@@ -205,7 +205,7 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
  assert.equal(settlement.provider,"runway");
  assert.equal(settlement.actualCredits,2);
  assert.equal(settlement.evidence.evidenceId,providerTaskId);
- assert.equal(settlement.evidence.evidenceReference,"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64));
+ assert.equal(settlement.evidence.evidenceReference,"runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64));
 });
 
 
@@ -225,7 +225,7 @@ test("private output publication refuses registration when canonical storage rea
   ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
   outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"review"}
  }};
- const costEvidenceId="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+ const costEvidenceId="runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64);
  await assert.rejects(deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
   metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
    qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
@@ -262,7 +262,7 @@ test("private output publication rejects every mismatched structured storage ver
    ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
    outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"review"}
   }};
-  const costEvidenceId="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+  const costEvidenceId="runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64);
   await assert.rejects(deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
    metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
     qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
@@ -303,7 +303,7 @@ test("private output publication rejects mismatched upload receipts before readb
    ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
    outputAssetId,sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",qualityReport:{status:"review"}
   }};
-  const costEvidenceId="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+  const costEvidenceId="runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64);
   await assert.rejects(deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
    metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
     qaEvidenceId:qaEvidence.evidenceId,qaEvidence,costEvidenceId}}),
