@@ -238,9 +238,10 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0031_workflow_runtime_default_deny_existing_tables.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0032_transformation_keyframes_api_lifecycle.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0033_provider_submission_evidence.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0034_transformation_provider_submission_timestamp.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0032_durable_video_transformations.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0033_transformation_keyframes_api_lifecycle.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0034_provider_submission_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0035_transformation_provider_submission_timestamp.sql
       - name: Verify durable Aleph 2.0 transformation plans, provider submission and lease-fenced task lifecycle
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql
       - name: Verify durable subscription allowance proposals, dual approvals and publication
