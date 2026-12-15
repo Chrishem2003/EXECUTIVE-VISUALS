@@ -92,3 +92,19 @@ test("incomplete operator evidence migration is deferred outside the numbered se
   assert.ok(!migrations.includes("0029_operator_review_verified_evidence.sql"));
   assert.ok(!migrations.includes("0030_durable_workflow_asset_registry.sql"));
 });
+
+test("private workflow asset upload adapters use durable reservations and verified storage", async () => {
+  const service = await readFile(new URL("../neon-workflow-asset-upload-service.mjs", import.meta.url), "utf8");
+  const repository = await readFile(new URL("../neon-workflow-asset-repository.mjs", import.meta.url), "utf8");
+  const http = await readFile(new URL("../neon-workflow-asset-upload-http.mjs", import.meta.url), "utf8");
+  const storage = await readFile(new URL("../neon-object-storage.mjs", import.meta.url), "utf8");
+  assert.match(service, /assets\.reserveUpload/);
+  assert.match(service, /assets\.completeUpload/);
+  assert.match(service, /assets\.cancelUpload/);
+  assert.match(service, /storage\.verifyObject/);
+  assert.match(repository, /async reserveUpload/);
+  assert.match(repository, /async completeUpload/);
+  assert.match(repository, /async cancelUpload/);
+  assert.match(http, /\/api\/workflow-assets\/uploads/);
+  assert.match(storage, /createSignedUploadUrl/);
+});
