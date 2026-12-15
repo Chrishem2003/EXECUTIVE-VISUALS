@@ -257,10 +257,33 @@ export async function createNeonAleph2TransformationDependencies({
    }finally{await rm(directory,{recursive:true,force:true}).catch(()=>{});}
   }
  });
- const resolveActualCost=async({adapterId,...context}={})=>{
-  if(adapterId!==adapter.id)throw fail("Aleph 2.0 cost reconciliation adapter identity mismatch.","VIDEO_TRANSFORM_COST_UNVERIFIED");
-  const cost=await adapter.resolveActualCost(context);
-  return{actualCostMicros:cost.actualCostMicros,currency:cost.currency,evidenceId:cost.evidenceId};
+ const resolveActualCost=async({adapterId,providerTaskId,result,task,providerSubmittedAt}={})=>{
+  if(adapterId!==adapter.id||typeof providerTaskId!=="string"||!UUID.test(providerTaskId)||
+     result?.taskId!==providerTaskId||String(result?.status||"").toLowerCase()!=="succeeded"||
+     task?.provider!=="runway"||task?.model!=="aleph2"||task?.providerTaskId!==providerTaskId||
+     typeof providerSubmittedAt!=="string"||!Number.isFinite(Date.parse(providerSubmittedAt))||
+     task?.providerSubmittedAt!==providerSubmittedAt)
+   throw fail("Aleph 2.0 cost reconciliation requires the exact succeeded Runway task and persisted submission timestamp.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  const cost=await adapter.resolveActualCost({
+   input:{provider:"runway",model:"aleph2"},
+   task:{provider:"runway",model:"aleph2",taskId:providerTaskId,status:"succeeded"},
+   providerTaskId,
+   submissionMetadata:{submittedAt:providerSubmittedAt}
+  });
+  const evidence=typeof cost?.evidenceReference==="string"?cost.evidenceReference:"";
+  const match=evidence.match(new RegExp("^runway-workspace-task-usage:"+providerTaskId+":(\\d+)net-credits:([a-f0-9]{64})$"));
+  const amountMicros=typeof cost?.amount==="number"&&Number.isFinite(cost.amount)&&cost.amount>=0
+   ?Math.round(cost.amount*1_000_000):NaN;
+  const netCredits=match?Number(match[1]):NaN;
+  if(cost?.currency!=="USD"||!Number.isSafeInteger(amountMicros)||amountMicros%10000!==0||
+     !match||!Number.isSafeInteger(netCredits)||netCredits<0||amountMicros!==netCredits*10000||
+     cost?.model!=="aleph2"||String(cost?.providerTool||"").trim().toLowerCase()!=="aleph 2.0"||
+     !Number.isSafeInteger(cost?.creditsCharged)||cost.creditsCharged<1||
+     !Number.isSafeInteger(cost?.refundedCredits)||cost.refundedCredits<0||
+     cost.creditsCharged-cost.refundedCredits!==netCredits||
+     !Number.isSafeInteger(cost?.transactionCount)||cost.transactionCount<1)
+   throw fail("Runway returned no exact, internally consistent Aleph 2.0 usage and refund evidence.","VIDEO_TRANSFORM_COST_UNVERIFIED");
+  return Object.freeze({actualCostMicros:amountMicros,currency:"USD",evidenceId:evidence});
  };
  const settleCustomerCredits=async({ownerId,jobId,taskId,actualCostMicros,currency,idempotencyKey,providerTaskId,costEvidenceId}={})=>{
   if(!UUID.test(String(ownerId||""))||!UUID.test(String(jobId||""))||!UUID.test(String(providerTaskId||""))||
