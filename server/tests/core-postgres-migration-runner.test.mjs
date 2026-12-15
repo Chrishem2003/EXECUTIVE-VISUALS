@@ -53,7 +53,7 @@ test("core migration target rejects production, mismatched host, branch and TLS 
   };
   assert.throws(() => validateCorePostgresMigrationTarget({ ...base, target: "production" }), /only target an explicitly named staging/);
   assert.throws(() => validateCorePostgresMigrationTarget({ ...base, expectedHostname: "ep-production-pooler.c-4.us-east-2.aws.neon.tech" }), /does not exactly match/);
-  assert.throws(() => validateCorePostgresMigrationTarget({ ...base, expectedBranchSlug: "production" }), /does not exactly match/);
+  assert.throws(() => validateCorePostgresMigrationTarget({ ...base, expectedBranchSlug: "production", expectedHostname: "ep-production-pooler.c-4.us-east-2.aws.neon.tech" }), /approved isolated Neon staging branch slug/);
   assert.throws(() => validateCorePostgresMigrationTarget({ ...base, connectionString: connectionString.replace("sslmode=require", "sslmode=disable") }), /does not exactly match/);
   assert.throws(() => validateCorePostgresMigrationTarget({ ...base, confirmation: "" }), /APPLY_TO_ISOLATED_STAGING/);
 });
