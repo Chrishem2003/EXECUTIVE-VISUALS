@@ -2,7 +2,7 @@ BEGIN;
 
 -- Durable metadata for private objects referenced by Neon workflow executions.
 -- Objects are uploaded and byte-verified before this registry accepts them.
-CREATE TABLE executive_visuals.workflow_assets (
+CREATE TABLE IF NOT EXISTS executive_visuals.workflow_assets (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL,
   project_id uuid NOT NULL,
@@ -32,7 +32,7 @@ CREATE TABLE executive_visuals.workflow_assets (
   ),
   CHECK ((state='deleted')=(deleted_at IS NOT NULL))
 );
-CREATE INDEX ev_workflow_assets_owner_project_created
+CREATE INDEX IF NOT EXISTS ev_workflow_assets_owner_project_created
   ON executive_visuals.workflow_assets(owner_id,project_id,created_at DESC)
   WHERE state='ready';
 
