@@ -181,7 +181,7 @@ test("hosted acceptance fails closed when required privilege metrics are absent"
       return super.query(sql);
     }
   }
-  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: MissingMetricsPool }), /without row-level security/);
+  await assert.rejects(runNeonStagingHostedAcceptance({ env, PoolClass: MissingMetricsPool }), /privilege metrics could not be verified/);
   assert.equal(MissingMetricsPool.instances.at(-1).ended, true);
 });
 
