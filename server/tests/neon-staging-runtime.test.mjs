@@ -4,7 +4,7 @@ import { createNeonStagingRuntime } from "../neon-staging-runtime.mjs";
 
 const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
 
@@ -579,7 +579,7 @@ test("Neon runtime exposes durable workflow asset metadata and reports registry 
   assert.equal(typeof runtime.workflowAssets.get, "function");
   assert.equal(typeof runtime.workflowAssets.quarantine, "function");
   const status = await runtime.checkReadiness();
-  assert.equal(status.workflowAssets.ready, true);
+  assert.equal(status.workflowExecution.assetRegistryReady, true);
   assert.equal(status.ready, true, "the additive asset registry probe must not change existing core readiness");
   await runtime.close();
 });
