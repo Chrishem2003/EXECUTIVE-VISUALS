@@ -9,6 +9,8 @@ import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-reposit
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
+import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
+import { createNeonVideoTransformationWorker, createTransformationActualCostResolver } from "./neon-video-transformation-worker.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -33,7 +35,18 @@ export async function createNeonStagingRuntime({
   workerAdapters = null,
   workerAuthorizeJob = null,
   workerId = null,
-  workerProcessOptions = {}
+  workerProcessOptions = {},
+  transformationAdapters = null,
+  createTransformationDependencies = null,
+  transformationProvider = null,
+  transformationMediaIO = null,
+  transformationVisualQa = null,
+  resolveTransformationActualCost = null,
+  settleTransformationCustomerCredits = null,
+  authorizeTransformationJob = null,
+  authorizeTransformationSubmit = null,
+  transformationWorkerId = null,
+  transformationWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -58,6 +71,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon staging runtime requires the canonical executive-visuals-media bucket until asset metadata and cleanup contracts support configurable buckets.");
     }
     const queue = createNeonPostgresQueue({ pool });
+    const videoTransformations = createNeonVideoTransformationRepository({ pool });
     const videoTransformations = createNeonVideoTransformationRepository({ pool });
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
@@ -123,7 +137,6 @@ export async function createNeonStagingRuntime({
     const resolvedTransformationSettlement = resolvedTransformationDependencies?.settleCustomerCredits ?? settleTransformationCustomerCredits;
     const resolvedTransformationAuthorization = resolvedTransformationDependencies?.authorizeJob ?? authorizeTransformationJob;
     const resolvedTransformationSubmitAuthorization = resolvedTransformationDependencies?.authorizeSubmit ?? authorizeTransformationSubmit;
-    const resolvedTransformationPreflight = resolvedTransformationDependencies?.preflight ?? preflightTransformation;
     const resolvedTransformationWorkerId = resolvedTransformationDependencies?.workerId ?? transformationWorkerId;
     let transformationAdapterRegistry = null;
     let transformationActualCostResolver = null;
@@ -164,23 +177,27 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowAssetStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowAssetStatus, transformationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
-        workflowAssets.checkReadiness()
+        workflowAssets.checkReadiness(),
+        videoTransformations.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
         branch: "staging",
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true),
+          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           Boolean(videoWorker && workerProcess && storage?.checkReadiness) && storageStatus?.ready === true,
+        transformationWorkerReady: queueStatus.ready === true && financialStatus.ready === true && transformationStatus.ready === true &&
+          Boolean(transformationWorker && transformationWorkerProcess && storage?.checkReadiness) && storageStatus?.ready === true,
+        videoTransformations: transformationStatus,
         queue: queueStatus,
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
@@ -220,6 +237,9 @@ export async function createNeonStagingRuntime({
       customerCredits: financials,
       storage,
       videoWorker,
+      transformationWorker,
+      transformationWorkerProcess,
+      videoTransformations,
       checkReadiness,
       async startVideoWorker() {
         if (closed) throw new Error("Neon staging runtime is closed.");
@@ -234,11 +254,24 @@ export async function createNeonStagingRuntime({
         if (!workerProcess) return Object.freeze({ stopped: true, configured: false });
         return workerProcess.stop();
       },
+      async startTransformationWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!transformationWorker || !transformationWorkerProcess) throw new Error("Neon transformation worker is not configured.");
+        const readiness = await checkReadiness();
+        if (readiness.transformationWorkerReady !== true || readiness.storage?.ready !== true) {
+          throw new Error("Neon transformation worker cannot start until transformation, financial, queue and private-storage readiness all pass.");
+        }
+        return transformationWorkerProcess.start();
+      },
+      async stopTransformationWorker() {
+        if (!transformationWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return transformationWorkerProcess.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
-      if (transformationWorkerProcess) await transformationWorkerProcess.stop();
+        if (transformationWorkerProcess) await transformationWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });
