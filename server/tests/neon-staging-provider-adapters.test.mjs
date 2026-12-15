@@ -180,7 +180,7 @@ test("Aleph 2.0 provider registration rejects missing billing or explicit output
  assert.throws(()=>createNeonStagingProviderAdapters({env:{...base,RUNWAY_ALEPH2_ALLOW_REMOTE:"false"},storage}),
   /explicit remote gate/);
  assert.throws(()=>createNeonStagingProviderAdapters({env:{...base,RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_API_USAGE_ENABLED:"false"},storage}),
-  /linked-workspace usage billing/);
+  /API-project tagged usage billing/);
  assert.throws(()=>createNeonStagingProviderAdapters({env:{...base,RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_ALEPH2_OUTPUT_HOSTS:""},storage}),
   /RUNWAY_ALEPH2_OUTPUT_HOSTS/);
 });
