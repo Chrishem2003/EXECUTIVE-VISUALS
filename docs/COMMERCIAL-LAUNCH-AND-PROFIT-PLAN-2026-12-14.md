@@ -214,3 +214,21 @@ Do not attempt to match the number of competitor credits. Publish a simple custo
 - [Pesapal — Get transaction status](https://developer.pesapal.com/how-to-integrate/e-commerce/api-30-json/gettransactionstatus)
 - [Flutterwave Uganda — Current pricing and payouts](https://flutterwave.com/ug/pricing/)
 - [Paddle — Payout timing and methods](https://www.paddle.com/help/manage/get-paid/when-and-how-do-i-get-paid)
+
+
+### Paddle checkout fee sensitivity for proposed monthly prices
+
+Paddle's current public checkout price is 5% + US$0.50 per transaction. Paddle separately invites sellers to contact it about bespoke pricing for products priced below US$10, so the proposed US$9 Starter tier needs a written quote rather than assuming the standard fee applies unchanged.
+
+At the standard published fee, before taxes, FX conversion, refunds, chargebacks or provider costs:
+
+| Customer price | Indicative Paddle fee | Proceeds before other costs |
+|---:|---:|---:|
+| US$9 | US$0.95 | US$8.05 |
+| US$29 | US$1.95 | US$27.05 |
+| US$79 | US$4.45 | US$74.55 |
+| US$199 | US$10.45 | US$188.55 |
+
+This makes payment fees proportionally most expensive on the entry tier. Keep the US$9 price as a market test, but either obtain Paddle's under-US$10 quote, use a verified local payment rail with a known fee, or sell a larger prepaid credit pack. Do not reduce included AI credits to zero-margin economics merely to preserve a low headline price.
+
+Official pricing reference: [Paddle — Pay-as-you-go pricing and under-US$10 custom pricing](https://www.paddle.com/pricing).
