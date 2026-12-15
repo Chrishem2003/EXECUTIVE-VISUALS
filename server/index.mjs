@@ -2035,6 +2035,23 @@ export function createAppServer() {
         }
       }
 
+      const durableWorkflowRoute=path==="/api/workflows"||path.startsWith("/api/workflows/")||path.startsWith("/api/workflow-runs/");
+      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
+        const browserToken=cookieValue(req,"ev_supabase_session");
+        const storedSession=supabaseSessionStore?.get(browserToken);
+        const durableResponse=await supabaseNeonWorkflowApi.handle({
+          method:req.method,path,user,readJson:()=>readJson(req,1024*1024),
+          searchParams:url.searchParams,headers:req.headers,accessToken:storedSession?.accessToken||null
+        });
+        if(durableResponse){send(res,durableResponse.status,durableResponse.body,cors);return;}
+        fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","The durable workflow API did not recognize this route.");
+        return;
+      }
+      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
+        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
+        return;
+      }
+
       if(path==="/api/workflows"&&req.method==="GET"){
         const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
         send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
@@ -2110,22 +2127,6 @@ export function createAppServer() {
           audit(db,user.id,"timeline.archived","timeline",record.id,{},record.project_id);
           send(res,200,{ok:true},cors);return;
         }
-      }
-      const durableWorkflowRoute=path==="/api/workflows"||path.startsWith("/api/workflows/")||path.startsWith("/api/workflow-runs/");
-      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
-        const browserToken=cookieValue(req,"ev_supabase_session");
-        const storedSession=supabaseSessionStore?.get(browserToken);
-        const durableResponse=await supabaseNeonWorkflowApi.handle({
-          method:req.method,path,user,readJson:()=>readJson(req,1024*1024),
-          searchParams:url.searchParams,headers:req.headers,accessToken:storedSession?.accessToken||null
-        });
-        if(durableResponse){send(res,durableResponse.status,durableResponse.body,cors);return;}
-        fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","The durable workflow API did not recognize this route.");
-        return;
-      }
-      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
-        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
-        return;
       }
       const workflowRunMatch=path.match(/^\/api\/workflows\/([0-9a-f-]+)\/run$/i);
       if(workflowRunMatch&&req.method==="POST"){
