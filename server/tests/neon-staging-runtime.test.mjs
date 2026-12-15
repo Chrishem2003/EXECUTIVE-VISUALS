@@ -41,7 +41,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4, "readiness checks core Neon services and the workflow asset registry");
 
   await runtime.close();
   await runtime.close();
@@ -230,4 +230,26 @@ test("Neon staging runtime rejects an injected noncanonical object bucket", asyn
     env, pool, includeStorage: true,
     storage: { bucket: "custom-media", async checkReadiness() { return { ready: true }; } }
   }), /canonical executive-visuals-media bucket/);
+});
+
+
+test("Neon runtime exposes durable workflow asset metadata and reports registry readiness", async () => {
+  const pool = {
+    async query(sql) {
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true }] };
+      if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
+      if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
+      if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
+      throw new Error("Unexpected query: " + sql);
+    },
+    async end() {}
+  };
+  const runtime = await createNeonStagingRuntime({ env, pool });
+  assert.equal(typeof runtime.workflowAssets.register, "function");
+  assert.equal(typeof runtime.workflowAssets.get, "function");
+  assert.equal(typeof runtime.workflowAssets.quarantine, "function");
+  const status = await runtime.checkReadiness();
+  assert.equal(status.workflowAssets.ready, true);
+  assert.equal(status.ready, true, "the additive asset registry probe must not change existing core readiness");
+  await runtime.close();
 });

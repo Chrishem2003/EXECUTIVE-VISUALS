@@ -5,6 +5,7 @@ import { createNeonVideoFinancials } from "./neon-postgres-video-financials.mjs"
 import { createNeonVideoEnqueue } from "./neon-postgres-video-enqueue.mjs";
 import { createNeonVideoGenerationRepositories } from "./neon-postgres-video-approvals.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
+import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-repository.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
 
@@ -53,6 +54,7 @@ export async function createNeonStagingRuntime({
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
+    const workflowAssets = createNeonWorkflowAssetRepository({ pool, storage });
     const workerRequested = workerAdapters !== null || workerAuthorizeJob !== null || workerId !== null;
     if (enableVideoApprovals !== true && enableVideoApprovals !== false) {
       throw new Error("Neon video approval composition flag must be boolean.");
@@ -83,12 +85,13 @@ export async function createNeonStagingRuntime({
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowAssetStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
-        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null)
+        storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
+        workflowAssets.checkReadiness()
       ]);
       return Object.freeze({
         backend: "neon-postgres",
@@ -104,6 +107,7 @@ export async function createNeonStagingRuntime({
         videoEnqueue: enqueueStatus,
         videoApprovals: approvalStatus || { configured: false, ready: false },
         storage: storageStatus,
+        workflowAssets: workflowAssetStatus,
         videoWorker: Object.freeze({
           configured: Boolean(videoWorker),
           supportedAdapters: videoWorker?.listSupported() || [],
@@ -119,6 +123,7 @@ export async function createNeonStagingRuntime({
       submissions,
       financials,
       videoEnqueue,
+      workflowAssets,
       videoApprovals,
       customerCredits: financials,
       storage,
