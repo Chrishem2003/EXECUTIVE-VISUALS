@@ -68,15 +68,37 @@ export async function runNeonStagingHostedAcceptance({
           WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relrowsecurity) AS rls_tables,
         (SELECT count(*)::integer FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relforcerowsecurity) AS forced_rls_tables
+          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relforcerowsecurity) AS forced_rls_tables,
+        (SELECT count(*)::integer FROM pg_policies WHERE schemaname = 'executive_visuals') AS rls_policies,
+        (to_regrole('executive_visuals_api_login') IS NOT NULL) AS api_role_exists,
+        (SELECT count(*)::integer FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_roles api ON api.rolname = 'executive_visuals_api_login'
+          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p')
+            AND c.relowner = api.oid) AS api_owned_tables,
+        (SELECT count(DISTINCT c.oid)::integer FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          JOIN pg_roles api ON api.rolname = 'executive_visuals_api_login'
+          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p')
+            AND (has_table_privilege(api.oid,c.oid,'SELECT')
+              OR has_table_privilege(api.oid,c.oid,'INSERT')
+              OR has_table_privilege(api.oid,c.oid,'UPDATE')
+              OR has_table_privilege(api.oid,c.oid,'DELETE')
+              OR has_table_privilege(api.oid,c.oid,'TRUNCATE')
+              OR has_table_privilege(api.oid,c.oid,'REFERENCES')
+              OR has_table_privilege(api.oid,c.oid,'TRIGGER'))) AS api_direct_table_privileges
     `);
     const schema = schemaResult?.rows?.[0];
     if (!schema?.application_schema_exists) throw new Error("The executive_visuals application schema is missing.");
     if (!schema?.migration_ledger_exists) throw new Error("The durable PostgreSQL migration ledger is missing.");
     if (Number(schema.application_tables) < 1) throw new Error("The hosted staging application schema contains no tables.");
-    if (Number(schema.rls_tables) < 1 || Number(schema.rls_policies) < 1) throw new Error("No row-level-security protected application tables and policies were found.");
-    if (Number(schema.api_owned_tables) > 0 || Number(schema.api_direct_table_privileges) > 0) {
-      throw new Error("The staging API role must not own application tables or hold direct table privileges.");
+    if (!schema.api_role_exists) throw new Error("The dedicated staging API database role is missing.");
+    if (Number(schema.rls_tables) < 1 || !Number.isFinite(Number(schema.rls_policies)) || Number(schema.rls_policies) < 1) {
+      throw new Error("No row-level-security protected application tables and policies were found.");
+    }
+    if (!Number.isFinite(Number(schema.api_owned_tables)) || Number(schema.api_owned_tables) !== 0 ||
+        !Number.isFinite(Number(schema.api_direct_table_privileges)) || Number(schema.api_direct_table_privileges) !== 0) {
+      throw new Error("The staging API role must not own application tables or hold effective table privileges.");
     }
 
     return Object.freeze({
