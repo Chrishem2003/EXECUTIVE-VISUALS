@@ -177,3 +177,40 @@ This refresh adds current public reference evidence; it does not change publishe
 - [Pesapal — Recurring payments integration](https://developer.pesapal.com/how-to-integrate/e-commerce/api-30-json/recurringpayments)
 - [Flutterwave Uganda — Pricing](https://www.flutterwave.com/ug/pricing)
 - [Flutterwave — Uganda merchant onboarding](https://www.flutterwave.com/ng/support/general/heres-all-you-need-to-know-about-operating-a-flutterwave-account-in-uganda)
+
+
+## 11. Verified pricing and Uganda settlement details — 15 December 2026
+
+This section records observed public vendor terms for planning. They are not merchant approvals, quotes, or permission to turn on live payments.
+
+### Competitive price anchors
+
+- Higgsfield's public annual-billing offer currently shows Basic at US$9/month with 120 monthly credits, Plus at US$29/month with 1,000 credits, Ultra at US$59/month with 3,000 credits, and Team at US$45 per seat/month (two-seat minimum on the displayed offer). Team packaging includes a shared credit pool and administrator spend controls.
+- Runway's official annual-billing equivalents are Standard US$12/month, Pro US$28/month and Max US$76/month. Its pricing page shows different credit consumption by model and duration; for example, Aleph 2.0 is priced at 140 credits per five seconds on the comparison table. This reinforces that one generic credit allowance cannot be treated as equal-cost across models.
+
+Do not attempt to match the number of competitor credits. Publish a simple customer-facing credit unit, but calculate its cost and included allowance from the actual provider rate card, model, duration, resolution, retries and successful-output rate.
+
+### Local collection and settlement implications
+
+- Pesapal Uganda advertises Visa, Mastercard, AMEX and mobile money, with UGX and USD collection. Its Uganda business FAQ says settlement is to a bank account in the country of registration and describes a maximum of 72 working hours (three working days) for settlement. Its public FAQ points merchants to the pricing page for per-transaction fees; obtain a written quote before setting plan floors.
+- Pesapal recurring payments currently support Visa and Mastercard. Its recurring IPN does not contain full payment details; query the transaction status through the API before activating or renewing entitlements. Apply the same rule to ordinary IPNs: a notification is a trigger to verify, not proof of a successful payment.
+- Flutterwave Uganda's current pricing page lists 3% for local wallets/mobile money and 4.8% for local/international card collections; bank payouts are listed at UGX 5,000, and mobile-money payout pricing varies by amount. VAT and other applicable taxes are excluded. Its current page says local payment settlement is next day; international settlement varies by region. Confirm the actual account's settlement schedule and who bears transaction fees in the dashboard.
+- Paddle pays monthly rather than on-demand. Its published payout guidance describes a minimum US$100 threshold, transfers by the 15th of the month, and wire transfer or Payoneer options, with up to three working days after sending. Model this cash-flow delay and any bank/SWIFT charges in working capital.
+
+### Recommended staged payment design
+
+1. Launch a one-time credit-pack purchase with the locally verified rail first; it is easier to reconcile than recurring mobile-money subscriptions.
+2. For local recurring customers, offer card-based recurring billing only after Pesapal merchant approval, signed recurring mandate and status-query verification are implemented. For mobile money, use renewal reminders and customer-initiated payment links until a recurring mandate is explicitly supported.
+3. For international SaaS, proceed with Paddle only after supplier approval, payout verification, product review and test transactions.
+4. Keep Flutterwave disabled until KYC, settlement account, refund workflow and owner authorization are confirmed. If enabled later, include its collection and payout fees plus VAT in the contribution-margin floor.
+5. Record payment provider, transaction reference, gross amount, fees, tax, FX, net settlement, payout date and refund/chargeback status in the finance ledger. Reconcile provider statements against internal orders before marking a payout complete.
+
+### Additional official references checked 15 December 2026
+
+- [Higgsfield — Current team and individual plans](https://higgsfield.ai/team-plan)
+- [Runway — Official model and credit pricing](https://runway.com/pricing)
+- [Pesapal Uganda — Business FAQ and settlement](https://www.pesapal.com/ug/business/faqs)
+- [Pesapal — IPN and transaction-status verification](https://developer.pesapal.com/how-to-integrate/e-commerce/api-20-xml/ipn)
+- [Pesapal — Get transaction status](https://developer.pesapal.com/how-to-integrate/e-commerce/api-30-json/gettransactionstatus)
+- [Flutterwave Uganda — Current pricing and payouts](https://flutterwave.com/ug/pricing/)
+- [Paddle — Payout timing and methods](https://www.paddle.com/help/manage/get-paid/when-and-how-do-i-get-paid)
