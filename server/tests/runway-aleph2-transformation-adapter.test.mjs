@@ -97,7 +97,7 @@ test("normalizes Runway status and ingests output privately with task-scoped ide
 });
 test("converts exact Runway billing evidence into integer micros",async()=>{
  const {adapter,calls}=fixture();
- const job={id:"job-1",created_at:"2026-12-01T10:00:00.000Z"};
+ const job={id:"497f6eca-6276-4993-bfeb-53cbbbba6f08",created_at:"2026-12-01T10:00:00.000Z"};
  const cost=await adapter.resolveActualCost({providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}});
  assert.deepEqual(cost,{actualCostMicros:125000,currency:"USD",evidenceId:"runway:usage:123"});
  const billingCall=calls.find(x=>x[0]==="cost")[1];
