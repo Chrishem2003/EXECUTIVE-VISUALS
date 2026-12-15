@@ -82,7 +82,7 @@ test("Neon transformation worker remains opt-in and requires private storage plu
 test("transformation worker fails closed when its dependency factory is absent", async () => {
   await assert.rejects(
     createNeonStagingRuntime({env,pool:fakePool(),storage,includeStorage:true}),
-    /complete runtime-owned dependency bundle/
+    /requires adapters, private media I\/O/
   );
 });
 
