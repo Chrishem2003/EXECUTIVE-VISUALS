@@ -184,7 +184,7 @@ export async function createNeonStagingRuntime({
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
         workflowAssets.checkReadiness(),
-        videoTransformations.checkReadiness()
+        transformationWorkerRequested ? videoTransformations.checkReadiness() : Promise.resolve({ configured: false, ready: false })
       ]);
       return Object.freeze({
         backend: "neon-postgres",
