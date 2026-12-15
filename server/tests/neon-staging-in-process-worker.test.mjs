@@ -7,7 +7,7 @@ const base={
   RENDER_GIT_BRANCH:"feat/agency-business-intelligence-release-batch-2026-12-05",
   RENDER_SERVICE_ID:"srv-dbtajsek1f9s73bbe97g",
   NEON_STAGING_RUNTIME_ENABLED:"true",
-  NEON_STAGING_BRANCH_NAME:"executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME:"staging",
   NEON_STAGING_WORKER_IN_PROCESS_ENABLED:"true",
   CLOUD_VIDEO_WORKER_ENABLED:"true",
   VIDEO_GATEWAY_ENABLED:"true",
