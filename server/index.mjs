@@ -365,6 +365,9 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
  authorizeSubscription:cloudVideoSubscriptionEntitlementReader,requireSubscription:cloudVideoSubscriptionEntitlementsRequired,
  audit:(ownerId,...args)=>audit(db,ownerId,...args)
 }):null;
+const neonWorkflowProjectAccess=AUTH_MODE==="supabase"&&process.env.SUPABASE_URL&&resolveSupabaseServerKey(process.env)
+ ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:resolveSupabaseServerKey(process.env),fetchImpl:fetch})
+ :null;
 const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED==="true"
  ?createSubscriptionEntitlementReader({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY})
  :null;
@@ -374,8 +377,10 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
-  workflowAuthorizeProjectWrite:({actorId,projectId})=>canWriteProject(db,actorId,projectId)===true,
-  workflowAuthorizeProjectRead:({actorId,projectId})=>Boolean(getProjectAccess(db,actorId,projectId)),
+  workflowAuthorizeProjectWrite:({actorId,projectId})=>neonWorkflowProjectAccess?.authorize({actorId,projectId,action:"write"})??false,
+  workflowAuthorizeProjectRead:({actorId,projectId})=>neonWorkflowProjectAccess?.authorize({actorId,projectId,action:"read"})??false,
+  workflowAuthorizeProjectApproval:({actorId,projectId})=>neonWorkflowProjectAccess?.authorize({actorId,projectId,action:"approval"})??false,
+  workflowWorkspaceContext:async({ownerId,projectId})=>neonWorkflowProjectAccess?.getWorkspaceDocument({actorId:ownerId,projectId})??null,
   workflowExecutionOptions:{
    audit:(actorId,...args)=>audit(db,actorId,...args)
   },
@@ -392,10 +397,8 @@ const supabaseWorkflowDefinitionsEnabled=AUTH_MODE==="supabase"&&
  process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&
  process.env.NEON_STAGING_BRANCH_NAME==="staging"&&
  process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true"&&
- Boolean(process.env.SUPABASE_URL)&&Boolean(resolveSupabaseServerKey(process.env));
-const supabaseWorkflowProjectAccess=supabaseWorkflowDefinitionsEnabled
- ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:resolveSupabaseServerKey(process.env),fetchImpl:fetch})
- :null;
+ Boolean(neonWorkflowProjectAccess);
+const supabaseWorkflowProjectAccess=supabaseWorkflowDefinitionsEnabled?neonWorkflowProjectAccess:null;
 const supabaseWorkflowRepository=supabaseWorkflowProjectAccess
  ?createSupabaseWorkflowRepository({projectAccess:supabaseWorkflowProjectAccess})
  :null;
