@@ -121,7 +121,7 @@ export async function createNeonStagingRuntime({
     let resolvedTransformationDependencies = null;
     if (transformationWorkerRequested && typeof createTransformationDependencies === "function") {
       resolvedTransformationDependencies = await createTransformationDependencies({
-        env, pool, storage, queue, plans: videoTransformations, tasks: videoTransformations.tasks,
+        env, pool, storage, queue, workflowAssets, plans: videoTransformations, tasks: videoTransformations.tasks,
         financials, customerCredits: financials, provider: transformationProvider,
         quoteCustomerCredits, workerId: transformationWorkerId
       });
