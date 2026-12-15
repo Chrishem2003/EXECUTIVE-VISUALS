@@ -132,7 +132,7 @@ export async function createNeonAleph2TransformationDependencies({
       qaEvidence?.evidence?.taskId!==taskId||qaEvidence?.evidence?.providerTaskId!==providerTaskId||
       qaEvidence?.evidence?.requestHash!==requestHash||qaEvidence?.evidence?.sourceAssetId!==sourceAssetId||
       typeof costEvidenceId!=="string"||
-      !/^runway-api-tag-usage:evjob:[0-9a-f-]{36}:aleph2:\\d+:[a-f0-9]{64}$/.test(costEvidenceId))
+      !/^runway-api-tag-usage:evjob:[0-9a-f-]{36}:aleph2:\d+:[a-f0-9]{64}$/.test(costEvidenceId))
     throw fail("Aleph 2.0 publication provenance is incomplete or not bound to its durable job, plan, task and evidence.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const objects=output?.privateObjects;
    if(!Array.isArray(objects)||objects.length!==1)
