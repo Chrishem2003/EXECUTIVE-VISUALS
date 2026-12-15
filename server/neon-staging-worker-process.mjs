@@ -135,6 +135,7 @@ export async function startNeonStagingWorkerProcess({
   const workerAuthorizeJob=projectAccess
     ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
     :provider?.authorizeJob;
+  const videoWorkerEnabled=videoWorkerRequested&&(provider?.adapters?.length||0)>0;
   const resolvedCreateWorkflowTimelineAdapter=createWorkflowTimelineAdapter || (
     workflowWorkerRequested && env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"
       ?async({assets,storage,executions,providerOperations,workerId:activeWorkerId,timelineWorkspaceContext})=>{
@@ -177,7 +178,7 @@ export async function startNeonStagingWorkerProcess({
         recoveryLimit:boundedInteger(env.NEON_TRANSFORMATION_WORKER_RECOVERY_LIMIT,100,1,1000,"NEON_TRANSFORMATION_WORKER_RECOVERY_LIMIT")
       },
       quoteCustomerCredits: createNeonCustomerCreditQuotePolicy({ env:workerEnv }),
-      workerAdapters: videoWorkerRequested ? provider?.adapters||null : null,
+      workerAdapters: videoWorkerEnabled ? provider?.adapters||null : null,
       workflowVideoAdapters: workflowWorkerRequested ? provider?.adapters||null : null,
       workflowVideoAuthorizeJob: workflowWorkerRequested && projectAccess
         ? async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
@@ -204,7 +205,7 @@ export async function startNeonStagingWorkerProcess({
     if(transformationWorkerRequested&&readiness?.transformationWorkerReady!==true){
       throw new Error("Neon transformation worker startup blocked: transformation queue, private storage and financial settlement readiness must pass.");
     }
-    if(videoWorkerRequested&&(readiness?.workerReady!==true||readiness?.storage?.ready!==true)){
+    if(videoWorkerEnabled&&(readiness?.workerReady!==true||readiness?.storage?.ready!==true)){
       throw new Error("Neon video worker startup blocked: PostgreSQL, financial ledger, queue and private storage must all be ready.");
     }
     if(workflowWorkerRequested&&(readiness?.workflowExecution?.runtimeReady!==true||
@@ -214,7 +215,7 @@ export async function startNeonStagingWorkerProcess({
       throw new Error("Neon workflow worker startup blocked: canonical Supabase definitions, project authorization, private asset registry and object storage, quote admission and financial settlement must all be ready.");
     }
     const starts=[];
-    if(videoWorkerRequested)starts.push(["video",await runtime.startVideoWorker()]);
+    if(videoWorkerEnabled)starts.push(["video",await runtime.startVideoWorker()]);
     if(transformationWorkerRequested)starts.push(["transformation",await runtime.startTransformationWorker()]);
     if(workflowWorkerRequested)starts.push(["workflow",await runtime.startWorkflowWorker()]);
     if(workflowDubbingWebhookWorkerRequested){
@@ -251,7 +252,7 @@ export async function startNeonStagingWorkerProcess({
       }
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
-      workerId, branch: readiness.branch, videoWorkerStarted:videoWorkerRequested, workflowWorkerStarted:workflowWorkerRequested, transformationWorkerStarted:transformationWorkerRequested, adapters: provider?.adapters?.map(adapter => adapter.provider + ":" + adapter.model)||[]
+      workerId, branch: readiness.branch, videoWorkerStarted:videoWorkerEnabled, workflowWorkerStarted:workflowWorkerRequested, transformationWorkerStarted:transformationWorkerRequested, adapters: provider?.adapters?.map(adapter => adapter.provider + ":" + adapter.model)||[]
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {
