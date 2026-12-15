@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CorePostgresPermissionError, WorkspaceRevisionConflictError } from "./core-postgres-project-repository.mjs";
 import { CorePostgresRuntimeTransitionError } from "./core-postgres-runtime-repository.mjs";
+import { validateWorkflowGraph } from "./workflow-validation.mjs";
 
 const response=(status,body)=>({status,body});
 const error=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -8,8 +9,9 @@ export function createCorePostgresRuntimeApi({repository,idFactory=randomUUID,wo
  return Object.freeze({async handle({method,path,user,readJson}){
   const workflowCollection=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/workflows$/);
   const workflowRuns=path.match(/^\/api\/core-postgres\/workflows\/([^/]+)\/runs$/);
+  const workflowDetail=path.match(/^\/api\/core-postgres\/workflows\/([^/]+)$/);
   const runDetail=path.match(/^\/api\/core-postgres\/workflow-runs\/([^/]+)$/);
-  if(!workflowCollection&&!workflowRuns&&!runDetail)return null;
+  if(!workflowCollection&&!workflowRuns&&!workflowDetail&&!runDetail)return null;
   if(!repository)return error(503,"CORE_POSTGRES_RUNTIME_DISABLED","PostgreSQL runtime persistence is not enabled on this deployment.");
   if(!user?.id||typeof user.id!=="string")return error(401,"AUTH_REQUIRED","Sign in to access this workspace.");
   try{
@@ -28,10 +30,34 @@ export function createCorePostgresRuntimeApi({repository,idFactory=randomUUID,wo
      if(!body||typeof body!=="object"||Array.isArray(body))return error(400,"WORKFLOW_INPUT_INVALID","A workflow object is required.");
      const name=typeof body.name==="string"?body.name.trim().slice(0,180):"";
      if(!name||!body.graph||typeof body.graph!=="object"||Array.isArray(body.graph))return error(400,"WORKFLOW_INPUT_INVALID","Workflow name and graph object are required.");
+     const validation=validateWorkflowGraph(body.graph);
+     if(!validation.valid)return error(400,"WORKFLOW_GRAPH_INVALID","Workflow graph failed structural validation.",{issues:validation.issues});
      const workflow=await repository.createWorkflow(user.id,{id:idFactory(),projectId,name,graph:body.graph});
      return response(201,{workflow,backend:"postgres",cutover:"feature_gated"});
     }
     return error(405,"METHOD_NOT_ALLOWED","Use GET or POST for project workflows.");
+   }
+   if(workflowDetail){
+    let workflowId;try{workflowId=decodeURIComponent(workflowDetail[1]);}catch{return error(400,"WORKFLOW_ID_INVALID","Workflow identifier is invalid.");}
+    if(method==="GET"){
+     const workflow=await repository.getWorkflow(user.id,workflowId);
+     if(!workflow)return error(404,"WORKFLOW_NOT_FOUND","Workflow not found.");
+     return response(200,{workflow,backend:"postgres",cutover:"feature_gated"});
+    }
+    if(method==="PUT"){
+     const body=await readJson();
+     if(!body||typeof body!=="object"||Array.isArray(body))return error(400,"WORKFLOW_INPUT_INVALID","A workflow update object is required.");
+     if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1)return error(400,"WORKFLOW_REVISION_REQUIRED","A positive expectedRevision is required.");
+     const name=body.name===undefined?undefined:(typeof body.name==="string"?body.name.trim().slice(0,180):"");
+     if(name!==undefined&&!name)return error(400,"WORKFLOW_INPUT_INVALID","Workflow name must not be empty.");
+     if(body.graph!==undefined){
+      const validation=validateWorkflowGraph(body.graph);
+      if(!validation.valid)return error(400,"WORKFLOW_GRAPH_INVALID","Workflow graph failed structural validation.",{issues:validation.issues});
+     }
+     const workflow=await repository.updateWorkflow(user.id,workflowId,{name,graph:body.graph,expectedRevision:body.expectedRevision});
+     return response(200,{workflow,backend:"postgres",cutover:"feature_gated"});
+    }
+    return error(405,"METHOD_NOT_ALLOWED","Use GET or PUT for a workflow.");
    }
    if(workflowRuns){
     if(method!=="POST")return error(405,"METHOD_NOT_ALLOWED","Use POST to queue a workflow run.");

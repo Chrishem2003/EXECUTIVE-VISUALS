@@ -102,7 +102,7 @@ test("workflow creation fails closed without durable definitions and history/app
  const durableApiSource=await readFile(new URL("../supabase-neon-workflow-api.mjs",import.meta.url),"utf8");
  assert.match(durableApiSource,/runDetail\[2\]==="approve"/);
  assert.match(durableApiSource,/runDetail\[2\]==="cancel"/);
- assert.match(source,/const neonWebRuntimeEnv=\{\.\.\.process\.env,NEON_WORKFLOW_WORKER_ENABLED:"false"\}/,"web API must not start the dedicated workflow worker");
+ assert.doesNotMatch(source,/neon-workflow-worker|createNeonWorkflowWorkerProcess/,"web API must not import or start the dedicated workflow worker");
  const createStart=source.indexOf("const workflowRunMatch");
  const listStart=source.indexOf("const workflowRunsMatch");
  const createRoute=source.slice(createStart,listStart);
