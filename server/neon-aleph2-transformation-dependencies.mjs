@@ -87,7 +87,7 @@ export async function createNeonAleph2TransformationDependencies({
   throw new Error("The provider registry does not contain the explicitly allowlisted Runway Aleph 2.0 boundary.");
  const runwayAdapter=runway.runwayAdapter;
  if(typeof runwayAdapter.assertActualCostReady!=="function"||await runwayAdapter.assertActualCostReady()!==true)
-  throw fail("Runway API-project tagged usage billing is not ready; no transformation jobs may be claimed.","RUNWAY_TASK_BILLING_DISABLED");
+  throw fail("Runway API-project tagged usage billing is not ready; no transformation jobs may be claimed.","RUNWAY_API_USAGE_DISABLED");
  if(typeof runwayAdapter.resolveActualCost!=="function"||typeof runwayAdapter.submit!=="function"||
     typeof runwayAdapter.getStatus!=="function"||typeof runwayAdapter.ingestOutputs!=="function")
   throw new Error("Runway Aleph 2.0 adapter is incomplete.");
