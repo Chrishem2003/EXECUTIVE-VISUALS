@@ -41,7 +41,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4, "readiness checks core Neon services and the workflow asset registry");
 
   await runtime.close();
   await runtime.close();
