@@ -235,6 +235,20 @@ Dodo's current official accepted-country list explicitly includes Uganda. Eligib
 
 Dodo's published Standard pricing is 4% + $0.40 for domestic US card/wallet transactions, with +1.5% for international cards/APMs and +0.5% for subscriptions, add-ons and usage-based billing. Its pricing page also lists $1 per refund, $30 per dispute, a $25 USD SWIFT payout fee for non-US businesses, and a $5 fee for payouts below $1,000. Do not apply the US domestic headline rate to a Ugandan or international customer mix; calculate the actual fee schedule for the approved account, currency and payment method.
 
+#### Illustrative subscription fee comparison
+
+For a simple international-card subscription scenario, Dodo's published fee components total 6% + $0.40 (4% + $0.40 base, +1.5% international, +0.5% subscription). Paddle publishes 5% + $0.50. Applying those formulas to the proposed plan prices gives:
+
+| Plan price | Dodo estimated fee | Dodo after fee | Paddle fee | Paddle after fee |
+|---:|---:|---:|---:|---:|
+| $9 | $0.94 | $8.06 | $0.95 | $8.05 |
+| $29 | $2.14 | $26.86 | $1.95 | $27.05 |
+| $79 | $5.14 | $73.86 | $4.45 | $74.55 |
+| $199 | $12.34 | $186.66 | $10.45 | $188.55 |
+
+These are formula illustrations only, not a provider quote or net profit. They exclude payout/SWIFT and FX costs, refunds, disputes, tax, chargeback losses, provider generation, storage, support and infrastructure. Under these published headline assumptions, Paddle is marginally cheaper for international subscription checkouts above the entry tier; Dodo's domestic US base rate can be cheaper, but it is not the right assumption for an Uganda-based seller serving international cards. Select only after written seller eligibility, AI-video product approval, actual payout rail and full fee schedule are confirmed.
+
+
 **Product-policy gate:** Dodo explicitly welcomes SaaS and AI products, but AI content-generation tools (including video, image, text and voice) are a review-required category. Before selecting it as the primary MoR, send Dodo a truthful product description and demo of Executive Visuals, including provider routing, customer uploads, generated-media policies, voice features and rights controls. Obtain written category approval. Do not misclassify the product or activate billing while review is pending.
 
 Decision: keep Dodo as a candidate alongside Paddle, not as an assumed approved provider. Prefer the provider that confirms (1) Uganda seller/beneficial-owner eligibility, (2) AI video SaaS acceptance in writing, (3) viable payout rail and settlement currency, and (4) lowest all-in fee for the expected customer geography and subscription mix. Pesapal remains the local-processing candidate for UGX/mobile-money customers, subject to merchant onboarding and written pricing.
