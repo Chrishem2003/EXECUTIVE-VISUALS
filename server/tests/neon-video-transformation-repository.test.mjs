@@ -169,6 +169,8 @@ test("migration pins tenant scoping, lease fencing, private assets, cost caps an
  assert.match(sql,/security definer/i);
  assert.match(sql,/set search_path=pg_catalog,executive_visuals/i);
  assert.match(sql,/revoke all on executive_visuals\.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login/);
+ assert.match(sql,/alter table executive_visuals\.video_transformation_plans enable row level security/i);
+ assert.match(sql,/alter table executive_visuals\.video_transformation_tasks enable row level security/i);
  assert.match(sql,/to executive_visuals_worker_login/i);
  assert.match(timestampMigration,/add column if not exists provider_submitted_at timestamptz/i);
  assert.match(timestampMigration,/p_provider_submitted_at is null/i);
