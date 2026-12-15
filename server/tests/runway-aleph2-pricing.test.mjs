@@ -17,8 +17,14 @@ test("adds the documented ProRes, PNG-sequence and 10-bit SDR surcharges", () =>
   assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "prores" }).credits, 264);
   assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "png_sequence" }).credits, 264);
   assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat: "sdr_rec709_10bit" }).credits, 384);
+  for (const outputFormat of ["hdr10","hlg","hdr_pq_12bit_master","hdr_prores","hdr_png_sequence","hdr_exr_sequence","hdr_exr_acescg_sequence_1_3","hdr_exr_acescg_sequence_2_0"]) {
+    assert.equal(quoteRunwayAleph2({ durationSeconds: 8, outputFormat }).credits, 384, outputFormat);
+  }
   assert.equal(quoteRunwayAleph2({
     durationSeconds: 8, outputFormat: "sdr_rec709_10bit", width: 3840, height: 2160
+  }).credits, 544);
+  assert.equal(quoteRunwayAleph2({
+    durationSeconds: 8, outputFormat: "hdr_prores", width: 3840, height: 2160
   }).credits, 544);
 });
 
