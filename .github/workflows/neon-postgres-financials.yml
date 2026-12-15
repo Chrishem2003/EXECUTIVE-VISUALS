@@ -191,6 +191,8 @@ jobs:
         run: node --test server/tests/neon-applied-migration-source-reconciliation.test.mjs
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
+      - name: Verify durable video transformation runtime, Aleph 2.0 and private asset handling
+        run: npm run verify:video-transformations
       - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
         run: npm run verify:neon-staging-identity
       - name: Install PostgreSQL client
