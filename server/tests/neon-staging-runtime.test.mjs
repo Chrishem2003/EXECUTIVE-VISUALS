@@ -574,12 +574,13 @@ test("Neon runtime exposes durable workflow asset metadata and reports registry 
     },
     async end() {}
   };
-  const runtime = await createNeonStagingRuntime({ env, pool });
+  const runtime = await createNeonStagingRuntime({ env, pool, workflowWorkspaceContext: async () => ({ projectId: "123e4567-e89b-42d3-a456-426614174000", revision: 1, document: {} }) });
   assert.equal(typeof runtime.workflowAssets.register, "function");
   assert.equal(typeof runtime.workflowAssets.get, "function");
   assert.equal(typeof runtime.workflowAssets.quarantine, "function");
   const status = await runtime.checkReadiness();
   assert.equal(status.workflowExecution.assetRegistryReady, true);
+  assert.equal(status.workflowExecution.workspaceContextReady, true);
   assert.equal(status.ready, true, "the additive asset registry probe must not change existing core readiness");
   await runtime.close();
 });
