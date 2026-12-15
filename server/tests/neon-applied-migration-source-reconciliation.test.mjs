@@ -49,7 +49,24 @@ test("financial integration applies restored migration history in order", async 
     "0011_tenant_scoped_video_approval_rpcs.sql",
     "0012_video_commercial_policy_snapshots.sql",
     "0013_batch_178_audio_localization_vector_artifacts.sql",
-    "0014_financial_replay_lifecycle_guard.sql"
+    "0014_financial_replay_lifecycle_guard.sql",
+    "0015_durable_workflow_execution.sql",
+    "0016_durable_workflow_asset_registry.sql",
+    "0017_workflow_execution_cancellation.sql",
+    "0018_workflow_financial_admission.sql",
+    "0019_workflow_financial_settlement.sql",
+    "0020_workflow_budget_approval_resolution.sql",
+    "0021_workflow_deferred_video_polling.sql",
+    "0022_workflow_elevenlabs_dubbing_tasks.sql",
+    "0023_workflow_asset_upload_reservations_and_flac.sql",
+    "0024_workflow_dubbing_settlement_evidence.sql",
+    "0025_workflow_heygen_video_translation_tasks.sql",
+    "0026_workflow_provider_operation_journal.sql",
+    "0027_workflow_dubbing_financial_evidence.sql",
+    "0028_workflow_provider_operation_rate_card_snapshot.sql",
+    "0029_workflow_provider_operation_reconciliation.sql",
+    "0030_workflow_internal_ffmpeg_compute_settlement.sql",
+    "0031_workflow_runtime_default_deny_existing_tables.sql"
   ];
   const positions = expected.map((filename) => workflow.indexOf(filename));
   assert.ok(positions.every((position) => position >= 0), "all migrations must be applied by the integration workflow");
@@ -66,4 +83,12 @@ test("Neon disposable integration provisions runtime roles before role-grant mig
   const bootstrap = workflow.indexOf("scripts/prepare-neon-runtime-roles-postgres.sql");
   const firstRoleGrantMigration = workflow.indexOf("0010_tenant_scoped_queue_read_rpcs.sql");
   assert.ok(bootstrap >= 0 && firstRoleGrantMigration > bootstrap, "roles must exist before grants are applied");
+});
+
+test("incomplete operator evidence migration is deferred outside the numbered sequence", async () => {
+  const pending = await readFile(new URL("../../database/neon/pending/0029_operator_review_verified_evidence.sql", import.meta.url), "utf8");
+  const migrations = await readdir(new URL("../../database/neon/migrations/", import.meta.url));
+  assert.match(pending, /video_transformation_submission_operator_review_evidence/);
+  assert.ok(!migrations.includes("0029_operator_review_verified_evidence.sql"));
+  assert.ok(!migrations.includes("0030_durable_workflow_asset_registry.sql"));
 });
