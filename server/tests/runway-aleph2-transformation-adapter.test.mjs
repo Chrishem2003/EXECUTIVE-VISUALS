@@ -134,7 +134,7 @@ test("rejects incomplete capability profiles and missing private ingestion evide
  const {runwayAdapter}=fixture();
  assert.throws(()=>createRunwayAleph2TransformationAdapter({runwayAdapter,capabilities}),/allowlist validator/);
  const blocked=createRunwayAleph2TransformationAdapter({runwayAdapter:{...runwayAdapter,assertActualCostReady:undefined},capabilities,validateOutputUrl:async()=>true});
- await assert.rejects(()=>blocked.preflight({requestHash:"a".repeat(64),plan:{durationSeconds:8}}),{code:"RUNWAY_TASK_BILLING_DISABLED"});
+ await assert.rejects(()=>blocked.preflight({requestHash:"a".repeat(64),plan:{durationSeconds:8}}),{code:"RUNWAY_API_USAGE_DISABLED"});
  const {adapter}=fixture();
  const result=await adapter.download({taskId:"provider-task-1",job,result:{status:"SUCCEEDED",outputUrls:["https://cdn.runway.example/output.mp4"]}});
  assert.equal(result.assetIds[0],"66666666-6666-4666-8666-666666666666");
