@@ -51,6 +51,8 @@ import { createCloudVideoGenerationDispatch } from "./cloud-video-generation-dis
 import { createNeonStagingApprovalDispatch } from "./neon-staging-application-runtime.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
+import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
+import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { startNeonStagingInProcessWorker } from "./neon-staging-in-process-worker.mjs";
@@ -389,21 +391,44 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
 const supabaseWorkflowDefinitionsEnabled=AUTH_MODE==="supabase"&&
  process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&
  process.env.NEON_STAGING_BRANCH_NAME==="staging"&&
- process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true";
-const supabaseWorkflowProjectAccess={
- async authorize({actorId,projectId,action}={}){
-  const access=getProjectAccess(db,actorId,projectId);
-  if(!access)return false;
-  if(action==="read")return true;
-  if(action==="write"||action==="approve")return ["owner","editor","reviewer"].includes(access.access_role);
-  return false;
- }
-};
-const supabaseWorkflowRepository=supabaseWorkflowDefinitionsEnabled
+ process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true"&&
+ Boolean(process.env.SUPABASE_URL)&&Boolean(resolveSupabaseServerKey(process.env));
+const supabaseWorkflowProjectAccess=supabaseWorkflowDefinitionsEnabled
+ ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:resolveSupabaseServerKey(process.env),fetchImpl:fetch})
+ :null;
+const supabaseWorkflowRepository=supabaseWorkflowProjectAccess
  ?createSupabaseWorkflowRepository({projectAccess:supabaseWorkflowProjectAccess})
  :null;
 const supabaseNeonWorkflowApi=supabaseWorkflowRepository
- ?createSupabaseNeonWorkflowApi({workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseWorkflowProjectAccess,executionApplication:neonStagingApprovalRuntime.runtime?.workflowExecutionApplication||null})
+ ?createSupabaseNeonWorkflowApi({
+  workflowRepository:supabaseWorkflowRepository,
+  projectAccess:supabaseWorkflowProjectAccess,
+  assetRepository:neonStagingApprovalRuntime.runtime?.workflowAssets||null,
+  executionApplication:neonStagingApprovalRuntime.runtime?.workflowExecutionApplication||null,
+  getExecutionCapabilities:async()=>{
+   const readiness=await neonStagingApprovalRuntime.runtime?.checkReadiness?.();
+   const workflow=readiness?.workflowExecution||{};
+   return getNeonWorkflowNodeCapabilities({
+    workspaceContextReady:workflow.workspaceContextReady===true,
+    assetRegistryReady:workflow.assetRegistryReady===true,
+    privateStorageReady:workflow.privateStorageReady===true,
+    audioExecutionReady:workflow.audioExecutionReady===true,
+    audioExecutionBlocker:workflow.audioExecutionBlocker,
+    mediaExecutionReady:workflow.mediaExecutionReady===true,
+    mediaExecutionBlocker:workflow.mediaExecutionBlocker,
+    videoExecutionReady:workflow.videoExecutionReady===true,
+    videoExecutionBlocker:workflow.videoExecutionBlocker,
+    videoTranslationExecutionReady:workflow.videoTranslationExecutionReady===true,
+    videoTranslationExecutionBlocker:workflow.videoTranslationExecutionBlocker,
+    imageExecutionReady:workflow.imageExecutionReady===true,
+    imageExecutionBlocker:workflow.imageExecutionBlocker,
+    qualityExecutionReady:workflow.qualityExecutionReady===true,
+    qualityExecutionBlocker:workflow.qualityExecutionBlocker,
+    timelineExecutionReady:workflow.timelineExecutionReady===true,
+    timelineExecutionBlocker:workflow.timelineExecutionBlocker
+   });
+  }
+ })
  :null;
 if(neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime?.financials&&resolveSupabaseServerKey(process.env)){
   generationCreditGrantRelay=createGenerationCreditGrantOutboxRelay({
