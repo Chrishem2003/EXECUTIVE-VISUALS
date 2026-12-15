@@ -52,6 +52,8 @@ import { createNeonStagingApprovalDispatch } from "./neon-staging-application-ru
 import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
+import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
+import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
 import { createSubscriptionEntitlementReader } from "./subscription-entitlements.mjs";
 import { startNeonStagingInProcessWorker } from "./neon-staging-in-process-worker.mjs";
@@ -364,6 +366,9 @@ const cloudVideoGenerationDispatch=cloudVideoGenerationDispatchEnabled?createClo
  authorizeSubscription:cloudVideoSubscriptionEntitlementReader,requireSubscription:cloudVideoSubscriptionEntitlementsRequired,
  audit:(ownerId,...args)=>audit(db,ownerId,...args)
 }):null;
+const neonWorkflowProjectAccess=AUTH_MODE==="supabase"&&process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&process.env.NEON_STAGING_BRANCH_NAME==="staging"&&process.env.SUPABASE_URL&&resolveSupabaseServerKey(process.env)
+ ?createSupabaseProjectAccessRepository({url:process.env.SUPABASE_URL,serviceRoleKey:resolveSupabaseServerKey(process.env),fetchImpl:fetch})
+ :null;
 const neonStagingSubscriptionEntitlementReader=process.env.NEON_STAGING_APPLICATION_DISPATCH_ENABLED==="true"
  ?createSubscriptionEntitlementReader({supabaseUrl:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY})
  :null;
@@ -373,8 +378,10 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
  audit:(ownerId,...args)=>audit(db,ownerId,...args),
  runtimeOptions:{
   includeStorage:true,
-  workflowAuthorizeProjectWrite:({actorId,projectId})=>canWriteProject(db,actorId,projectId)===true,
-  workflowAuthorizeProjectRead:({actorId,projectId})=>Boolean(getProjectAccess(db,actorId,projectId)),
+  workflowAuthorizeProjectWrite:({actorId,projectId})=>neonWorkflowProjectAccess?.authorize({actorId,projectId,action:"write"})??false,
+  workflowAuthorizeProjectRead:({actorId,projectId})=>neonWorkflowProjectAccess?.authorize({actorId,projectId,action:"read"})??false,
+  workflowAuthorizeProjectApproval:({actorId,projectId})=>neonWorkflowProjectAccess?.authorize({actorId,projectId,action:"approval"})??false,
+  workflowWorkspaceContext:async({ownerId,projectId})=>neonWorkflowProjectAccess?.getWorkspaceDocument({actorId:ownerId,projectId})??null,
   workflowExecutionOptions:{
    audit:(actorId,...args)=>audit(db,actorId,...args)
   },
@@ -390,21 +397,42 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
 const supabaseWorkflowDefinitionsEnabled=AUTH_MODE==="supabase"&&
  process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&
  process.env.NEON_STAGING_BRANCH_NAME==="staging"&&
- process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true";
-const supabaseWorkflowProjectAccess={
- async authorize({actorId,projectId,action}={}){
-  const access=getProjectAccess(db,actorId,projectId);
-  if(!access)return false;
-  if(action==="read")return true;
-  if(action==="write"||action==="approve")return ["owner","editor","reviewer"].includes(access.access_role);
-  return false;
- }
-};
-const supabaseWorkflowRepository=supabaseWorkflowDefinitionsEnabled
+ process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true"&&
+ Boolean(neonWorkflowProjectAccess);
+const supabaseWorkflowProjectAccess=supabaseWorkflowDefinitionsEnabled?neonWorkflowProjectAccess:null;
+const supabaseWorkflowRepository=supabaseWorkflowProjectAccess
  ?createSupabaseWorkflowRepository({projectAccess:supabaseWorkflowProjectAccess})
  :null;
 const supabaseNeonWorkflowApi=supabaseWorkflowRepository
- ?createSupabaseNeonWorkflowApi({workflowRepository:supabaseWorkflowRepository,projectAccess:supabaseWorkflowProjectAccess,executionApplication:neonStagingApprovalRuntime.runtime?.workflowExecutionApplication||null})
+ ?createSupabaseNeonWorkflowApi({
+  workflowRepository:supabaseWorkflowRepository,
+  projectAccess:supabaseWorkflowProjectAccess,
+  assetRepository:neonStagingApprovalRuntime.runtime?.workflowAssets||null,
+  executionApplication:neonStagingApprovalRuntime.runtime?.workflowExecutionApplication||null,
+  getExecutionCapabilities:async()=>{
+   const readiness=await neonStagingApprovalRuntime.runtime?.checkReadiness?.();
+   const workflow=readiness?.workflowExecution||{};
+   return getNeonWorkflowNodeCapabilities({
+    workspaceContextReady:workflow.workspaceContextReady===true,
+    assetRegistryReady:workflow.assetRegistryReady===true,
+    privateStorageReady:workflow.privateStorageReady===true,
+    audioExecutionReady:workflow.audioExecutionReady===true,
+    audioExecutionBlocker:workflow.audioExecutionBlocker,
+    mediaExecutionReady:workflow.mediaExecutionReady===true,
+    mediaExecutionBlocker:workflow.mediaExecutionBlocker,
+    videoExecutionReady:workflow.videoExecutionReady===true,
+    videoExecutionBlocker:workflow.videoExecutionBlocker,
+    videoTranslationExecutionReady:workflow.videoTranslationExecutionReady===true,
+    videoTranslationExecutionBlocker:workflow.videoTranslationExecutionBlocker,
+    imageExecutionReady:workflow.imageExecutionReady===true,
+    imageExecutionBlocker:workflow.imageExecutionBlocker,
+    qualityExecutionReady:workflow.qualityExecutionReady===true,
+    qualityExecutionBlocker:workflow.qualityExecutionBlocker,
+    timelineExecutionReady:workflow.timelineExecutionReady===true,
+    timelineExecutionBlocker:workflow.timelineExecutionBlocker
+   });
+  }
+ })
  :null;
 if(neonStagingApprovalRuntime.enabled&&neonStagingApprovalRuntime.runtime?.financials&&resolveSupabaseServerKey(process.env)){
   generationCreditGrantRelay=createGenerationCreditGrantOutboxRelay({
