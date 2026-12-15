@@ -139,7 +139,7 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
  assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,1);
 });
 
-test("actual-cost composition maps the durable succeeded task into the linked-workspace usage contract",async()=>{
+test("actual-cost composition maps the durable succeeded task into the API-project tagged usage contract",async()=>{
  const f=fixture();
  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
