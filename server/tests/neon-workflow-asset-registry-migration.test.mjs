@@ -5,7 +5,8 @@ import { readFile } from "node:fs/promises";
 const migration = await readFile(new URL("../../database/neon/migrations/0030_durable_workflow_asset_registry.sql", import.meta.url), "utf8");
 
 test("stores bounded tenant-scoped asset metadata with strict object identity", () => {
-  assert.match(migration, /CREATE TABLE executive_visuals\.workflow_assets/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS executive_visuals\.workflow_assets/);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS ev_workflow_assets_owner_project_created/);
   assert.match(migration, /owner_id uuid NOT NULL/);
   assert.match(migration, /project_id uuid NOT NULL/);
   assert.match(migration, /byte_size bigint NOT NULL CHECK \(byte_size BETWEEN 1 AND 262144000\)/);
@@ -34,4 +35,12 @@ test("lookup and quarantine are scoped by asset, owner and project", () => {
   assert.match(migration, /WHERE a\.id=p_asset_id AND a\.owner_id=p_owner_id AND a\.project_id=p_project_id AND a\.state='ready'/);
   assert.match(migration, /WHERE id=p_asset_id AND owner_id=p_owner_id AND project_id=p_project_id AND state='ready'/);
   assert.match(migration, /state='quarantined'/);
+});
+
+
+test("migration safely reuses an already-provisioned asset registry", () => {
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS executive_visuals\\.workflow_assets/);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS ev_workflow_assets_owner_project_created/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION executive_visuals\\.register_workflow_asset_v1/);
+  assert.doesNotMatch(migration, /\\b(?:DROP TABLE|TRUNCATE)\\b/i);
 });
