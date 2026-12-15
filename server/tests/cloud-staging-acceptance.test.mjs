@@ -43,10 +43,41 @@ test("accepts the current SQLite/local-media runtime only with an operator-confi
  assert.equal(result.checks.find(item=>item.id==="durable-application-state").status,"blocked");
 });
 
-test("does not accept a PostgreSQL/object-storage label until the application actually supports that runtime",()=>{
+test("rejects PostgreSQL and object-storage labels without runtime verification evidence",()=>{
  const result=evaluateCloudStagingAcceptance({baseUrl,health:{...healthy,database:"postgres",storage:"object-storage"},readiness:ready});
  assert.equal(result.passed,false);
  assert.equal(result.checks.find(item=>item.id==="durable-application-state").status,"blocked");
+});
+
+test("accepts external durable state only when Neon, migration, restore and storage evidence all pass",()=>{
+ const external={
+  ...healthy,
+  database:"postgres",
+  storage:"object-storage",
+  persistence:{
+   databaseProvider:"neon",
+   databaseReady:true,
+   schemaMigrationsVerified:true,
+   backupRestoreVerified:true,
+   objectStorageReady:true
+  }
+ };
+ const result=evaluateCloudStagingAcceptance({baseUrl,health:external,readiness:ready});
+ assert.equal(result.checks.find(item=>item.id==="durable-application-state").status,"passed");
+ assert.equal(result.passed,true);
+});
+
+test("fails closed when any external durable-state evidence is missing or false",()=>{
+ const complete={
+  databaseProvider:"neon",databaseReady:true,schemaMigrationsVerified:true,
+  backupRestoreVerified:true,objectStorageReady:true
+ };
+ for(const [key,value] of Object.entries(complete)){
+  const persistence={...complete,[key]:false};
+  const health={...healthy,database:"postgres",storage:"object-storage",persistence};
+  const result=evaluateCloudStagingAcceptance({baseUrl,health,readiness:ready});
+  assert.equal(result.checks.find(item=>item.id==="durable-application-state").status,"blocked",key);
+ }
 });
 
 test("fails closed when database and storage durability are not explicitly reported",()=>{

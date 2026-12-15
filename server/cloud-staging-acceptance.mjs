@@ -7,6 +7,13 @@ function check(id,passed,reason){
 /**
  * Evaluate the read-only hosted staging gate from public health endpoints.
  * This proves configuration/readiness only; it never submits a job or calls a provider.
+ *
+ * Durable state is accepted only when either:
+ * - the legacy local SQLite/media pair is on an operator-confirmed persistent volume; or
+ * - the external PostgreSQL/object-storage path reports explicit database, migration,
+ *   backup/restore and object-storage verification evidence.
+ *
+ * Provider labels alone are never treated as proof of a working durable backend.
  */
 export function evaluateCloudStagingAcceptance({baseUrl,health,readiness}={}){
  let url=null;
@@ -22,15 +29,20 @@ export function evaluateCloudStagingAcceptance({baseUrl,health,readiness}={}){
  const workerRuntimeReady=embeddedWorkerReady||separateWorkerReady;
  const media=health?.cloudMedia||{};
  const persistence=health?.persistence||{};
- const durableApplicationState=health?.database==="sqlite"&&health?.storage==="local-disk"&&
+ const localDurableApplicationState=health?.database==="sqlite"&&health?.storage==="local-disk"&&
   persistence.persistentVolumeRequired===true&&persistence.dataDirectory==="operator-confirmed-volume";
+ const externalDurableApplicationState=health?.database==="postgres"&&health?.storage==="object-storage"&&
+  persistence.databaseProvider==="neon"&&persistence.databaseReady===true&&
+  persistence.schemaMigrationsVerified===true&&persistence.backupRestoreVerified===true&&
+  persistence.objectStorageReady===true;
+ const durableApplicationState=localDurableApplicationState||externalDurableApplicationState;
  const checks=[
   check("staging-target",targetValid,"Target must be the dedicated HTTPS cloud-staging Render service; production and arbitrary hosts are refused."),
   check("health-endpoint",health?.status==="ok","The staging health endpoint did not report status=ok."),
   check("supabase-auth",health?.authMode==="supabase"&&health?.authSession?.configurationReady===true,
    "Supabase authentication and server-managed session configuration must be ready."),
   check("durable-application-state",durableApplicationState,
-   "The current application runtime uses SQLite and local media; both must be on an explicitly operator-confirmed persistent volume. Do not accept an unimplemented external-database mode."),
+   "Require either SQLite/local media on an operator-confirmed persistent volume, or verified Neon PostgreSQL, applied migration ledger, tested backup/restore and private object storage. Backend labels alone are insufficient."),
   check("supabase-service-credentials",worker.supabaseCredentialsConfigured===true,
    "The hosted runtime does not report its server-side Supabase credentials as configured."),
   check("private-cloud-media",media.enabled===true&&media.ready===true&&media.storage==="private"&&media.provider==="supabase",
@@ -49,4 +61,3 @@ export function evaluateCloudStagingAcceptance({baseUrl,health,readiness}={}){
  const passed=checks.every(item=>item.status==="passed");
  return Object.freeze({target:targetValid?url.origin:"rejected",passed,status:passed?"ready":"blocked",checks});
 }
-
