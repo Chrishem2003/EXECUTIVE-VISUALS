@@ -553,9 +553,9 @@ test("Neon workflow dispatch stays blocked until every SQLite-backed API lifecyc
   "SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED",
   "SQLITE_WORKFLOW_RUN_STATE_NOT_PORTED",
   "SQLITE_WORKFLOW_APPROVALS_NOT_PORTED",
-  "SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED",
   "SQLITE_WORKFLOW_USAGE_ACCOUNTING_NOT_PORTED"
  ])assert.ok(blockers.includes(blocker),"missing explicit blocker: "+blocker);
+ assert.equal(blockers.includes("SQLITE_WORKFLOW_ASSET_AUTHORIZATION_NOT_PORTED"),false);
  assert.equal(blockers.includes("SQLITE_WORKFLOW_QUEUE_NOT_PORTED"),false);
  assert.equal(status.workflowExecution.dispatchReady,false);
  assert.equal(status.workflowExecution.blocker,"SQLITE_WORKFLOW_EXECUTOR_NOT_PORTED");
@@ -574,12 +574,13 @@ test("Neon runtime exposes durable workflow asset metadata and reports registry 
     },
     async end() {}
   };
-  const runtime = await createNeonStagingRuntime({ env, pool });
+  const runtime = await createNeonStagingRuntime({ env, pool, workflowWorkspaceContext: async () => ({ projectId: "123e4567-e89b-42d3-a456-426614174000", revision: 1, document: {} }) });
   assert.equal(typeof runtime.workflowAssets.register, "function");
   assert.equal(typeof runtime.workflowAssets.get, "function");
   assert.equal(typeof runtime.workflowAssets.quarantine, "function");
   const status = await runtime.checkReadiness();
   assert.equal(status.workflowExecution.assetRegistryReady, true);
+  assert.equal(status.workflowExecution.workspaceContextReady, true);
   assert.equal(status.ready, true, "the additive asset registry probe must not change existing core readiness");
   await runtime.close();
 });
