@@ -83,6 +83,11 @@ create index ev_video_transform_tasks_reconcile on executive_visuals.video_trans
 revoke all on executive_visuals.video_transformation_plans from public,executive_visuals_api_login,executive_visuals_worker_login;
 revoke all on executive_visuals.video_transformation_tasks from public,executive_visuals_api_login,executive_visuals_worker_login;
 
+-- These tables are created after the earlier default-deny workflow migration.
+-- Keep direct API/worker table access denied; callers use the narrow RPC surface below.
+alter table executive_visuals.video_transformation_plans enable row level security;
+alter table executive_visuals.video_transformation_tasks enable row level security;
+
 create or replace function executive_visuals.create_video_transformation_plan_v1(
  p_id uuid,p_owner_id uuid,p_project_id uuid,p_source_asset_id uuid,p_operation text,p_prompt text,
  p_duration_seconds integer,p_reference_asset_ids jsonb,p_preservation jsonb,p_rights_confirmed boolean,
