@@ -151,7 +151,7 @@ export function createNeonStagingProviderAdapters({
   let transformation = null;
   if (runwayAleph2Requested) {
     const taskBilling = createRunwayTaskActualCostResolver({
-      apiKey: runwayApiKey, enabled: true, fetchImpl, timeoutMs: Math.min(timeoutMs, 15000)
+      apiKey: runwayApiKey, enabled: env.RUNWAY_API_USAGE_ENABLED === "true", fetchImpl, timeoutMs: Math.min(timeoutMs, 15000)
     });
     const runwayAdapter = createRunwayCloudVideoAdapter({
       model: "aleph2", apiKey: runwayApiKey, enabled: true, allowRemote: true, fetchImpl,
