@@ -252,7 +252,7 @@ export async function startNeonStagingWorkerProcess({
       }
     }
     processRef?.stdout?.write?.("Neon staging worker started: " + JSON.stringify({
-      workerId, branch: readiness.branch, videoWorkerStarted:videoWorkerEnabled, workflowWorkerStarted:workflowWorkerRequested, transformationWorkerStarted:transformationWorkerRequested, adapters: provider?.adapters?.map(adapter => adapter.provider + ":" + adapter.model)||[]
+      workerId, branch: readiness.branch, videoWorkerStarted:videoWorkerEnabled, workflowWorkerStarted:workflowWorkerRequested, transformationWorker:transformationWorkerRequested?"started":"disabled", adapters: provider?.adapters?.map(adapter => adapter.provider + ":" + adapter.model)||[]
     }) + "\n");
     return Object.freeze({ runtime, readiness, workerId, close, isClosed: () => closed });
   } catch (error) {
