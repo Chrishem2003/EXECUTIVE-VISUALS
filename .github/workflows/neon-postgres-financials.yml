@@ -64,6 +64,7 @@ on:
       - "scripts/prepare-subscription-allowance-approvals-postgres.sql"
       - "scripts/verify-subscription-allowance-approvals-postgres.sql"
       - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
+      - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   pull_request:
     paths:
@@ -127,6 +128,7 @@ on:
       - "scripts/prepare-subscription-allowance-approvals-postgres.sql"
       - "scripts/verify-subscription-allowance-approvals-postgres.sql"
       - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
+      - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
