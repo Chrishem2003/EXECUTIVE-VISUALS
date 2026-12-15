@@ -34,8 +34,36 @@ test("rejects missing required fields and empty or unknown formats",()=>{
  assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["vertical_short","unknown"]}),RangeError);
  assert.throws(()=>buildCampaignVariantMatrix({...base,formats:["toString"]}),RangeError);
 });
-test("creates distinct story structures for all four strategic angles",()=>{
- const result=buildCampaignVariantMatrix({...base,formats:["square"]});
- assert.deepEqual(result.variants.map(item=>item.angle),["curiosity","problem_solution","demonstration","objection"]);
+test("creates distinct story structures in the explicitly selected product-launch order",()=>{
+ const result=buildCampaignVariantMatrix({...base,objective:"product_launch",formats:["square"]});
+ assert.deepEqual(result.variants.map(item=>item.angle),["curiosity","demonstration","objection","problem_solution"]);
+ assert.equal(result.objective,"product_launch");
+ assert.equal(result.strategy.primaryKpi,"Qualified product-page visits and launch conversion rate");
  assert.equal(new Set(result.variants.map(item=>item.hook)).size,4);
+});
+
+test("reorders the same creative angles for a direct-response objective",()=>{
+ const result=buildCampaignVariantMatrix({...base,objective:"direct_response",formats:["square"]});
+ assert.deepEqual(result.variants.map(item=>item.angle),["problem_solution","objection","demonstration","curiosity"]);
+ assert.equal(result.strategy.objective,"direct_response");
+ assert.ok(result.reviewNotes.some(note=>note.includes("contribution profit")));
+});
+test("includes objective-specific guardrails in the production review notes",()=>{
+ const result=buildCampaignVariantMatrix({...base,objective:"retargeting",formats:["vertical_short"]});
+ assert.ok(result.reviewNotes.some(note=>note.includes("consented")));
+ assert.ok(result.reviewNotes.some(note=>note.includes("incrementality")));
+});
+
+test("attaches the selected reusable production recipe to every planned variant",()=>{
+ const result=buildCampaignVariantMatrix({...base,recipeId:"creator_walkthrough",objective:"consideration",formats:["vertical_short"]});
+ assert.equal(result.recipe.id,"creator_walkthrough");
+ assert.equal(result.recipe.label,"Creator-style walkthrough");
+ assert.equal(result.variants.length,4);
+ assert.ok(result.variants.every(item=>item.productionSequence.length===4));
+ assert.ok(result.reviewNotes.some(note=>note.includes("never fabricate a testimonial")));
+});
+test("recipe defaults supply the campaign objective when the operator has not overridden it",()=>{
+ const result=buildCampaignVariantMatrix({...base,recipeId:"brand_world",formats:["landscape"]});
+ assert.equal(result.objective,"brand_awareness");
+ assert.equal(result.strategy.label,"Brand awareness");
 });

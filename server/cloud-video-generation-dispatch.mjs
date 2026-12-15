@@ -47,20 +47,28 @@ export function createCloudVideoGenerationDispatch({db,repositories,queue=null,a
    if(!local.project_id)return {status:422,body:{error:{code:"VIDEO_APPROVAL_PROJECT_REQUIRED",message:"Cloud generation requires an approved production attached to a cloud project."}}};
    if(!canWriteProject(ownerId,local.project_id))return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."}}};
    const replay=local.status==="consumed";
+   if(!replay&&local.status!=="approved_pending_submission")
+    return {status:409,body:{error:{code:"VIDEO_APPROVAL_NOT_EXECUTABLE",message:"Only a pending, budget-approved production can be submitted."}}};
+   let snapshot;
+   try{snapshot=parseSnapshot(local.snapshot_json);}catch(error){return {status:409,body:{error:safeError(error)}};}
    if(!replay&&requireSubscription){
     try{
      const entitlements=await authorizeSubscription({ownerId,projectId:local.project_id});
      assertSubscriptionEntitlement(entitlements,{path:"features.videoGeneration"});
+     const shots=Array.isArray(snapshot.shots)?snapshot.shots:[];
+     if(!shots.length)throw Object.assign(new Error("The approved generation has no verifiable provider/model requests."),{code:"SUBSCRIPTION_ENTITLEMENT_REQUIRED",status:403});
+     for(const shot of shots){
+      if(typeof shot?.provider!=="string"||typeof shot?.model!=="string")
+       throw Object.assign(new Error("Every requested provider and model must be explicitly included in the active plan."),{code:"SUBSCRIPTION_ENTITLEMENT_REQUIRED",status:403});
+      assertSubscriptionEntitlement(entitlements,{path:"providers",requested:shot.provider.toLowerCase()});
+      assertSubscriptionEntitlement(entitlements,{path:"models",requested:shot.model});
+     }
     }catch(error){
      const detail=safeError(error);
      const status=error?.status===403?403:error?.status===409?409:error?.status===400?400:503;
      return {status,body:{error:detail,providerRequestsSubmitted:false}};
     }
    }
-   if(!replay&&local.status!=="approved_pending_submission")
-    return {status:409,body:{error:{code:"VIDEO_APPROVAL_NOT_EXECUTABLE",message:"Only a pending, budget-approved production can be submitted."}}};
-   let snapshot;
-   try{snapshot=parseSnapshot(local.snapshot_json);}catch(error){return {status:409,body:{error:safeError(error)}};}
    if(typeof local.idempotency_key!=="string"||local.idempotency_key.length<8||! /^[a-f0-9]{64}$/i.test(String(local.request_hash||"")))
     return {status:409,body:{error:{code:"VIDEO_APPROVAL_SNAPSHOT_INVALID",message:"The saved approval is missing its durable idempotency or request hash."}}};
    // The legacy shot queue has no atomic customer-credit reservation plus

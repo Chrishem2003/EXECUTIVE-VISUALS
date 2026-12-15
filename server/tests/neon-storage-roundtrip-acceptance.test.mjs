@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requireStagingConfiguration, runNeonStorageRoundTrip } from "../../scripts/accept-neon-storage-roundtrip.mjs";
 
-function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,removeResult=true}={}) {
+function storageFixture({verifyReceipt=null,verifyError=null,readinessError=null,uploadReceipt=null,removeResult=true,bucket="executive-visuals-media",readinessBucket=bucket}={}) {
   const calls=[];
   const storage={
-    bucket:"executive-visuals-media",
-    async checkReadiness(){calls.push(["readiness"]);if(readinessError)throw readinessError;return {ready:true,storage:"private"};},
-    async upload(path,bytes,contentType){calls.push(["upload",path,Buffer.from(bytes),contentType]);return {bucket:this.bucket,path,size:bytes.byteLength,contentType};},
+    bucket,
+    async checkReadiness(){calls.push(["readiness"]);if(readinessError)throw readinessError;return {ready:true,storage:"private",provider:"neon-object-storage",bucket:readinessBucket};},
+    async upload(path,bytes,contentType){calls.push(["upload",path,Buffer.from(bytes),contentType]);return uploadReceipt||{bucket:this.bucket,path,size:bytes.byteLength,contentType};},
     async verifyObject(path,options){calls.push(["verify",path,options]);if(verifyError)throw verifyError;return verifyReceipt||{
       bucket:this.bucket,path,size:options.expectedSize,sha256:options.expectedSha256,contentType:options.contentType
     };},
@@ -80,4 +80,37 @@ test("rejects an unexpected verification receipt and still cleans up",async()=>{
   const f=storageFixture({verifyReceipt:{bucket:"wrong-bucket",path:"wrong",size:1,sha256:"a".repeat(64),contentType:"text/plain"}});
   await assert.rejects(runNeonStorageRoundTrip(f.storage),/does not match/);
   assert.equal(f.calls.at(-1)[0],"remove");
+});
+test("binds the caller, storage client and readiness receipt to the canonical staging bucket before writing",async()=>{
+ const wrongClient=storageFixture({bucket:"production-media"});
+ await assert.rejects(runNeonStorageRoundTrip(wrongClient.storage),/canonical isolated staging bucket identity/);
+ assert.deepEqual(wrongClient.calls,[]);
+ const wrongArgument=storageFixture();
+ await assert.rejects(runNeonStorageRoundTrip(wrongArgument.storage,{bucket:"production-media"}),/canonical isolated staging bucket identity/);
+ assert.deepEqual(wrongArgument.calls,[]);
+ const wrongReadiness=storageFixture({readinessBucket:"production-media"});
+ await assert.rejects(runNeonStorageRoundTrip(wrongReadiness.storage),/canonical private staging bucket identity/);
+ assert.deepEqual(wrongReadiness.calls.map(call=>call[0]),["readiness"]);
+});
+test("validates the upload receipt before readback and cleans up every rejected upload",async()=>{
+ const invalidReceipts=[
+  ["bucket",{bucket:"production-media",path:"PLACEHOLDER",size:1,contentType:"text/plain"}],
+  ["path",{bucket:"executive-visuals-media",path:"wrong",size:1,contentType:"text/plain"}],
+  ["size",{bucket:"executive-visuals-media",path:"PLACEHOLDER",size:0,contentType:"text/plain"}],
+  ["content type",{bucket:"executive-visuals-media",path:"PLACEHOLDER",size:1,contentType:"application/octet-stream"}],
+  ["missing receipt",null]
+ ];
+ for(const [label,receipt] of invalidReceipts){
+  const f=storageFixture({uploadReceipt:receipt===null?{}:receipt});
+  const originalUpload=f.storage.upload;
+  f.storage.upload=async(path,bytes,contentType)=>{
+   const result=await originalUpload(path,bytes,contentType);
+   if(receipt===null)return null;
+   return {...result,...receipt,path:receipt.path==="PLACEHOLDER"?path:receipt.path,
+    size:receipt.size===1?bytes.byteLength:receipt.size};
+  };
+  await assert.rejects(runNeonStorageRoundTrip(f.storage),/upload returned a receipt that does not match/,label);
+  assert.deepEqual(f.calls.map(call=>call[0]),["readiness","upload","remove"],label);
+  assert.equal(f.calls[1][1],f.calls[2][1],label);
+ }
 });

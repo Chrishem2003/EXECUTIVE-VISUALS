@@ -45,6 +45,14 @@ test("member usage is read through the owner-scoped database function",async()=>
  assert.ok(f.calls[0].url.endsWith("/rpc/list_project_credit_pool_member_usage"));
 });
 
+test("team seat summary is read from the owner-scoped entitlement RPC",async()=>{
+ const f=fixture({payload:[{seat_limit:5,used_seats:3,available_seats:2}]});
+ const result=await f.api.getTeamSeatSummary({ownerId:owner,projectId:project});
+ assert.deepEqual(result,{seat_limit:5,used_seats:3,available_seats:2});
+ assert.ok(f.calls[0].url.endsWith("/rpc/get_project_team_seat_summary"));
+ assert.deepEqual(JSON.parse(f.calls[0].options.body),{p_owner_id:owner,p_project_id:project});
+});
+
 test("invalid IDs, credit amounts, limits, statuses and idempotency keys fail before network access",async()=>{
  const f=fixture();
  await assert.rejects(()=>f.api.configure({ownerId:"bad",projectId:project}));
@@ -69,16 +77,21 @@ test("cloud project routes parse mutation bodies and expose the guarded shared c
  const index=await readFile(new URL("../index.mjs",import.meta.url),"utf8");
  const cloudApi=await readFile(new URL("../cloud-timeline-api.mjs",import.meta.url),"utf8");
  const app=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
- assert.match(index,/path\.includes\("\/credit-pool"\).*req\.method==="POST"\|\|req\.method==="PUT"/);
- assert.match(index,/PROJECT_CREDIT_POOL_API_ENABLED/);
+ const agencyPanel=await readFile(new URL("../../src/platform/agency-billing-panel.ts",import.meta.url),"utf8");
+ assert.match(cloudApi,/createProjectCreditPoolApi/);
+ assert.match(cloudApi,/PROJECT_CREDIT_POOL_API_ENABLED/);
  assert.ok(cloudApi.includes("projectCreditPoolMatch=path.match"));
  assert.ok(cloudApi.includes("/credit-pool"));
  assert.match(cloudApi,/project\.ownerId!==ownerId/);
- assert.match(app,/project-credit-pool-configure/);
- assert.match(app,/project-credit-pool-fund/);
- assert.match(app,/data-project-credit-member-policy/);
- assert.match(app,/project-member-add/);
- assert.match(app,/data-project-member-remove/);
+ assert.match(agencyPanel,/agency-credit-pool-configure/);
+ assert.match(agencyPanel,/agency-credit-pool-fund/);
+ assert.match(agencyPanel,/data-agency-seat-policy/);
+ assert.match(agencyPanel,/agency-seat-invite/);
+ assert.match(agencyPanel,/Account team seats/);
+ assert.match(agencyPanel,/available_seats/);
+ assert.match(agencyPanel,/agency-seat-invite/);
+ assert.match(agencyPanel,/data-agency-seat-policy/);
+ assert.match(agencyPanel,/data-agency-seat-remove/);
  assert.match(cloudApi,/projectMembersMatch/);
 });
 

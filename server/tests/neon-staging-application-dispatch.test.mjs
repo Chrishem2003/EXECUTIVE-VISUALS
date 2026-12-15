@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,registerError=null,jobs=null,authorizeSubscription=async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5","model-router"]}}),cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -26,7 +26,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
     {jobId:job,shotIndex:0,status:"queued"},
     {jobId:"523e4567-e89b-42d3-a456-426614174000",shotIndex:1,status:"queued"}
   ];
-  const runtime={backend:"neon-postgres",branch:"executive-visuals-staging",
+  const runtime={backend:"neon-postgres",branch:"staging",
    queue:{
     async getOwnedJob(id,ownerId){calls.push(["getOwnedJob",id,ownerId]);return id===job&&ownerId===owner?{id,ownerId,projectId:project,jobType:"video.generate",status:jobStatus}:null;},
     async cancelQueuedVideoJob(id,ownerId){calls.push(["cancelQueuedVideoJob",id,ownerId]);return cancelReceipt;}
@@ -42,7 +42,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
   }}};
-  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,audit:(...args)=>calls.push(["audit",...args])});
+  const dispatch=createNeonStagingApplicationDispatch({db,runtime,canWriteProject:()=>allowed,authorizeSubscription,audit:(...args)=>calls.push(["audit",...args])});
   return{dispatch,calls,row};
 }
 
@@ -159,4 +159,50 @@ test("workflow-node dispatch rejects unauthorized projects before contacting the
  const result=await f.dispatch.submitWorkflowNode({quoteId:approval,ownerId:owner,projectId:project});
  assert.equal(result.status,404);
  assert.equal(f.calls.some(x=>x[0]==="enqueueWorkflowNode"),false);
+});
+
+test("subscription entitlement is verified before any approval is registered or queued",async()=>{
+ const f=fixture({authorizeSubscription:async()=>({active:false,reason:"An active subscription is required."})});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,403);assert.equal(result.body.error.code,"SUBSCRIPTION_ENTITLEMENT_REQUIRED");
+ assert.equal(f.calls.some(x=>x[0]==="register"||x[0]==="enqueue"),false);
+});
+test("provider and model access tiers are enforced from the server-side subscription snapshot",async()=>{
+ const noProvider=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["google"],models:["gen4.5","model-router"]}})});
+ const providerResult=await noProvider.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(providerResult.status,403);assert.equal(noProvider.calls.some(x=>x[0]==="register"),false);
+ const noModel=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["other-model"]}})});
+ const modelResult=await noModel.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(modelResult.status,403);assert.equal(noModel.calls.some(x=>x[0]==="register"),false);
+});
+test("subscription verification outage fails closed before durable enqueue",async()=>{
+ const f=fixture({authorizeSubscription:async()=>{throw Object.assign(new Error("lookup unavailable"),{code:"SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE",status:503});}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,503);assert.equal(result.body.error.code,"SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE");
+ assert.equal(f.calls.some(x=>x[0]==="register"||x[0]==="enqueue"),false);
+});
+test("quote-bound workflow dispatch enforces active subscription and model-router entitlements",async()=>{
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5"]}})});
+ const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-001",requestHash:"f".repeat(64),provider:"runway",model:"model-router",routedProvider:"runway",routedModel:"gen4.5",operation:"text-to-video",input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,expiresAt:new Date(Date.now()+60000).toISOString()};
+ const result=await f.dispatch.submitWorkflowNode(quote);
+ assert.equal(result.status,202);assert.ok(f.calls.some(x=>x[0]==="enqueueWorkflowNode"));
+});
+test("workflow dispatch is blocked when subscription lacks video-generation capability",async()=>{
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:false},providers:["runway"],models:["model-router"]}})});
+ const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-001",requestHash:"f".repeat(64),provider:"runway",model:"model-router",operation:"text-to-video",input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,expiresAt:new Date(Date.now()+60000).toISOString()};
+ const result=await f.dispatch.submitWorkflowNode(quote);
+ assert.equal(result.status,403);assert.equal(f.calls.some(x=>x[0]==="enqueueWorkflowNode"),false);
+});
+test("consumed approval replay remains idempotent without requiring a renewed subscription",async()=>{
+ let checks=0;
+ const f=fixture({status:"consumed",authorizeSubscription:async()=>{checks++;return {active:false};}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,200);assert.equal(checks,0);
+});
+
+test("one trusted subscription snapshot is reused for every approved shot",async()=>{
+ let checks=0;
+ const f=fixture({authorizeSubscription:async()=>{checks++;return {active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5","model-router"]}};}});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);assert.equal(checks,1);
 });

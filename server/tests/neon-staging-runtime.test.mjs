@@ -4,7 +4,7 @@ import { createNeonStagingRuntime } from "../neon-staging-runtime.mjs";
 
 const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
+  NEON_STAGING_BRANCH_NAME: "staging",
   NEON_DATABASE_URL: "postgresql://ev:secret@ep-staging-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require"
 };
 
@@ -28,7 +28,7 @@ test("composes Neon queue, submission and financial adapters without network act
   };
   const runtime = await createNeonStagingRuntime({ env, pool });
   assert.equal(runtime.backend, "neon-postgres");
-  assert.equal(runtime.branch, "executive-visuals-staging");
+  assert.equal(runtime.branch, "staging");
   assert.equal(typeof runtime.queue.claim, "function");
   assert.equal(typeof runtime.submissions.prepare, "function");
   assert.equal(typeof runtime.financials.reserve, "function");
@@ -41,7 +41,7 @@ test("composes Neon queue, submission and financial adapters without network act
   assert.equal(status.queue.ready, true);
   assert.equal(status.financials.ready, true);
   assert.equal(status.videoEnqueue.ready, true);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4, "readiness checks core Neon services and the workflow asset registry");
 
   await runtime.close();
   await runtime.close();
@@ -230,4 +230,49 @@ test("Neon staging runtime rejects an injected noncanonical object bucket", asyn
     env, pool, includeStorage: true,
     storage: { bucket: "custom-media", async checkReadiness() { return { ready: true }; } }
   }), /canonical executive-visuals-media bucket/);
+});
+
+
+test("Neon runtime exposes durable workflow asset metadata and reports registry readiness", async () => {
+  const pool = {
+    async query(sql) {
+      if (sql.includes("workflow_assets")) return { rows: [{ table_ready: true, register_ready: true, get_ready: true, quarantine_ready: true, reserve_upload_ready: true, complete_upload_ready: true, cancel_upload_ready: true }] };
+      if (sql.includes("to_regclass")) return { rows: [{ database_name: "neondb", jobs_ready: true, events_ready: true }] };
+      if (sql.includes("get_video_financial_readiness_v1")) return { rows: [{ schema_ready: true, credit_ledger_ready: true, budget_ready: true, cost_ledger_ready: true, customer_credit_settlement_ready: true }] };
+      if (sql.includes("to_regprocedure")) return { rows: [{ atomic_video_enqueue_ready: true }] };
+      throw new Error("Unexpected query: " + sql);
+    },
+    async end() {}
+  };
+  const runtime = await createNeonStagingRuntime({ env, pool });
+  assert.equal(typeof runtime.workflowAssets.register, "function");
+  assert.equal(typeof runtime.workflowAssets.get, "function");
+  assert.equal(typeof runtime.workflowAssets.quarantine, "function");
+  const status = await runtime.checkReadiness();
+  assert.equal(status.workflowAssets.ready, true);
+  assert.equal(status.ready, true, "the additive asset registry probe must not change existing core readiness");
+  await runtime.close();
+});
+
+
+test("Neon workflow execution application is composed only behind its explicit staging flag and remains fail-closed before worker acceptance", async () => {
+  const pool = { async query() { throw new Error("Workflow execution composition must not perform database I/O."); }, async end() {} };
+  const authorize = async () => true;
+  const disabled = await createNeonStagingRuntime({ env, pool: { async query() { throw new Error("No query expected."); }, async end() {} } });
+  assert.equal(disabled.workflowExecutionApplication, null);
+  await disabled.close();
+  const runtime = await createNeonStagingRuntime({
+    env: { ...env, NEON_WORKFLOW_EXECUTION_APPLICATION_ENABLED: "true" },
+    pool, workflowAuthorizeProjectWrite: authorize, workflowAuthorizeProjectRead: authorize
+  });
+  assert.equal(typeof runtime.workflowExecutionApplication.create, "function");
+  const result = await runtime.workflowExecutionApplication.create({
+    runId: "123e4567-e89b-42d3-a456-426614174001",
+    workflowId: "123e4567-e89b-42d3-a456-426614174002",
+    actorId: "123e4567-e89b-42d3-a456-426614174003",
+    projectId: "123e4567-e89b-42d3-a456-426614174004"
+  });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error.code, "NEON_WORKFLOW_DISPATCH_NOT_READY");
+  await runtime.close();
 });

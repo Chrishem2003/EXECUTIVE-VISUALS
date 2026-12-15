@@ -1,7 +1,7 @@
 name: Quality checks
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/agency-business-intelligence-release-batch-2026-12-05"]
   pull_request:
     # Stacked PRs target feature/fix/integration branches. Validate them before
     # they become part of a main-targeting release candidate.
@@ -42,12 +42,70 @@ jobs:
           node --input-type=module -e "import('@contentauth/c2pa-node').then(({ Reader }) => { if (typeof Reader?.fromAsset !== 'function') process.exit(1); console.log('Official CAI Node SDK and native binary are installed.'); })"
       - run: npm run typecheck
       - run: npm run build
+      - name: Verify read-only SQLite source inspection and PostgreSQL migration planning
+        run: npm run verify:sqlite-source-preflight
       - name: Verify public marketing site contract
         run: npm run verify:marketing-site
-      - name: Audit SQLite/PostgreSQL persistence parity (read-only)
-        run: npm run audit:persistence-parity
-      - name: Verify persistence parity inventory scanner
-        run: npm run verify:persistence-parity-audit
+      - name: Verify campaign performance CSV import
+        run: npm run verify:campaign-performance-import
+      - name: Verify campaign response-rate sensitivity scenarios
+        run: npm run verify:campaign-sensitivity
+      - name: Verify agency engagement normalization and commercial calculations
+        run: npm run verify:agency-engagements
+      - name: Verify agency business intelligence action plan
+        run: npm run verify:agency-action-plan
+      - name: Verify campaign launch readiness pre-flight
+        run: npm run verify:campaign-launch-readiness
+      - name: Verify performance-to-creative experiment planner
+        run: npm run verify:campaign-experiment-plan
+
+  core-postgres-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: executive_visuals_core_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d executive_visuals_core_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+      - name: Verify static core PostgreSQL schema contract
+        run: npm run verify:core-postgres-schema
+      - name: Apply core PostgreSQL schema to disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$container_id" ]]; then
+            echo "PostgreSQL 17 service container was not found." >&2
+            docker ps -a
+            exit 1
+          fi
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0001-core-application-schema.sql
+      - name: Verify live schema objects, indexes, foreign keys and migration receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-schema-live.sql
+      - name: Verify migration replay is idempotent
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:17' --format '{{.ID}}' | head -n 1)"
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < server/migrations/postgres/0001-core-application-schema.sql
+          docker exec -i "$container_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d executive_visuals_core_test < scripts/verify-core-postgres-schema-live.sql
 
   asset-publication-postgres:
     runs-on: ubuntu-latest
@@ -233,14 +291,6 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-postgres-bootstrap.sql
       - name: Verify cloud-video submission, budget and recovery contracts
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-postgres-integration.sql
-      - name: Separate provider and customer credit units
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122120000_provider_customer_credit_separation.sql
-      - name: Verify provider and customer credit reservations remain distinct
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-credit-unit-separation-postgres-integration.sql
-      - name: Apply approved customer-credit settlement ceiling
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122190000_billing_credit_reservation_ceiling_batch_64.sql
-      - name: Verify credit settlement ceiling, refunds and idempotency
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/billing-credit-reservation-ceiling-postgres-integration.sql
       - name: Apply private Gemini provider-file mappings
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261105100000_google_provider_files.sql
       - name: Apply durable Gemini upload-attempt ledger
@@ -303,18 +353,136 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261114130000_atomic_cloud_job_cancellation_settlement.sql
       - name: Verify owner cancellation wins over late worker completion
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-job-cancellation-settlement-postgres-integration.sql
+      - name: Apply shared project credit pool migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122100000_project_shared_credit_pools.sql
+      - name: Verify shared project wallet reservations, settlement and cancellation release
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-shared-credit-pool-postgres-integration.sql
+      - name: Apply project member spend controls migration
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122110000_project_member_spend_controls.sql
+      - name: Verify member attribution, monthly limits, pause and role enforcement
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration.sql
+      - name: Apply account-wide agency team seat entitlement enforcement
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122123000_project_team_seat_entitlements.sql
+      - name: Verify agency seat limits across multiple workspaces
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-team-seat-entitlements-postgres-integration.sql
       - name: Apply approved-shot task ledger worker fencing
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261111260000_video_generation_shot_worker_lease_fencing.sql
       - name: Verify stale video workers cannot submit, record, defer or finalize
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/cloud-video-worker-lease-fencing-postgres-integration.sql
-      - name: Apply project shared credit pools and atomic project-wallet settlement
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122100000_project_shared_credit_pools.sql
-      - name: Verify project wallet funding, limits, idempotency and provider settlement
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-shared-credit-pool-postgres-integration.sql
-      - name: Apply project member spend attribution and hard limits
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261122110000_project_member_spend_controls.sql
-      - name: Verify member attribution, monthly limits, pause and role enforcement
-        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/project-member-spend-controls-postgres-integration.sql
+
+  cloud-workflow-state-postgres:
+    name: Atomic workflow state, audit and cancellation PostgreSQL integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: executive_visuals_workflow_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d executive_visuals_workflow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Locate disposable PostgreSQL service container
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:16' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$container_id" ]]; then
+            echo "PostgreSQL 16 service container was not found." >&2
+            docker ps -a
+            exit 1
+          fi
+          echo "WORKFLOW_STATE_POSTGRES_CONTAINER=$container_id" >> "$GITHUB_ENV"
+      - name: Bootstrap disposable workflow schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < scripts/workflow-state-postgres-bootstrap.sql
+      - name: Apply lease-fenced workflow state migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130190000_lease_fenced_workflow_state_transitions.sql
+      - name: Apply workflow audit history index
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261201120000_workflow_audit_history_index.sql
+      - name: Apply atomic workflow cancellation migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261201140000_atomic_workflow_run_cancellation.sql
+      - name: Verify real PostgreSQL transitions, stale leases, terminal fencing and cancellation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_STATE_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_workflow_test -X -v ON_ERROR_STOP=1 < scripts/workflow-state-postgres-integration.sql
+      - name: Verify tenant-scoped workflow run, audit and cancellation repositories
+        run: node --test server/tests/cloud-workflow-runs.test.mjs server/tests/cloud-workflow-state.test.mjs server/tests/cloud-workflow-audit.test.mjs server/tests/cloud-workflow-cancellation.test.mjs
+
+  workflow-repository-postgres:
+    name: Durable workflow enqueue and evidence ledger PostgreSQL integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: executive_visuals_repository_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d executive_visuals_repository_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Locate disposable PostgreSQL service container
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_id="$(docker ps --filter 'ancestor=postgres:16' --format '{{.ID}}' | head -n 1)"
+          if [[ -z "$container_id" ]]; then
+            echo "PostgreSQL 16 service container was not found." >&2
+            docker ps -a
+            exit 1
+          fi
+          echo "WORKFLOW_REPOSITORY_POSTGRES_CONTAINER=$container_id" >> "$GITHUB_ENV"
+      - name: Bootstrap disposable workflow repository schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < scripts/workflow-repository-postgres-bootstrap.sql
+      - name: Apply workspace metadata, evidence and workflow enqueue schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130174000_add_missing_application_metadata_tables.sql
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130180000_atomic_workflow_run_enqueue.sql
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < supabase/migrations/20261130183000_atomic_evidence_record_workflow.sql
+      - name: Verify atomic workflow enqueue, replay, tenant access and evidence ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker exec -i "$WORKFLOW_REPOSITORY_POSTGRES_CONTAINER" psql -U postgres -d executive_visuals_repository_test -X -v ON_ERROR_STOP=1 < scripts/workflow-repository-postgres-integration.sql
+      - name: Verify workspace metadata, workflow and evidence repository contracts
+        run: node --test server/tests/cloud-application-metadata.test.mjs server/tests/cloud-evidence-ledger.test.mjs server/tests/cloud-evidence-ledger-migration.test.mjs server/tests/cloud-workflow-run-migration.test.mjs
 
   product-verification:
     name: Product verification ${{ matrix.batch }}

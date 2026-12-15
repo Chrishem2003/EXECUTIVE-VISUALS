@@ -64,3 +64,46 @@ test("campaign pack revision sequence is isolated per project",async t=>{
  const two=saveCampaignDeliveryPack(db,{projectId:"project-2",createdBy:"owner",pack:pack()});
  assert.equal(one.revision,1);assert.equal(two.revision,1);
 });
+
+
+const performanceSnapshot = (overrides={}) => ({
+ schemaVersion:1,
+ capturedAt:"2026-12-05T12:00:00.000Z",
+ report:{
+  source:"csv",importedAt:"2026-12-05T11:00:00.000Z",periodStart:"2026-12-01",periodEnd:"2026-12-04",
+  totals:{rows:2,impressions:12000,clicks:240,spend:120,conversions:12,revenue:360,currency:"USD",
+   clickThroughRatePercent:2,costPerClick:0.5,costPerThousandImpressions:10,costPerAcquisition:10,
+   returnOnAdSpend:3,revenueAfterMediaSpend:240,conversionRatePercent:5},
+  campaigns:[{campaignId:"cmp-1",campaignName:"Launch creative",rows:2,impressions:12000,clicks:240,spend:120,
+   conversions:12,revenue:360,clickThroughRatePercent:2,costPerClick:0.5,costPerAcquisition:10,returnOnAdSpend:3}],
+  warnings:["Platform-reported attribution; verify the reporting window.","ROAS is not contribution profit."]
+ },
+ experimentThresholds:{targetClickThroughRatePercent:1,targetReturnOnAdSpend:2,minimumImpressions:1000,minimumClicks:30},
+ ...overrides
+});
+
+test("campaign performance snapshots are saved inside immutable project revisions",async t=>{
+ const db=await fixture(t);
+ const first=saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:performanceSnapshot()}});
+ assert.equal(first.pack.performanceSnapshot.report.totals.returnOnAdSpend,3);
+ assert.equal(first.pack.performanceSnapshot.experimentThresholds.minimumClicks,30);
+ assert.match(first.contentHash,/^[a-f0-9]{64}$/);
+ const second=saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"editor",pack:{...pack(),performanceSnapshot:performanceSnapshot({capturedAt:"2026-12-05T13:00:00.000Z"})}});
+ assert.equal(second.revision,2);
+ assert.equal(getCampaignDeliveryPack(db,{projectId:"project-1",packId:first.id}).pack.performanceSnapshot.capturedAt,"2026-12-05T12:00:00.000Z");
+ assert.deepEqual(listCampaignDeliveryPacks(db,{projectId:"project-1"}).map(item=>item.revision),[2,1]);
+});
+
+test("campaign performance snapshots reject forged, incomplete and oversized report data",async t=>{
+ const db=await fixture(t);
+ const malformed=performanceSnapshot();
+ malformed.report.totals.spend=-1;
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:malformed}}),error=>error.code==="CAMPAIGN_PACK_INVALID");
+ const invalidThresholds=performanceSnapshot({experimentThresholds:{targetClickThroughRatePercent:0,targetReturnOnAdSpend:2,minimumImpressions:1,minimumClicks:1}});
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:invalidThresholds}}),error=>error.code==="CAMPAIGN_PACK_INVALID");
+ const rawCsv=performanceSnapshot();rawCsv.report.rawCsv="Campaign,Spend\\nSensitive raw export,100";
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:rawCsv}}),error=>error.code==="CAMPAIGN_PACK_INVALID");
+ const tooLarge=performanceSnapshot();
+ tooLarge.report.campaigns=Array.from({length:10000},(_,i)=>({campaignId:"c"+i,campaignName:"Campaign "+i,rows:1,impressions:1,clicks:1,spend:1,conversions:1,revenue:1,clickThroughRatePercent:100,costPerClick:1,costPerAcquisition:1,returnOnAdSpend:1}));
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:tooLarge}}),error=>error.code==="CAMPAIGN_PACK_TOO_LARGE"||error.code==="CAMPAIGN_PACK_INVALID");
+});

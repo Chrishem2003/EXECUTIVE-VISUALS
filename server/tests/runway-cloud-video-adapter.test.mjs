@@ -37,6 +37,88 @@ test("submits Kling 4.0 Flash text-to-video through the durable worker adapter",
   });
 });
 
+test("submits Seedance 2.5 Flash text-to-video using the 720p tier",async()=>{
+ let call;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  fetchImpl:async(url,options)=>{call={url:String(url),options};return new Response(JSON.stringify({id}),{status:200});}
+ });
+ const result=await adapter.submit({
+  provider:"runway",model:"seedance2_5_flash",operation:"text-to-video",
+  prompt:"A cinematic city at sunrise",durationSeconds:5,aspectRatio:"16:9",resolution:"720p"
+ });
+ assert.equal(result.taskId,id);
+ assert.equal(call.url,"https://api.dev.runwayml.com/v1/text_to_video");
+ assert.deepEqual(JSON.parse(call.options.body),{
+  model:"seedance2_5_flash",promptText:"A cinematic city at sunrise",ratio:"1280:720",duration:5
+ });
+});
+test("submits Seedance 2.5 Flash image-to-video from an owner-scoped private first frame",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  prepareInput:async(input,context)=>{
+   assert.equal(input.startFrameAssetId,"flash-frame");
+   assert.equal(context.job.owner_id,"owner-1");
+   return {firstFrame:{buffer:Buffer.alloc(512),filename:"frame.png",mimeType:"image/png"}};
+  },
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);calls.push({url:target,options});
+   if(target.endsWith("/uploads"))return new Response(JSON.stringify({
+    uploadUrl:"https://uploads.runway.example/flash-frame",fields:{key:"flash-frame"},runwayUri:"runway://ephemeral/flash-frame"
+   }),{status:200});
+   if(target==="https://uploads.runway.example/flash-frame")return new Response(null,{status:204});
+   if(target.endsWith("/image_to_video"))return new Response(JSON.stringify({id}),{status:200});
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const input={provider:"runway",model:"seedance2_5_flash",operation:"image-to-video",
+  prompt:"Animate the opening frame",startFrameAssetId:"flash-frame",durationSeconds:5,
+  aspectRatio:"9:16",resolution:"480p"};
+ const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+ const result=await adapter.submit(prepared);
+ assert.equal(result.taskId,id);
+ const post=calls.find(call=>call.url.endsWith("/image_to_video"));
+ assert.ok(post);
+ const payload=JSON.parse(post.options.body);
+ assert.equal(payload.model,"seedance2_5_flash");
+ assert.equal(payload.ratio,"480:854");
+ assert.deepEqual(payload.promptImage,[{uri:"runway://ephemeral/flash-frame",position:"first"}]);
+});
+test("submits Seedance 2.5 Flash video edit using private source upload and fixed 720p mode",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"seedance2_5_flash",
+  prepareInput:async(input,context)=>{
+   assert.equal(input.sourceVideoAssetId,"flash-source");
+   assert.equal(context.job.owner_id,"owner-1");
+   return {
+    sourceVideo:{buffer:Buffer.alloc(512),filename:"source.mp4",mimeType:"video/mp4"},
+    sourceMetadata:{durationSeconds:8,width:1280,height:720,frameRate:24}
+   };
+  },
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);calls.push({url:target,options});
+   if(target.endsWith("/uploads"))return new Response(JSON.stringify({
+    uploadUrl:"https://uploads.runway.example/flash-source",fields:{key:"flash-source"},runwayUri:"runway://ephemeral/flash-source"
+   }),{status:200});
+   if(target==="https://uploads.runway.example/flash-source")return new Response(null,{status:204});
+   if(target.endsWith("/video_to_video"))return new Response(JSON.stringify({id}),{status:200});
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const input={provider:"runway",model:"seedance2_5_flash",operation:"video-to-video",
+  prompt:"Change the scene to a snowy evening",sourceVideoAssetId:"flash-source",mode:"edit",duration:"auto"};
+ const prepared=await adapter.prepareInput(input,{job:{owner_id:"owner-1"}});
+ const result=await adapter.submit(prepared);
+ assert.equal(result.taskId,id);
+ const post=calls.find(call=>call.url.endsWith("/video_to_video"));
+ assert.ok(post);
+ assert.deepEqual(JSON.parse(post.options.body),{
+  model:"seedance2_5_flash",videoUri:"runway://ephemeral/flash-source",
+  promptText:"Change the scene to a snowy evening",mode:"edit",duration:"auto"
+ });
+});
 test("enhances a Seedance draft with the exact model and draftTaskId payload", async () => {
   let call;
   const adapter = createRunwayCloudVideoAdapter({
@@ -176,6 +258,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
   const adapter = createRunwayCloudVideoAdapter({
     ...base,
     model: "aleph2",
+    assertActualCostReady: async () => true,
     prepareInput: async (input, context) => {
       assert.equal(input.sourceVideoAssetId, "source-asset");
       assert.equal(context.job.owner_id, "owner-1");
@@ -205,11 +288,15 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
     prompt: "Preserve the actor and camera motion; replace the background.",
     sourceVideoAssetId: "source-asset", keyframeAssetIds: ["guide-asset"]
   };
-  const prepared = await adapter.prepareInput(input, { job: { owner_id: "owner-1" } });
+  const job = { id: "497f6eca-6276-4993-bfeb-53cbbbba6f08", owner_id: "owner-1" };
+  const prepared = await adapter.prepareInput(input, { job });
   assert.equal(prepared.videoUri, "runway://ephemeral/asset-1");
   assert.deepEqual(prepared.keyframes, [{ uri: "runway://ephemeral/asset-2", at: 0 }]);
-  const submitted = await adapter.submit(prepared);
-  assert.deepEqual(submitted, { taskId: id, status: "queued" });
+  const submitted = await adapter.submit(prepared, { job });
+  assert.equal(submitted.taskId, id);
+  assert.equal(submitted.status, "queued");
+  assert.equal(submitted.metadata.usageTag, "evjob:" + job.id);
+  assert.ok(Number.isFinite(Date.parse(submitted.metadata.submittedAt)));
   const post = calls.find(call => call.url.endsWith("/video_to_video"));
   assert.ok(post);
   assert.deepEqual(JSON.parse(post.options.body), {
@@ -218,6 +305,7 @@ test("prepares authorized source media with ephemeral uploads and submits durabl
     keyframes: [{ uri: "runway://ephemeral/asset-2", at: 0 }],
     outputFormat: "mp4"
   });
+  assert.equal(post.options.headers["X-Runway-Tags"], "evjob:" + job.id);
   assert.equal(calls.filter(call => call.url.endsWith("/uploads")).length, 2);
 });
 
@@ -1269,4 +1357,125 @@ test("marks documented Runway 429 rate limits as explicitly retryable", async ()
     () => adapter.submit(input),
     error => error.code === "RUNWAY_RATE_LIMITED" && error.retryable === true && error.retryAfterSeconds === 60
   );
+});
+
+
+test("submits Kling 4.5 text-to-video with the current 1080p payload contract",async()=>{
+ let call;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(url,options)=>{call={url:String(url),options};return new Response(JSON.stringify({id}),{status:200});}
+ });
+ const result=await adapter.submit({
+  provider:"runway",model:"kling_4_5",operation:"text-to-video",
+  prompt:"A cinematic mountain sunrise",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.equal(result.taskId,id);
+ assert.equal(call.url,"https://api.dev.runwayml.com/v1/text_to_video");
+ assert.deepEqual(JSON.parse(call.options.body),{
+  model:"kling_4_5",ratio:"1920:1080",promptText:"A cinematic mountain sunrise",duration:5
+ });
+});
+
+test("submits Kling 4.5 480p draft preview and exact 1080p enhancement task",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(url,options)=>{const target=String(url);calls.push({url:target,body:options?.body?JSON.parse(options.body):null});if(target.endsWith("/tasks/"+id))return new Response(JSON.stringify({id,status:"SUCCEEDED",createdAt:new Date().toISOString()}),{status:200});return new Response(JSON.stringify({id}),{status:200});}
+ });
+ await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",prompt:"Preview",durationSeconds:5,aspectRatio:"16:9",resolution:"480p",draft:true});
+ await adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",resolution:"1080p",draftTaskId:id});
+ assert.deepEqual(calls.filter(call=>call.body).map(call=>call.body),[
+  {model:"kling_4_5",ratio:"854:480",promptText:"Preview",duration:5,draft:true},
+  {model:"kling_4_5",draftTaskId:id}
+ ]);
+});
+
+test("uploads Kling 4.5 first and last frames through the authorized private input resolver",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  prepareInput:async()=>({
+   firstFrame:{buffer:Buffer.alloc(512),filename:"first.png",mimeType:"image/png"},
+   lastFrame:{buffer:Buffer.alloc(512),filename:"last.png",mimeType:"image/png"}
+  }),
+  fetchImpl:async(url,options={})=>{
+   const target=String(url);calls.push({url:target,options});
+   if(target.endsWith("/uploads")){
+    const n=calls.filter(item=>item.url.endsWith("/uploads")).length;
+    return new Response(JSON.stringify({uploadUrl:"https://uploads.runway.example/kling45-"+n,fields:{key:"kling45-"+n},runwayUri:"runway://ephemeral/kling45-"+n}),{status:200});
+   }
+   if(target.startsWith("https://uploads.runway.example/"))return new Response(null,{status:204});
+   if(target.endsWith("/image_to_video"))return new Response(JSON.stringify({id}),{status:200});
+   throw new Error("unexpected URL "+target);
+  }
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"runway",model:"kling_4_5",operation:"image-to-video",prompt:"Transition between frames",
+  startFrameAssetId:"first",endFrameAssetId:"last",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ },{job:{owner_id:"owner-1"}});
+ const result=await adapter.submit(prepared);
+ assert.equal(result.taskId,id);
+ const post=calls.find(item=>item.url.endsWith("/image_to_video"));
+ assert.ok(post);
+ assert.deepEqual(JSON.parse(post.options.body).promptImage,[
+  {uri:"runway://ephemeral/kling45-1",position:"first"},
+  {uri:"runway://ephemeral/kling45-2",position:"last"}
+ ]);
+ assert.equal(JSON.parse(post.options.body).ratio,"auto_1080p");
+});
+
+
+test("passes Kling 4.5 prompt-driven automatic duration without substituting a fixed length",async()=>{
+ let body;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(_url,options)=>{body=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+ });
+ await adapter.submit({
+  provider:"runway",model:"kling_4_5",operation:"text-to-video",prompt:"A cinematic sequence",
+  durationAuto:true,aspectRatio:"16:9",resolution:"1080p"
+ });
+ assert.equal(body.duration,"auto");
+ assert.equal(body.model,"kling_4_5");
+ assert.equal(body.ratio,"1920:1080");
+});
+
+
+test("submits Kling 4.5 image-to-video from one authorized opening frame",async()=>{
+ let body;
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  prepareInput:async()=>({promptImageUri:"runway://ephemeral/kling-opening-frame"}),
+  fetchImpl:async(_url,options)=>{body=JSON.parse(options.body);return new Response(JSON.stringify({id}),{status:200});}
+ });
+ const prepared=await adapter.prepareInput({
+  provider:"runway",model:"kling_4_5",operation:"image-to-video",prompt:"Animate this frame",
+  startFrameAssetId:"first",durationSeconds:5,aspectRatio:"16:9",resolution:"1080p"
+ },{job:{owner_id:"owner-1"}});
+ const result=await adapter.submit(prepared);
+ assert.equal(result.taskId,id);
+ assert.equal(body.promptImage,"runway://ephemeral/kling-opening-frame");
+ assert.equal(body.ratio,"auto_1080p");
+});
+
+
+test("rejects Kling 4.5 draft enhancement after 14 days before creating a paid task",async()=>{
+ const calls=[];
+ const adapter=createRunwayCloudVideoAdapter({
+  ...base,model:"kling_4_5",
+  fetchImpl:async(url,options)=>{
+   const target=String(url);calls.push({url:target,method:options?.method||"GET"});
+   if(target.endsWith("/tasks/"+id))return new Response(JSON.stringify({
+    id,status:"SUCCEEDED",createdAt:new Date(Date.now()-15*24*60*60*1000).toISOString()
+   }),{status:200});
+   return new Response(JSON.stringify({id}),{status:200});
+  }
+ });
+ await assert.rejects(
+  adapter.submit({provider:"runway",model:"kling_4_5",operation:"text-to-video",resolution:"1080p",draftTaskId:id}),
+  error=>error.code==="RUNWAY_DRAFT_ENHANCEMENT_WINDOW_EXPIRED"
+ );
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].method,"GET");
 });

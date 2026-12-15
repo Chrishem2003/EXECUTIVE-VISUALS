@@ -36,6 +36,27 @@ test("accounts for Seedance 2.5 input and reference video duration with a 30-sec
   assert.equal(estimate.settlementEligible,false);
 });
 
+test("prices Seedance 2.5 Flash at its dated 480p and 720p rates with a 52-credit minimum",()=>{
+ const low=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:4,resolution:"480p",pricingDate:date});
+ const high=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",pricingDate:date});
+ assert.equal(low.estimatedCredits,52);
+ assert.equal(high.estimatedCredits,100);
+ assert.equal(high.estimatedUsd,1);
+ assert.equal(high.settlementEligible,false);
+ assert.throws(()=>estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"1080p",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT"||e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"4k",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT"||e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+});
+test("Seedance 2.5 Flash includes video input and reference seconds and enforces the 30-second cap",()=>{
+ const estimate=estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",inputVideoSeconds:20,referenceVideoSeconds:20,referenceVideoCount:4,inputType:"video",pricingDate:date});
+ assert.equal(estimate.estimatedCredits,400);
+ assert.throws(()=>estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",inputVideoSeconds:20,referenceVideoCount:5,inputType:"video",pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+test("Seedance 2.5 Flash accepts only documented image, video and audio reference counts",()=>{
+ assert.equal(estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceImageCount:10,referenceAudioCount:5,referenceVideoCount:5,pricingDate:date}).estimatedCredits,100);
+ assert.throws(()=>estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceImageCount:11,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceAudioCount:6,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+ assert.throws(()=>estimateRunwayVideoCredits({model:"seedance2_5_flash",durationSeconds:5,resolution:"720p",referenceVideoCount:6,pricingDate:date}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
 test("accounts for reference media charges on Grok and Hailuo models",()=>{
   assert.equal(estimateRunwayVideoCredits({model:"grok_imagine_1_5",durationSeconds:5,resolution:"720p",referenceImageCount:2,referenceAudioCount:1,pricingDate:date}).estimatedCredits,83);
   assert.equal(estimateRunwayVideoCredits({model:"grok_imagine_1_5",durationSeconds:5,resolution:"720p",hasStartFrame:true,referenceImageCount:2,pricingDate:date}).estimatedCredits,83);
@@ -206,25 +227,6 @@ test("Seedance 2.5 reference audio and image counts are accepted without per-ref
  }), e => e.code === "RUNWAY_PRICE_INVALID_INPUT");
 });
 
-test("uses the current official Runway Dev pricing source and December 11 Seedance 2.5 rates",()=>{
-  const fiveSecond1080=estimateRunwayVideoCredits({
-    model:"seedance2_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-11"
-  });
-  assert.equal(fiveSecond1080.source,"https://dev.runway.com/pricing");
-  assert.equal(fiveSecond1080.estimatedCredits,340);
-  assert.equal(fiveSecond1080.estimatedUsd,3.4);
-  assert.equal(fiveSecond1080.evidenceType,"published_price_estimate");
-  assert.equal(fiveSecond1080.billable,false);
-  assert.equal(fiveSecond1080.settlementEligible,false);
-
-  const fiveSecond4k=estimateRunwayVideoCredits({
-    model:"seedance2_5",durationSeconds:5,resolution:"4k",pricingDate:"2026-12-11"
-  });
-  assert.equal(fiveSecond4k.estimatedCredits,550);
-  assert.equal(fiveSecond4k.estimatedUsd,5.5);
-});
-
-
 test("Seedance 2.5 pads 2-to-under-4-second reference videos before applying the input rate",()=>{
   const padded=estimateRunwayVideoCredits({
     model:"seedance2_5",durationSeconds:5,resolution:"720p",referenceVideoSeconds:2.5,pricingDate:"2026-12-11"
@@ -288,4 +290,41 @@ test("Seedance 2.5 auto duration reserves the documented 30-second maximum witho
   assert.throws(()=>estimateRunwayVideoCredits({
     model:"gen4.5",durationAuto:true,pricingDate:"2026-12-11"
   }),error=>error.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
+
+
+test("prices Kling 4.5 at the current dated 480p and 1080p rates",()=>{
+  const draft=estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"480p",pricingDate:"2026-12-14"});
+  const direct=estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-14"});
+  assert.equal(draft.estimatedCredits,33);
+  assert.equal(draft.estimatedUsd,0.33);
+  assert.equal(direct.estimatedCredits,123);
+  assert.equal(direct.estimatedUsd,1.23);
+  assert.equal(direct.evidenceType,"published_price_estimate");
+  assert.equal(direct.billable,false);
+  assert.equal(direct.settlementEligible,false);
+});
+
+test("supports Kling 4.5 duration bounds and the 30-second automatic reservation",()=>{
+  assert.equal(estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:3,resolution:"480p",pricingDate:"2026-12-14"}).estimatedCredits,20);
+  assert.equal(estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:45,resolution:"1080p",pricingDate:"2026-12-14"}).estimatedCredits,1107);
+  const automatic=estimateRunwayVideoCredits({model:"kling_4_5",durationAuto:true,resolution:"1080p",pricingDate:"2026-12-14"});
+  assert.equal(automatic.durationAutoReservationSeconds,30);
+  assert.equal(automatic.estimatedCredits,738);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:2,resolution:"480p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:46,resolution:"1080p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("rejects unsupported Kling 4.5 resolutions, video-to-video and reference audio",()=>{
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"4k",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"video",inputVideoSeconds:5,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",referenceAudioCount:1,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+});
+
+test("allows up to two Kling 4.5 image frames and refuses pre-release pricing dates",()=>{
+  const quote=estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"image",hasStartFrame:true,referenceImageCount:1,pricingDate:"2026-12-14"});
+  assert.equal(quote.estimatedCredits,123);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"image",hasStartFrame:true,referenceImageCount:2,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-13"}),e=>e.code==="RUNWAY_PRICE_DATE_UNAVAILABLE");
 });

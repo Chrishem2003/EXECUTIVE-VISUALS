@@ -180,6 +180,38 @@ export const VIDEO_PROVIDER_CATALOG = freeze([
         }
       },
       {
+        id: "seedance2_5_flash",
+        name: "Seedance 2.5 Flash",
+        availability: "disabled",
+        executionAdapter: "runway-cloud-worker",
+        executionCapabilities: ["textToVideo", "imageToVideo", "videoToVideo", "videoEdit", "videoExtend"],
+        gateway: "runway",
+        capabilities: {
+          textToVideo: true, imageToVideo: true, videoToVideo: true,
+          videoEdit: true, videoExtend: true, videoReframe: false,
+          nativeAudio: true, negativePrompt: false, seed: false,
+          startFrame: true, endFrame: true, motionReference: false,
+          referenceImages: true, referenceVideos: true, referenceAudio: true,
+          maxReferenceImages: 10, maxReferenceVideos: 5, maxReferenceAudio: 5,
+          audioModes: ["generated", "none", "reference"],
+          aspectRatios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+          resolutions: ["480p", "720p"],
+          minDurationSeconds: 4, maxDurationSeconds: 30
+        },
+        constraints: {
+          maxPromptCharacters: 15000, durationAuto: true,
+          minimumCredits: 52,
+          inputVideoCreditsPerSecondByResolution: { "480p": 7, "720p": 10 },
+          outputCreditsPerSecondByResolution: { "480p": 13, "720p": 20 },
+          maxCombinedInputVideoSeconds: 30, outputFormats: ["mp4"],
+          videoToVideoReservesSourceVideoSlot: true,
+          videoEditRequiresAutoDuration: true,
+          pricingSnapshotDate: "2026-11-16", creditUsdValue: 0.01,
+          asynchronousTaskPolling: true, outputUrlTemporary: true,
+          source: "https://docs.dev.runwayml.com/guides/models/"
+        }
+      },
+      {
         id: "veo3.1",
         name: "Veo 3.1",
         availability: "disabled",
@@ -618,6 +650,36 @@ export const VIDEO_PROVIDER_CATALOG = freeze([
           referenceImageCredits: 1, inputVideoCreditsPerSecond: 1,
           pricingSnapshotDate: "2026-11-04", creditUsdValue: 0.01,
           source: "https://docs.dev.runwayml.com/guides/models/"
+        }
+      },
+      {
+        id: "kling_4_5",
+        name: "Kling 4.5 (Runway Dev)",
+        availability: "disabled",
+        executionAdapter: "runway-cloud-worker",
+        gateway: "runway",
+        capabilities: {
+          textToVideo: true, imageToVideo: true, videoToVideo: false,
+          videoEdit: false, videoExtend: false, videoReframe: false,
+          nativeAudio: true, negativePrompt: false, seed: false,
+          startFrame: true, endFrame: true, motionReference: false,
+          referenceImages: false, referenceVideos: false, referenceAudio: false,
+          audioModes: ["provider_default"],
+          aspectRatios: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+          resolutions: ["480p", "1080p"],
+          minDurationSeconds: 3, maxDurationSeconds: 45
+        },
+        constraints: {
+          defaultDurationSeconds: 5,
+          durationAutoReservationSeconds: 30,
+          nativeAudioIncluded: true,
+          videoToVideoSupported: false,
+          draftEnhancementWindowDays: 14,
+          creditsPerSecondByResolution: { "480p": 6.6, "1080p": 24.6 },
+          billingRounding: "ceil_total_generation",
+          pricingSnapshotDate: "2026-12-14",
+          creditUsdValue: 0.01,
+          source: "https://docs.dev.runwayml.com/guides/pricing/"
         }
       },
       {

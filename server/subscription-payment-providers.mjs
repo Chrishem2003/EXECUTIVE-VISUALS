@@ -326,8 +326,16 @@ export function createPesapalSubscriptionProvider({
 }
 
 export function createSubscriptionPaymentProviders(options={}){
-  return Object.freeze({
-    paddle:createPaddleSubscriptionProvider(options.paddle||{}),
-    pesapal:createPesapalSubscriptionProvider(options.pesapal||{})
-  });
+  const paddleOptions=options.paddle||{};
+  const pesapalOptions=options.pesapal||{};
+  const paddleConfigured=Boolean((paddleOptions.apiKey??process.env.PADDLE_API_KEY)&&
+    (paddleOptions.webhookSecret??process.env.PADDLE_WEBHOOK_SECRET));
+  const pesapalConfigured=Boolean((pesapalOptions.consumerKey??process.env.PESAPAL_CONSUMER_KEY)&&
+    (pesapalOptions.consumerSecret??process.env.PESAPAL_CONSUMER_SECRET));
+  const providers={};
+  if(options.enablePaddle===true||options.enablePaddle!==false&&paddleConfigured)
+    providers.paddle=createPaddleSubscriptionProvider(paddleOptions);
+  if(options.enablePesapal===true||options.enablePesapal!==false&&pesapalConfigured)
+    providers.pesapal=createPesapalSubscriptionProvider(pesapalOptions);
+  return Object.freeze(providers);
 }

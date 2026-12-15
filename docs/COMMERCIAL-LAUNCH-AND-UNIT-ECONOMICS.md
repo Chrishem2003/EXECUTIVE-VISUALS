@@ -1,257 +1,129 @@
-# Commercial launch and unit-economics plan
+# Commercial launch and unit-economics guardrails
 
-**Status:** planning baseline; not an authorization to activate billing, paid provider calls, or production deployment.  
-**Prepared:** 12 December 2026  
-**Product:** Executive Visuals
+**Status: internal launch plan; not a public price list or launch approval.**  
+**Last reviewed: 14 December 2026.**  
+**Release target: staging-first pilot, followed by a gated paid launch.**
 
-## 1. Commercial thesis
+## Executive decision
 
-Executive Visuals should compete as a governed creative-production workspace, not as a low-price wrapper around individual generation models. The customer outcome is a campaign or finished deliverable: brief, concepts, storyboard, brand-consistent assets, video/image generation, timeline finishing, voice/audio, review, and delivery.
+Position Executive Visuals as a connected creative-production workspace for creators, studios and agencies: brief → storyboard → approved generation → timeline finishing → review → client delivery.
 
-The differentiation to prove in customer trials:
+Do not compete on unlimited generations. Compete on completed campaign outcomes, predictable production workflows, multi-model choice, client collaboration and auditable costs.
 
-- A single project workspace from brief through approved deliverables.
-- Choice of generation models behind one consistent workflow.
-- Editable timeline, audio, captions, and export rather than isolated clips.
-- Brand/campaign context and reusable assets.
-- Team approvals, auditability, private asset handling, and predictable spend.
+The existing public marketing page deliberately presents Creator, Studio and Agency pilot packages without publishing final prices or credit allowances. Keep that policy until provider costs, merchant acceptance, subscription entitlements, persistent storage and the complete customer journey have passed acceptance.
 
-Do not market a capability as available until its end-to-end customer path has passed acceptance. A model adapter or green unit test is not evidence that customers can generate, receive, and pay for an output.
+## Product and revenue model
 
-## 2. Competitive pricing and feature reference
+1. **Subscription access:** recurring workspace plans with clearly defined seats, roles, projects, storage, concurrency, support and monthly platform credits.
+2. **Prepaid credit packs:** customer-paid top-ups, separate from subscription allowances, with immutable ledger entries and idempotent settlement.
+3. **Agency workspaces:** pooled project budgets, per-member spend caps, approval roles and client-facing delivery.
+4. **Enterprise contracts:** negotiated seat/credit volume, access controls, service commitments and onboarding. Do not promise compliance certifications or dedicated capacity until actually delivered.
+5. **Optional services:** campaign setup, brand-kit onboarding and production support, priced separately from automated generation.
 
-Prices and product features below were checked against official vendor pages on 12 December 2026. They are snapshots, not a recommendation to match every feature. Confirm checkout currency, tax, annual/monthly billing, promotions, and regional availability before publishing comparisons.
+## Proposed pricing hypotheses
 
-| Competitor | Public plan reference | Published price context |
-|---|---|---|
-| Runway | Standard | $12/month billed annually; $15 monthly |
-| Runway | Pro | $28/month billed annually; $35 monthly |
-| Runway | Max | $76/month billed annually; $95 monthly |
-| Runway | Team | $55/seat/month annual equivalent; $69 monthly; 2-seat minimum |
-| Higgsfield | Starter | $19/month billed yearly; 270 credits/month |
-| Higgsfield | Plus | $45/month annual equivalent; 1,200 credits/month (regular monthly price $59) |
-| Higgsfield | Ultra | $90/month annual equivalent; 3,000 credits/month (regular monthly price $129) |
-| Higgsfield | Team | $65/seat/month billed yearly; two-seat starting configuration (monthly price $79/seat) |
+These are planning hypotheses only; do not publish or activate them as live checkout products until finance/product approval.
 
-### What the competitor packaging actually sells
-
-Runway's official page lists 625 monthly credits on Standard, 2,250 on Pro, and 9,500 on Max. It also lists 13,800 monthly credits for Team, with a two-seat minimum and $110/month starting total on annual billing. Team includes shared projects/Brand Kits, frame-accurate comments, connectors, and priority support. Paid plans include Runway Ads to create, test, and publish ad variations using existing credits.
-
-Runway also publishes model-specific credit costs, illustrating why one flat "generation" allowance is misleading. Its current examples include:
-- Gen-4.5: 60 credits per 5 seconds.
-- Aleph 2.0: 140 credits per 5 seconds.
-- Kling 4.0 1080p: 118 credits per 5 seconds.
-- Nano Banana Pro 2K: 20 credits per image in one listed configuration.
-
-Runway's page currently equates the annual Standard, Pro, and Max credit allowances to approximately 53, 192, and 814 five-second Aleph 2.0 videos respectively. These are vendor credit calculations, not provider-cost equivalents and not a basis for Executive Visuals' credit conversion.
-
-### Implications for Executive Visuals
-
-1. Do not compete on model count alone. Established competitors already bundle model access, creative workflows, asset storage, and ad-specific features.
-2. Differentiate around the full campaign lifecycle: brief → storyboard → on-brand assets → generation → timeline finishing → review/approval → client-ready delivery.
-3. Make campaign templates, brand continuity, collaboration, and completed deliverables the value proposition. Model selection should support that promise.
-4. Publish per-model credit estimates and settings before submission. Never claim that a credit on Executive Visuals equals a competitor credit.
-5. Consider a managed campaign package for agencies alongside subscriptions; it monetizes the outcome and can be priced against actual scope and delivery cost.
-
-Higgsfield's current official pricing page also shows that subscription credits reset each billing cycle; annual plans refresh credits every 30 days. Its help centre says unused subscription credits do not roll over, while purchased credit packs expire after 90 days. Team packaging includes a shared workspace/credit pool, admin spend controls, SSO, delegated top-ups and analytics. These plan features and limits change, so re-check them immediately before publishing competitor comparisons.
-
-Official references:
-- Runway pricing and model credit examples: https://runway.com/pricing
-- Runway plan guidance: https://help.runwayml.com/hc/en-us/articles/21664961171475-Which-plan-is-right-for-me
-- Higgsfield pricing: https://higgsfield.ai/pricing
-- Higgsfield team plan: https://higgsfield.ai/team-plan
-- Higgsfield credit rules: https://higgsfield.ai/creator-hub/help-center/credits/how-credits-work
-
-Avoid claiming that credits or generations are directly comparable between vendors: model mix, resolution, duration, concurrency, rollover, storage, team seats, and promotional allowances differ.
-## 3. Proposed Executive Visuals offer architecture
-
-These are launch hypotheses to test with customers and actual provider cost data. They are not yet live prices or credit entitlements.
-
-| Offer | Test price | Intended customer | Packaging principle |
+| Tier | Monthly hypothesis | Intended buyer | Commercial boundary |
 |---|---:|---|---|
-| Starter | $9/month | New creators | Small, bounded trial allowance; no costly default model |
-| Professional | $29/month | Independent creators | Useful monthly allowance, project history, standard finishing |
-| Studio | $79/month | Small production teams | Shared projects, brand assets, collaboration, larger allowance |
-| Agency | $199/month | Agencies serving clients | Multiple seats, client workspaces, approvals, priority operations |
-| Enterprise | Quote | Larger organizations | Contracted limits, security and support commitments |
+| Starter Creator | USD 9 | Individual creator | Small project allowance; metered generation |
+| Professional Creator | USD 29 | Frequent creator | More projects and higher workflow capacity |
+| Studio | USD 79 | Small production team | Shared projects, seats and review |
+| Agency | USD 199 | Client-service agency | Client workspaces, pooled budget and team controls |
+| Enterprise | Custom | Larger organization | Negotiated seats, controls and support |
 
-Offer monthly and annual billing only after subscription lifecycle, cancellation, refund, tax, and entitlement handling have passed sandbox and staging acceptance. Annual discounts should be funded by lower churn/acquisition cost, not by hiding generation losses.
+A tier price is not a credit allowance. Set included credits only from reconciled invoice-backed provider cost, payment fees, refund/support reserves, infrastructure allocation and an approved contribution-margin target. The subscription allowance simulator must remain scenario-only until its sample is complete and the evidence is approved.
 
-### Packaging rules
+## Unit-economics rules
 
-1. Never promise unlimited access to expensive generation models.
-2. Show the credit estimate and relevant quality/duration settings before a customer submits a job.
-3. Separate subscription entitlements from purchased top-up credits.
-4. Make credit expiry, rollover, refunds, concurrency, and fair-use rules visible before checkout.
-5. Gate expensive models and high resolutions by plan, verified payment, budget, and provider availability.
-6. Offer an assisted campaign package or managed-service pilot for customers who value finished deliverables more than raw model access.
+Track each paid account and each generation separately.
 
-## 4. Unit economics and credit pricing
+- **Net subscription revenue** = collected subscription amount less tax collected on behalf of authorities, refunds/chargebacks and payment processing fees.
+- **Variable delivery cost** = invoice-backed provider charges + storage/egress + variable rendering/worker cost + usage-linked third-party services.
+- **Contribution** = net revenue − variable delivery cost − allocated support and acquisition cost.
+- **Contribution margin** = contribution ÷ net revenue.
+- **Customer acquisition cost (CAC)** = attributable sales and marketing spend ÷ new paying customers.
+- **CAC payback months** = CAC ÷ monthly contribution per customer. Do not scale paid acquisition while payback is unknown or negative.
 
-Do not set a universal credit-to-dollar conversion until the model/rate-card catalogue and actual-cost reconciliation are verified. Calculate cost for each normalized job quote.
+Operational controls:
+- Quote customer credits on the server using the exact provider, model, operation, duration, resolution and current rate-card version.
+- Reserve customer credits before dispatch; settle only against verified provider receipts.
+- Actual settlement must never exceed the approved reservation. Require a new customer approval for an overrun.
+- Reconcile provider invoices to usage events and customer-credit reservations; estimates are not actual costs.
+- Track failed, cancelled, retried and partially completed jobs so provider charges and customer refunds are treated correctly.
+- Set per-plan concurrency, storage, seat and monthly spend ceilings. Avoid unlimited generation.
+- Review contribution margin by plan, model, duration, customer cohort and campaign type every week.
 
-For each job:
+## Pilot go-to-market: first 90 days
 
-```
-provider_cost = confirmed provider charge
-+ retry/recovery charges
-+ provider-specific ancillary charges
+### Days 1–14: readiness and proof
+- Complete persistent application database and media-storage acceptance.
+- Prove backup restore, tenant isolation, private asset readback and worker recovery.
+- Complete one end-to-end campaign from account creation through paid/sandbox subscription, generation, edit, export and private download.
+- Validate Paddle and Pesapal sandbox credentials, prices, webhook/IPN registration and replay handling.
+- Recruit 5 design-partner agencies for supervised pilot workflows. Do not promise generation models that are not enabled and verified.
 
-variable_cost = provider_cost
-+ payment_processing_fee
-+ storage_and_egress_cost
-+ variable_render_or_worker_cost
-+ variable_support_cost
+### Days 15–30: paid pilot
+- Offer a bounded pilot package with explicit deliverables, generation budget, revision limit and turnaround expectations.
+- Onboard agencies personally; capture baseline production time and spend.
+- Invoice or charge only through approved, tested payment flows.
+- Record every provider cost and support hour against the customer and campaign.
+- Collect permissioned case-study evidence; never publish customer assets without written approval.
 
-net_revenue = cash_collected
-- taxes_collected_on_behalf
-- refunds
-- payment reversals
+### Days 31–60: repeatability
+- Convert successful pilots to monthly plans.
+- Publish one case study showing measured workflow time/cost, with assumptions and sample size.
+- Build referral incentives only after contribution margin remains positive after the incentive.
+- Test one narrow acquisition channel at a time: targeted agency outreach, creator demonstrations, partner referrals or paid search.
+- Measure qualified lead → demo → pilot → paid conversion, churn, expansion and CAC.
 
-contribution = net_revenue - variable_cost
-contribution_margin = contribution / net_revenue
-```
+### Days 61–90: scale only what works
+- Expand the best-converting segment and acquisition channel.
+- Add agency seats and prepaid credit packs only after billing and ledger reconciliation pass.
+- Review pricing and allowances against actual invoice-backed model costs.
+- Scale ad spend only when cohort contribution is positive and CAC payback is acceptable.
+- Keep a weekly release and incident review; freeze new model integrations when reliability or margin regresses.
 
-Use actual provider invoices/usage evidence where available. Estimates must be marked as estimates and must not be represented as settled cost.
+## Current release gates — 14 December 2026
 
-### Internal margin guardrails (proposed)
+| Gate | Evidence | Status |
+|---|---|---|
+| Canonical staging deployment | Batch 277 commit 65b589ea0a4e329f27b83522f6b00aa0fdd7f837 live | Passed |
+| API liveness | Staging /api/health HTTP 200 | Passed |
+| Deployment readiness | Staging /api/ready HTTP 503 | Blocked |
+| Durable application database | Runtime still reports SQLite | Blocked |
+| Durable media | Runtime reports local disk; data directory unverified | Blocked |
+| Billing activation | Billing disabled in staging | Blocked |
+| Cloud video worker | Disabled in staging | Blocked |
+| Payment merchant acceptance | Sandbox/live provider verification outstanding | Not accepted |
+| Full paid customer journey | Not yet demonstrated end-to-end | Not accepted |
 
-- Target 60–70% contribution margin on repeatable self-service workloads where real cost data supports it.
-- Require explicit owner review for any model/setting combination projected below the approved floor.
-- Maintain a separate price floor for high-variance video, voice cloning, long duration, 4K, and multi-pass workflows.
-- Do not use an average margin to hide loss-making models; report contribution by model, resolution, duration, plan, customer cohort, and job.
-- Treat unused purchased credits as a liability; do not count them as earned revenue until the applicable accounting policy recognizes redemption.
-- Track refunds, chargebacks, failed jobs, duplicate webhook events, and provider cost adjustments against the originating job.
+The immediate technical blocker is verified durable persistence: the live readiness check requires an operator-confirmed persistent volume containing the database and media directories. The existing staging service is Render Free. Do not add a paid disk, upgrade a service, apply a hosted migration, copy production data or change production settings without an explicit cost/scope review and approval.
 
-The owner finance view should show gross receipts, taxes, fees, refunds, provider cost, storage/egress, contribution, unused-credit liability, and realized margin. Each figure must reconcile to immutable payment, job, provider-usage, and credit-ledger records.
+## Competitive positioning
 
-## 5. Spend and billing controls required before paid launch
+Competitors increasingly sell credit-metered generation, tiered model access and team plans with pooled credits and spend controls. Executive Visuals should adopt the proven economic safeguards, not imitate unlimited claims:
 
-A production generation path is not commercially ready until all of the following are proven:
+- Runway official pricing: https://runway.com/pricing
+- Runway plan guidance: https://help.runwayml.com/hc/en-us/articles/21664961171475-Which-plan-is-right-for-me
+- Higgsfield plan mechanics: https://higgsfield.ai/creator-hub/help-center/plans/how-do-higgsfield-plans-work
+- Higgsfield business plans: https://higgsfield.ai/creator-hub/help-center/business/team-and-business-higgsfield
 
-- A quote is calculated server-side from the exact model/version, inputs, duration, resolution, and options.
-- Customer approval is bound to the immutable quote and input hash.
-- Customer credits and provider budget are reserved atomically before submission.
-- The durable worker owns submission; browser clients cannot call provider credentials.
-- Ambiguous provider submissions are reconciled, never blindly retried.
-- Webhooks are authenticated, replay-protected, and deduplicated.
-- Actual provider cost is independently captured and reconciled.
-- Output is validated and ingested into private storage before customer publication.
-- Settlement, release, or refund is idempotent and tied to the same job identity.
-- Tenant isolation and owner MFA/authorization pass acceptance.
-- Payment sandbox tests prove subscription, top-up, cancellation, refund, and webhook replay behavior.
+## Release policy
 
-Keep every external provider disabled until its complete path has passed the above gates. A provider adapter alone is not launch-ready.
+- Keep the public marketing copy honest: pilot availability, final prices, credit allowances and payment options remain under validation.
+- Do not turn on billing, generation providers, local uploads or customer-facing credit allowances until the corresponding end-to-end acceptance passes.
+- Do not merge divergent PR stacks wholesale. Selectively replay useful changes onto the canonical staging baseline, run exact-head CI and deploy staging only.
+- Production, existing customer data, secrets, databases, payment configuration and paid infrastructure remain unchanged without explicit approval.
 
-## 6. Initial customer acquisition: agency-first
+## Uganda-first payment acceptance
 
-Start with a narrow, measurable customer segment: small marketing agencies, social-media managers, and in-house teams that repeatedly produce product ads, social campaigns, and short promotional videos.
+Pesapal's official Uganda online-payments pages currently advertise Visa/Mastercard and mobile money, including MTN MoMo and Airtel Money, and acceptance in UGX and USD. Its payments-page information describes settlement to a local bank account in two business days. This makes Pesapal a practical candidate for a Uganda-first pilot and manual/one-off campaign invoices.
 
-### Pilot offer
+- Official Uganda online payments: https://www.pesapal.com/ug/business/online
+- Official Uganda product overview: https://www.pesapal.com/ug
+- Official payment-page and settlement details: https://www.pesapal.com/ug/business/online/payments-page
 
-Recruit five design/marketing agencies for a structured pilot. Provide guided onboarding and a limited, owner-approved test allowance. In exchange, request weekly workflow feedback and permission to use approved, non-confidential outputs as case studies. Do not promise free unlimited generation.
+Do not infer that recurring SaaS subscriptions, automatic renewals, refunds or every webhook/IPN scenario are enabled for this merchant account from those marketing pages. Confirm the account's approved merchant profile, API credentials, supported recurring-payment contract, callback signature verification, transaction-status polling, refund path, currency settlement and reconciliation in Pesapal's current technical documentation and sandbox before activating checkout. Keep subscription renewal disabled until those tests pass. Preserve Paddle as a separate merchant-of-record option only after its Uganda merchant onboarding and payout eligibility are confirmed directly with Paddle for this business.
 
-The pilot should test whether customers will pay for completed campaign workflows, not simply whether they enjoy experimenting with models.
-
-### 90-day sequence
-
-**Days 1–15: prove one valuable workflow**
-- Pick three repeatable use cases: product launch ad, short social campaign, and brand/promo video.
-- Produce polished example campaigns with rights-cleared inputs and disclose AI-generated elements where appropriate.
-- Create a concise landing page, pricing explanation, demo video, onboarding guide, and support contact.
-- Interview at least 15 target buyers and recruit five pilot agencies.
-- Do not run paid acquisition until activation and delivery work reliably.
-
-**Days 16–45: convert pilots**
-- Onboard each pilot with a real campaign brief and brand assets.
-- Measure time from brief to first usable output, accepted deliverables, revision count, provider cost, and support time.
-- Charge for a bounded campaign package or convert to a paid monthly plan only after the customer sees the value and the payment path is verified.
-- Collect testimonials and case-study permissions separately.
-
-**Days 46–90: repeat and scale**
-- Publish case studies showing the brief, process, and final deliverable.
-- Build referral partnerships with local agencies, freelancers, e-commerce sellers, and content studios.
-- Test small paid campaigns only after landing-page conversion and customer contribution are measured.
-- Expand model access and advertising spend only when cohort retention and contribution margin support it.
-
-### Uganda seller payouts and local checkout
-
-The payment choice must be evaluated from the seller's ability to collect and actually receive funds, not just from whether an API accepts a card.
-
-**Paddle (global subscription Merchant of Record candidate):**
-- Paddle's current unsupported-supplier-country list does not list Uganda. This is an eligibility signal, not a guarantee of approval; the seller, domain, business model and payout details still undergo Paddle review.
-- Payouts are monthly. The minimum payout threshold is USD 100 (or GBP/EUR equivalent); Paddle sends payouts by the 15th after the monthly balance is processed, and banks may take up to three working days after dispatch.
-- Paddle lists bank/wire transfer and Payoneer as payout methods. UGX is not among its supported payout currencies, so verify the actual USD/other supported-currency receiving route, bank conversion, intermediary fees and Payoneer eligibility before relying on Paddle for revenue collection.
-
-**Pesapal Uganda (local checkout candidate):**
-- Its Uganda business page advertises collection in UGX and USD, with cards, bank transfer and mobile money.
-- Pesapal says business onboarding requires a business account, API integration, merchant agreement and supporting documents. Its Uganda FAQ says settlement is to a bank account in the country of business registration and may take up to 72 working hours (three working days).
-- Obtain the actual merchant fee schedule and written confirmation of recurring/subscription support, refund handling and settlement details for the approved merchant account. Do not infer recurring billing support from one-off checkout support.
-
-**Launch rule:** keep both integrations in sandbox until Paddle confirms the seller and payout route for the actual Uganda business/bank details, Pesapal approves the merchant account and fees, and signed webhook, duplicate-event, refund and entitlement tests pass. Do not enable live checkout or advertise a payment method before those checks.
-
-Official references:
-- Paddle supported seller countries: https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle
-- Paddle payout schedule and threshold: https://www.paddle.com/help/manage/get-paid/when-and-how-do-i-get-paid
-- Paddle supported payout currencies: https://www.paddle.com/help/manage/get-paid/can-i-be-paid-in-my-local-currency
-- Pesapal Uganda business payments: https://www.pesapal.com/ug/business
-- Pesapal Uganda business FAQ: https://www.pesapal.com/ug/business/faqs
-
-## 7. Launch funnel and operating metrics
-
-Instrument the funnel by cohort and acquisition source:
-
-1. Visitor → signup.
-2. Signup → completed onboarding.
-3. Onboarding → first project.
-4. First project → first successful deliverable.
-5. Deliverable → paid conversion.
-6. Paid customer → second paid month.
-7. Customer → referral or expansion.
-
-Review weekly:
-
-| Metric | Why it matters |
-|---|---|
-| Signup-to-first-deliverable rate | Product activation |
-| Median time to first accepted output | Customer value and workflow friction |
-| First-job success rate | Reliability |
-| Paid conversion rate | Willingness to pay |
-| Monthly recurring revenue and net revenue retention | Growth quality |
-| Contribution margin by plan/model | Profitability |
-| Provider cost per accepted deliverable | Cost control |
-| Refund/chargeback rate | Billing trust |
-| 30/60/90-day retention | Product-market fit |
-| Support minutes per paying account | Service scalability |
-
-Do not optimize vanity signups or generation count at the expense of paid retention and contribution.
-
-## 8. Launch decision gates
-
-The launch is **not approved** until each gate has evidence:
-
-- [ ] Canonical staging service is verified on the intended release candidate without changing production.
-- [ ] Supabase application state and Neon durable execution have one tested source of truth; no split SQLite workflow path remains active.
-- [ ] Disposable PostgreSQL end-to-end tests cover all workflow families, retries, cancellation, approvals, worker crash/recovery, duplicate delivery, and tenant isolation.
-- [ ] Private storage round-trip and cross-tenant denial are demonstrated.
-- [ ] At least one owner-approved non-production provider job proves quote → approval → reservation → execution → private output → actual-cost reconciliation → settlement under a fixed spend ceiling.
-- [ ] Paddle and local payment sandbox lifecycle tests pass, including webhook replay and refunds.
-- [ ] Backup and restore evidence exists for the data actually being relied upon.
-- [ ] Owner MFA, admin authorization, audit events, alerts, and customer support paths pass.
-- [ ] Pricing/credit entitlements are calculated from verified model cost and reviewed margin floors.
-- [ ] Terms, privacy, acceptable-use, refund, and AI-content disclosure policies are published and reviewed.
-- [ ] Marketing claims match features that are actually enabled and available.
-
-Production deployment, production migrations, paid infrastructure, live provider spending, and real customer billing require their own explicit approval after staging acceptance.
-
-## 9. Positioning statement to test
-
-**Executive Visuals turns a campaign brief into finished, brand-consistent creative — with model choice, editing, collaboration, approvals, and cost control in one workspace.**
-
-Test this message against alternatives focused only on "access to many AI models." Lead with the customer deliverable and time saved; list model names as supporting capabilities, not the product's core value.
-
----
-
-## Release note
-
-This document is a commercial planning artifact. It does not claim the application is launch-ready, activate payment/provider features, change production resources, or approve customer billing. Update it only when verified product capability, provider cost evidence, and customer research justify a change.
+For the initial pilot, prefer a supervised invoice/payment-link flow if automated recurring billing is not yet accepted. Reconcile every payment to a unique customer/order ID before granting subscription access or credits.

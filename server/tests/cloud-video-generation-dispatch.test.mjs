@@ -6,7 +6,7 @@ const project="223e4567-e89b-42d3-a456-426614174000";
 const approval="323e4567-e89b-42d3-a456-426614174000";
 const jobs=[{jobId:"423e4567-e89b-42d3-a456-426614174000",shotIndex:0,status:"queued"},{jobId:"523e4567-e89b-42d3-a456-426614174000",shotIndex:1,status:"queued"}];
 function fixture({status="approved_pending_submission",projectId=project,canWrite=true,registerResult=null,enqueueResult=jobs,registerError=null,enqueueError=null,cancelResult="default",cancelError=null,authorizeSubscription=null,requireSubscription=false,customerCreditSettlementReady=async()=>true}={}){
- const row={id:approval,owner_id:owner,project_id:projectId,idempotency_key:"approval-key-001",request_hash:"a".repeat(64),snapshot_json:JSON.stringify({shots:[{prompt:"Shot one",model:"seedance2_5",estimatedCostMicros:1000000},{prompt:"Shot two",model:"seedance2_5",estimatedCostMicros:1000000}]}),currency:"USD",quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status};
+ const row={id:approval,owner_id:owner,project_id:projectId,idempotency_key:"approval-key-001",request_hash:"a".repeat(64),snapshot_json:JSON.stringify({shots:[{prompt:"Shot one",provider:"runway",model:"gen-4.5",estimatedCostMicros:1000000},{prompt:"Shot two",provider:"runway",model:"gen-4.5",estimatedCostMicros:1000000}]}),currency:"USD",quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status};
  const calls=[],events=[];let localStatus=status;
  const db={prepare(sql){return{get(...args){calls.push(["get",sql,args]);return row;},run(...args){calls.push(["run",sql,args]);if(localStatus==="approved_pending_submission"){localStatus="consumed";return{changes:1};}return{changes:0};}}}};
  const repositories={approvals:{
@@ -17,6 +17,30 @@ function fixture({status="approved_pending_submission",projectId=project,canWrit
  const dispatch=createCloudVideoGenerationDispatch({db,repositories,queue,canWriteProject:(id,pid)=>canWrite&&id===owner&&pid===project,audit:(...args)=>events.push(args),authorizeSubscription,requireSubscription,customerCreditSettlementReady});
  return{dispatch,calls,events,get localStatus(){return localStatus;}};
 }
+const entitled={active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen-4.5"]}};
+test("subscription gate fails closed when trusted subscription verification is unavailable",async()=>{
+ assert.throws(()=>fixture({requireSubscription:true}),/trusted server-side entitlement reader/);
+});
+test("subscription gate requires video capability and every requested provider and model",async()=>{
+ const f=fixture({requireSubscription:true,authorizeSubscription:async()=>entitled});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,202);
+});
+test("subscription gate rejects an unentitled provider before queue enqueue",async()=>{
+ const f=fixture({requireSubscription:true,authorizeSubscription:async()=>({...entitled,entitlements:{...entitled.entitlements,providers:["kling"]}})});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,403);assert.equal(f.calls.some(x=>x[0]==="register"),false);assert.equal(f.calls.some(x=>x[0]==="enqueue"),false);
+});
+test("subscription gate rejects an unentitled model before queue enqueue",async()=>{
+ const f=fixture({requireSubscription:true,authorizeSubscription:async()=>({...entitled,entitlements:{...entitled.entitlements,models:["veo-3"]}})});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,403);assert.equal(f.calls.some(x=>x[0]==="register"),false);assert.equal(f.calls.some(x=>x[0]==="enqueue"),false);
+});
+test("legacy cloud dispatch fails closed until atomic customer credit settlement is ready",async()=>{
+ const f=fixture({customerCreditSettlementReady:async()=>false});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,503);assert.equal(f.calls.some(x=>x[0]==="enqueue"),false);
+});
 test("dispatch mirrors approval and atomically enqueues each shot without provider execution",async()=>{
  const f=fixture();const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,202);assert.equal(result.body.jobs.length,2);assert.equal(result.body.providerRequestsSubmitted,false);
@@ -76,7 +100,7 @@ test("cloud video job cancellation rejects foreign, missing and already-terminal
 
 
 test("required subscription entitlement is checked before cloud approval registration and enqueue",async()=>{
- const authorized=fixture({requireSubscription:true,authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true}}})});
+ const authorized=fixture({requireSubscription:true,authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen-4.5"]}})});
  const result=await authorized.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,202);
  assert.ok(authorized.calls.some(x=>x[0]==="register"));

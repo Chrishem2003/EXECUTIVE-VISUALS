@@ -1,4 +1,5 @@
 import { buildRunwayVideoPayload, buildRunwayImageToVideoPayload } from "./runway-video-gateway.mjs";
+import { runwayUsageTagForJob } from "./runway-task-actual-cost-resolver.mjs";
 
 const API_ORIGIN = "https://api.dev.runwayml.com";
 const API_VERSION = "2024-11-06";
@@ -62,7 +63,7 @@ export function createRunwayCloudVideoAdapter({
   timeoutMs = 30000
 } = {}) {
   const selectedModel = String(model || "").trim();
-  if (!["gen4.5", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(selectedModel)) {
+  if (!["gen4.5", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_5", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2", "aleph2", "magnific_video_upscaler_creative", "ruby", "veo3.1", "veo3.1_fast"].includes(selectedModel)) {
     throw fail("This Runway cloud adapter supports only verified Gen-4.5, Seedance, Kling, Gemini Omni, Veo 3.1, Aleph2, Magnific and Ruby profiles.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
   }
   const key = String(apiKey || "").trim();
@@ -71,7 +72,7 @@ export function createRunwayCloudVideoAdapter({
   if (typeof ingestOutputs !== "function" || typeof resolveActualCost !== "function") {
     throw fail("Runway cloud adapter requires private output ingestion and an authoritative task-level billing resolver.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
-  if ((selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") && typeof assertActualCostReady !== "function") {
+  if ((selectedModel === "veo3.1" || selectedModel === "veo3.1_fast" || selectedModel === "aleph2") && typeof assertActualCostReady !== "function") {
     throw fail("Veo execution requires a live Enterprise task-billing readiness check before provider submission.", "RUNWAY_EXECUTION_GATES_MISSING");
   }
 
@@ -81,7 +82,10 @@ export function createRunwayCloudVideoAdapter({
     if (!key) throw fail("Configure the Runway API key on the server.", "RUNWAY_CONFIG_INVALID");
   };
 
-  async function request(path, { method = "GET", body = null, submission = false } = {}) {
+  async function request(path, { method = "GET", body = null, submission = false, runwayUsageTag = null } = {}) {
+    if (runwayUsageTag !== null && !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
+      throw fail("Runway usage attribution requires a valid, non-PII durable job tag.", "RUNWAY_USAGE_TAG_INVALID");
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -93,6 +97,7 @@ export function createRunwayCloudVideoAdapter({
             authorization: "Bearer " + key,
             "X-Runway-Version": API_VERSION,
             accept: "application/json",
+            ...(runwayUsageTag === null ? {} : { "X-Runway-Tags": runwayUsageTag }),
             ...(body === null ? {} : { "content-type": "application/json" })
           },
           ...(body === null ? {} : { body: JSON.stringify(body) }),
@@ -294,18 +299,23 @@ export function createRunwayCloudVideoAdapter({
         return input;
       }
       if (isImageToVideo) {
-        if (!["gen4.5", "seedance2_5", "kling_4", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2"].includes(selectedModel)) throw fail("The selected Runway model does not support the verified first-frame generation path.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
-        if (selectedModel === "seedance2_5" && prepared.imageReferenceMode === true) {
+        if (!["gen4.5", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_5", "kling_4_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k", "gemini_omni_flash_1.2"].includes(selectedModel)) throw fail("The selected Runway model does not support the verified first-frame generation path.", "RUNWAY_ADAPTER_MODEL_UNSUPPORTED");
+        if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) && prepared.imageReferenceMode === true) {
           const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
           const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
-          if (images.length < 1 || images.length > 30 || audio.length > 10) throw fail("Seedance image-to-video reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
+          if (images.length < 1 || images.length > (selectedModel === "seedance2_5_flash" ? 10 : 30) || audio.length > (selectedModel === "seedance2_5_flash" ? 5 : 10)) throw fail("Seedance image-to-video reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
           const promptImageReferences = [];
           const referenceAudio = [];
           for (const item of images) promptImageReferences.push({ uri: await uploadEphemeral(item) });
           for (const item of audio) referenceAudio.push({ uri: await uploadEphemeral(item) });
           return { ...input, promptImageReferences, referenceAudio };
         }
-        if (selectedModel === "seedance2_5" && prepared.firstFrame) {
+        if (selectedModel === "kling_4_5" && prepared.firstFrame) {
+          const promptImageKeyframes = [{ uri: await uploadEphemeral(prepared.firstFrame), position: "first" }];
+          if (prepared.lastFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.lastFrame), position: "last" });
+          return { ...input, promptImageKeyframes };
+        }
+        if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) && prepared.firstFrame) {
           const promptImageKeyframes = [{ uri: await uploadEphemeral(prepared.firstFrame), position: "first" }];
           if (prepared.lastFrame) promptImageKeyframes.push({ uri: await uploadEphemeral(prepared.lastFrame), position: "last" });
           return { ...input, promptImageKeyframes };
@@ -322,7 +332,7 @@ export function createRunwayCloudVideoAdapter({
         if (!isRunwayUri(videoUri)) throw fail("HDR conversion requires a Runway ephemeral URI resolved from the authorized source asset.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         return { ...input, videoUri };
       }
-      if (selectedModel === "seedance2_5" && input.operation === "text-to-video" &&
+      if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel) && input.operation === "text-to-video" &&
           (Array.isArray(prepared.referenceImages) || Array.isArray(prepared.referenceVideos) || Array.isArray(prepared.referenceAudio))) {
         const references = [];
         const referenceVideos = [];
@@ -330,7 +340,7 @@ export function createRunwayCloudVideoAdapter({
         const images = Array.isArray(prepared.referenceImages) ? prepared.referenceImages : [];
         const videos = Array.isArray(prepared.referenceVideos) ? prepared.referenceVideos : [];
         const audio = Array.isArray(prepared.referenceAudio) ? prepared.referenceAudio : [];
-        if (images.length > 30 || videos.length > 10 || audio.length > 10) {
+        if (images.length > (selectedModel === "seedance2_5_flash" ? 10 : 30) || videos.length > (selectedModel === "seedance2_5_flash" ? 5 : 10) || audio.length > (selectedModel === "seedance2_5_flash" ? 5 : 10)) {
           throw fail("Seedance reference collections exceed the documented limits.", "RUNWAY_INPUT_INVALID");
         }
         for (const item of images) references.push({ uri: await uploadEphemeral(item) });
@@ -368,7 +378,7 @@ export function createRunwayCloudVideoAdapter({
           !Number.isInteger(metadata.height) || !Number.isFinite(metadata.frameRate)) {
         throw fail("Seedance and Kling video edits require probed source metadata before submission.", "VIDEO_INPUT_ASSET_PROBE_INVALID");
       }
-      if (selectedModel === "seedance2_5") {
+      if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
         if (metadata.durationSeconds > 30 || Math.min(metadata.width, metadata.height) < 480) {
           throw fail("Seedance 2.5 source video must be at most 30 seconds and at least 480p.", "RUNWAY_INPUT_INVALID");
         }
@@ -436,7 +446,7 @@ export function createRunwayCloudVideoAdapter({
       }
     } : {}),
 
-    async submit(input) {
+    async submit(input, { job } = {}) {
       assertEnabled();
       if (!input || input.provider !== "runway" || input.model !== selectedModel) {
         throw fail("Runway job identity does not match the selected adapter.", "VIDEO_JOB_INPUT_MISMATCH");
@@ -444,23 +454,42 @@ export function createRunwayCloudVideoAdapter({
       if (input.draft !== undefined && typeof input.draft !== "boolean") {
         throw fail("Draft mode must be an explicit boolean when supplied.", "RUNWAY_INPUT_INVALID");
       }
-      if (input.draft === true && selectedModel !== "seedance2_5") {
-        throw fail("Draft previews are supported only by Seedance 2.5.", "RUNWAY_INPUT_INVALID");
+      if (input.durationAuto !== undefined && typeof input.durationAuto !== "boolean") {
+        throw fail("Automatic duration must be an explicit boolean when supplied.", "RUNWAY_INPUT_INVALID");
+      }
+      if (input.durationAuto === true && selectedModel !== "kling_4_5") {
+        throw fail("Prompt-driven automatic duration is supported only by Kling 4.5.", "RUNWAY_INPUT_INVALID");
+      }
+      if (input.draft === true && !["seedance2_5", "kling_4_5"].includes(selectedModel)) {
+        throw fail("Draft previews are supported only by Seedance 2.5 and Kling 4.5.", "RUNWAY_INPUT_INVALID");
       }
       if (input.draft === true && input.resolution !== "480p") {
-        throw fail("Seedance draft requests must explicitly reserve and select the 480p preview tier.", "RUNWAY_INPUT_INVALID");
+        throw fail("Draft requests must explicitly reserve and select the 480p preview tier.", "RUNWAY_INPUT_INVALID");
+      }
+      if (selectedModel === "kling_4_5" && input.audio !== undefined) {
+        throw fail("Kling 4.5 always includes native audio; an audio override is not supported.", "RUNWAY_INPUT_INVALID");
       }
       if (input.draftTaskId !== undefined) {
-        if (selectedModel !== "seedance2_5" || input.draft === true || input.resolution !== "1080p" ||
+        if (!["seedance2_5", "kling_4_5"].includes(selectedModel) || input.draft === true || input.resolution !== "1080p" ||
             typeof input.draftTaskId !== "string" || !UUID.test(input.draftTaskId) ||
             input.operation !== "text-to-video") {
-          throw fail("Seedance draft enhancement requires a valid succeeded preview task, the 1080p tier and the text-to-video enhancement operation.", "RUNWAY_INPUT_INVALID");
+          throw fail("Draft enhancement requires a valid preview task, the 1080p tier and the text-to-video enhancement operation.", "RUNWAY_INPUT_INVALID");
+        }
+        const sourceDraftTaskId = taskId(input.draftTaskId);
+        if (selectedModel === "kling_4_5") {
+          const preview = await request("/tasks/" + sourceDraftTaskId);
+          const createdAt = Date.parse(preview.createdAt || "");
+          const ageMs = Date.now() - createdAt;
+          if (preview.id !== sourceDraftTaskId || preview.status !== "SUCCEEDED" ||
+              !Number.isFinite(createdAt) || ageMs < 0 || ageMs > 14 * 24 * 60 * 60 * 1000) {
+            throw fail("Kling 4.5 enhancement requires the exact succeeded preview task created within the last 14 days.", "RUNWAY_DRAFT_ENHANCEMENT_WINDOW_EXPIRED");
+          }
         }
         const submitted = await request("/text_to_video", {
           method: "POST", submission: true,
-          body: { model: "seedance2_5", draftTaskId: taskId(input.draftTaskId) }
+          body: { model: selectedModel, draftTaskId: sourceDraftTaskId }
         });
-        return { taskId: taskId(submitted.id), status: "queued", metadata: { operation: "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId } };
+        return { taskId: taskId(submitted.id), status: "queued", metadata: { operation: selectedModel === "kling_4_5" ? "kling-4.5-draft-enhancement" : "seedance-draft-enhancement", sourceDraftTaskId: input.draftTaskId } };
       }
       if (input.operation === "video-to-hdr") {
         if (selectedModel !== "ruby" || !isRunwayUri(input.videoUri)) {
@@ -502,14 +531,15 @@ export function createRunwayCloudVideoAdapter({
         });
         return { taskId: taskId(submitted.id), status: "queued" };
       }
-      if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
-        const promptLimit = selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
+      if (input.operation === "video-to-video" && ["aleph2", "seedance2_5", "seedance2_5_flash", "kling_4", "kling_4_flash", "gemini_omni_flash_1.2"].includes(selectedModel)) {
+        const promptLimit = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
         const hasMultiPrompt = Array.isArray(input.multiPrompt) && input.multiPrompt.length > 0;
         if ((!hasMultiPrompt && (typeof input.prompt !== "string" || !input.prompt.trim())) || typeof input.prompt === "string" && input.prompt.length > promptLimit) {
           throw fail("Video-edit prompt is empty or exceeds the selected model's limit.", "RUNWAY_INPUT_INVALID");
         }
         if (!isRunwayUri(input.videoUri)) throw fail("Video-to-video requires a prepared private source upload.", "RUNWAY_INPUT_INVALID");
         let body;
+        let runwayUsageTag = null;
         if (selectedModel === "aleph2") {
           const keyframes = Array.isArray(input.keyframes) ? input.keyframes : [];
           if (keyframes.length > 5 || keyframes.some((frame, index) =>
@@ -517,9 +547,23 @@ export function createRunwayCloudVideoAdapter({
             (index > 0 && frame.at <= keyframes[index - 1].at))) {
             throw fail("Video-edit keyframes must be ordered, valid Runway uploads (maximum five).", "RUNWAY_INPUT_INVALID");
           }
+          const outputFormat = input.outputFormat ?? "mp4";
+          if (!["mp4", "prores", "sdr_rec709_10bit"].includes(outputFormat)) {
+            throw fail("Aleph 2.0 output format is not supported.", "RUNWAY_INPUT_INVALID");
+          }
+          const proresProfile = input.proresProfile ?? "4444";
+          if (outputFormat === "prores" && !["422 Proxy", "422 LT", "422", "422 HQ", "4444", "4444 XQ"].includes(proresProfile)) {
+            throw fail("Aleph 2.0 ProRes profile is not supported.", "RUNWAY_INPUT_INVALID");
+          }
+          runwayUsageTag = input.runwayUsageTag || (job?.id ? runwayUsageTagForJob(job.id) : null);
+          if (typeof runwayUsageTag !== "string" ||
+              !/^evjob:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runwayUsageTag)) {
+            throw fail("Aleph 2.0 submission requires a unique durable job usage tag.", "RUNWAY_USAGE_TAG_REQUIRED");
+          }
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim(),
-            ...(keyframes.length ? { keyframes } : {}), outputFormat: "mp4" };
-        } else if (selectedModel === "seedance2_5") {
+            ...(keyframes.length ? { keyframes } : {}), outputFormat,
+            ...(outputFormat === "prores" ? { proresProfile } : {}) };
+        } else if (["seedance2_5", "seedance2_5_flash"].includes(selectedModel)) {
           const mode = input.mode || "reference";
           if (input.draft === true && mode !== "reference") throw fail("Seedance draft previews are supported only in reference mode, not extend or edit mode.", "RUNWAY_INPUT_INVALID");
           if (input.draft === true && input.resolution !== "480p") throw fail("Seedance draft previews are fixed at 480p.", "RUNWAY_INPUT_INVALID");
@@ -579,8 +623,16 @@ export function createRunwayCloudVideoAdapter({
         } else {
           body = { model: selectedModel, videoUri: input.videoUri, promptText: input.prompt.trim() };
         }
-        const submitted = await request("/video_to_video", { method: "POST", submission: true, body });
-        return { taskId: taskId(submitted.id), status: "queued" };
+        if (selectedModel === "aleph2") await assertActualCostReady();
+        const submitted = await request("/video_to_video", {
+          method: "POST", submission: true, body,
+          ...(runwayUsageTag ? { runwayUsageTag } : {})
+        });
+        return {
+          taskId: taskId(submitted.id),
+          status: "queued",
+          ...(runwayUsageTag ? { metadata: { usageTag: runwayUsageTag, submittedAt: new Date().toISOString() } } : {})
+        };
       }
       if (selectedModel === "veo3.1" || selectedModel === "veo3.1_fast") {
         const requestPlan = buildVeoRequest(input);
@@ -592,9 +644,9 @@ export function createRunwayCloudVideoAdapter({
       if (input.operation && !["text-to-video", "image-to-video"].includes(input.operation)) {
         throw fail("The selected Runway model does not support this operation.", "RUNWAY_INPUT_INVALID");
       }
-      const promptLimit = selectedModel === "seedance2_5" ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
+      const promptLimit = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) ? 15000 : ["kling_4", "kling_4_flash"].includes(selectedModel) ? 26000 : selectedModel === "gemini_omni_flash_1.2" ? 4000 : selectedModel.startsWith("kling3.0_") ? 2500 : 1000;
       const hasMultiPrompt = Array.isArray(input.multiPrompt) && input.multiPrompt.length > 0;
-      const hasSeedanceReferences = selectedModel === "seedance2_5" &&
+      const hasSeedanceReferences = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) &&
         (Array.isArray(input.references) && input.references.length > 0 ||
          Array.isArray(input.referenceVideos) && input.referenceVideos.length > 0 ||
          Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0 ||
@@ -602,20 +654,24 @@ export function createRunwayCloudVideoAdapter({
       if ((!hasMultiPrompt && !hasSeedanceReferences && (typeof input.prompt !== "string" || !input.prompt.trim())) || typeof input.prompt === "string" && input.prompt.length > promptLimit) {
         throw fail("Runway prompt is empty or exceeds the selected model's limit.", "VIDEO_JOB_INPUT_MISMATCH");
       }
-      if (selectedModel !== "seedance2_5" && (
+      if (!["seedance2_5", "seedance2_5_flash"].includes(selectedModel) && (
         input.referenceAssetIds?.length || input.referenceImageAssetIds?.length ||
         input.referenceAudioAssetIds?.length || input.referenceVideoAssetIds?.length || input.referenceImageDataUrl
       )) {
         throw fail("Reference collections require a model-specific verified adapter.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
       }
       const imageToVideo = input.operation === "image-to-video" || Boolean(input.startFrameAssetId);
+      const requestedDuration = selectedModel === "kling_4_5" && input.durationAuto === true
+        ? "auto" : input.durationSeconds === undefined ? 5 : input.durationSeconds;
       let payload;
       if (imageToVideo) {
-        const seedanceReferenceMode = selectedModel === "seedance2_5" &&
+        const seedanceReferenceMode = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) &&
           Array.isArray(input.promptImageReferences) && input.promptImageReferences.length > 0;
-        const seedanceKeyframeMode = selectedModel === "seedance2_5" &&
+        const seedanceKeyframeMode = ["seedance2_5", "seedance2_5_flash"].includes(selectedModel) &&
           Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
-        if (!seedanceReferenceMode && !seedanceKeyframeMode && !isRunwayUri(input.promptImageUri)) {
+        const kling45KeyframeMode = selectedModel === "kling_4_5" &&
+          Array.isArray(input.promptImageKeyframes) && input.promptImageKeyframes.length > 0;
+        if (!seedanceReferenceMode && !seedanceKeyframeMode && !kling45KeyframeMode && !isRunwayUri(input.promptImageUri)) {
           throw fail("Image-to-video requires a prepared Runway first-frame upload or verified Seedance reference collection.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
         }
         // Reuse the direct gateway's model-specific validation and ratio mapping;
@@ -625,9 +681,10 @@ export function createRunwayCloudVideoAdapter({
             model: selectedModel,
             prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
             promptImage: Array.isArray(input.promptImageReferences) ? input.promptImageReferences :
-              Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes : "data:image/png;base64,AA==",
+              Array.isArray(input.promptImageKeyframes) ? input.promptImageKeyframes :
+                selectedModel === "kling_4_5" ? input.promptImageUri : "data:image/png;base64,AA==",
             referenceAudio: input.referenceAudio,
-            durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
+            durationSeconds: requestedDuration,
             aspectRatio: input.aspectRatio || "16:9",
             resolution: input.resolution || "provider_default", draft: input.draft === true,
             multiPrompt: input.multiPrompt,
@@ -641,7 +698,7 @@ export function createRunwayCloudVideoAdapter({
         payload = buildRunwayVideoPayload({
           model: selectedModel,
           prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
-          durationSeconds: input.durationSeconds === undefined ? 5 : input.durationSeconds,
+          durationSeconds: requestedDuration,
           aspectRatio: input.aspectRatio || "16:9",
           resolution: input.resolution || "provider_default", draft: input.draft === true,
           multiPrompt: input.multiPrompt,
@@ -651,7 +708,7 @@ export function createRunwayCloudVideoAdapter({
           referenceAudio: input.referenceAudio
         });
       }
-      if (typeof input.audio === "boolean" && ["seedance2_5", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
+      if (typeof input.audio === "boolean" && ["seedance2_5", "seedance2_5_flash", "kling3.0_standard", "kling3.0_pro", "kling3.0_4k"].includes(selectedModel)) {
         payload = { ...payload, audio: input.audio };
       }
       const submitted = await request(imageToVideo ? "/image_to_video" : "/text_to_video", {

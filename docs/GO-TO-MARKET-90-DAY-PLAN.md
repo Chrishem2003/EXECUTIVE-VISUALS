@@ -72,14 +72,14 @@ Do not compare one Executive Visuals credit directly with a competitor credit. M
 
 ### Current competitor price anchors (US list prices, checked 13 December 2026)
 
-- **Higgsfield individual:** Starter $19/month (270 credits), Plus $59/month (1,200 credits), Ultra from $129/month (3,000 credits, with higher credit options). Its published business tiers include Team at $79 per seat/month and Scale at $215 per seat/month. The company's own pricing explainer says model, duration and resolution change the credit cost. Treat the blog's October 2026 figures as a dated benchmark and verify the live regional checkout before quoting.
+- **Higgsfield individual:** its official live pricing page currently shows a Basic offer at $9/month billed yearly, with 120 monthly credits. The page has a monthly/annual toggle; the retrieved live page does not establish all current monthly tier prices or current Team pricing. Do not treat the $9 annual equivalent as a monthly-billing price, and verify the selected billing toggle, regional checkout, taxes and plan entitlements before quoting. Higgsfield's official API comparison page lists Seedance 2.5 text/image-to-video at $0.118/output second for 480p and Kling 3.0 Turbo at $0.105/second for 1080p; its own page says the comparison is based on prices as of 16 September 2026, so use these only as dated reference points, not a live supplier quote.
 - **Runway individual:** Standard $15/month (625 credits), Pro $35/month (2,250 credits), Max $95/month (9,500 credits) on monthly billing. Annual equivalents are lower. Its official page lists model-specific credit costs and other included production features.
 
 **Pricing decision:** Keep the proposed $9 / $29 / $79 / $199 ladder as willingness-to-pay hypotheses, not fixed unlimited plans. The $199 Agency tier must not imply unlimited generation or unlimited seats. Before publishing it, specify included seats, shared workspace limits, monthly allowance, concurrency, storage, and paid overage/top-up rules. For teams, prefer a base workspace fee plus seats and usage-based credits if that is what the cost model supports. Keep high-variance video and premium models quoted per approved job until real provider invoices establish stable unit costs.
 
 Do not claim credit parity with competitors: one credit is not a common unit across providers. Compare customer-facing outputs (approved 5-second 1080p clip, image, revision, finished deliverable), included workflow features and actual out-of-pocket cost instead.
 
-Sources: [Higgsfield pricing explainer (24 October 2026)](https://higgsfield.ai/blog/higgsfield-pricing-explained), [Runway official pricing](https://runway.com/pricing), [Runway credit guide](https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work).
+Sources: [Higgsfield official individual pricing](https://higgsfield.ai/ai-video), [Higgsfield official API pricing comparison](https://open.higgsfield.ai/pricing; comparison dated 16 September 2026), [Runway official pricing](https://runway.com/pricing), [Runway credit guide](https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work).
 
 ## 4. Pricing and unit economics
 
@@ -121,6 +121,40 @@ Rules:
 - Treat unused purchased credits as an outstanding liability until redeemed under the accounting policy.
 - Report margin by provider/model, customer, plan, job and approved deliverable. An overall average can hide loss-making workloads.
 - Never advertise unlimited expensive generations.
+
+## 4A. Live model-cost stress test (12 December 2026)
+
+A public list-price comparison published by Runway Dev and current as of 12 December 2026 estimates these model costs: Seedance 2.5 at 1080p is $0.68/output second through Runway Dev and $0.569 at the maker API; Kling 4.0 at 1080p is $0.235/second; Wan 3.0 at 1080p is $0.20/second; Gemini Omni Flash 1.1 at 720p is $0.10/second. These are list-price reference points before volume discounts, retries, rendering, storage, egress, payment fees or support. Do not substitute a different Gemini model/version or infer an unlisted resolution price. Actual provider contracts, billing units, duration/resolution multipliers and account-specific rates must be verified before a quote is shown.
+
+| Model / route | Reference provider cost per second | 5-second provider cost | Minimum net selling price at 60% contribution margin* |
+|---|---:|---:|---:|
+| Seedance 2.5 — Runway Dev, 1080p | $0.680 | $3.40 | $8.50 |
+| Seedance 2.5 — maker API, 1080p | $0.569 | $2.845 | $7.12 |
+| Kling 4.0 — Runway Dev, 1080p | $0.235 | $1.175 | $2.94 |
+| Wan 3.0 — Runway Dev, 1080p | $0.200 | $1.00 | $2.50 |
+| Gemini Omni Flash 1.1 — Runway Dev, 720p | $0.100 | $0.50 | $1.25 |
+
+*Illustrative arithmetic only: provider cost divided by (1 − 0.60). It excludes every other variable cost, so the actual quote floor must be higher. A 10-second Seedance 2.5 clip at the $0.68/sec reference already costs $6.80 in provider charges alone; its 60%-margin floor is $17.00 before retries, rendering, storage, payment fees or support.
+
+**Product and pricing consequences**
+- Do not include a premium Seedance 2.5 generation in a low-priced flat subscription as if all models cost the same.
+- Display the exact model, duration, resolution, expected credit debit and cash-equivalent price before submission. Require user approval before paid execution.
+- Use separate model-specific credit rates and hard spend ceilings. Recompute the quote if the model, duration, resolution or input settings change.
+- Reserve the approved amount before submission; settle from the provider's actual charge; release unused reservation on failure/cancellation; reconcile provider invoices.
+- Keep premium/high-variance models pay-as-you-go or quote-per-job until enough invoice history exists to set a safe allowance.
+- Treat retries as billable cost unless the provider confirms no charge; never assume a failed API response means no provider charge.
+- Runway's current published plans show 625 / 2,250 / 9,500 monthly credits for Standard / Pro / Max, while the official credit guide says 12 credits per second for Gen-4.5. Competitor credits are not a common unit; compare cost per approved output, not raw credit counts.
+
+AI products carry meaningful inference and support COGS. Bessemer's 2026 AI pricing playbook describes hybrid base-subscription plus usage/outcome pricing as a practical early approach and notes that AI gross margins commonly differ from traditional 80–90% SaaS margins. Use this as directional context, not as a target or promise. Executive Visuals should optimize for positive contribution by job and customer before scaling volume.
+
+Sources checked 13 December 2026:
+- Runway Dev model/API list-price comparison (prices current 12 December 2026; includes Seedance 2.5, Kling 4.0, Wan 3.0 and Gemini Omni Flash 1.1): https://dev.runwayml.com/learn/ai-video-api-pricing
+- Runway Dev live model price sheet: https://dev.runway.com/pricing
+- Higgsfield live individual and Team pricing presentation (annual-billing prices; verify the monthly toggle before quoting): https://higgsfield.ai/ai-video
+- Runway official pricing and model credit rates: https://runway.com/pricing
+- Runway official credit guide: https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work
+- Bessemer 2026 AI pricing playbook: https://www.bvp.com/atlas/the-ai-pricing-and-monetization-playbook
+- Higgsfield live pricing page: https://higgsfield.ai/ai-video
 
 ## 5. 90-day execution plan
 
@@ -169,6 +203,63 @@ Treat payment-provider approval and payout verification as a launch dependency, 
 - **Pesapal Uganda:** its official business FAQ describes card and mobile-money acceptance, a merchant agreement and documentation, and settlement to a bank account in the country of business registration. It states settlement can take up to 72 working hours. Confirm the current merchant fees, account eligibility, supported currencies and required documents directly before enabling live checkout.
 - **Paddle:** Uganda does not appear on Paddle's current unsupported supplier-country list. Paddle describes monthly payouts, with a minimum threshold of $100 and wire transfer or Payoneer payout options. This is not a guarantee of account approval or payout to a particular Ugandan bank; complete onboarding and verify payout details before relying on it.
 - Keep sandbox credentials and webhook routes separate from production. Do not activate live checkout until subscription lifecycle, duplicate webhook protection, entitlements, credit grants, refunds and reconciliation are tested.
+
+## 6A. Payment-provider decision update (15 December 2026)
+
+This addendum supersedes any assumption that a payment provider is already approved or configured.
+
+### Recommended evaluation order
+
+1. **Paddle for international SaaS subscriptions**, conditional on a successful seller application and payout verification. Paddle's published pay-as-you-go rate is 5% + $0.50 per checkout transaction. A current independent Uganda seller-country check lists Paddle as potentially available for software businesses, but approval is subject to Paddle's review; this is not a guarantee of onboarding or a specific payout rail. Confirm the unsupported-country policy, required business documents, payout route, currency conversion and payout threshold directly with Paddle before committing the checkout implementation.
+2. **Pesapal Uganda for local UGX/USD collection and mobile-money reach**, conditional on an approved Ugandan merchant account. Its official Uganda business page lists UGX and USD acceptance, Mastercard/Visa/AMEX and mobile money/bank transfer options. Its FAQ says a business merchant agreement and supporting documents are required; transaction fees are quoted rather than published as a numeric rate, and its stated bank settlement window is up to 72 working hours. Obtain a written quote covering cards and each mobile-money rail.
+3. **Do not assume Stripe is available to a Uganda-registered seller.** Do not build a workaround based on an unowned foreign entity or another person's account.
+
+### Payment economics and launch controls
+
+Paddle's published fee produces the following illustrative net amounts before tax, refunds, foreign-exchange, payout, provider and infrastructure costs:
+
+| Checkout amount | Published fee formula | Amount after fee |
+|---:|---:|---:|
+| $9.00 | 5% + $0.50 | $8.05 |
+| $29.00 | 5% + $0.50 | $27.05 |
+| $79.00 | 5% + $0.50 | $74.55 |
+| $199.00 | 5% + $0.50 | $188.55 |
+
+For small subscriptions, the fixed fee is material. Keep expensive generation as separately quoted/credited usage, encourage higher-value campaign packages where appropriate, and do not confuse post-processing-fee revenue with contribution profit.
+
+Before enabling either provider in production, collect written evidence for: seller approval; supported merchant country and business type; settlement currency and beneficiary account; all transaction, refund, chargeback and payout fees; recurring-payment support; webhook signature verification; refund API behavior; and the provider's production support path. Test sandbox webhook replay, duplicate event handling, subscription cancellation/past-due states, refund reversals, credit-grant idempotency and ledger reconciliation before live checkout.
+
+### Additional merchant-of-record candidate: Dodo Payments (Uganda)
+
+Dodo's current official accepted-country list explicitly includes Uganda. Eligibility is not determined by incorporation alone: for a registered entity, every director and beneficial owner must verify with a government-issued identity document from an accepted country, and the incorporation country must also qualify. Confirm the exact ownership/KYC facts with Dodo before building or enabling a live integration.
+
+Dodo's published Standard pricing is 4% + $0.40 for domestic US card/wallet transactions, with +1.5% for international cards/APMs and +0.5% for subscriptions, add-ons and usage-based billing. Its pricing page also lists $1 per refund, $30 per dispute, a $25 USD SWIFT payout fee for non-US businesses, and a $5 fee for payouts below $1,000. Do not apply the US domestic headline rate to a Ugandan or international customer mix; calculate the actual fee schedule for the approved account, currency and payment method.
+
+#### Illustrative subscription fee comparison
+
+For a simple international-card subscription scenario, Dodo's published fee components total 6% + $0.40 (4% + $0.40 base, +1.5% international, +0.5% subscription). Paddle publishes 5% + $0.50. Applying those formulas to the proposed plan prices gives:
+
+| Plan price | Dodo estimated fee | Dodo after fee | Paddle fee | Paddle after fee |
+|---:|---:|---:|---:|---:|
+| $9 | $0.94 | $8.06 | $0.95 | $8.05 |
+| $29 | $2.14 | $26.86 | $1.95 | $27.05 |
+| $79 | $5.14 | $73.86 | $4.45 | $74.55 |
+| $199 | $12.34 | $186.66 | $10.45 | $188.55 |
+
+These are formula illustrations only, not a provider quote or net profit. They exclude payout/SWIFT and FX costs, refunds, disputes, tax, chargeback losses, provider generation, storage, support and infrastructure. Under these published headline assumptions, Paddle is marginally cheaper for international subscription checkouts above the entry tier; Dodo's domestic US base rate can be cheaper, but it is not the right assumption for an Uganda-based seller serving international cards. Select only after written seller eligibility, AI-video product approval, actual payout rail and full fee schedule are confirmed.
+
+
+**Product-policy gate:** Dodo explicitly welcomes SaaS and AI products, but AI content-generation tools (including video, image, text and voice) are a review-required category. Before selecting it as the primary MoR, send Dodo a truthful product description and demo of Executive Visuals, including provider routing, customer uploads, generated-media policies, voice features and rights controls. Obtain written category approval. Do not misclassify the product or activate billing while review is pending.
+
+Decision: keep Dodo as a candidate alongside Paddle, not as an assumed approved provider. Prefer the provider that confirms (1) Uganda seller/beneficial-owner eligibility, (2) AI video SaaS acceptance in writing, (3) viable payout rail and settlement currency, and (4) lowest all-in fee for the expected customer geography and subscription mix. Pesapal remains the local-processing candidate for UGX/mobile-money customers, subject to merchant onboarding and written pricing.
+
+### Current official references
+
+- Paddle published pricing: https://www.paddle.com/pricing
+- Paddle supplier-country eligibility: https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle
+- Uganda seller-country research (secondary source; confirm directly with Paddle): https://getpaidatlas.com/country/uganda
+- Pesapal Uganda business solutions: https://www.pesapal.com/ug/business
+- Pesapal Uganda merchant FAQ: https://www.pesapal.com/ug/business/faqs
 
 ## 7. Dashboard metrics
 

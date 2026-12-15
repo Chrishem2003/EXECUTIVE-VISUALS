@@ -1,8 +1,8 @@
-# Current release status — 14 December 2026
+# Current release status — 15 December 2026
 
 **Public release decision: NOT APPROVED.** This checkpoint is based on the current GitHub repository state and distinguishes merged code, CI evidence, staging acceptance and production acceptance.
 
-**GitHub main baseline before this documentation refresh:** `2ea44dc47682d04f199cc230a9da1eee9a2c3bd3` (commercial competitor pricing and agency margin guardrails, 13 December 2026).
+**Current GitHub main at this checkpoint:** `5ee630ec3fc3029ecf3bef015f712d96d61145dd`.
 
 ## Latest merged work
 
@@ -13,8 +13,9 @@
 - **PR #882 — production launch gate and asset-egress audit:** merged into the stacked feature branch `feat/private-download-proxy-integration-batch-126-2026-11-26`, not into `main`. Its six recorded exact-head workflows passed, but its code is not part of the current production commit and still needs bottom-up integration.
 - Earlier 13 December merges include independent Paddle/Pesapal readiness, commercial release reporting and payment/billing safeguards. These code merges do not establish live merchant approval, sandbox webhook acceptance or live checkout readiness.
 - **PR #1633 — Batch 257 replay-safe payment webhook claim leases:** merged into the canonical staging branch, not main. The existing staging service deployed the resulting commit and returned HTTP 200 after cold start; billing remains disabled. PR #1636 adds further disposable PostgreSQL acceptance coverage and is now merged to the same staging branch.
+- **PR #1711 — Batches 495–502:** merged into the agency release-integration branch after exact-head Quality Checks 27/27 passed and financial/commercial acceptance workflows passed. Durable workflow dispatch remains fail-closed pending dedicated worker, quote/reservation and actual-cost settlement acceptance.
 
-## 14 December canonical staging integration
+## 15 December canonical staging integration
 
 The following batches were merged into `integration/batch-281-operational-readiness-2026-12-14`. These are staging integration results, not production releases:
 
@@ -30,7 +31,8 @@ PRs #1031 and #767 were closed as superseded after their relevant identity and S
 
 ## Current backlog and integration truth
 
-- **37 open pull requests** at the 14 December 2026 staging checkpoint. The backlog still contains stacked, stale and diverged branches; current-base reconciliation and exact-head CI are required before any merge.
+- **29 open pull requests** at the 15 December 2026 checkpoint; all remain drafts. The backlog still contains stacked, stale and diverged branches; current-base reconciliation and exact-head CI are required before any merge.
+- **PR #1712 — consolidated release candidate:** draft against `main`, carrying the agency release branch. The branch was 298 commits ahead and 1 behind `main` at opening; its only direct main-side change was the README checkpoint, which is being reconciled in this merge commit. Fresh exact-head checks and full release review are still required.
 - The backlog contains stacked, stale and diverged branches. Do not merge by PR number, mergeability flag, or historical CI result alone.
 - **PR #1636 — Batch 257 webhook acceptance hardening:** merged into the canonical staging branch after all three exact-head workflows passed. It adds failed-event reclaim, all terminal-state checks and unverified-event rejection to disposable PostgreSQL acceptance. The merge does not trigger a staging deploy; staging auto-deploy remains off.
 - **PR #1637 — AI video unit-cost and margin stress test:** new documentation-only commercial plan update with live model/API per-second price references and explicit 5-second contribution-margin examples. Draft; exact-head CI is running. It must not be merged to main while production commit auto-deploy remains enabled.
@@ -60,6 +62,7 @@ PRs #1031 and #767 were closed as superseded after their relevant identity and S
 - Separate workspace/seat fees from metered generation usage where measured costs require it. Quote expensive or variable video jobs before approval.
 - Treat Paddle and Pesapal as independent integrations; neither is considered live until merchant onboarding, sandbox/webhook tests and owner approval are complete.
 - Track paid pilots, activation, repeat usage, gross contribution margin, provider-cost variance, refunds and customer acquisition cost. Do not present illustrative ROI as achieved savings.
+- Maintain the version-controlled [commercial launch and unit-economics plan](docs/COMMERCIAL_LAUNCH_AND_UNIT_ECONOMICS.md) alongside the [90-day go-to-market plan](docs/GO-TO-MARKET-90-DAY-PLAN.md).
 
 ## Deployment and safety boundary
 

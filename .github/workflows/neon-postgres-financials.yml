@@ -5,6 +5,8 @@ on:
       - feat/neon-postgres-worker-20261119
     paths:
       - "database/neon/migrations/**"
+      - "server/migrations/postgres/**"
+      - "scripts/verify-core-postgres-schema-live.sql"
       - "server/neon-postgres-video-financials.mjs"
       - "server/neon-postgres-video-enqueue.mjs"
       - "server/neon-postgres-video-approvals.mjs"
@@ -57,10 +59,30 @@ on:
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "supabase/migrations/20261213230000_persistent_subscription_allowance_approvals_batch_59.sql"
+      - "supabase/migrations/20261213240000_audited_subscription_allowance_publication_batch_60.sql"
+      - "scripts/prepare-subscription-allowance-approvals-postgres.sql"
+      - "scripts/verify-subscription-allowance-approvals-postgres.sql"
+      - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
+      - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
+      - "scripts/verify-neon-video-transformations-postgres.sql"
+      - "server/neon-video-transformation-repository.mjs"
+      - "server/neon-video-transformation-worker.mjs"
+      - "server/cloud-video-transformation-executor.mjs"
+      - "server/runway-aleph2-transformation-adapter.mjs"
+      - "server/runway-aleph2-pricing.mjs"
+      - "server/neon-aleph2-transformation-dependencies.mjs"
+      - "server/tests/neon-video-transformation-*.test.mjs"
+      - "server/tests/neon-staging-transformation-runtime.test.mjs"
+      - "server/tests/neon-aleph2-transformation-dependencies.test.mjs"
+      - "server/tests/runway-aleph2-transformation-adapter.test.mjs"
+      - "server/tests/runway-aleph2-pricing.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   pull_request:
     paths:
       - "database/neon/migrations/**"
+      - "server/migrations/postgres/**"
+      - "scripts/verify-core-postgres-schema-live.sql"
       - "server/neon-postgres-video-financials.mjs"
       - "server/neon-postgres-video-enqueue.mjs"
       - "server/neon-postgres-video-approvals.mjs"
@@ -113,6 +135,24 @@ on:
       - "scripts/verify-neon-video-approval-bridge-postgres.sql"
       - "scripts/verify-neon-queue-postgres.sql"
       - "scripts/verify-neon-worker-concurrency.mjs"
+      - "supabase/migrations/20261213230000_persistent_subscription_allowance_approvals_batch_59.sql"
+      - "supabase/migrations/20261213240000_audited_subscription_allowance_publication_batch_60.sql"
+      - "scripts/prepare-subscription-allowance-approvals-postgres.sql"
+      - "scripts/verify-subscription-allowance-approvals-postgres.sql"
+      - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
+      - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
+      - "scripts/verify-neon-video-transformations-postgres.sql"
+      - "server/neon-video-transformation-repository.mjs"
+      - "server/neon-video-transformation-worker.mjs"
+      - "server/cloud-video-transformation-executor.mjs"
+      - "server/runway-aleph2-transformation-adapter.mjs"
+      - "server/runway-aleph2-pricing.mjs"
+      - "server/neon-aleph2-transformation-dependencies.mjs"
+      - "server/tests/neon-video-transformation-*.test.mjs"
+      - "server/tests/neon-staging-transformation-runtime.test.mjs"
+      - "server/tests/neon-aleph2-transformation-dependencies.test.mjs"
+      - "server/tests/runway-aleph2-transformation-adapter.test.mjs"
+      - "server/tests/runway-aleph2-pricing.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
@@ -147,8 +187,14 @@ jobs:
           cache: npm
       - name: Install locked Node dependencies
         run: npm ci
+      - name: Verify applied Neon migration sources and replay order
+        run: node --test server/tests/neon-applied-migration-source-reconciliation.test.mjs
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
+      - name: Verify durable video transformation runtime, Aleph 2.0 and private asset handling
+        run: npm run verify:video-transformations
+      - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
+        run: npm run verify:neon-staging-identity
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Wait for disposable PostgreSQL
@@ -160,6 +206,7 @@ jobs:
           exit 1
       - name: Apply Neon queue, submission and financial migrations to disposable PostgreSQL
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-neon-runtime-roles-postgres.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0001_worker_queue.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0002_video_submission_ledger.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0003_video_financial_controls.sql
@@ -169,7 +216,41 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0007_video_approval_bridge.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0008_retryable_submission_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0009_safe_queued_video_cancellation.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_financial_replay_lifecycle_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_tenant_scoped_queue_read_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0011_tenant_scoped_video_approval_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0012_video_commercial_policy_snapshots.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0013_batch_178_audio_localization_vector_artifacts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0014_financial_replay_lifecycle_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0015_durable_workflow_execution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0016_durable_workflow_asset_registry.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0017_workflow_execution_cancellation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0018_workflow_financial_admission.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0019_workflow_financial_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0020_workflow_budget_approval_resolution.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0021_workflow_deferred_video_polling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0022_workflow_elevenlabs_dubbing_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0023_workflow_asset_upload_reservations_and_flac.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0024_workflow_dubbing_settlement_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0025_workflow_heygen_video_translation_tasks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0026_workflow_provider_operation_journal.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0027_workflow_dubbing_financial_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0028_workflow_provider_operation_rate_card_snapshot.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0031_workflow_runtime_default_deny_existing_tables.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0032_durable_video_transformations.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0033_transformation_keyframes_api_lifecycle.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0034_provider_submission_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0035_transformation_provider_submission_timestamp.sql
+      - name: Verify durable Aleph 2.0 transformation plans, provider submission and lease-fenced task lifecycle
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql
+      - name: Verify durable subscription allowance proposals, dual approvals and publication
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-subscription-allowance-approvals-postgres.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261112090000_persistent_financial_audit_ledger_batch_30.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213230000_persistent_subscription_allowance_approvals_batch_59.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213240000_audited_subscription_allowance_publication_batch_60.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-subscription-allowance-approvals-postgres.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
       - name: Verify queued video cancellation and atomic verified-no-submission credit release
@@ -182,3 +263,11 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-enqueue-postgres.sql
       - name: Verify multi-shot approval bridge schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-approval-bridge-postgres.sql
+      - name: Apply isolated core application PostgreSQL schema
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
+      - name: Verify core schema constraints and identity columns
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
+      - name: Verify core schema migration is idempotent
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql

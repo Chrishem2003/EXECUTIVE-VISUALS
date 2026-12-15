@@ -7,15 +7,18 @@ import { createFlutterwaveAccessTokenProvider } from "./flutterwave-auth.mjs";
 import { normalizeGenAiUsage, parseProviderInvoiceCsv } from "./ai-cost-metering.mjs";
 import { normalizeWorkloadTelemetry } from "./ai-workload-telemetry.mjs";
 import { normalizeResourceUsage, normalizeModelPerformance, normalizeShadowRoutingRequest } from "./ai-resource-economics.mjs";
-import { estimateWorkloadEconomics, compareWorkloadCandidates } from "./ai-workload-economics.mjs";
 import { estimateProviderVideoCost } from "./provider-video-cost-estimator.mjs";
+import { estimateWorkloadEconomics, compareWorkloadCandidates } from "./ai-workload-economics.mjs";
 import { analyzeWorkloadCostVariance } from "./workload-cost-variance.mjs";
 import { detectDuplicateInvoices, reconcileInvoiceTotals, reconcileProviderInvoiceLines, reconcilePaymentSettlement } from "./financial-reconciliation.mjs";
 import { assessFinancialCloseReadiness } from "./financial-close-readiness.mjs";
 import { canonicalFinancialAuditJson, createFinancialAuditEvent, verifyFinancialAuditChain, FINANCIAL_AUDIT_EVENT_TYPES } from "./financial-audit-ledger.mjs";
 import { exportFinancialAuditBundle } from "./financial-audit-export.mjs";
 import { calculateFinancialScenarioIntelligence } from "./financial-scenario-intelligence.mjs";
-import { buildPublicSubscriptionCatalogue } from "./subscription-plan-catalogue.mjs";
+import { calculateCreditPriceFloor, calculateSubscriptionCreditCeiling } from "./credit-unit-economics.mjs";
+import { deriveInvoiceBackedCreditCostEvidence } from "./subscription-credit-cost-evidence.mjs";
+import { simulateSubscriptionAllowances } from "./subscription-allowance-profitability.mjs";
+import { resolveSupabaseServerKey, supabaseServerAuthHeaders } from "./supabase-server-credentials.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_PAGE=100;
@@ -35,7 +38,7 @@ function majorToMinor(value,currency){
 
 export function createFinancialIntelligenceApi({
   supabaseUrl=process.env.SUPABASE_URL,
-  serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY,
+  serviceRoleKey=resolveSupabaseServerKey(process.env),
   flutterwaveClientId=process.env.FLW_CLIENT_ID,
   flutterwaveClientSecret=process.env.FLW_CLIENT_SECRET,
   webhookSecretHash=process.env.FLW_SECRET_HASH,
@@ -64,7 +67,7 @@ export function createFinancialIntelligenceApi({
 
   async function dbRequest(path,{method="GET",body=null,prefer="return=representation",allowConflict=false}={}){
     const headers={
-      apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,
+      ...supabaseServerAuthHeaders(serviceRoleKey),
       "accept-profile":"executive_visuals","content-profile":"executive_visuals",
       accept:"application/json",prefer
     };
@@ -310,15 +313,18 @@ export function createFinancialIntelligenceApi({
     return {checked:results.length,results};
   }
 
-  async function requireAdmin(ownerId){
+  async function getAdminRole(ownerId){
     const result=await dbRequest("platform_admins?select=role&user_id=eq."+encodeURIComponent(ownerId)+"&limit=1");
-    const role=Array.isArray(result.data)?result.data[0]?.role:null;
-    return ["owner","platform_admin","billing_admin"].includes(role);
+    return Array.isArray(result.data)?result.data[0]?.role:null;
+  }
+  async function requireAdmin(ownerId){
+    return ["owner","platform_admin","billing_admin"].includes(await getAdminRole(ownerId));
   }
 
   async function handle({method,path,ownerId,body={},query={},idempotencyKey=""}={}){
     const customerSuccessRoute=String(path||"").startsWith("/api/customer-success/")||String(path||"").startsWith("/api/admin/customer-success/");
-    if(!billingEnabled&&!customerSuccessRoute)return error(503,"BILLING_DISABLED","Financial intelligence APIs are disabled until staging verification is complete.");
+    const customerReadOnlyUsageRoute=method==="GET"&&path==="/api/billing/credits/usage";
+    if(!billingEnabled&&!customerSuccessRoute&&!customerReadOnlyUsageRoute)return error(503,"BILLING_DISABLED","Financial intelligence APIs are disabled until staging verification is complete.");
     if(!UUID.test(String(ownerId||"")))return error(401,"AUTH_REQUIRED","A verified Supabase account is required.");
     try{
       if(path==="/api/customer-success/me"&&method==="GET"){
@@ -335,15 +341,8 @@ export function createFinancialIntelligenceApi({
         return response(202,{event:result});
       }
       if(path==="/api/billing/plans"&&method==="GET"){
-        const [planRows,priceRows]=await Promise.all([
-          dbRequest("subscription_plans?select=id,plan_code,name,description,billing_interval,amount_minor,currency,included_credits,entitlements,version,status,is_public&status=eq.active&is_public=eq.true&order=amount_minor.asc"),
-          dbRequest("subscription_plan_provider_prices?select=plan_id,provider,provider_price_id,amount_minor,currency,active&active=eq.true")
-        ]);
-        const plans=buildPublicSubscriptionCatalogue({
-          plans:Array.isArray(planRows.data)?planRows.data:[],
-          providerPrices:Array.isArray(priceRows.data)?priceRows.data:[]
-        });
-        return response(200,{plans,catalogueVersion:1,checkoutEnabled:plans.some(plan=>plan.checkoutProviders.length>0)});
+        const result=await dbRequest("subscription_plans?select=plan_code,name,description,billing_interval,amount_minor,currency,included_credits,entitlements,version&status=eq.active&is_public=eq.true&order=amount_minor.asc");
+        return response(200,{plans:Array.isArray(result.data)?result.data:[]});
       }
       if(path==="/api/billing/subscription"&&method==="GET"){
         const result=await dbRequest("customer_subscriptions?select=id,provider,plan_code,plan_version,status,billing_interval,amount_minor,currency,included_credits,entitlements_snapshot,current_period_start,current_period_end,grace_until,cancel_at_period_end,cancelled_at,scheduled_plan_code,scheduled_plan_version,scheduled_billing_interval,scheduled_amount_minor,scheduled_currency,scheduled_plan_at,created_at&owner_id=eq."+encodeURIComponent(ownerId)+"&status=in.(pending,trialing,active,past_due)&order=created_at.desc&limit=1");
@@ -414,6 +413,19 @@ export function createFinancialIntelligenceApi({
         return response(201,{subscription:{id:subscriptionId,status:"active",planCode},message:"Subscription entitlement granted and audited."});
       }
       if(path==="/api/billing/credits"&&method==="GET"){
+        const result=await rpc("get_credit_balance",{p_owner_id:ownerId});
+        const balance=Array.isArray(result)?result[0]:result;
+        if(!balance||!Number.isSafeInteger(Number(balance.ledger_balance))||
+          !Number.isSafeInteger(Number(balance.reserved_credits))||
+          !Number.isSafeInteger(Number(balance.available_credits)))
+          throw Object.assign(new Error("Credit balance service returned an invalid result."),{code:"CREDIT_BALANCE_INVALID"});
+        return response(200,{credits:{
+          ledgerBalance:Number(balance.ledger_balance),
+          reserved:Number(balance.reserved_credits),
+          available:Number(balance.available_credits)
+        }});
+      }
+      if(path==="/api/billing/credits"&&method==="GET"){
         const result=await rpc("get_generation_credit_balance",{p_owner_id:ownerId});
         const balance=Array.isArray(result)?result[0]:result;
         if(!balance||!Number.isSafeInteger(Number(balance.ledger_balance))||
@@ -424,6 +436,60 @@ export function createFinancialIntelligenceApi({
           ledgerBalance:Number(balance.ledger_balance),
           reserved:Number(balance.reserved_credits),
           available:Number(balance.available_credits)
+        }});
+      }
+      if(path==="/api/billing/credits/history"&&method==="GET"){
+        const limit=query.limit==null?50:Number(query.limit);
+        const offset=query.offset==null?0:Number(query.offset);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>100||
+          !Number.isSafeInteger(offset)||offset<0||offset>100000)
+          return error(400,"CREDIT_HISTORY_PAGINATION_INVALID","Credit history limit must be 1–100 and offset must be between 0 and 100,000.");
+        const result=await dbRequest("billing_credit_ledger?select=id,amount,event_type,reference_id,description,created_at&owner_id=eq."+encodeURIComponent(ownerId)+"&order=created_at.desc,id.desc&limit="+(limit+1)+"&offset="+offset);
+        const rows=Array.isArray(result.data)?result.data:[];
+        const entries=rows.slice(0,limit).map(row=>({
+          id:String(row.id||""),amount:Number(row.amount),eventType:String(row.event_type||""),
+          referenceId:row.reference_id==null?null:String(row.reference_id),
+          description:String(row.description||""),createdAt:String(row.created_at||"")
+        }));
+        if(entries.some(row=>!UUID.test(row.id)||!Number.isSafeInteger(row.amount)||row.amount===0||
+          !["grant","admin_adjustment","generation_reserve","generation_refund","generation_settlement","expiry"].includes(row.eventType)||
+          !Number.isFinite(Date.parse(row.createdAt))))
+          throw Object.assign(new Error("Credit history returned an invalid ledger record."),{code:"CREDIT_HISTORY_INVALID"});
+        return response(200,{entries,hasMore:rows.length>limit,limit,offset});
+      }
+      if(path==="/api/billing/credits/usage"&&method==="GET"){
+        const result=await rpc("get_customer_credit_spend_summary",{p_owner_id:ownerId});
+        const summary=Array.isArray(result)?result[0]:result;
+        const periodStart=String(summary?.periodStart||"");
+        const periodEnd=String(summary?.periodEnd||"");
+        const settled=Number(summary?.settledCredits);
+        const reserved=Number(summary?.reservedCredits);
+        const used=Number(summary?.usedCredits);
+        const allowance=summary?.allowance==null?null:Number(summary.allowance);
+        const validDate=value=>Number.isFinite(Date.parse(value));
+        if(!summary||!validDate(periodStart)||!validDate(periodEnd)||Date.parse(periodEnd)<=Date.parse(periodStart)||
+          !Number.isSafeInteger(settled)||settled<0||!Number.isSafeInteger(reserved)||reserved<0||
+          !Number.isSafeInteger(used)||used!==settled+reserved||
+          (allowance!==null&&(!Number.isSafeInteger(allowance)||allowance<1))||
+          typeof summary.allowancePublished!=="boolean"||
+          (summary.allowancePublished&&allowance===null)||
+          !Array.isArray(summary.alerts))
+          throw Object.assign(new Error("Customer credit usage summary returned invalid accounting data."),{code:"CUSTOMER_CREDIT_USAGE_INVALID"});
+        const alertsEnabled=summary.allowancePublished===true&&allowance!==null&&summary.alertsEnabled===true;
+        const alerts=alertsEnabled?summary.alerts.filter(item=>item&&[50,80,100].includes(Number(item.threshold))&&
+          ["notice","warning","critical"].includes(String(item.level))).map(item=>({
+            threshold:Number(item.threshold),level:String(item.level),
+            usedCredits:used,allowance,usagePercent:Math.min(100,Number.isSafeInteger(Number(item.usagePercent))?Number(item.usagePercent):Math.floor(used*100/allowance))
+          })):[];
+        return response(200,{usage:{
+          periodStart,periodEnd,
+          periodType:summary.periodType==="subscription_period"?"subscription_period":"calendar_month",
+          subscriptionAmbiguous:summary.subscriptionAmbiguous===true,
+          allowance,allowancePublished:summary.allowancePublished===true,
+          settledCredits:settled,reservedCredits:reserved,usedCredits:used,
+          usagePercent:allowance===null?null:Math.min(100,Math.floor(used*100/allowance)),
+          alertsEnabled,alerts,
+          accountingBasis:"settled_actual_plus_active_reservations"
         }});
       }
       if(path==="/api/billing/products"&&method==="GET"){
@@ -875,6 +941,65 @@ export function createFinancialIntelligenceApi({
         const result=await rpc("financial_revenue_retention_overview",{p_actor_id:ownerId});
         return response(200,{intelligence:result||{retention:[],acquisition:[],forecastAccuracy:[],limitations:[]}});
       }
+      if(path==="/api/admin/finance/ai-usage-reconciliation"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const limit=query.limit==null?50:Number(query.limit);
+        const offset=query.offset==null?0:Number(query.offset);
+        const periodMonth=query.periodMonth==null?"":String(query.periodMonth);
+        if(!Number.isSafeInteger(limit)||limit<1||limit>100||
+          !Number.isSafeInteger(offset)||offset<0||offset>100000||
+          (periodMonth&&(!/^\d{4}-\d{2}-01$/.test(periodMonth)||
+            !Number.isFinite(Date.parse(periodMonth+"T00:00:00Z"))||
+            new Date(periodMonth+"T00:00:00Z").toISOString().slice(0,10)!==periodMonth)))
+          return error(400,"AI_USAGE_RECONCILIATION_FILTER_INVALID","Provide a valid month and pagination limit (1–100) and offset (0–100,000).");
+        let usageUrl="ai_usage_cost_events?select=id,occurred_at,period_month,owner_id,project_id,job_id,operation_id,provider,requested_model,response_model,operation,status,video_seconds,currency,cost_minor,cost_basis,invoice_line_reference&order=occurred_at.desc,id.desc&limit="+(limit+1)+"&offset="+offset;
+        if(periodMonth)usageUrl+="&period_month=eq."+encodeURIComponent(periodMonth);
+        const usageResult=await dbRequest(usageUrl);
+        const rawEvents=Array.isArray(usageResult.data)?usageResult.data:[];
+        const events=rawEvents.slice(0,limit);
+        const usageIds=events.map(row=>String(row.id||"")).filter(id=>UUID.test(id));
+        const jobIds=[...new Set(events.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
+        const [attributionResult,reservationResult]=await Promise.all([
+          usageIds.length?dbRequest("financial_cost_attribution_links?select=usage_event_id,amount_minor,currency,invoice_import_id,invoice_line_id,created_at&usage_event_id=in.("+usageIds.join(",")+")"):Promise.resolve({data:[]}),
+          jobIds.length?dbRequest("billing_credit_reservations?select=job_id,reserved_credits,actual_credits,state&job_id=in.("+jobIds.join(",")+")"):Promise.resolve({data:[]})
+        ]);
+        const attributions=Array.isArray(attributionResult.data)?attributionResult.data:[];
+        const reservations=Array.isArray(reservationResult.data)?reservationResult.data:[];
+        const eventsOut=events.map(row=>{
+          const links=attributions.filter(link=>String(link.usage_event_id)===String(row.id));
+          const invoiceConfirmed=links.length===1?links[0]:null;
+          const reservation=reservations.find(item=>row.job_id&&String(item.job_id)===String(row.job_id))||null;
+          const estimateMinor=row.cost_basis==="catalog_estimate"&&Number.isSafeInteger(Number(row.cost_minor))?Number(row.cost_minor):null;
+          const reportedMinor=row.cost_basis==="provider_reported"&&Number.isSafeInteger(Number(row.cost_minor))?Number(row.cost_minor):null;
+          const invoiceMinor=invoiceConfirmed&&Number.isSafeInteger(Number(invoiceConfirmed.amount_minor))?Number(invoiceConfirmed.amount_minor):null;
+          const sameCurrency=invoiceConfirmed&&row.currency&&String(invoiceConfirmed.currency)===String(row.currency);
+          return {
+            id:String(row.id),occurredAt:String(row.occurred_at||""),periodMonth:String(row.period_month||""),
+            ownerId:row.owner_id==null?null:String(row.owner_id),projectId:row.project_id==null?null:String(row.project_id),
+            jobId:row.job_id==null?null:String(row.job_id),operationId:String(row.operation_id||""),
+            provider:String(row.provider||""),requestedModel:String(row.requested_model||""),
+            responseModel:row.response_model==null?null:String(row.response_model),
+            operation:String(row.operation||""),status:String(row.status||""),
+            videoSeconds:Number(row.video_seconds||0),currency:row.currency==null?null:String(row.currency),
+            costBasis:String(row.cost_basis||"unpriced"),estimateMinor,providerReportedMinor:reportedMinor,
+            invoiceConfirmedMinor:invoiceMinor,invoiceCurrency:invoiceConfirmed?String(invoiceConfirmed.currency):null,
+            invoiceImportId:invoiceConfirmed?String(invoiceConfirmed.invoice_import_id):null,
+            invoiceLineId:invoiceConfirmed?String(invoiceConfirmed.invoice_line_id):null,
+            estimateVarianceMinor:estimateMinor!==null&&invoiceMinor!==null&&sameCurrency?invoiceMinor-estimateMinor:null,
+            invoiceAttributionCount:links.length,
+            invoiceEvidenceStatus:links.length===1?"invoice_confirmed":links.length>1?"ambiguous_invoice_attribution":"not_invoice_posted",
+            customerCreditsReserved:reservation?Number(reservation.reserved_credits||0):null,
+            customerCreditsSettled:reservation&&reservation.state==="settled"&&reservation.actual_credits!=null?Number(reservation.actual_credits):null,
+            customerCreditReservationState:reservation?String(reservation.state):"none"
+          };
+        });
+        return response(200,{events:eventsOut,hasMore:rawEvents.length>limit,limit,offset,periodMonth:periodMonth||null,
+          summary:{returned:eventsOut.length,invoiceConfirmed:eventsOut.filter(x=>x.invoiceEvidenceStatus==="invoice_confirmed").length,
+            estimatedOnly:eventsOut.filter(x=>x.costBasis==="catalog_estimate"&&x.invoiceEvidenceStatus==="not_invoice_posted").length,
+            providerReportedNotInvoicePosted:eventsOut.filter(x=>x.costBasis==="provider_reported"&&x.invoiceEvidenceStatus==="not_invoice_posted").length,
+            unpriced:eventsOut.filter(x=>x.costBasis==="unpriced").length,
+            ambiguousInvoiceAttribution:eventsOut.filter(x=>x.invoiceEvidenceStatus==="ambiguous_invoice_attribution").length}});
+      }
       if(path==="/api/admin/finance/ai-cost-intelligence"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const month=String(body.periodMonth||"");
@@ -883,6 +1008,87 @@ export function createFinancialIntelligenceApi({
           return error(400,"AI_COST_PERIOD_INVALID","Provide a valid reporting month.");
         const result=await rpc("ai_cost_intelligence_overview",{p_actor_id:ownerId,p_period_month:periodMonth});
         return response(200,{intelligence:result||{byProviderModel:[],byCustomer:[],unpricedEvents:0,limitations:[]}});
+      }
+      if(path==="/api/admin/finance/credit-pricing/scenario"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        try{
+          const mode=String(body.mode||"credit_pack");
+          if(mode==="credit_pack")return response(200,{pricing:calculateCreditPriceFloor(body)});
+          if(mode==="subscription")return response(200,{pricing:calculateSubscriptionCreditCeiling(body)});
+          return error(400,"CREDIT_PRICING_MODE_INVALID","Pricing mode must be credit_pack or subscription.");
+        }catch(err){
+          return error(400,err.code||"CREDIT_PRICING_INPUT_INVALID",err.message||"Credit pricing inputs are invalid.");
+        }
+      }
+      if(path==="/api/admin/finance/subscription-allowance-simulation"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const allowed=new Set(["targetGrossMarginBps","paymentFeeBps","paymentFeeVatBps","fixedPaymentFeeMinor","refundReserveBps","supportReserveMinor","infrastructureReserveMinor","periodMonth"]);
+        if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(key=>!allowed.has(key)))
+          return error(400,"SUBSCRIPTION_ECONOMICS_INPUT_INVALID","Only scenario assumptions and a reporting month are accepted. Provider cost evidence must be derived from server-side invoice reconciliation, never browser input.");
+        try{
+          const periodMonth=String(body.periodMonth||new Date().toISOString().slice(0,7)+"-01");
+          if(!/^\d{4}-\d{2}-01$/.test(periodMonth)||!Number.isFinite(Date.parse(periodMonth+"T00:00:00Z"))||
+             new Date(periodMonth+"T00:00:00Z").toISOString().slice(0,10)!==periodMonth)
+            return error(400,"SUBSCRIPTION_COST_EVIDENCE_PERIOD_INVALID","Choose a valid reporting month.");
+          const candidateResult=await dbRequest("ai_usage_cost_events?select=id,job_id,status,period_month&job_id=not.is.null&period_month=eq."+encodeURIComponent(periodMonth)+"&order=occurred_at.asc,id.asc&limit=1000");
+          const candidates=Array.isArray(candidateResult.data)?candidateResult.data:[];
+          let sampleComplete=candidates.length<1000;
+          const candidateJobIds=[...new Set(candidates.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
+          const fetchBatched=async(table,select,field,ids)=>{
+            if(!ids.length)return {data:[],complete:true};
+            const chunks=[];
+            for(let offset=0;offset<ids.length;offset+=100)chunks.push(ids.slice(offset,offset+100));
+            const responses=await Promise.all(chunks.map(batch=>dbRequest(table+"?select="+select+"&"+field+"=in.("+batch.join(",")+")&limit=1000")));
+            const rows=[];
+            for(const result of responses){
+              const part=Array.isArray(result.data)?result.data:[];
+              if(part.length>=1000||rows.length+part.length>=1000)return {data:[],complete:false};
+              rows.push(...part);
+            }
+            return {data:rows,complete:true};
+          };
+          const allUsageResult=sampleComplete
+            ?await fetchBatched("ai_usage_cost_events","id,job_id,status,period_month","job_id",candidateJobIds)
+            :{data:[],complete:false};
+          sampleComplete=sampleComplete&&allUsageResult.complete;
+          const usageEvents=sampleComplete?allUsageResult.data:[];
+          const usageIds=usageEvents.map(row=>String(row.id||"")).filter(id=>UUID.test(id));
+          const jobIds=[...new Set(usageEvents.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
+          const [attributionResult,reservationResult]=sampleComplete?await Promise.all([
+            fetchBatched("financial_cost_attribution_links","usage_event_id,amount_minor,currency,invoice_import_id,invoice_line_id","usage_event_id",usageIds),
+            fetchBatched("billing_credit_reservations","job_id,actual_credits,state","job_id",jobIds)
+          ]):[{data:[],complete:false},{data:[],complete:false}];
+          sampleComplete=sampleComplete&&attributionResult.complete&&reservationResult.complete;
+          const costEvidence=deriveInvoiceBackedCreditCostEvidence({
+            periodMonth,usageEvents:sampleComplete?usageEvents:[],
+            invoiceAttributions:sampleComplete?attributionResult.data:[],
+            creditReservations:sampleComplete?reservationResult.data:[],sampleComplete
+          });
+          const simulation=simulateSubscriptionAllowances({
+            targetGrossMarginBps:body.targetGrossMarginBps,
+            paymentFeeBps:body.paymentFeeBps,
+            paymentFeeVatBps:body.paymentFeeVatBps,
+            fixedPaymentFeeMinor:body.fixedPaymentFeeMinor??0,
+            refundReserveBps:body.refundReserveBps??0,
+            supportReserveMinor:body.supportReserveMinor??0,
+            infrastructureReserveMinor:body.infrastructureReserveMinor??0,
+            providerCostPerCustomerCreditMinor:costEvidence.providerCostPerCustomerCreditMinor??undefined,
+            costEvidence:costEvidence.evidence??undefined
+          });
+          return response(200,{simulation,source:"read-only scenario using proposed test prices",
+            costEvidenceSummary:{status:costEvidence.status,periodMonth:costEvidence.periodMonth,
+              sampleJobs:costEvidence.sampleJobs,sampleCredits:costEvidence.sampleCredits,
+              totalProviderCostMinor:costEvidence.totalProviderCostMinor,
+              providerCostPerCustomerCreditMinor:costEvidence.providerCostPerCustomerCreditMinor,
+              excludedJobs:costEvidence.excludedJobs,minimumSampleJobs:costEvidence.minimumSampleJobs,
+              rateCardVersion:costEvidence.evidence?.rateCardVersion||null,
+              limitations:["Only complete jobs with exactly one immutable USD invoice attribution per usage event and one settled customer-credit reservation are included.","At least five verified jobs are required; partial, ambiguous, non-USD and unsettled records are excluded.","The blended cost per platform credit is rounded upward to the next USD cent, intentionally conservative.","This is a measured historical sample, not a guarantee of future provider cost; allowances remain unpublished pending approval."]}});
+        }catch(err){
+          const code=String(err?.code||"");
+          const status=code.startsWith("SUBSCRIPTION_")?400:503;
+          return error(status,code||"SUBSCRIPTION_COST_EVIDENCE_UNAVAILABLE",
+            err.message||"Verified invoice cost evidence is temporarily unavailable; no allowance has been calculated.");
+        }
       }
       if(path==="/api/admin/finance/model-rate-card-estimates"&&method==="POST"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
@@ -1192,6 +1398,133 @@ export function createFinancialIntelligenceApi({
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
         return response(200,{profitability:result||{byCurrency:[],customers:[],sharedCosts:[],limitations:[]}});
+      }
+      if(path==="/api/admin/finance/subscription-allowance-proposals"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const limit=Math.max(1,Math.min(50,Number(query.limit)||25));
+        const rows=await dbRequest("subscription_allowance_proposals?select=id,proposal_hash,plan_code,plan_version,currency,monthly_price_minor,included_credits,provider_cost_per_credit_minor,created_by,created_at&order=created_at.desc&limit="+limit);
+        const proposals=Array.isArray(rows.data)?rows.data:[];
+        const statuses=await Promise.all(proposals.map(row=>rpc("get_subscription_allowance_approval_status",{p_proposal_id:row.id})));
+        return response(200,{proposals:proposals.map((row,index)=>({...row,approvalStatus:statuses[index]?.status||"awaiting_dual_approval",eligibleToPublish:Boolean(statuses[index]?.eligibleToPublish),publishable:false})),limit});
+      }
+      if(path==="/api/admin/finance/subscription-allowance-proposals"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const allowed=new Set(["planCode","periodMonth","targetGrossMarginBps","paymentFeeBps","fixedPaymentFeeMinor","refundReserveBps","supportReserveMinor","infrastructureReserveMinor"]);
+        if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(key=>!allowed.has(key))||typeof body.planCode!=="string")
+          return error(400,"SUBSCRIPTION_ALLOWANCE_PROPOSAL_INPUT_INVALID","Provide a plan code and scenario assumptions. Provider cost evidence is derived server-side from reconciled invoices.");
+        try{
+          const simulationBody=Object.fromEntries(Object.entries(body).filter(([key])=>key!=="planCode"));
+          const simulated=await handle({method:"POST",path:"/api/admin/finance/subscription-allowance-simulation",ownerId,body:simulationBody});
+          if(simulated.status!==200)return simulated;
+          const plan=simulated.body.simulation?.plans?.find(item=>item.planCode===body.planCode);
+          const packet=plan?.approvalPacket;
+          if(!packet||packet.publishable!==false||packet.status!=="awaiting_dual_approval")
+            return error(409,"SUBSCRIPTION_ALLOWANCE_COST_EVIDENCE_REQUIRED","This plan has no positive allowance backed by sufficient verified invoice evidence. No proposal was stored.");
+          const key=String(idempotencyKey||"");
+          if(key.length<8||key.length>160)return error(400,"FINANCIAL_AUDIT_IDEMPOTENCY_INVALID","Provide an 8–160 character idempotency key in the request header.");
+          const head=await rpc("get_financial_audit_head",{p_owner_id:ownerId});
+          const event=createFinancialAuditEvent({
+            ownerId,actorId:ownerId,eventType:"subscription_allowance.proposal_created",
+            payload:{proposalHash:packet.proposalHash,planCode:packet.proposal.planCode,planVersion:packet.proposal.planVersion},
+            idempotencyKey:key,occurredAt:new Date().toISOString(),
+            sequence:Number(head?.sequence||0)+1,previousHash:head?.headHash||"0".repeat(64)
+          });
+          const envelope=Object.fromEntries(Object.entries(event).filter(([field])=>!["eventHash","canonicalEvent"].includes(field)));
+          const result=await rpc("create_subscription_allowance_proposal",{
+            p_actor_id:ownerId,p_proposal:packet.proposal,p_canonical_proposal:JSON.stringify(packet.proposal),
+            p_proposal_hash:packet.proposalHash,p_event_envelope:envelope,
+            p_canonical_event:event.canonicalEvent,p_event_hash:event.eventHash
+          });
+          return response(result?.duplicate?200:201,{proposal:result,proposalHash:packet.proposalHash,approvalPacket:packet});
+        }catch(err){
+          const code=String(err?.code||"");
+          return error(err.status||(code.startsWith("SUBSCRIPTION_")?400:409),code||"SUBSCRIPTION_ALLOWANCE_PROPOSAL_FAILED",
+            err.message||"The subscription allowance proposal could not be persisted.");
+        }
+      }
+      const allowanceApprovalMatch=String(path||"").match(/^\/api\/admin\/finance\/subscription-allowance-proposals\/([0-9a-f-]{36})(?:\/(approvals|publish))?$/i);
+      if(allowanceApprovalMatch&&allowanceApprovalMatch[2]==="publish"&&method==="POST"){
+        const proposalId=allowanceApprovalMatch[1];
+        if(!body||typeof body!=="object"||Array.isArray(body)||
+          Object.keys(body).some(key=>!["proposalHash","planVersion"].includes(key))||
+          typeof body.proposalHash!=="string"||!/^[a-f0-9]{64}$/.test(body.proposalHash)||
+          !Number.isSafeInteger(body.planVersion)||body.planVersion<1)
+          return error(400,"SUBSCRIPTION_ALLOWANCE_PUBLICATION_INPUT_INVALID","Provide the exact approved proposal hash and source plan version.");
+        const publisherRole=await getAdminRole(ownerId);
+        if(!["owner","platform_admin"].includes(publisherRole))
+          return error(403,"SUBSCRIPTION_ALLOWANCE_PUBLISHER_ROLE_REQUIRED","Publication requires an owner or platform administrator.");
+        try{
+          const current=await rpc("get_subscription_allowance_approval_status",{p_proposal_id:proposalId});
+          if(!current?.proposal)return error(404,"SUBSCRIPTION_ALLOWANCE_PROPOSAL_NOT_FOUND","The subscription allowance proposal was not found.");
+          if(current.status!=="approved"||current.eligibleToPublish!==true)
+            return error(409,"SUBSCRIPTION_ALLOWANCE_DUAL_APPROVAL_REQUIRED","Both distinct finance and product approvals must be accepted before publication.");
+          if(current.proposal.proposal_hash!==body.proposalHash||
+            Number(current.proposal.plan_version)!==body.planVersion)
+            return error(409,"SUBSCRIPTION_ALLOWANCE_PROPOSAL_STALE","The approved proposal hash or source plan version no longer matches.");
+          const key=String(idempotencyKey||"");
+          if(key.length<8||key.length>160||!/^[A-Za-z0-9:_-]+$/.test(key))
+            return error(400,"FINANCIAL_AUDIT_IDEMPOTENCY_INVALID","Provide an 8–160 character idempotency key using letters, numbers, colon, underscore or hyphen.");
+          const head=await rpc("get_financial_audit_head",{p_owner_id:ownerId});
+          const event=createFinancialAuditEvent({
+            ownerId,actorId:ownerId,eventType:"subscription_allowance.published",
+            payload:{proposalId,proposalHash:body.proposalHash,planCode:current.proposal.plan_code,
+              sourcePlanVersion:body.planVersion},
+            idempotencyKey:key,occurredAt:new Date().toISOString(),
+            sequence:Number(head?.sequence||0)+1,previousHash:head?.headHash||"0".repeat(64)
+          });
+          const envelope=Object.fromEntries(Object.entries(event).filter(([field])=>!["eventHash","canonicalEvent"].includes(field)));
+          const result=await rpc("publish_subscription_allowance_proposal",{
+            p_actor_id:ownerId,p_proposal_id:proposalId,p_expected_proposal_hash:body.proposalHash,
+            p_expected_plan_version:body.planVersion,p_event_envelope:envelope,
+            p_canonical_event:event.canonicalEvent,p_event_hash:event.eventHash
+          });
+          return response(result?.duplicate?200:201,{publication:result});
+        }catch(err){
+          const code=String(err?.code||"");
+          return error(err.status||409,code||"SUBSCRIPTION_ALLOWANCE_PUBLICATION_FAILED",
+            err.message||"The approved subscription allowance could not be published.");
+        }
+      }
+      if(allowanceApprovalMatch&&allowanceApprovalMatch[2]&&method==="POST"){
+        const proposalId=allowanceApprovalMatch[1];
+        const stage=String(body.stage||"");
+        const decision=String(body.decision||"");
+        const expectedRole=stage==="finance"?"billing_admin":stage==="product"?"platform_admin":null;
+        if(!expectedRole||!["approved","rejected"].includes(decision)||Object.keys(body).some(key=>!["stage","decision","note"].includes(key)))
+          return error(400,"SUBSCRIPTION_ALLOWANCE_APPROVAL_INPUT_INVALID","Provide a valid finance/product stage and approve/reject decision.");
+        if(await getAdminRole(ownerId)!==expectedRole)
+          return error(403,"SUBSCRIPTION_ALLOWANCE_APPROVAL_ROLE_REQUIRED","This approval stage requires the matching administrator role.");
+        try{
+          const current=await rpc("get_subscription_allowance_approval_status",{p_proposal_id:proposalId});
+          if(!current?.proposal)return error(404,"SUBSCRIPTION_ALLOWANCE_PROPOSAL_NOT_FOUND","The subscription allowance proposal was not found.");
+          const proposalHash=current.proposal.proposal_hash;
+          const key=String(idempotencyKey||"");
+          if(key.length<8||key.length>160)return error(400,"FINANCIAL_AUDIT_IDEMPOTENCY_INVALID","Provide an 8–160 character idempotency key in the request header.");
+          const head=await rpc("get_financial_audit_head",{p_owner_id:ownerId});
+          const event=createFinancialAuditEvent({
+            ownerId,actorId:ownerId,eventType:"subscription_allowance.approval_recorded",
+            payload:{proposalId,proposalHash,stage,decision},
+            idempotencyKey:key,occurredAt:new Date().toISOString(),
+            sequence:Number(head?.sequence||0)+1,previousHash:head?.headHash||"0".repeat(64)
+          });
+          const envelope=Object.fromEntries(Object.entries(event).filter(([field])=>!["eventHash","canonicalEvent"].includes(field)));
+          const result=await rpc("record_subscription_allowance_approval",{
+            p_actor_id:ownerId,p_proposal_id:proposalId,p_stage:stage,p_decision:decision,
+            p_decision_note:String(body.note||"").slice(0,1000),p_event_envelope:envelope,
+            p_canonical_event:event.canonicalEvent,p_event_hash:event.eventHash
+          });
+          return response(result?.duplicate?200:201,{approval:result});
+        }catch(err){
+          const code=String(err?.code||"");
+          return error(err.status||409,code||"SUBSCRIPTION_ALLOWANCE_APPROVAL_FAILED",
+            err.message||"The subscription allowance approval could not be recorded.");
+        }
+      }
+      if(allowanceApprovalMatch&&!allowanceApprovalMatch[2]&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const result=await rpc("get_subscription_allowance_approval_status",{p_proposal_id:allowanceApprovalMatch[1]});
+        if(!result)return error(404,"SUBSCRIPTION_ALLOWANCE_PROPOSAL_NOT_FOUND","The subscription allowance proposal was not found.");
+        return response(200,{approvalStatus:result});
       }
       if(path==="/api/admin/finance/scenario-baseline"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");

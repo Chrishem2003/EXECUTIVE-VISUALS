@@ -1,3 +1,4 @@
+import { assertSubscriptionEntitlement } from "./subscription-entitlements.mjs";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
 const fail=(message,code)=>Object.assign(new Error(message),{code});
@@ -26,7 +27,8 @@ function safeError(error){
     "VIDEO_REPOSITORY_TIMEOUT","VIDEO_TASK_RESERVATION_FAILED",
     "VIDEO_WORKFLOW_APPROVAL_INVALID","VIDEO_WORKFLOW_MODEL_UNSUPPORTED","VIDEO_WORKFLOW_INPUT_INVALID",
     "VIDEO_WORKFLOW_QUOTE_EXPIRED","VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID",
-    "VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID"
+    "VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID",
+    "SUBSCRIPTION_ENTITLEMENT_REQUIRED","SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","SUBSCRIPTION_RECORD_AMBIGUOUS"
   ]);
   return {
     code:known.has(code)?code:"NEON_STAGING_DISPATCH_FAILED",
@@ -42,15 +44,34 @@ function safeError(error){
  * credit quote policy was configured server-side.
  */
 export function createNeonStagingApplicationDispatch({
-  db,runtime,canWriteProject,audit=()=>{}
+  db,runtime,canWriteProject,authorizeSubscription,audit=()=>{}
 }={}){
   if(typeof db?.prepare!=="function")throw new Error("Neon staging dispatch requires the application's approval database.");
-  if(runtime?.backend!=="neon-postgres"||runtime?.branch!=="executive-visuals-staging"||
+  if(runtime?.backend!=="neon-postgres"||runtime?.branch!=="staging"||
      typeof runtime?.videoApprovals?.approvals?.register!=="function"||
      typeof runtime?.videoApprovals?.approvals?.enqueue!=="function"){
-    throw new Error("Neon staging dispatch requires a ready, approval-enabled executive-visuals-staging runtime.");
+    throw new Error("Neon staging dispatch requires a ready, approval-enabled staging runtime.");
   }
   if(typeof canWriteProject!=="function")throw new Error("Neon staging dispatch requires the authenticated project authorization boundary.");
+  if(typeof authorizeSubscription!=="function")throw new Error("Neon staging dispatch requires a trusted server-side subscription entitlement reader.");
+
+  async function checkVideoEntitlements({ownerId,projectId,provider,model,shots=[]}={}){
+    try{
+      const resolved=await authorizeSubscription({ownerId,projectId});
+      assertSubscriptionEntitlement(resolved,{path:"features.videoGeneration"});
+      const requestedShots=Array.isArray(shots)?shots:[];
+      if(provider||model)requestedShots.push({provider,model});
+      for(const shot of requestedShots){
+        if(shot?.provider)assertSubscriptionEntitlement(resolved,{path:"providers",requested:String(shot.provider).toLowerCase()});
+        if(shot?.model)assertSubscriptionEntitlement(resolved,{path:"models",requested:shot.model});
+      }
+      return null;
+    }catch(error){
+      const detail=safeError(error);
+      const status=error?.status===403?403:error?.status===409?409:error?.status===400?400:503;
+      return {status,body:{error:detail,providerRequestsSubmitted:false,backend:"neon-postgres"}};
+    }
+  }
 
   async function submit({approvalId,ownerId}={}){
     if(!UUID.test(String(approvalId||""))||!UUID.test(String(ownerId||""))){
@@ -83,6 +104,10 @@ export function createNeonStagingApplicationDispatch({
         throw fail("Saved shot prices do not match the approved production quote.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
       }
     }catch(error){return {status:409,body:{error:safeError(error)}};}
+    if(!replay){
+      const denied=await checkVideoEntitlements({ownerId,projectId:local.project_id,shots:snapshot.shots});
+      if(denied)return denied;
+    }
     try{
       const cloud=await runtime.videoApprovals.approvals.register({
         id:local.id,ownerId,projectId:local.project_id,idempotencyKey:local.idempotency_key,
@@ -173,6 +198,10 @@ export function createNeonStagingApplicationDispatch({
     if(!allowed)return {status:404,body:{error:{code:"PROJECT_NOT_FOUND",message:"Project not found or editor access required."},providerRequestsSubmitted:false}};
     if(typeof runtime?.videoApprovals?.approvals?.enqueueWorkflowNode!=="function"){
       return {status:503,body:{error:{code:"VIDEO_WORKFLOW_DISPATCH_UNAVAILABLE",message:"The Neon workflow-node adapter is not configured."},providerRequestsSubmitted:false}};
+    }
+    if(input.quoteState!=="consumed"){
+      const denied=await checkVideoEntitlements({ownerId,projectId,provider:input.routedProvider||input.provider,model:input.routedModel||input.model});
+      if(denied)return denied;
     }
     let queueState="not-queued";
     try{

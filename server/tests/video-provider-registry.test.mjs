@@ -198,6 +198,25 @@ test("Seedance 2.5 catalogue exposes the private source-edit worker and 4K price
   assert.equal(listSelectableVideoProviderModels().length, 0);
 });
 
+test("Seedance 2.5 Flash is catalogued with the documented lower-cost profile while execution remains disabled",()=>{
+ const model=getVideoProviderModel("runway","seedance2_5_flash");
+ assert.ok(model);
+ assert.equal(model.availability,"disabled");
+ assert.equal(model.executionAdapter,"runway-cloud-worker");
+ assert.deepEqual(model.executionCapabilities,["textToVideo","imageToVideo","videoToVideo","videoEdit","videoExtend"]);
+ assert.deepEqual(model.capabilities.resolutions,["480p","720p"]);
+ assert.equal(model.capabilities.minDurationSeconds,4);
+ assert.equal(model.capabilities.maxDurationSeconds,30);
+ assert.equal(model.capabilities.maxReferenceImages,10);
+ assert.equal(model.capabilities.maxReferenceVideos,5);
+ assert.equal(model.capabilities.maxReferenceAudio,5);
+ assert.deepEqual(model.constraints.outputCreditsPerSecondByResolution,{"480p":13,"720p":20});
+ assert.deepEqual(model.constraints.inputVideoCreditsPerSecondByResolution,{"480p":7,"720p":10});
+ assert.equal(model.constraints.minimumCredits,52);
+ assert.equal(model.constraints.videoToVideoReservesSourceVideoSlot,true);
+ assert.deepEqual(model.constraints.outputFormats,["mp4"]);
+ assert.equal(listSelectableVideoProviderModels().length,0);
+});
 test("Veo 3.1 and Fast catalogue enforce duration, resolution, audio and tier-specific pricing boundaries", () => {
   const standard = getVideoProviderModel("runway", "veo3.1");
   const fast = getVideoProviderModel("runway", "veo3.1_fast");
@@ -390,4 +409,26 @@ test("Kling 3.0 Standard, Pro and 4K expose only the implemented multi-shot and 
   assert.equal(model.constraints.multiPromptMaxSegments,6);
   assert.deepEqual(model.constraints.multiPromptSegmentCharacters,{min:3,max:512});
  }
+});
+
+
+test("Kling 4.5 catalog matches the dated native-audio pricing and stays disabled",()=>{
+  const model=getVideoProviderModel("runway","kling_4_5");
+  assert.equal(model.availability,"disabled");
+  assert.equal(model.executionAdapter,"runway-cloud-worker");
+  assert.equal(model.capabilities.textToVideo,true);
+  assert.equal(model.capabilities.imageToVideo,true);
+  assert.equal(model.capabilities.videoToVideo,false);
+  assert.equal(model.capabilities.nativeAudio,true);
+  assert.equal(model.capabilities.startFrame,true);
+  assert.equal(model.capabilities.endFrame,true);
+  assert.deepEqual(model.capabilities.resolutions,["480p","1080p"]);
+  assert.equal(model.capabilities.minDurationSeconds,3);
+  assert.equal(model.capabilities.maxDurationSeconds,45);
+  assert.deepEqual(model.constraints.creditsPerSecondByResolution,{"480p":6.6,"1080p":24.6});
+  assert.equal(model.constraints.durationAutoReservationSeconds,30);
+  assert.equal(model.constraints.draftEnhancementWindowDays,14);
+  assert.equal(model.constraints.pricingSnapshotDate,"2026-12-14");
+  assert.equal(model.constraints.creditUsdValue,0.01);
+  assert.equal(listSelectableVideoProviderModels().length,0);
 });

@@ -222,7 +222,16 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
      if(project.ownerId!==ownerId)return response(403,{error:{code:"PROJECT_CREDIT_POOL_OWNER_REQUIRED",message:"Only the project owner can manage project membership."}});
      if(method==="GET"&&!memberId){
       const members=await projectCreditPoolApi.listMembers({ownerId,projectId});
-      return response(200,{members});
+      let seatSummary=null,seatSummaryError=null;
+      if(typeof projectCreditPoolApi.getTeamSeatSummary==="function"){
+       try{seatSummary=await projectCreditPoolApi.getTeamSeatSummary({ownerId,projectId});}
+       catch(error){
+        const code=String(error?.code||"SUBSCRIPTION_TEAM_SEAT_LOOKUP_UNAVAILABLE");
+        const message=code==="SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"||code==="SUBSCRIPTION_REQUIRED_FOR_TEAM_SEATS"?"The active plan has no verified team-seat allowance. Choose a plan with team seats before adding members.":code==="SUBSCRIPTION_RECORD_AMBIGUOUS"?"Multiple active subscriptions need billing reconciliation before team membership can expand.":"Team seat capacity could not be verified. Adding members is disabled until the subscription can be checked.";
+        seatSummaryError={code,message};
+       }
+      }else seatSummaryError={code:"SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED",message:"Team seat entitlement reporting is unavailable in this runtime."};
+      return response(200,{members,seatSummary,seatSummaryError});
      }
      if(method==="POST"&&!memberId){
       const member=await projectCreditPoolApi.addMember({ownerId,projectId,email:body.email,role:body.role||"viewer"});
@@ -526,6 +535,34 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      if(!Number.isSafeInteger(estimatedCustomerCredits)||estimatedCustomerCredits<1||estimatedCustomerCredits>100000000){
       return response(503,{error:{code:"CUSTOMER_CREDIT_QUOTE_INVALID",message:"The server returned an invalid customer credit quote."}});
      }
+     let creditAvailability={status:"unavailable",requiredCredits:estimatedCustomerCredits,
+      availableCredits:null,reservedCredits:null,ledgerBalance:null,fundingSource:null,poolStatus:null,
+      canCoverQuote:null};
+     try{
+      const balanceRows=await request("rpc/get_generation_credit_balance_for_project",{method:"POST",body:{
+       p_owner_id:ownerId,p_project_id:projectId
+      }});
+      const balance=Array.isArray(balanceRows)?balanceRows[0]:null;
+      const ledgerBalance=Number(balance?.ledger_balance);
+      const reservedCredits=Number(balance?.reserved_credits);
+      const availableCredits=Number(balance?.available_credits);
+      const fundingSource=String(balance?.funding_source||"");
+      const poolStatus=String(balance?.pool_status||"");
+      if(balance&&[ledgerBalance,reservedCredits,availableCredits].every(Number.isSafeInteger)&&
+         ledgerBalance>=0&&reservedCredits>=0&&availableCredits>=0&&
+         ledgerBalance===reservedCredits+availableCredits&&
+         ["personal","project_pool"].includes(fundingSource)&&
+         ["active","suspended"].includes(poolStatus)){
+       const status=poolStatus!=="active"?"suspended":
+        availableCredits>=estimatedCustomerCredits?"sufficient":"insufficient";
+       creditAvailability={status,requiredCredits:estimatedCustomerCredits,
+        availableCredits,reservedCredits,ledgerBalance,fundingSource,poolStatus,
+        canCoverQuote:status==="sufficient"};
+      }
+     }catch{
+      // Keep the quote visible when the advisory read is unavailable. The
+      // approval RPC remains the authoritative balance and reservation gate.
+     }
      const quoteId=randomUUID();
      const expiresAt=new Date(Date.now()+5*60*1000).toISOString();
      const quoteRecord=await request("rpc/record_video_workflow_quote_with_customer_credits",{method:"POST",body:{
@@ -547,6 +584,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
       currency:estimate.currency,configId:estimate.configId||(directRunway?directRunwayConfigId(workflowRequest.model):null),
       pricingSource:String(estimate.pricingSource||"runway_model_router_dry_run"),pricingUrl:estimate.pricingUrl||null,billable:false,
       requiresExplicitApproval:true,paidExecutionEnabled:workflowProviderLaunchConfigured(env,workflowRequest),
+      creditAvailability,
       expiresAt
      }});
     }catch(error){
@@ -905,8 +943,8 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    if(error.code==="REVIEW_ASSET_VERSION_STALE"||error.code==="REVIEW_ASSET_VERSION_UNAVAILABLE"||error.code==="CLOUD_REVIEW_IDEMPOTENCY_CONFLICT"||error.code==="CLOUD_REVIEW_CONFLICT")return response(409,{error:{code:error.code,message:String(error.message||"Review changed. Refresh and retry.").slice(0,300)}});
    if(error.code==="CLOUD_REVIEW_TIMEOUT"||error.code==="CLOUD_REVIEW_DATABASE_ERROR")return response(503,{error:{code:error.code,message:String(error.message||"Cloud review service is unavailable.").slice(0,300)}});
    if(error.code==="CLOUD_PROJECT_NOT_FOUND"||error.code==="CLOUD_PROJECT_ACCESS_DENIED")return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
-   if(String(error.code||"").startsWith("PROJECT_CREDIT_POOL_")||String(error.code||"").startsWith("PROJECT_MEMBER_")||String(error.code||"").startsWith("PROJECT_OWNER_")||String(error.code||"").startsWith("BILLING_")){
-    return response(error.status||400,{error:{code:error.code||"PROJECT_CREDIT_POOL_OPERATION_FAILED",message:String(error.message||"Project credit pool operation failed.").slice(0,300)}});
+   if(String(error.code||"").startsWith("PROJECT_CREDIT_POOL_")||String(error.code||"").startsWith("PROJECT_MEMBER_")||String(error.code||"").startsWith("PROJECT_OWNER_")||String(error.code||"").startsWith("BILLING_")||String(error.code||"").startsWith("SUBSCRIPTION_TEAM_SEAT_")||["SUBSCRIPTION_REQUIRED_FOR_TEAM_SEATS","SUBSCRIPTION_RECORD_AMBIGUOUS"].includes(String(error.code||""))){
+    const code=String(error.code||"PROJECT_CREDIT_POOL_OPERATION_FAILED");const status=code==="SUBSCRIPTION_TEAM_SEAT_LIMIT_REACHED"||code==="SUBSCRIPTION_RECORD_AMBIGUOUS"?409:["SUBSCRIPTION_REQUIRED_FOR_TEAM_SEATS","SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"].includes(code)?403:(error.status||400);return response(status,{error:{code,message:String(error.message||"Project credit pool operation failed.").slice(0,300)}});
    }
    if(error.code==="CLOUD_PROJECT_REVISION_CONFLICT")return response(409,{error:{code:"REVISION_CONFLICT",message:"Project changed since it was loaded. Refresh and retry."}});
    if(error.code==="CLOUD_ASSET_STORAGE_QUOTA_CONFIG_MISSING"||error.code==="CLOUD_ASSET_STORAGE_USAGE_INVALID")return response(503,{error:{code:"CLOUD_ASSET_QUOTA_UNAVAILABLE",message:"Private media storage quota is not ready."}});

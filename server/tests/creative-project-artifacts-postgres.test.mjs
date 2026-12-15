@@ -102,9 +102,10 @@ test("persists and retrieves immutable campaign delivery revisions through the c
   claimReview:[{claim:"Clearer maintenance decisions",status:"requires_substantiation",note:"Review evidence."}],complianceChecks:["Verify claims"],
   outputs:[{template:{name:"Vertical short",channel:"TikTok",aspectRatio:"9:16",width:1080,height:1920},targetDurationSeconds:30,
    hooks:[{label:"Problem",copy:"A real question"},{label:"Proof",copy:"Show evidence"},{label:"Promise",copy:"Clear promise"}],captionDraft:"Draft caption",
-   scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}]};
+   scriptBeats:[{beat:"Hook",seconds:5,direction:"Open with the problem"}],productionNotes:["Keep captions in safe area"]}],
+  performanceSnapshot:{schemaVersion:1,capturedAt:"2026-12-05T12:00:00.000Z",report:{source:"csv",importedAt:"2026-12-05T11:00:00.000Z",periodStart:"2026-12-01",periodEnd:"2026-12-04",totals:{rows:1,impressions:1000,clicks:20,spend:10,conversions:2,revenue:40,currency:"USD",clickThroughRatePercent:2,costPerClick:0.5,costPerThousandImpressions:10,costPerAcquisition:5,returnOnAdSpend:4,revenueAfterMediaSpend:30,conversionRatePercent:10},campaigns:[{campaignId:"cmp-1",campaignName:"Launch",rows:1,impressions:1000,clicks:20,spend:10,conversions:2,revenue:40,clickThroughRatePercent:2,costPerClick:0.5,costPerAcquisition:5,returnOnAdSpend:4}],warnings:["Platform-reported attribution."]},experimentThresholds:{targetClickThroughRatePercent:1,targetReturnOnAdSpend:2,minimumImpressions:1000,minimumClicks:30}}};
  const saved=await f.repository.saveCampaignPack({projectId:project,ownerId:owner,createdBy:owner,pack});
- assert.equal(saved.revision,1);assert.equal(saved.pack.campaign.product,"Solar workshop");
+ assert.equal(saved.revision,1);assert.equal(saved.pack.campaign.product,"Solar workshop");assert.equal(saved.pack.performanceSnapshot.report.totals.returnOnAdSpend,4);
  assert.ok(f.calls.some(call=>call.url.includes("/rpc/append_campaign_delivery_pack")));
  const loaded=await f.repository.getCampaignPack({projectId:project,packId:saved.id});
  const history=await f.repository.listCampaignPacks({projectId:project,limit:10});
@@ -165,11 +166,14 @@ test("Postgres bootstrap enforces private access, immutable rows and serialized 
  assert.match(sql,/create table if not exists executive_visuals\.campaign_delivery_packs/i);
  assert.match(sql,/before update or delete on executive_visuals\.campaign_delivery_packs/i);
  assert.match(sql,/append_campaign_delivery_pack/i);
- const migration=readFileSync(new URL("../../supabase/migrations/20261204150000_campaign_delivery_pack_revisions.sql",import.meta.url),"utf8");
+ const migration=readFileSync(new URL("../../supabase/migrations/20261206045256_campaign_delivery_pack_revisions.sql",import.meta.url),"utf8");
+ const privilegeMigration=readFileSync(new URL("../../supabase/migrations/20261206045333_campaign_delivery_pack_service_role_privilege_hardening.sql",import.meta.url),"utf8");
  assert.match(migration,/enable row level security/i);
  assert.match(migration,/revoke all on table executive_visuals\.campaign_delivery_packs from public,anon,authenticated/i);
  assert.match(migration,/prevent_campaign_delivery_pack_mutation/i);
  assert.match(migration,/append_campaign_delivery_pack/i);
+ assert.match(privilegeMigration,/revoke update, delete, truncate, references, trigger/i);
+ assert.match(privilegeMigration,/grant select, insert/i);
 });
 
 
