@@ -8,7 +8,7 @@ BEGIN;
 DO $$
 DECLARE
   expected text[] := ARRAY[
-    'workflow_asset_upload_intents',
+    'workflow_asset_upload_reservations',
     'workflow_assets',
     'workflow_cancellation_requests',
     'workflow_financial_quotes',
@@ -30,7 +30,7 @@ BEGIN
 END;
 $$;
 
-ALTER TABLE executive_visuals.workflow_asset_upload_intents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.workflow_asset_upload_reservations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_cancellation_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_financial_quotes ENABLE ROW LEVEL SECURITY;
