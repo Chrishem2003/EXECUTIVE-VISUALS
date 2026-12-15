@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 
 const appliedMigrations = [
   ["0001_worker_queue.sql", "5e483620aee88ce1b5baede544f2d889da7af392"],
@@ -31,4 +31,12 @@ test("every applied Neon migration source matches its recorded Git blob SHA", as
 test("unapplied financial replay guard follows the actual staging ledger version 0013", async () => {
   const source = await readFile(new URL("../../database/neon/migrations/0014_financial_replay_lifecycle_guard.sql", import.meta.url), "utf8");
   assert.match(source, /VIDEO_FINANCIAL_REPLAY_LIFECYCLE_CONFLICT/);
+});
+
+test("Neon migration directory contains no duplicate numeric version prefixes", async () => {
+  const filenames = await readdir(new URL("../../database/neon/migrations/", import.meta.url));
+  const versions = filenames
+    .filter((filename) => /^\\d{4}_.+\\.sql$/.test(filename))
+    .map((filename) => filename.slice(0, 4));
+  assert.equal(new Set(versions).size, versions.length, "migration version prefixes must be unique");
 });
