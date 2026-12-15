@@ -43,7 +43,7 @@ test("Neon migration directory contains no duplicate numeric version prefixes", 
 
 
 test("financial integration applies restored migration history in order", async () => {
-  const workflow = await readFile(new URL("../../.github/workflows/neon-workflow-execution.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../.github/workflows/neon-postgres-financials.yml", import.meta.url), "utf8");
   const expected = [
     "0010_tenant_scoped_queue_read_rpcs.sql",
     "0011_tenant_scoped_video_approval_rpcs.sql",
@@ -66,12 +66,21 @@ test("financial integration applies restored migration history in order", async 
     "0028_workflow_provider_operation_rate_card_snapshot.sql",
     "0029_workflow_provider_operation_reconciliation.sql",
     "0030_workflow_internal_ffmpeg_compute_settlement.sql",
-    "0031_workflow_runtime_default_deny_existing_tables.sql"
+    "0031_workflow_runtime_default_deny_existing_tables.sql",
+    "0032_durable_video_transformations.sql",
+    "0033_transformation_keyframes_api_lifecycle.sql",
+    "0034_provider_submission_evidence.sql",
+    "0035_transformation_provider_submission_timestamp.sql"
   ];
   const positions = expected.map((filename) => workflow.indexOf(filename));
   assert.ok(positions.every((position) => position >= 0), "all migrations must be applied by the integration workflow");
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "migrations must be applied in numeric ledger order");
   assert.doesNotMatch(workflow, /0010_financial_replay_lifecycle_guard\.sql/);
+  const transformationSql = await readFile(new URL("../../scripts/verify-neon-video-transformations-postgres.sql", import.meta.url), "utf8");
+  const transformationRepository = await readFile(new URL("../neon-video-transformation-repository.mjs", import.meta.url), "utf8");
+  assert.match(workflow, /scripts\/verify-neon-video-transformations-postgres\.sql/);
+  assert.match(transformationSql, /video_transformation_plans/);
+  assert.match(transformationRepository, /provider_submission_timestamp_ready/);
 });
 
 

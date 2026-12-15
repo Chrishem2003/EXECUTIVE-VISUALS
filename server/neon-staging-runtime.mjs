@@ -9,6 +9,8 @@ import { createNeonWorkflowAssetRepository } from "./neon-workflow-asset-reposit
 import { createNeonWorkflowAssetUploadService } from "./neon-workflow-asset-upload-service.mjs";
 import { createNeonCloudVideoWorker } from "./neon-cloud-video-worker.mjs";
 import { createCloudVideoWorkerProcess } from "./cloud-video-worker-process.mjs";
+import { createNeonVideoTransformationRepository } from "./neon-video-transformation-repository.mjs";
+import { createNeonVideoTransformationWorker, createTransformationActualCostResolver } from "./neon-video-transformation-worker.mjs";
 
 /**
  * Compose the isolated Neon adapters without changing the active Supabase
@@ -33,7 +35,18 @@ export async function createNeonStagingRuntime({
   workerAdapters = null,
   workerAuthorizeJob = null,
   workerId = null,
-  workerProcessOptions = {}
+  workerProcessOptions = {},
+  transformationAdapters = null,
+  createTransformationDependencies = null,
+  transformationProvider = null,
+  transformationMediaIO = null,
+  transformationVisualQa = null,
+  resolveTransformationActualCost = null,
+  settleTransformationCustomerCredits = null,
+  authorizeTransformationJob = null,
+  authorizeTransformationSubmit = null,
+  transformationWorkerId = null,
+  transformationWorkerProcessOptions = {}
 } = {}) {
   if (env.NEON_STAGING_RUNTIME_ENABLED !== "true") {
     throw new Error("Neon staging runtime is disabled; set NEON_STAGING_RUNTIME_ENABLED=true only for the isolated staging worker.");
@@ -58,6 +71,7 @@ export async function createNeonStagingRuntime({
       throw new Error("Neon staging runtime requires the canonical executive-visuals-media bucket until asset metadata and cleanup contracts support configurable buckets.");
     }
     const queue = createNeonPostgresQueue({ pool });
+    const videoTransformations = createNeonVideoTransformationRepository({ pool });
     const submissions = createNeonVideoSubmissionLedger({ pool });
     const financials = createNeonVideoFinancials({ pool });
     const videoEnqueue = createNeonVideoEnqueue({ pool });
@@ -101,26 +115,88 @@ export async function createNeonStagingRuntime({
     const workerProcess = videoWorker
       ? createCloudVideoWorkerProcess({ ...workerProcessOptions, worker: videoWorker })
       : null;
+
+    const transformationWorkerRequested = env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true";
+    let resolvedTransformationDependencies = null;
+    if (transformationWorkerRequested && typeof createTransformationDependencies === "function") {
+      resolvedTransformationDependencies = await createTransformationDependencies({
+        env, pool, storage, queue, workflowAssets, plans: videoTransformations, tasks: videoTransformations.tasks,
+        financials, customerCredits: financials, provider: transformationProvider,
+        quoteCustomerCredits, workerId: transformationWorkerId
+      });
+      if (!resolvedTransformationDependencies || typeof resolvedTransformationDependencies !== "object" ||
+          Array.isArray(resolvedTransformationDependencies)) {
+        throw new Error("Neon transformation dependency factory must return a complete runtime-owned dependency bundle.");
+      }
+    }
+    const resolvedTransformationAdapters = resolvedTransformationDependencies?.adapters ?? transformationAdapters;
+    const resolvedTransformationMediaIO = resolvedTransformationDependencies?.mediaIO ?? transformationMediaIO;
+    const resolvedTransformationVisualQa = resolvedTransformationDependencies?.visualQa ?? transformationVisualQa;
+    const resolvedTransformationActualCost = resolvedTransformationDependencies?.resolveActualCost ?? resolveTransformationActualCost;
+    const resolvedTransformationSettlement = resolvedTransformationDependencies?.settleCustomerCredits ?? settleTransformationCustomerCredits;
+    const resolvedTransformationAuthorization = resolvedTransformationDependencies?.authorizeJob ?? authorizeTransformationJob;
+    const resolvedTransformationSubmitAuthorization = resolvedTransformationDependencies?.authorizeSubmit ?? authorizeTransformationSubmit;
+    const resolvedTransformationWorkerId = resolvedTransformationDependencies?.workerId ?? transformationWorkerId;
+    let transformationAdapterRegistry = null;
+    let transformationActualCostResolver = null;
+    if (transformationWorkerRequested && (!Array.isArray(resolvedTransformationAdapters) || resolvedTransformationAdapters.length < 1 ||
+        resolvedTransformationAdapters.some(adapter => !adapter || typeof adapter.id !== "string" || !adapter.id.trim() || adapter.id.length > 80) ||
+        new Set(resolvedTransformationAdapters.map(adapter => adapter.id)).size !== resolvedTransformationAdapters.length ||
+        resolvedTransformationAdapters.some(adapter => typeof adapter.submit !== "function" || typeof adapter.poll !== "function" || typeof adapter.download !== "function" || typeof adapter.preflight !== "function") ||
+        typeof resolvedTransformationMediaIO?.prepareInput !== "function" || typeof resolvedTransformationMediaIO?.publish !== "function" ||
+        typeof resolvedTransformationVisualQa?.inspect !== "function" || typeof resolvedTransformationActualCost !== "function" ||
+        typeof resolvedTransformationSettlement !== "function" || typeof resolvedTransformationAuthorization !== "function" ||
+        typeof resolvedTransformationSubmitAuthorization !== "function" ||
+        typeof resolvedTransformationWorkerId !== "string" || !resolvedTransformationWorkerId.trim())) {
+      throw new Error("Neon transformation worker requires adapters, private media I/O, visual QA, actual-cost evidence, customer-credit settlement, authorization and a dedicated worker identity.");
+    }
+    if (transformationWorkerRequested && (!includeStorage || typeof storage?.checkReadiness !== "function")) {
+      throw new Error("Neon transformation worker requires explicitly configured private object storage with a readiness probe.");
+    }
+    if (transformationWorkerRequested) {
+      transformationAdapterRegistry = Object.fromEntries(resolvedTransformationAdapters.map(adapter => [adapter.id, adapter]));
+      transformationActualCostResolver = resolvedTransformationActualCost || createTransformationActualCostResolver(transformationAdapterRegistry);
+    }
+    const transformationWorker = transformationWorkerRequested
+      ? createNeonVideoTransformationWorker({
+          queue, plans: videoTransformations, tasks: videoTransformations.tasks,
+          mediaIO: resolvedTransformationMediaIO, visualQa: resolvedTransformationVisualQa,
+          adapters: transformationAdapterRegistry,
+          resolveActualCost: transformationActualCostResolver,
+          settleCustomerCredits: resolvedTransformationSettlement,
+          authorizeJob: async context => {
+            if (context?.operation === "submit" && await resolvedTransformationSubmitAuthorization(context) !== true) return false;
+            return await resolvedTransformationAuthorization(context) === true;
+          }, workerId: resolvedTransformationWorkerId, env
+        })
+      : null;
+    const transformationWorkerProcess = transformationWorker
+      ? createCloudVideoWorkerProcess({ ...workerProcessOptions, ...transformationWorkerProcessOptions, worker: transformationWorker })
+      : null;
     let closed = false;
     async function checkReadiness() {
       if (closed) throw new Error("Neon staging runtime is closed.");
-      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowAssetStatus] = await Promise.all([
+      const [queueStatus, financialStatus, enqueueStatus, approvalStatus, storageStatus, workflowAssetStatus, transformationStatus] = await Promise.all([
         queue.checkReadiness(),
         financials.checkReadiness(),
         videoEnqueue.checkReadiness(),
         videoApprovals ? videoApprovals.approvals.checkReadiness() : Promise.resolve(null),
         storage?.checkReadiness ? storage.checkReadiness() : Promise.resolve(null),
-        workflowAssets.checkReadiness()
+        workflowAssets.checkReadiness(),
+        transformationWorkerRequested ? videoTransformations.checkReadiness() : Promise.resolve({ configured: false, ready: false })
       ]);
       return Object.freeze({
         backend: "neon-postgres",
         branch: "staging",
         ready: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
-          (!storage || storageStatus?.ready === true),
+          (!storage || storageStatus?.ready === true) && (!transformationWorkerRequested || transformationStatus.ready === true),
         applicationDispatchReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           approvalStatus?.ready === true && Boolean(storage?.checkReadiness) && storageStatus?.ready === true,
         workerReady: queueStatus.ready === true && financialStatus.ready === true && enqueueStatus.ready === true &&
           Boolean(videoWorker && workerProcess && storage?.checkReadiness) && storageStatus?.ready === true,
+        transformationWorkerReady: queueStatus.ready === true && financialStatus.ready === true && transformationStatus.ready === true &&
+          Boolean(transformationWorker && transformationWorkerProcess && storage?.checkReadiness) && storageStatus?.ready === true,
+        videoTransformations: transformationStatus,
         queue: queueStatus,
         financials: financialStatus,
         videoEnqueue: enqueueStatus,
@@ -160,6 +236,9 @@ export async function createNeonStagingRuntime({
       customerCredits: financials,
       storage,
       videoWorker,
+      transformationWorker,
+      transformationWorkerProcess,
+      videoTransformations,
       checkReadiness,
       async startVideoWorker() {
         if (closed) throw new Error("Neon staging runtime is closed.");
@@ -174,10 +253,24 @@ export async function createNeonStagingRuntime({
         if (!workerProcess) return Object.freeze({ stopped: true, configured: false });
         return workerProcess.stop();
       },
+      async startTransformationWorker() {
+        if (closed) throw new Error("Neon staging runtime is closed.");
+        if (!transformationWorker || !transformationWorkerProcess) throw new Error("Neon transformation worker is not configured.");
+        const readiness = await checkReadiness();
+        if (readiness.transformationWorkerReady !== true || readiness.storage?.ready !== true) {
+          throw new Error("Neon transformation worker cannot start until transformation, financial, queue and private-storage readiness all pass.");
+        }
+        return transformationWorkerProcess.start();
+      },
+      async stopTransformationWorker() {
+        if (!transformationWorkerProcess) return Object.freeze({ stopped: true, configured: false });
+        return transformationWorkerProcess.stop();
+      },
       async close() {
         if (closed) return;
         closed = true;
         if (workerProcess) await workerProcess.stop();
+        if (transformationWorkerProcess) await transformationWorkerProcess.stop();
         if (typeof pool.end === "function") await pool.end();
       }
     });

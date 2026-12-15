@@ -65,6 +65,18 @@ on:
       - "scripts/verify-subscription-allowance-approvals-postgres.sql"
       - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
       - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
+      - "scripts/verify-neon-video-transformations-postgres.sql"
+      - "server/neon-video-transformation-repository.mjs"
+      - "server/neon-video-transformation-worker.mjs"
+      - "server/cloud-video-transformation-executor.mjs"
+      - "server/runway-aleph2-transformation-adapter.mjs"
+      - "server/runway-aleph2-pricing.mjs"
+      - "server/neon-aleph2-transformation-dependencies.mjs"
+      - "server/tests/neon-video-transformation-*.test.mjs"
+      - "server/tests/neon-staging-transformation-runtime.test.mjs"
+      - "server/tests/neon-aleph2-transformation-dependencies.test.mjs"
+      - "server/tests/runway-aleph2-transformation-adapter.test.mjs"
+      - "server/tests/runway-aleph2-pricing.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   pull_request:
     paths:
@@ -129,6 +141,18 @@ on:
       - "scripts/verify-subscription-allowance-approvals-postgres.sql"
       - "server/tests/subscription-allowance-persistence-batch-59.test.mjs"
       - "server/tests/neon-applied-migration-source-reconciliation.test.mjs"
+      - "scripts/verify-neon-video-transformations-postgres.sql"
+      - "server/neon-video-transformation-repository.mjs"
+      - "server/neon-video-transformation-worker.mjs"
+      - "server/cloud-video-transformation-executor.mjs"
+      - "server/runway-aleph2-transformation-adapter.mjs"
+      - "server/runway-aleph2-pricing.mjs"
+      - "server/neon-aleph2-transformation-dependencies.mjs"
+      - "server/tests/neon-video-transformation-*.test.mjs"
+      - "server/tests/neon-staging-transformation-runtime.test.mjs"
+      - "server/tests/neon-aleph2-transformation-dependencies.test.mjs"
+      - "server/tests/runway-aleph2-transformation-adapter.test.mjs"
+      - "server/tests/runway-aleph2-pricing.test.mjs"
       - ".github/workflows/neon-postgres-financials.yml"
   workflow_dispatch:
 permissions:
@@ -167,6 +191,8 @@ jobs:
         run: node --test server/tests/neon-applied-migration-source-reconciliation.test.mjs
       - name: Verify Neon PostgreSQL adapters and real pg driver
         run: npm run verify:neon-postgres
+      - name: Verify durable video transformation runtime, Aleph 2.0 and private asset handling
+        run: npm run verify:video-transformations
       - name: Verify exact isolated Neon staging identity across API, worker and Render preflight
         run: npm run verify:neon-staging-identity
       - name: Install PostgreSQL client
@@ -212,6 +238,12 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0029_workflow_provider_operation_reconciliation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0030_workflow_internal_ffmpeg_compute_settlement.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0031_workflow_runtime_default_deny_existing_tables.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0032_durable_video_transformations.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0033_transformation_keyframes_api_lifecycle.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0034_provider_submission_evidence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0035_transformation_provider_submission_timestamp.sql
+      - name: Verify durable Aleph 2.0 transformation plans, provider submission and lease-fenced task lifecycle
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql
       - name: Verify durable subscription allowance proposals, dual approvals and publication
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-subscription-allowance-approvals-postgres.sql
