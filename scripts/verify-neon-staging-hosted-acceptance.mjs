@@ -65,6 +65,9 @@ export async function runNeonStagingHostedAcceptance({
         (SELECT count(*)::integer FROM pg_tables WHERE schemaname = 'executive_visuals') AS application_tables,
         (SELECT count(*)::integer FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relrowsecurity) AS rls_tables,
+        (SELECT count(*)::integer FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'executive_visuals' AND c.relkind IN ('r','p') AND c.relforcerowsecurity) AS forced_rls_tables,
         (SELECT count(*)::integer FROM pg_policies WHERE schemaname = 'executive_visuals') AS rls_policies,
         (to_regrole('executive_visuals_api_login') IS NOT NULL) AS api_role_exists,
@@ -101,9 +104,9 @@ export async function runNeonStagingHostedAcceptance({
     const schema = schemaResult?.rows?.[0];
     if (!schema?.application_schema_exists) throw new Error("The executive_visuals application schema is missing.");
     if (!schema?.migration_ledger_exists) throw new Error("The durable PostgreSQL migration ledger is missing.");
-    if (Number(schema.application_tables) < 1) throw new Error("The hosted staging application schema contains no tables.");
+    if (!Number.isFinite(Number(schema.application_tables)) || Number(schema.application_tables) < 1) throw new Error("The hosted staging application schema contains no tables.");
     if (!schema.api_role_exists) throw new Error("The dedicated staging API database role is missing.");
-    if (Number(schema.rls_tables) < 1 || !Number.isFinite(Number(schema.rls_policies)) || Number(schema.rls_policies) < 1) {
+    if (!Number.isFinite(Number(schema.rls_tables)) || Number(schema.rls_tables) < 1 || !Number.isFinite(Number(schema.rls_policies)) || Number(schema.rls_policies) < 1) {
       throw new Error("No row-level-security protected application tables and policies were found.");
     }
     if (!Number.isFinite(Number(schema.api_owned_tables)) || Number(schema.api_owned_tables) !== 0) {
