@@ -1,7 +1,7 @@
 name: Quality checks
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/agency-business-intelligence-release-batch-2026-12-05"]
   pull_request:
     # Stacked PRs target feature/fix/integration branches. Validate them before
     # they become part of a main-targeting release candidate.
