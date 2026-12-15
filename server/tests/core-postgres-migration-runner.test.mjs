@@ -4,6 +4,9 @@ import {
   buildCorePostgresMigrationPlan,
   validateCorePostgresMigrationTarget
 } from "../../scripts/apply-core-postgres-migrations.mjs";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 
 const hostname = "ep-rapid-cherry-bemy096c-pooler.c-4.us-east-2.aws.neon.tech";
 const connectionString = "postgresql://migration:secret@" + hostname + "/executive_visuals?sslmode=require";
@@ -61,25 +64,16 @@ test("core migration target rejects production, mismatched host, branch and TLS 
 });
 
 test("core PostgreSQL migration files record replay-safe migration versions", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const { fileURLToPath } = await import("node:url");
-  const { resolve } = await import("node:path");
   const root = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../server/migrations/postgres");
-  for (const version of [
-    "0001_core_application_schema",
-    "0002_core_application_rls",
-    "0003_core_runtime_persistence",
-    "0004_core_worker_leases"
-  ]) {
-    const sql = await readFile(resolve(root, version.replaceAll("_", "-").replace(/^0001-core-application-schema$/, "0001-core-application-schema") + ".sql"), "utf8").catch(async () => {
-      const map = {
-        "0001_core_application_schema": "0001-core-application-schema.sql",
-        "0002_core_application_rls": "0002-core-application-rls.sql",
-        "0003_core_runtime_persistence": "0003-core-runtime-persistence.sql",
-        "0004_core_worker_leases": "0004-core-worker-leases.sql"
-      };
-      return readFile(resolve(root, map[version]), "utf8");
-    });
+  const files = {
+    "0001_core_application_schema": "0001-core-application-schema.sql",
+    "0002_core_application_rls": "0002-core-application-rls.sql",
+    "0002a_core_application_runtime_role_grants": "0002a-core-application-runtime-role-grants.sql",
+    "0003_core_runtime_persistence": "0003-core-runtime-persistence.sql",
+    "0004_core_worker_leases": "0004-core-worker-leases.sql"
+  };
+  for (const [version, file] of Object.entries(files)) {
+    const sql = await readFile(resolve(root, file), "utf8");
     assert.match(sql, new RegExp(version));
   }
 });
