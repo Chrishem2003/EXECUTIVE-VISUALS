@@ -8,10 +8,11 @@ const projectId="33333333-3333-4333-8333-333333333333";
 const sourceAssetId="44444444-4444-4444-8444-444444444444";
 const outputAssetId="66666666-6666-4666-8666-666666666666";
 const providerTaskId="77777777-7777-4777-8777-777777777777";
+const jobId="99999999-9999-4999-8999-999999999999";
 const bytes=Buffer.from("private verified video bytes");
 const sha=createHash("sha256").update(bytes).digest("hex");
 const sourceMetadata={durationSeconds:8.01,frameRate:24,width:1920,height:1080};
-const env={NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_WORKSPACE_USAGE_ENABLED:"true"};
+const env={NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",RUNWAY_API_USAGE_ENABLED:"true"};
 
 function fixture(){
  const calls=[];
@@ -31,8 +32,8 @@ function fixture(){
    mediaType:"video/mp4",byteSize:bytes.length,sha256:sha,originalName:"generated.mp4",private:true
   }]};},
   async resolveActualCost(args){calls.push(["provider.actual-cost",args]);return{
-   amount:0.01,currency:"USD",evidenceReference:"runway-workspace-task-usage:"+providerTaskId+":1net-credits:"+"b".repeat(64),
-   creditsCharged:1,refundedCredits:0,transactionCount:1,model:"aleph2",providerTool:"aleph 2.0"
+   actualCostMicros:10000,currency:"USD",
+   evidenceReference:"runway-api-tag-usage:"+args.submissionMetadata.usageTag+":aleph2:10000:"+"b".repeat(64)
   };}
  };
  const sourceResolver={async prepare(input,{job}){calls.push(["source.prepare",input,job]);return{
@@ -103,7 +104,7 @@ test("private output publication copies to canonical owner/project storage and r
   jobId:"99999999-9999-4999-8999-999999999999",planId:"88888888-8888-4888-8888-888888888888",
   taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha});
  const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
- const providerEvidence="runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64);
+ const providerEvidence="runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64);
  const published=await deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
   metadata:{jobId:"99999999-9999-4999-8999-999999999999",transformationPlanId:"88888888-8888-4888-8888-888888888888",
    taskId,providerTaskId,requestHash:sha,qaEvidenceId:qa.evidenceId,qaEvidence:qa,costEvidenceId:providerEvidence}});
@@ -145,20 +146,20 @@ test("actual-cost composition maps the durable succeeded task into the linked-wo
   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
  const submittedAt="2026-12-09T18:45:12.345Z";
  const result=await deps.resolveActualCost({adapterId:"runway:aleph2",providerTaskId,
-  result:{taskId:providerTaskId,status:"succeeded"},
+  result:{taskId:providerTaskId,status:"succeeded"},job:{id:jobId},
   task:{provider:"runway",model:"aleph2",providerTaskId,providerSubmittedAt:submittedAt},
   providerSubmittedAt:submittedAt});
  assert.deepEqual(result,{actualCostMicros:10000,currency:"USD",
-  evidenceId:"runway-workspace-task-usage:"+providerTaskId+":1net-credits:"+"b".repeat(64)});
+  evidenceId:"runway-api-tag-usage:evjob:"+jobId+":aleph2:10000:"+"b".repeat(64)});
  const call=f.calls.find(item=>item[0]==="provider.actual-cost")[1];
  assert.deepEqual(call.input,{provider:"runway",model:"aleph2"});
  assert.deepEqual(call.task,{provider:"runway",model:"aleph2",taskId:providerTaskId,status:"succeeded"});
- assert.deepEqual(call.submissionMetadata,{submittedAt});
+ assert.deepEqual(call.submissionMetadata,{submittedAt,usageTag:"evjob:"+jobId});
 });
 
 test("actual-cost composition rejects task identity, timestamp, price and usage-evidence mismatches",async()=>{
  const submittedAt="2026-12-09T18:45:12.345Z";
- const base={adapterId:"runway:aleph2",providerTaskId,result:{taskId:providerTaskId,status:"succeeded"},
+ const base={adapterId:"runway:aleph2",providerTaskId,result:{taskId:providerTaskId,status:"succeeded"},job:{id:jobId},
   task:{provider:"runway",model:"aleph2",providerTaskId,providerSubmittedAt:submittedAt},providerSubmittedAt:submittedAt};
  for(const patch of [
   {adapterId:"runway:other"},
@@ -174,11 +175,11 @@ test("actual-cost composition rejects task identity, timestamp, price and usage-
   await assert.rejects(deps.resolveActualCost({...base,...patch}),error=>error.code==="VIDEO_TRANSFORM_COST_UNVERIFIED");
  }
  for(const patch of [
-  {amount:0.02},
+  {actualCostMicros:-1},
   {evidenceReference:"runway-usage-evidence"},
-  {creditsCharged:2},
-  {refundedCredits:1},
-  {providerTool:"veo 3.1"}
+  {actualCostMicros:10001},
+  {currency:"EUR"},
+  {evidenceReference:"runway-api-tag-usage:evjob:88888888-8888-4888-8888-888888888888:aleph2:10000:"+"b".repeat(64)}
  ]){
   const f=fixture();
   const original=f.runwayAdapter.resolveActualCost;
@@ -196,8 +197,8 @@ test("settlement uses exact provider task evidence and the existing Neon credit 
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
   quoteCustomerCredits:({currency,amountMicros})=>currency==="USD"?Math.ceil(amountMicros/10000):0,
   provider:f.provider,workerId:"worker-aleph2"});
- const result=await deps.settleCustomerCredits({ownerId,jobId:sourceAssetId,taskId:"55555555-5555-4555-8555-555555555555",
-  providerTaskId,costEvidenceId:"runway-workspace-task-usage:"+providerTaskId+":2net-credits:"+"b".repeat(64),
+ const result=await deps.settleCustomerCredits({ownerId,jobId,taskId:"55555555-5555-4555-8555-555555555555",
+  providerTaskId,costEvidenceId:"runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64),
   actualCostMicros:20000,currency:"USD",idempotencyKey:"video-transformation:internal-task"});
  assert.equal(result.settled,true);
  const settlement=f.calls.find(x=>x[0]==="financials.settle")[1];
