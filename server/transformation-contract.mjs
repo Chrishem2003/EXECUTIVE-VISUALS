@@ -15,10 +15,23 @@ function assetIds(value){
  const ids=value.map(id=>requiredText(id,"reference asset ID",160));
  if(new Set(ids).size!==ids.length)throw new VideoTransformationValidationError("referenceAssetIds cannot contain duplicates");return ids;
 }
+function keyframes(value){
+ if(value==null)return [];
+ if(!Array.isArray(value)||value.length>5)throw new VideoTransformationValidationError("keyframes must contain at most 5 frames");
+ const frames=value.map((frame,index)=>{
+  if(!frame||typeof frame!=="object"||Array.isArray(frame)||Object.keys(frame).some(key=>!["assetId","at"].includes(key))||
+     typeof frame.at!=="number"||!Number.isFinite(frame.at)||frame.at<0||frame.at>1)
+   throw new VideoTransformationValidationError("keyframes["+index+"] must contain an assetId and normalized timestamp from 0 to 1");
+  return Object.freeze({assetId:requiredText(frame.assetId,"keyframe asset ID",160),at:frame.at});
+ });
+ if(new Set(frames.map(frame=>frame.assetId)).size!==frames.length||frames.some((frame,index)=>index>0&&frame.at<=frames[index-1].at))
+  throw new VideoTransformationValidationError("keyframes must use unique assets in strictly increasing timestamp order");
+ return frames;
+}
 /** Validate a video-to-video transformation draft. No upload, provider call, spend or execution occurs here. */
 export function normalizeVideoTransformationRequest(input){
  if(!input||typeof input!=="object"||Array.isArray(input))throw new VideoTransformationValidationError("Request must be an object");
- const allowed=new Set(["requestId","projectId","sourceAsset","operation","targetDescription","prompt","referenceAssetIds","durationSeconds","preserve","consent"]);
+ const allowed=new Set(["requestId","projectId","sourceAsset","operation","targetDescription","prompt","referenceAssetIds","keyframes","durationSeconds","preserve","consent"]);
  if(Object.keys(input).some(key=>!allowed.has(key)))throw new VideoTransformationValidationError("Request contains unsupported fields","VIDEO_TRANSFORM_FIELD_UNSUPPORTED");
  const source=input.sourceAsset;
  if(!source||typeof source!=="object"||Array.isArray(source)||typeof source.id!=="string"||!source.id.trim()||typeof source.media_type!=="string"||!source.media_type.startsWith("video/"))
@@ -28,6 +41,8 @@ export function normalizeVideoTransformationRequest(input){
  if(!OPERATIONS.has(operation))throw new VideoTransformationValidationError("Transformation operation is not supported by the normalized contract","VIDEO_TRANSFORM_OPERATION_UNSUPPORTED");
  const durationSeconds=input.durationSeconds??5;
  if(!Number.isInteger(durationSeconds)||durationSeconds<1||durationSeconds>30)throw new VideoTransformationValidationError("durationSeconds must be an integer between 1 and 30");
+ const keyframeList=keyframes(input.keyframes);
+ if(keyframeList.length&&assetIds(input.referenceAssetIds).length)throw new VideoTransformationValidationError("Use keyframes or referenceAssetIds, not both");
  const preserve=input.preserve??DEFAULT_PRESERVATION;
  if(!Array.isArray(preserve)||preserve.length>PRESERVATION.size||preserve.some(item=>typeof item!=="string"||!PRESERVATION.has(item))||new Set(preserve).size!==preserve.length)
   throw new VideoTransformationValidationError("preserve contains an unsupported or duplicate preservation option");
@@ -39,7 +54,7 @@ export function normalizeVideoTransformationRequest(input){
   requestId:input.requestId==null?randomUUID():requiredText(input.requestId,"requestId",160),
   ...(input.projectId==null?{}:{projectId:requiredText(input.projectId,"projectId",160)}),
   sourceAsset,operation,targetDescription:requiredText(input.targetDescription,"targetDescription",500),
-  prompt:requiredText(input.prompt,"prompt",6000),referenceAssetIds:assetIds(input.referenceAssetIds),
+  prompt:requiredText(input.prompt,"prompt",6000),referenceAssetIds:assetIds(input.referenceAssetIds),keyframes:keyframeList,
   durationSeconds,preserve:[...preserve],
   consent:Object.freeze({rightsConfirmed:true,subjectConsentConfirmed:consent.subjectConsentConfirmed===true}),
   execution:Object.freeze({mode:"draft",submitted:false,requiresApproval:true,estimatedCost:null})
@@ -51,6 +66,8 @@ export function assertTransformationCapabilities(request,capabilities={}){
   throw new VideoTransformationValidationError("Selected provider/model does not declare support for this transformation","VIDEO_TRANSFORM_UNSUPPORTED_CAPABILITY");
  if(capabilities.maxDurationSeconds!=null&&request.durationSeconds>capabilities.maxDurationSeconds)
   throw new VideoTransformationValidationError("Requested clip exceeds the provider/model duration limit","VIDEO_TRANSFORM_UNSUPPORTED_CAPABILITY");
+ if(request.keyframes?.length>0&&(capabilities.maxKeyframes==null||request.keyframes.length>capabilities.maxKeyframes))
+  throw new VideoTransformationValidationError("Selected provider/model does not declare support for this number of keyframes","VIDEO_TRANSFORM_UNSUPPORTED_CAPABILITY");
  if(request.referenceAssetIds.length>0&&(capabilities.maxReferenceImages==null||request.referenceAssetIds.length>capabilities.maxReferenceImages))
   throw new VideoTransformationValidationError("Selected provider/model does not declare support for this number of reference images","VIDEO_TRANSFORM_UNSUPPORTED_CAPABILITY");
  const supported=new Set(capabilities.preserves||[]);
