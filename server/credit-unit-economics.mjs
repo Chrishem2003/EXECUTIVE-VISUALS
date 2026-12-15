@@ -17,10 +17,12 @@ function normalizeCommon(input){
  const fixedPaymentFeeMinor=amount(input.fixedPaymentFeeMinor??0,"Fixed payment fee",{max:1_000_000_000});
  const feeRate=paymentFeeBps/10000*(1+feeVatBps/10000);
  if(feeRate+targetMarginBps/10000>=1)throw fail("CREDIT_PRICING_MARGIN_UNREACHABLE","Payment fees and target margin leave no room for costs.");
- return {currency,paymentFeeBps,feeVatBps,targetMarginBps,fixedPaymentFeeMinor,feeRate};
+ const fixedPaymentFeeWithVatMinor=fixedPaymentFeeMinor+Math.ceil(fixedPaymentFeeMinor*feeVatBps/10000);
+ return {currency,paymentFeeBps,feeVatBps,targetMarginBps,fixedPaymentFeeMinor,fixedPaymentFeeWithVatMinor,feeRate};
 }
 function feeFor(price,common){
- return Math.ceil(price*common.paymentFeeBps/10000*(1+common.feeVatBps/10000))+common.fixedPaymentFeeMinor;
+ const feeBeforeVat=Math.ceil(price*common.paymentFeeBps/10000)+common.fixedPaymentFeeMinor;
+ return feeBeforeVat+Math.ceil(feeBeforeVat*common.feeVatBps/10000);
 }
 function money(value){return Math.ceil(value-1e-10);}
 function marginBps(revenue,contribution){return revenue>0?Math.floor(contribution/revenue*10000):0;}
@@ -38,7 +40,7 @@ export function calculateCreditPriceFloor(input={}){
  if(creditUnits<1)throw fail("CREDIT_PRICING_INPUT_INVALID","Credit units must be at least one.");
  const directCostMinor=providerCostMinor+infrastructureCostMinor+retryAllowanceMinor;
  const denominator=1-common.feeRate-common.targetMarginBps/10000;
- const rawFloor=(directCostMinor+common.fixedPaymentFeeMinor)/denominator;
+ const rawFloor=(directCostMinor+common.fixedPaymentFeeWithVatMinor)/denominator;
  let minimumPriceMinor=money(rawFloor);
  if(!Number.isSafeInteger(minimumPriceMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated price exceeds the safe currency range.");
  let processingFeeMinor=feeFor(minimumPriceMinor,common);
@@ -50,6 +52,17 @@ export function calculateCreditPriceFloor(input={}){
   if(!Number.isSafeInteger(minimumPriceMinor))throw fail("CREDIT_PRICING_RESULT_OVERFLOW","The calculated price exceeds the safe currency range.");
   processingFeeMinor=feeFor(minimumPriceMinor,common);
   contributionMinor=minimumPriceMinor-processingFeeMinor-directCostMinor;
+ }
+ // Rounding can make the algebraic estimate one or more minor units too high.
+ // Walk down to the smallest integer price that still satisfies the exact margin.
+ while(minimumPriceMinor>0){
+  const candidatePrice=minimumPriceMinor-1;
+  const candidateFee=feeFor(candidatePrice,common);
+  const candidateContribution=candidatePrice-candidateFee-directCostMinor;
+  if(BigInt(candidateContribution)*10000n<BigInt(candidatePrice)*BigInt(common.targetMarginBps))break;
+  minimumPriceMinor=candidatePrice;
+  processingFeeMinor=candidateFee;
+  contributionMinor=candidateContribution;
  }
  const actualMarginBps=marginBps(minimumPriceMinor,contributionMinor);
  return {
