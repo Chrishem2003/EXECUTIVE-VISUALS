@@ -995,6 +995,11 @@ export function createAppServer() {
       }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
+      if (corePostgresProjectApi && path.startsWith("/api/core-postgres/")) {
+        const apiRequest = { method: req.method, path, user, readJson: () => readJson(req) };
+        const result = await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest);
+        if (result) { send(res, result.status, result.body, cors); return; }
+      }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
         if(!googleDriveOAuth||!googleDriveConnectionStore){fail(res,503,"GOOGLE_DRIVE_OAUTH_NOT_CONFIGURED","Google Drive connection is not enabled.");return;}
         try{const connection=await googleDriveConnectionStore.get(user.id);send(res,200,{connected:Boolean(connection),email:connection?.email||null,grantedScopes:connection?.grantedScopes||[]},cors);return;}
