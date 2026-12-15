@@ -56,3 +56,14 @@ test("financial integration applies restored migration history in order", async 
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "migrations must be applied in numeric ledger order");
   assert.doesNotMatch(workflow, /0010_financial_replay_lifecycle_guard\.sql/);
 });
+
+
+test("Neon disposable integration provisions runtime roles before role-grant migrations", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/neon-postgres-financials.yml", import.meta.url), "utf8");
+  const roles = await readFile(new URL("../../scripts/prepare-neon-runtime-roles-postgres.sql", import.meta.url), "utf8");
+  assert.match(roles, /CREATE ROLE executive_visuals_api_login NOLOGIN/);
+  assert.match(roles, /CREATE ROLE executive_visuals_worker_login NOLOGIN/);
+  const bootstrap = workflow.indexOf("scripts/prepare-neon-runtime-roles-postgres.sql");
+  const firstRoleGrantMigration = workflow.indexOf("0010_tenant_scoped_queue_read_rpcs.sql");
+  assert.ok(bootstrap >= 0 && firstRoleGrantMigration > bootstrap, "roles must exist before grants are applied");
+});
