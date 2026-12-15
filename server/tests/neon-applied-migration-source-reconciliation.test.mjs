@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
+const appliedMigrations = [
+  ["0001_worker_queue.sql", "5e483620aee88ce1b5baede544f2d889da7af392"],
+  ["0002_video_submission_ledger.sql", "48763d547c8f36a75dedf85bf1ba1ea703dd79bf"],
+  ["0003_video_financial_controls.sql", "097f661f2d4b4b669175b4b0ab309fc1256cd63c"],
+  ["0004_queue_admission_and_recovery.sql", "dcb50986c2d02e5cd8009720e1146cf658b1c88e"],
+  ["0005_pre_ingestion_credit_settlement.sql", "bd8cfb1f9ac1b07a71d53bc244cf0498013029c8"],
+  ["0006_atomic_video_enqueue.sql", "043062f00f371d9cd664761e0c32b78eac9bbaab"],
+  ["0007_video_approval_bridge.sql", "a06989879d1450e26e014a51af5ee33be426cce5"],
+  ["0008_retryable_submission_recovery.sql", "a85f0cd4d761e65130508749d78dd98dc19900a0"],
+  ["0009_safe_queued_video_cancellation.sql", "c70aeecae444f953e836f71c90d8e035fdcfaf60"],
+  ["0010_tenant_scoped_queue_read_rpcs.sql", "3124f1004f0cb1b3c349b3081a2d2a5e667ac5f2"],
+  ["0011_tenant_scoped_video_approval_rpcs.sql", "87617ff26139dd402376ede54b13b03e7a011ed7"],
+  ["0012_video_commercial_policy_snapshots.sql", "d8c5d93f3976f7392ca3e858b6fd63edbf29902d"],
+  ["0013_batch_178_audio_localization_vector_artifacts.sql", "f32c740deb16e8613856e67a0df8beac7f21f73e"]
+];
+
+test("every applied Neon migration source matches its recorded Git blob SHA", async () => {
+  for (const [filename, expectedSha] of appliedMigrations) {
+    const bytes = await readFile(new URL("../../database/neon/migrations/" + filename, import.meta.url));
+    const header = Buffer.from("blob " + bytes.length + "\0");
+    const actualSha = createHash("sha1").update(header).update(bytes).digest("hex");
+    assert.equal(actualSha, expectedSha, filename + " must exactly match the applied staging ledger source");
+  }
+});
+
+test("unapplied financial replay guard follows the actual staging ledger version 0013", async () => {
+  const source = await readFile(new URL("../../database/neon/migrations/0014_financial_replay_lifecycle_guard.sql", import.meta.url), "utf8");
+  assert.match(source, /VIDEO_FINANCIAL_REPLAY_LIFECYCLE_CONFLICT/);
+});
