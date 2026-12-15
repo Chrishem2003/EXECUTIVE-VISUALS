@@ -113,7 +113,7 @@ test("rejects negative or malformed authoritative actual-cost micros instead of 
  for(const invalid of [-1,1.5,"125000",Number.MAX_SAFE_INTEGER+1]){
   runwayAdapter.resolveActualCost=async()=>({actualCostMicros:invalid,amount:0.125,currency:"USD",evidenceReference:"runway:usage:invalid-micros"});
   await assert.rejects(
-   ()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
+   ()=>adapter.resolveActualCost({providerTaskId:"provider-task-1",job,task:{providerSubmittedAt:job.created_at},result:{status:"SUCCEEDED"}}),
    {code:"VIDEO_TRANSFORM_COST_UNVERIFIED"}
   );
  }
