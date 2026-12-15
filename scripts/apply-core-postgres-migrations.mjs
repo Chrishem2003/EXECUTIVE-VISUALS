@@ -10,17 +10,17 @@ const APPROVED_STAGING_BRANCH_SLUG = "rapid-cherry-bemy096c";
 
 export function buildCorePostgresMigrationPlan(entries) {
   const files = entries
-    .filter(name => /^\\d{4}-[a-z0-9-]+\\.sql$/.test(name))
+    .filter(name => /^\\d{4}[a-z]?-[a-z0-9-]+\\.sql$/.test(name))
     .sort((a, b) => a.localeCompare(b, "en"));
   const seen = new Set();
   return files.map(name => {
-    const prefix = name.slice(0, 4);
+    const prefix = name.match(/^(\\d{4}[a-z]?)-/)[1];
     if (seen.has(prefix)) throw new Error("Duplicate core PostgreSQL migration sequence: " + prefix);
     seen.add(prefix);
     return {
       name,
       version: name.replace(/\\.sql$/, "").replaceAll("-", "_"),
-      sequence: Number(prefix)
+      sequence: Number(prefix.slice(0, 4)),\n      sequenceSuffix: prefix.slice(4)
     };
   });
 }
@@ -123,6 +123,27 @@ async function run() {
       if (!verified.rowCount) throw new Error("Migration completed without recording its version: " + item.version);
       process.stdout.write("VERIFIED " + item.version + "\n");
     }
+    const runtimeRole = String(process.env.CORE_POSTGRES_RUNTIME_LOGIN_ROLE || "").trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_$]{0,62}$/.test(runtimeRole)) {
+      throw new Error("Set CORE_POSTGRES_RUNTIME_LOGIN_ROLE to the dedicated non-owner login role used by the staging application.");
+    }
+    const roleCheck = await pool.query(
+      `SELECT r.rolcanlogin, r.rolsuper, r.rolbypassrls, r.rolinherit,
+         EXISTS (
+           SELECT 1 FROM pg_class c
+           JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'executive_visuals_core' AND c.relowner = r.oid
+         ) AS owns_core_objects
+       FROM pg_roles r WHERE r.rolname = $1`,
+      [runtimeRole]
+    );
+    const role = roleCheck.rows[0];
+    if (!role || !role.rolcanlogin || role.rolsuper || role.rolbypassrls || !role.rolinherit || role.owns_core_objects) {
+      throw new Error("Runtime login role must exist, inherit privileges, be non-superuser, not BYPASSRLS, and own no core schema objects.");
+    }
+    const quotedRole = '"' + runtimeRole.replace(/"/g, '""') + '"';
+    await pool.query("GRANT ev_core_app TO " + quotedRole);
+    process.stdout.write("Verified non-owner runtime role and granted ev_core_app membership: " + runtimeRole + ".\n");
     process.stdout.write("Core PostgreSQL migration sequence completed. Application cutover and worker/provider gates remain separate approvals.\n");
   } finally {
     await pool.end();
