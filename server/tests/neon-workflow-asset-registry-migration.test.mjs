@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const migration = await readFile(new URL("../../database/neon/migrations/0030_durable_workflow_asset_registry.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../../database/neon/migrations/0016_durable_workflow_asset_registry.sql", import.meta.url), "utf8");
 
 test("stores bounded tenant-scoped asset metadata with strict object identity", () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS executive_visuals\.workflow_assets/);
