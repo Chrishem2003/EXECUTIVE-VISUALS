@@ -185,7 +185,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0007_video_approval_bridge.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0008_retryable_submission_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0009_safe_queued_video_cancellation.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_financial_replay_lifecycle_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0010_tenant_scoped_queue_read_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0011_tenant_scoped_video_approval_rpcs.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0012_video_commercial_policy_snapshots.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0013_batch_178_audio_localization_vector_artifacts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0014_financial_replay_lifecycle_guard.sql
       - name: Verify durable subscription allowance proposals, dual approvals and publication
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/prepare-subscription-allowance-approvals-postgres.sql
