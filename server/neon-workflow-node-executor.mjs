@@ -459,7 +459,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         }
         if(result.status==="completed"){
           output=outputFor(node,result.assetId);
-          Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,languageId:result.languageId,targetLanguage,sourceAssetId,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true});
+          Object.assign(output,{status:"completed",provider:"elevenlabs",model:"dubbing_v2",providerProjectId:result.projectId,providerLanguageId:result.languageId,languageId:result.languageId,targetLanguage,sourceAssetId,sourceAudioSeconds:result.sourceAudioSeconds,assetId:result.assetId,audio:result.assetId,subtitleAssetId:result.subtitleAssetId||null,submissionState:"completed",providerTaskId:result.providerTaskId,actualAmount:result.actualAmount,currency:result.currency,evidenceId:result.evidenceId,evidenceReference:result.evidenceReference,evidenceType:"provider_task_receipt",settled:true,replayed:true});
           if(typeof persistCheckpoint==="function")await persistCheckpoint(output);
         }else{
           output=outputFor(node,{providerProjectId:result.projectId,languageId:result.languageId,targetLanguage});
