@@ -282,3 +282,17 @@ test("additional dubbing language rejects a target already present in the provid
   idempotencyKey:"workflow:"+run.id+":add-duplicate"}),error=>error.code==="ELEVENLABS_LANGUAGE_ALREADY_EXISTS");
  assert.equal(submissions,0);
 });
+
+test("additional language blocks underquoted source duration before provider project access",async()=>{
+ let providerCalls=0;
+ const adapter=makeAdapter([],{
+  gateway:{getDubbingProject:async()=>{providerCalls++;return{projectId:"proj_1234567890",status:"ready",languageIds:["lang_1234567890"]};},
+   getDubbingLanguage:async()=>({status:"completed",targetLanguage:"es"}),createDubbingLanguage:async()=>{providerCalls++;}},
+  resolveDubbingProject:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId:"proj_1234567890",
+   providerLanguageId:"lang_1234567890",sourceAssetId,sourceAudioSeconds:240})
+ });
+ await assert.rejects(()=>adapter.addDubbingLanguage({ownerId,projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",
+  sourceAssetId,targetLanguage:"fr",estimate:languageEstimate4,job,run,node:{...node,id:"add-underquoted"},
+  idempotencyKey:"workflow:"+run.id+":add-underquoted"}),error=>error.code==="ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+ assert.equal(providerCalls,0);
+});
