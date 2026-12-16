@@ -49,7 +49,7 @@ test("rejects PostgreSQL and object-storage labels without runtime verification 
  assert.equal(result.checks.find(item=>item.id==="durable-application-state").status,"blocked");
 });
 
-test("accepts external durable state only when Neon, migration, restore and storage evidence all pass",()=>{
+test("accepts external durable state only when Neon, core schema, migration, restore and storage evidence all pass",()=>{
  const external={
   ...healthy,
   database:"postgres",
@@ -59,7 +59,8 @@ test("accepts external durable state only when Neon, migration, restore and stor
    databaseReady:true,
    schemaMigrationsVerified:true,
    backupRestoreVerified:true,
-   objectStorageReady:true
+   objectStorageReady:true,
+   coreSchemaReady:true
   }
  };
  const result=evaluateCloudStagingAcceptance({baseUrl,health:external,readiness:ready});
@@ -67,10 +68,21 @@ test("accepts external durable state only when Neon, migration, restore and stor
  assert.equal(result.passed,true);
 });
 
+
+test("requires explicit core application schema readiness for external PostgreSQL",()=>{
+ const external={
+  ...healthy,database:"postgres",storage:"object-storage",
+  persistence:{databaseProvider:"neon",databaseReady:true,schemaMigrationsVerified:true,backupRestoreVerified:true,objectStorageReady:true,coreSchemaReady:false}
+ };
+ const result=evaluateCloudStagingAcceptance({baseUrl,health:external,readiness:ready});
+ assert.equal(result.passed,false);
+ assert.equal(result.checks.find(item=>item.id==="durable-application-state").status,"blocked");
+});
+
 test("fails closed when any external durable-state evidence is missing or false",()=>{
  const complete={
   databaseProvider:"neon",databaseReady:true,schemaMigrationsVerified:true,
-  backupRestoreVerified:true,objectStorageReady:true
+  backupRestoreVerified:true,objectStorageReady:true,coreSchemaReady:true,coreSchemaReady:true
  };
  for(const [key,value] of Object.entries(complete)){
   const persistence={...complete,[key]:false};
