@@ -50,7 +50,7 @@ test("provider wallet grant failure schedules retry without losing the payment o
 });
 
 test("relay rejects unsafe configuration and malformed claimed rows",async()=>{
- assert.throws(()=>createGenerationCreditGrantOutboxRelay({supabaseUrl:"http://example.supabase.co"}),/HTTPS/);
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({supabaseUrl:"http://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,neonFinancials:{grantCredits:async()=>({ledgerId:ledger,balance:1})}}),/HTTPS origin/);
  const relay=createGenerationCreditGrantOutboxRelay({
   supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
   neonFinancials:{grantCredits:async()=>{throw new Error("must not grant");}},
