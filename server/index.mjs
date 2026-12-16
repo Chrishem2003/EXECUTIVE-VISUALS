@@ -70,6 +70,7 @@ import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenl
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
 import { resolveWorkflowRuntimeConfig } from "./workflow-runtime-config.mjs";
+import { evaluateWorkflowRuntimeReadiness } from "./workflow-runtime-readiness.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
@@ -926,6 +927,17 @@ export function createAppServer() {
         }
       }
       if(path==="/api/ready"&&req.method==="GET"){
+        let workflowExecutionReadiness=null;
+        if(workflowRuntimeConfig.dispatchEnabled){
+          try{workflowExecutionReadiness=await neonStagingApprovalRuntime.runtime?.checkReadiness?.()??null;}
+          catch{workflowExecutionReadiness=null;}
+        }
+        const workflowRuntimeReadiness=evaluateWorkflowRuntimeReadiness({
+          definitionsEnabled:workflowRuntimeConfig.definitionsEnabled,
+          dispatchRequested:process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true",
+          dispatchEnabled:workflowRuntimeConfig.dispatchEnabled,
+          runtimeReadiness:workflowExecutionReadiness
+        });
         const readiness=evaluateReadiness({
           nodeEnv:process.env.NODE_ENV||"development",
           authMode:AUTH_MODE,
@@ -945,7 +957,9 @@ export function createAppServer() {
           textGatewayEnabled:process.env.AI_GATEWAY_ENABLED==="true",
           textGatewayConfigured:(()=>{try{const url=new URL(process.env.AI_GATEWAY_URL||"");const local=["localhost","127.0.0.1","::1"].includes(url.hostname.toLowerCase());return Boolean(process.env.AI_GATEWAY_MODEL&&(local||process.env.AI_GATEWAY_ALLOW_REMOTE==="true"));}catch{return false;}})()
         });
-        send(res,readiness.ready?200:503,readiness,cors);return;
+        const response={...readiness,ready:readiness.ready&&workflowRuntimeReadiness.ready,workflowRuntime:workflowRuntimeReadiness};
+        response.status=response.ready?"ready":"not_ready";
+        send(res,response.ready?200:503,response,cors);return;
       }
       if(path==="/api/health"&&req.method==="GET"){
         const localAssetUploadPolicy=evaluateLocalAssetUploadPolicy({nodeEnv:process.env.NODE_ENV,dataDirPersistence:DATA_DIR_PERSISTENCE,requirePersistentDataDir:REQUIRE_PERSISTENT_DATA_DIR});
