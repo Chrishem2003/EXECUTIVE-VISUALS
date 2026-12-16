@@ -9,11 +9,40 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createNeonWorkflowTimelineWorkspaceContext } from "./neon-workflow-timeline-workspace-context.mjs";
 import { createNeonWorkflowTimelineAdapter } from "./neon-workflow-timeline-adapter.mjs";
 import { createNeonWorkflowTimelineComputeSettlement } from "./neon-workflow-timeline-compute-settlement.mjs";
+import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
+import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
+import { createNeonWorkflowTimelineWorkspaceContext } from "./neon-workflow-timeline-workspace-context.mjs";
+import { createNeonWorkflowTimelineAdapter } from "./neon-workflow-timeline-adapter.mjs";
+import { createNeonWorkflowTimelineComputeSettlement } from "./neon-workflow-timeline-compute-settlement.mjs";
 import { createNeonWorkflowElevenLabsRuntimeOptionsFactory } from "./neon-workflow-elevenlabs-runtime-options.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
+
+export function createSafeWorkerEventLogger(writeLine) {
+  if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
+  return event => {
+    if (!event || typeof event !== "object" || Array.isArray(event) ||
+        typeof event.type !== "string" || event.type.length > 128 ||
+        !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(event.type)) return;
+    const record = { type: event.type };
+    if (typeof event.at === "string" && Number.isFinite(Date.parse(event.at))) {
+      record.at = new Date(event.at).toISOString();
+    }
+    for (const key of ["code", "status"]) {
+      if (key === "code" && typeof event[key] === "string" && /^[A-Z0-9_.-]{1,80}$/.test(event[key])) record[key] = event[key];
+      if (key === "status" && typeof event[key] === "string" && /^[a-z0-9_-]{1,80}$/.test(event[key])) record[key] = event[key];
+    }
+    for (const key of ["recovered", "failures", "cycles"]) {
+      if (Number.isSafeInteger(event[key]) && event[key] >= 0) record[key] = event[key];
+    }
+    for (const key of ["claimed", "finished", "stopRequested"]) {
+      if (typeof event[key] === "boolean") record[key] = event[key];
+    }
+    try { writeLine(JSON.stringify(record)); } catch {}
+  };
+}
 
 export function createSafeWorkerEventLogger(writeLine) {
   if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
@@ -135,6 +164,14 @@ export async function startNeonStagingWorkerProcess({
   const workerAuthorizeJob=projectAccess
     ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
     :provider?.authorizeJob;
+  const resolvedCreateWorkflowTimelineAdapter=createWorkflowTimelineAdapter || (
+    workflowWorkerRequested && env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"
+      ?async({assets,storage,executions,providerOperations,workerId:activeWorkerId,timelineWorkspaceContext})=>{
+        const settlement=createNeonWorkflowTimelineComputeSettlement({executions,providerOperations,workerId:activeWorkerId});
+        return createNeonWorkflowTimelineAdapter({assets,storage,timelineWorkspaceContext,...settlement,fetchImpl});
+      }
+      :null
+  );
   const videoWorkerEnabled=videoWorkerRequested&&(provider?.adapters?.length||0)>0;
   const resolvedCreateWorkflowTimelineAdapter=createWorkflowTimelineAdapter || (
     workflowWorkerRequested && env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"
@@ -147,10 +184,20 @@ export async function startNeonStagingWorkerProcess({
   let runtime = null;
   let timelinePool = null;
   let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
+  let timelinePool = null;
+  let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
   let closed = false;
   let shutdownPromise = null;
   const listeners = [];
   try {
+    if(resolvedCreateWorkflowTimelineAdapter&&!resolvedTimelineWorkspaceContext){
+      if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
+        throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
+      }
+      timelinePool=await createNeonPostgresPool({connectionString:env.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-timeline-worker"});
+      const timelineRepository=createCorePostgresProjectRepository(timelinePool);
+      resolvedTimelineWorkspaceContext=createNeonWorkflowTimelineWorkspaceContext({repository:timelineRepository});
+    }
     if(resolvedCreateWorkflowTimelineAdapter&&!resolvedTimelineWorkspaceContext){
       if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
         throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
@@ -162,6 +209,8 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env:workerEnv, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
+      createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
+      workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
       workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
@@ -236,6 +285,7 @@ export async function startNeonStagingWorkerProcess({
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
         await runtime.close();
         if(timelinePool)await timelinePool.end();
+        if(timelinePool)await timelinePool.end();
       })();
       return shutdownPromise;
     };
@@ -259,6 +309,7 @@ export async function startNeonStagingWorkerProcess({
     if (runtime && typeof runtime.close === "function") {
       try { await runtime.close(); } catch {}
     }
+    if(timelinePool){try{await timelinePool.end();}catch{}}
     if(timelinePool){try{await timelinePool.end();}catch{}}
     throw error;
   }
