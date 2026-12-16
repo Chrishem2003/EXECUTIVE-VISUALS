@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - name: Verify current Runway provider pricing snapshots
         run: node --test server/tests/runway-pricing-current-economics.test.mjs server/tests/runway-video-pricing.test.mjs
+      - name: Verify Runway router and multi-shot preflight contracts
+        run: npm run verify:runway-router && npm run verify:runway-multishot
       - name: Verify provider catalog and model picker contracts
         run: node --test server/tests/video-provider-registry.test.mjs server/tests/video-workflow-model-policy.test.mjs
       - name: Verify Kling 4.5 gateway and durable worker contracts
