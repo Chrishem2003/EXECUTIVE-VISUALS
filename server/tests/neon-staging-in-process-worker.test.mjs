@@ -53,6 +53,17 @@ test("approved in-process worker reuses the dedicated worker readiness contract"
   assert.equal(closed,1);
 });
 
+test("approved in-process worker close is idempotent across overlapping shutdown signals",async()=>{
+ let closed=0;
+ const result=await startNeonStagingInProcessWorker({
+  env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true"},
+  processRef:{},
+  startWorker:async()=>({workerId:"staging-worker-shutdown",readiness:{workerReady:true},close:async()=>{closed++;}})
+ });
+ await Promise.all([result.close(),result.close(),result.close()]);
+ assert.equal(closed,1);
+});
+
 test("worker cannot start from production or main",async()=>{
   await assert.rejects(()=>startNeonStagingInProcessWorker({
     env:{...base,NEON_STAGING_WORKER_IN_PROCESS_RELEASE_APPROVED:"true",RENDER_GIT_BRANCH:"main"},
