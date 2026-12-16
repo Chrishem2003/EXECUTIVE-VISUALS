@@ -545,7 +545,14 @@ async function loadTransformationReadiness(projectId:string){
 async function loadCloudWorkspace(){
  state.cloudLoading=true;state.cloudAssets=[];cloudAssetUrls.clear();state.cloudMessage="Checking private cloud storage readiness…";state.cloudMediaReady=null;render();
  try{
-  const health=await apiRequest<{cloudMedia?:{enabled:boolean;ready:boolean}}>("/api/health");
+  const health=await apiRequest<{cloudMedia?:{enabled:boolean;ready:boolean};corePostgresProjects?:{enabled:boolean}}>("/api/health");
+  state.corePostgresPilotEnabled=health.corePostgresProjects?.enabled===true;
+  if(state.corePostgresPilotEnabled){
+   try{await loadCorePostgresPilotProjects();}
+   catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"The isolated PostgreSQL pilot is unavailable.";}
+  }else{
+   state.corePostgresPilotProjects=[];state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=undefined;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
+  }
   state.cloudMediaReady=health.cloudMedia?.ready===true;
   if(!state.cloudMediaReady){
    state.cloudProjects=[];state.cloudAssets=[];state.cloudStorageUsage=null;state.cloudTimelines=[];state.transformationDrafts=[];state.transformationReadiness=null;state.googleGeminiFilesEnabled=false;void agencyBillingPanel.load("");
