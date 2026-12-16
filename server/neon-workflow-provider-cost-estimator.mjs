@@ -22,7 +22,7 @@ const BASE_RATES=Object.freeze({
  renderSeconds:"renderSecondMinor"
 });
 const QUALITY_RATE_SUFFIXES=Object.freeze(["480p","720p","1080p","4k"]);
-const QUALITY_RATE_FIELDS=Object.freeze(QUALITY_RATE_SUFFIXES.flatMap(quality=>["videoSecond"+quality+"Minor","referenceVideoSecond"+quality+"Minor"]));
+const QUALITY_RATE_FIELDS=Object.freeze(QUALITY_RATE_SUFFIXES.flatMap(quality=>["videoSecond"+quality+"Minor","inputVideoSecond"+quality+"Minor","referenceVideoSecond"+quality+"Minor"]));
 const integer=(value,label,{min=0,max=MAX_MINOR}={})=>{
  const n=Number(value);
  if(!Number.isSafeInteger(n)||n<min||n>max)fail("WORKFLOW_RATE_CARD_VALUE_INVALID",label+" must be a safe integer in range.");
@@ -101,8 +101,8 @@ function estimateLines(rateCard,usage,request){
  if(!object(usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage must be a structured object.");
  const resolution=requestResolution(request);
  const hasQualityRates=QUALITY_RATE_SUFFIXES.some(quality=>
-  ["videoSecond","referenceVideoSecond"].some(prefix=>rateCard.rates[prefix+quality+"Minor"]!==undefined));
- const hasBillableVideoUsage=Number(usage.outputVideoSeconds)>0||Number(usage.referenceVideoSeconds)>0;
+  ["videoSecond","inputVideoSecond","referenceVideoSecond"].some(prefix=>rateCard.rates[prefix+quality+"Minor"]!==undefined));
+ const hasBillableVideoUsage=Number(usage.outputVideoSeconds)>0||Number(usage.inputVideoSeconds)>0||Number(usage.referenceVideoSeconds)>0;
  if(hasQualityRates&&hasBillableVideoUsage&&!resolution)fail("WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED","A quality-specific provider rate card requires an explicit supported output resolution for video usage.");
  if(!object(usage))fail("WORKFLOW_RATE_CARD_USAGE_INVALID","Provider usage must be a structured object.");
  const allowed=new Set([...Object.keys(BASE_RATES),...Object.keys(DIMENSION_RATES)]);
@@ -113,7 +113,7 @@ function estimateLines(rateCard,usage,request){
   const integerOnly=["inputTokens","outputTokens","imageCount","characterCount","requestCount"].includes(quantityField);
   const quantity=quantityMicros(usage[quantityField],quantityField,{integerOnly});
   if(quantity===0)continue;
-  const qualityRateField=resolution&&(quantityField==="outputVideoSeconds"||quantityField==="referenceVideoSeconds")?rateField.replace(/Minor$/,"")+resolution+"Minor":null;
+  const qualityRateField=resolution&&(quantityField==="outputVideoSeconds"||quantityField==="inputVideoSeconds"||quantityField==="referenceVideoSeconds")?rateField.replace(/Minor$/,"")+resolution+"Minor":null;
   const rate=qualityRateField&&rateCard.rates[qualityRateField]!==undefined?rateCard.rates[qualityRateField]:rateCard.rates[rateField];
   if(rate===undefined)fail("WORKFLOW_RATE_CARD_DIMENSION_MISSING","Rate card "+rateCard.provider+"/"+rateCard.model+" is missing "+(qualityRateField||rateField)+" required by this request.");
   const amountMinor=integerOnly?ceilDiv(BigInt(quantity/1_000_000)*BigInt(rate),quantityField.endsWith("Tokens")?1_000_000:quantityField==="characterCount"?1000:1):ceilDiv(BigInt(quantity)*BigInt(rate),1_000_000);

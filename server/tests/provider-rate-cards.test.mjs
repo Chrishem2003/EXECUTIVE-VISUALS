@@ -15,7 +15,7 @@ const rateCard={
  sourceType:"provider_pricing",sourceReference:"official-pricing-page",
  sourceUrl:"https://dev.runway.com/pricing",sourceCheckedAt:"2026-11-10T10:00:00Z",
  sourceFingerprint:"a".repeat(64),verificationStatus:"source_linked",
- pricingDimensions:{referenceVideoSecondMinor:15,minGenerationMinor:80}
+ pricingDimensions:{referenceVideoSecondMinor:15,inputVideoSecond720pMinor:9,minGenerationMinor:80}
 };
 test("provider rate-card catalogue is admin-only and supports bounded filters",async()=>{
  const denied=api(async(url)=>{
@@ -63,6 +63,7 @@ test("provider rate-card creation validates source evidence and persists only th
  assert.equal(rpcBody.p_rate_card.provider,"runway");
  assert.equal(rpcBody.p_rate_card.verificationStatus,"source_linked");
  assert.equal(rpcBody.p_rate_card.pricingDimensions.referenceVideoSecondMinor,15);
+ assert.equal(rpcBody.p_rate_card.pricingDimensions.inputVideoSecond720pMinor,9);
 });
 test("provider rate-card endpoint rejects invalid filters, unlinked sources and invalid versions",async()=>{
  const service=api(async(url)=>{
@@ -77,6 +78,10 @@ test("provider rate-card endpoint rejects invalid filters, unlinked sources and 
  assert.equal(invalidVersion.status,400);
  const invalidDimensions=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,pricingDimensions:{referenceVideoSecondMinor:"15"}}}});
  assert.equal(invalidDimensions.status,400);
+ const fractionalMinor=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,pricingDimensions:{inputVideoSecond720pMinor:8.4}}}});
+ assert.equal(fractionalMinor.status,400);
+ const fractionalBaseRate=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,videoSecondMinor:7.5}}});
+ assert.equal(fractionalBaseRate.status,400);
  const zeroPrice=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,videoSecondMinor:0}}});
  assert.equal(zeroPrice.status,400);
 });
