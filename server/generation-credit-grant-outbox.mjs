@@ -19,15 +19,16 @@ function supabaseOrigin(value){
  */
 export function createGenerationCreditGrantOutboxRelay({
   supabaseUrl,serviceRoleKey,neonFinancials,fetchImpl=globalThis.fetch,
-  workerId,leaseSeconds=90
+  workerId,leaseSeconds=90,timeoutMs=15000
 }={}){
-  if(typeof supabaseUrl!=="string"||!/^https:\/\//.test(supabaseUrl))throw new Error("Credit grant relay requires an HTTPS Supabase URL.");
+  if(typeof supabaseUrl!=="string")throw new Error("Credit grant relay requires an HTTPS Supabase URL.");
   if(typeof serviceRoleKey!=="string"||serviceRoleKey.length<16)throw new Error("Credit grant relay requires server-side Supabase credentials.");
   if(typeof fetchImpl!=="function")throw new Error("Credit grant relay requires fetch.");
   if(typeof neonFinancials?.grantCredits!=="function")throw new Error("Credit grant relay requires the isolated Neon financial ledger.");
   if(typeof workerId!=="string"||!WORKER.test(workerId))throw new Error("Credit grant relay worker identity is invalid.");
   boundedInteger(leaseSeconds,"Credit grant lease duration",30,900);
-  const base=supabaseUrl.replace(/\/+$/,"");
+  boundedInteger(timeoutMs,"Credit grant request timeout",1000,120000);
+  const base=supabaseOrigin(supabaseUrl);
 
   async function rpc(name,args){
     const controller=new AbortController();
