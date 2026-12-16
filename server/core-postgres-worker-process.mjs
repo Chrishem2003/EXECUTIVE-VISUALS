@@ -23,8 +23,11 @@ export function createCorePostgresWorkerProcess({
  if(!Number.isInteger(recoveryLimit)||recoveryLimit<1||recoveryLimit>1000)throw new TypeError("recoveryLimit must be between 1 and 1000.");
  const worker=String(workerId).trim();
  if(!worker||worker.length>128)throw new TypeError("workerId must be a non-empty string of at most 128 characters.");
- let stopping=false,activeCycle=null,loopPromise=null,lastRecoveryAt=0;
- const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ let stopping=false,activeCycle=null,loopPromise=null,lastRecoveryAt=0,activeController=null,wakeIdleWait=null;
+ const wait=ms=>new Promise(resolve=>{
+  const timer=setTimeout(()=>{wakeIdleWait=null;resolve();},ms);
+  wakeIdleWait=()=>{clearTimeout(timer);wakeIdleWait=null;resolve();};
+ });
  async function runOnce(){
   if(stopping)return {claimed:false,reason:"stopping"};
   let recovered=0;
@@ -37,6 +40,7 @@ export function createCorePostgresWorkerProcess({
    return {claimed:true,jobId:job.id,status:"failed",recovered};
   }
   const controller=new AbortController();
+  activeController=controller;
   let leaseLost=false,cancelled=false,heartbeatPromise=null;
   const heartbeat=async()=>{
    if(heartbeatPromise)return heartbeatPromise;
@@ -54,6 +58,14 @@ export function createCorePostgresWorkerProcess({
    clearInterval(timer);
    if(heartbeatPromise)await heartbeatPromise;
    if(leaseLost||!await queue.assertLease(job.id,worker,job.leaseToken))return {claimed:true,jobId:job.id,status:"lease_lost",recovered};
+   if(controller.signal.reason?.code==="WORKER_SHUTDOWN"){
+    const settled=await queue.settle(job.id,worker,job.leaseToken,{
+     status:"retry",
+     error:{code:"WORKER_SHUTDOWN",message:"Worker is shutting down; the job was returned to the queue."},
+     retryDelaySeconds
+    });
+    return {claimed:true,jobId:job.id,status:settled?"retry":"lease_lost",recovered};
+   }
    if(cancelled||await queue.cancellationRequested(job.id,worker,job.leaseToken)){
     const settled=await queue.settle(job.id,worker,job.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED",message:"Cancellation was requested before the handler completed."}});
     return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost",recovered};
@@ -70,6 +82,14 @@ export function createCorePostgresWorkerProcess({
    clearInterval(timer);
    if(heartbeatPromise)await heartbeatPromise.catch(()=>{});
    if(leaseLost)return {claimed:true,jobId:job.id,status:"lease_lost"};
+   if(controller.signal.reason?.code==="WORKER_SHUTDOWN"||error?.code==="WORKER_SHUTDOWN"){
+    const settled=await queue.settle(job.id,worker,job.leaseToken,{
+     status:"retry",
+     error:{code:"WORKER_SHUTDOWN",message:"Worker is shutting down; the job was returned to the queue."},
+     retryDelaySeconds
+    });
+    return {claimed:true,jobId:job.id,status:settled?"retry":"lease_lost"};
+   }
    if(cancelled||error?.code==="JOB_CANCEL_REQUESTED"||await queue.cancellationRequested(job.id,worker,job.leaseToken)){
     const settled=await queue.settle(job.id,worker,job.leaseToken,{status:"cancelled",error:{code:"JOB_CANCELLED",message:"Cancellation was requested before the handler completed."}});
     return {claimed:true,jobId:job.id,status:settled?"cancelled":"lease_lost"};
@@ -96,8 +116,13 @@ export function createCorePostgresWorkerProcess({
   })().finally(()=>{loopPromise=null;});
   return loopPromise;
  }
- async function stop(){
+ async function stop({abortActive=false}={}){
+  if(typeof abortActive!=="boolean")throw new TypeError("abortActive must be a boolean.");
   stopping=true;
+  wakeIdleWait?.();
+  if(abortActive&&activeController&&!activeController.signal.aborted){
+   activeController.abort(Object.assign(new Error("Worker shutdown requested."),{code:"WORKER_SHUTDOWN"}));
+  }
   if(activeCycle)await activeCycle;
   if(loopPromise)await loopPromise;
  }
