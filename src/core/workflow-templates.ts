@@ -110,7 +110,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
   throw new Error("Target languages must be unique valid language tags.");
  const nodes:WorkflowNode[]=[
   node("source-video","upload","Select original private media",[],[
-   port("asset","asset"),port("media","media"),port("video","video"),port("audio","audio")
+   port("asset","asset"),port("media","media"),port("video","video"),port("audio","audio"),port("sourceVideoDurationSeconds","number")
   ],{x:40,y:220},{assetId:""}),
   node("approve-dubbing","approval","Approve dubbing and paid language generation",[
    port("source","asset",true)
@@ -124,6 +124,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
  const edges:WorkflowEdge[]=[
   {id:"source-to-approval",sourceNodeId:"source-video",sourcePortId:"asset",targetNodeId:"approve-dubbing",targetPortId:"source"},
   {id:"source-to-create",sourceNodeId:"source-video",sourcePortId:"asset",targetNodeId:"create-dubbing-project",targetPortId:"sourceAssetId"},
+  {id:"source-duration-to-create",sourceNodeId:"source-video",sourcePortId:"sourceVideoDurationSeconds",targetNodeId:"create-dubbing-project",targetPortId:"sourceDurationSeconds"},
   {id:"approval-to-create",sourceNodeId:"approve-dubbing",sourcePortId:"approved",targetNodeId:"create-dubbing-project",targetPortId:"approval"}
  ];
  for(let index=1;index<languages.length;index++){
@@ -139,7 +140,7 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
    {id:"project-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"providerProjectId",targetNodeId:nodeId,targetPortId:"providerProjectId"},
    {id:"language-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"languageId",targetNodeId:nodeId,targetPortId:"providerLanguageId"},
    {id:"source-to-"+nodeId,sourceNodeId:"source-video",sourcePortId:"asset",targetNodeId:nodeId,targetPortId:"sourceAssetId"},
-   {id:"duration-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"sourceAudioSeconds",targetNodeId:nodeId,targetPortId:"sourceDurationSeconds"},
+   {id:"duration-to-"+nodeId,sourceNodeId:"source-video",sourcePortId:"sourceVideoDurationSeconds",targetNodeId:nodeId,targetPortId:"sourceDurationSeconds"},
    {id:"approval-to-"+nodeId,sourceNodeId:"approve-dubbing",sourcePortId:"approved",targetNodeId:nodeId,targetPortId:"approval"}
   );
  }
@@ -165,6 +166,7 @@ export function createDubbingTranscriptRegenerationWorkflow({
  if(segmentId&&(!/^[A-Za-z0-9_-]{1,120}$/.test(segmentId)))throw new Error("Transcript segment ID is invalid.");
  if(translation!==null&&typeof translation!=="string")throw new Error("Translation must be text or null.");
  const nodes:WorkflowNode[]=[
+  node("select-dubbing-source","upload","Select original private source asset",[],[port("asset","asset"),port("sourceVideoDurationSeconds","number")],{x:60,y:500},{assetId:sourceAssetId,metadata:{durationSeconds:sourceAudioSeconds}}),
   node("read-language-transcript","audio.dubbing.get_language_transcript","Review translated dubbing transcript",[
    port("providerProjectId","structured-data",true),port("providerLanguageId","structured-data",true)
   ],[port("segments","transcript"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
@@ -172,7 +174,6 @@ export function createDubbingTranscriptRegenerationWorkflow({
    {x:60,y:240},{providerProjectId,providerLanguageId}),
   node("edit-language-translation","audio.dubbing.update_translation","Edit selected translation segment",[
    port("providerProjectId","structured-data",true),port("providerLanguageId","structured-data",true),
-   port("sourceAssetId","asset",true),port("sourceAudioSeconds","number",true),
    port("segmentId","structured-data",true),port("translation","text",true)
   ],[port("revision","number"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
    port("sourceAssetId","asset"),port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
@@ -185,14 +186,14 @@ export function createDubbingTranscriptRegenerationWorkflow({
    port("sourceAssetId","asset",true),port("sourceDurationSeconds","number",true),port("approval","any",true)
   ],[port("status","text"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
    port("regeneratedSeconds","number"),port("chargedSeconds","number"),port("freeRegenerationSecondsRemaining","number")],
-   {x:1190,y:240},{estimate:{}})
+   {x:1190,y:240},{providerProjectId,providerLanguageId,estimate:{}})
  ];
  const edges:WorkflowEdge[]=[
   {id:"read-to-edit-project",sourceNodeId:"read-language-transcript",sourcePortId:"providerProjectId",targetNodeId:"edit-language-translation",targetPortId:"providerProjectId"},
   {id:"read-to-edit-language",sourceNodeId:"read-language-transcript",sourcePortId:"providerLanguageId",targetNodeId:"edit-language-translation",targetPortId:"providerLanguageId"},
-  {id:"read-to-edit-source",sourceNodeId:"read-language-transcript",sourcePortId:"sourceAssetId",targetNodeId:"edit-language-translation",targetPortId:"sourceAssetId"},
-  {id:"read-to-edit-duration",sourceNodeId:"read-language-transcript",sourcePortId:"sourceAudioSeconds",targetNodeId:"edit-language-translation",targetPortId:"sourceAudioSeconds"},
-  {id:"edit-to-approval-source",sourceNodeId:"edit-language-translation",sourcePortId:"sourceAssetId",targetNodeId:"approve-language-regeneration",targetPortId:"source"},
+  {id:"source-to-approval",sourceNodeId:"select-dubbing-source",sourcePortId:"asset",targetNodeId:"approve-language-regeneration",targetPortId:"source"},
+  {id:"source-to-regeneration-asset",sourceNodeId:"select-dubbing-source",sourcePortId:"asset",targetNodeId:"regenerate-language-output",targetPortId:"sourceAssetId"},
+  {id:"source-to-regeneration-duration",sourceNodeId:"select-dubbing-source",sourcePortId:"sourceVideoDurationSeconds",targetNodeId:"regenerate-language-output",targetPortId:"sourceDurationSeconds"},
   {id:"edit-to-regeneration-project",sourceNodeId:"edit-language-translation",sourcePortId:"providerProjectId",targetNodeId:"regenerate-language-output",targetPortId:"providerProjectId"},
   {id:"edit-to-regeneration-language",sourceNodeId:"edit-language-translation",sourcePortId:"providerLanguageId",targetNodeId:"regenerate-language-output",targetPortId:"providerLanguageId"},
   {id:"edit-to-regeneration-source",sourceNodeId:"edit-language-translation",sourcePortId:"sourceAssetId",targetNodeId:"regenerate-language-output",targetPortId:"sourceAssetId"},
