@@ -340,7 +340,7 @@ export async function createNeonStagingRuntime({
         }
         const recorded = await workflowProviderOperations.recordSubmission({
           operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
-          providerRequestId: String(input.providerProjectId || "") + ":" + String(input.providerLanguageId || ""),
+          providerRequestId: input.operation === "dubbing.language.regenerate" ? String(input.providerProjectId || "") + ":" + String(input.providerLanguageId || "") + ":regeneration:" + String(input.runId || "") + ":" + String(input.nodeId || "") : String(input.providerProjectId || "") + ":" + String(input.providerLanguageId || ""),
           usage: { audioMinutes: Number((billableAudioSeconds / 60).toFixed(6)) }
         });
         if (!recorded.recorded) return recorded;
