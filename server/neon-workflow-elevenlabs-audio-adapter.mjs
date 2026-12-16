@@ -345,7 +345,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)throw fail("Dubbing requires verified source duration metadata before provider submission.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    if(!Number.isFinite(quotedSourceAudioSeconds)||quotedSourceAudioSeconds<0.5||quotedSourceAudioSeconds>10800)throw fail("Dubbing requires a source-duration-bound immutable quote.","ELEVENLABS_SOURCE_DURATION_QUOTE_REQUIRED");
    if(Math.round(sourceAudioSeconds*10)!==Math.round(quotedSourceAudioSeconds*10))throw fail("Verified private media duration differs from the approved quote; request a fresh quote before dubbing.","ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
-   assertDubbingQuoteMatches(estimate,{sourceAssetId,sourceAudioSeconds,targetLanguage,sourceLanguage,model:"dubbing_v2",operation:"dubbing"});
+   assertDubbingQuoteMatches(estimate,{sourceAssetId,sourceAudioSeconds,targetLanguage,sourceLanguage:sourceLanguage||null,model:"dubbing_v2",operation:"dubbing"});
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",idempotencyKey,requestHash:approved.requestHash});
