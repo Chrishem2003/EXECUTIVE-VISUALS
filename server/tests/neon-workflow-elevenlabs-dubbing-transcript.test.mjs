@@ -151,3 +151,17 @@ test("dubbing regeneration fails closed without Enterprise entitlement or a stal
   error=>error.code==="ELEVENLABS_DUBBING_OUTPUT_NOT_STALE");
  assert.equal(providerCalls,0);
 });
+
+test("regeneration blocks a quote for a different source duration before provider access",async()=>{
+ let providerCalls=0;
+ const task={provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,sourceAssetId:"66666666-6666-4666-8666-666666666666",
+  sourceAudioSeconds:60,targetLanguage:"fr",state:"completed"};
+ const run={id:"44444444-4444-4444-8444-444444444444"},job={id:"55555555-5555-4555-8555-555555555555"};
+ const node={id:"regen-underquoted",kind:"audio.dubbing.regenerate_language"};
+ const adapter=makeAdapter({gateway:{...baseGateway,getDubbingLanguage:async()=>{providerCalls++;return{projectId:providerProjectId,languageId:providerLanguageId,status:"stale",revision:3,outputRevision:2};},
+  regenerateDubbingLanguage:async()=>{providerCalls++;}},getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true});
+ await assert.rejects(()=>adapter.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
+  estimate:{maximumUsd:1,request:{sourceAssetId:task.sourceAssetId,sourceDurationSeconds:4,modelId:"dubbing_v2",operation:"dubbing.language.regenerate"}},
+  job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id}),error=>error.code==="ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+ assert.equal(providerCalls,0);
+});
