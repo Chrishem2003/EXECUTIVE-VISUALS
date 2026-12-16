@@ -17,10 +17,13 @@ Start with a narrow, repeatable use case (short-form product/social ads) and rec
 - Runway Standard: $15 monthly, or $12/month when billed annually; 625 credits/month.
 - Runway Pro: $35 monthly, or $28/month billed annually; 2,250 credits/month.
 - Runway Max: $95 monthly, or $76/month billed annually; 9,500 credits/month.
-- Higgsfield Starter: $19/month; Plus: $59/month; Ultra: from $129/month. Credit allowances and included models differ by plan and market.
+- Higgsfield's current pricing page advertises Basic at $9/month, Plus at $29/month and Ultra at $59/month on annual billing; Team is advertised from $45/seat/month on annual billing.
+- Higgsfield's October 2026 pricing explainer lists monthly-billing anchors of Starter $19, Plus $59 and Ultra from $129. The different figures reflect billing cadence/promotions and plan naming; never compare an annual headline against a monthly price.
+- The official pricing page currently advertises 120 credits on Basic, 1,000 on Plus and 3,000 on Ultra at the displayed annual price points. Team includes pooled credits and workspace controls.
 
-These are competitor reference points, not a direct unit-for-unit comparison. Source pages:
+These are competitor reference points, not a direct unit-for-unit comparison. Their credit units, model mix, resolution, generation duration, concurrency and promotions differ. Source pages:
 - https://runway.com/pricing
+- https://higgsfield.ai/ai-video
 - https://higgsfield.ai/blog/higgsfield-pricing-explained
 Re-check both before publishing comparisons; model access, credits, annual billing, regional prices and promotions change.
 
@@ -52,18 +55,30 @@ Use a preflight estimate and explicit approval before expensive tasks. Reserve c
 
 ## Payment strategy for a Uganda-based supplier
 ### Global subscriptions
-Paddle's current supported-country list does not list Uganda among unsupported supplier countries. Paddle advertises Merchant-of-Record checkout, subscription billing and tax/compliance handling at 5% + $0.50 per checkout transaction for pay-as-you-go. This is a good candidate for international subscriptions, subject to account onboarding, underwriting and payout verification.
+Paddle's official supported-country policy excludes suppliers only from its published unsupported list; Uganda is not on that list. This makes Paddle a viable application candidate, not an approval guarantee. Paddle's pay-as-you-go checkout fee is 5% + $0.50 per transaction and includes Merchant-of-Record services such as checkout, subscription billing and tax/compliance handling. The fixed $0.50 materially affects low-priced plans: at $9 the headline fee is $0.95 (10.6%); at $29 it is $1.95 (6.7%); at $79 it is $4.45 (5.6%); at $199 it is $10.45 (5.3%), before provider costs and any currency conversion. Consider custom pricing or annual billing for very low-value transactions once volume justifies it.
 - https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported
 - https://www.paddle.com/pricing
 
 ### Uganda and East Africa
-Pesapal Uganda advertises card, bank-transfer and mobile-money acceptance in UGX and USD. Its Uganda business FAQ says settlements are paid to a bank account in the country of registration and can take up to 72 working hours; transaction fees are per transaction and should be confirmed in the merchant agreement.
-- https://www.pesapal.com/ug/business
-- https://www.pesapal.com/ug/business/faqs
+Flutterwave's Uganda pricing page currently lists 3% for local wallet/mobile-money collections and 4.8% for local and international cards; it also lists payout fees (UGX 5,000 bank transfer, UGX 1,000 for mobile-money transfers below UGX 125,000, and 1.2% at or above that threshold). VAT and other applicable taxes may apply. These published fees are useful for modelling but onboarding, settlement and refund behaviour still require a merchant test.
+- https://www.flutterwave.com/ug/pricing
 
-Recommended architecture: keep Paddle as the global subscription/Merchant-of-Record route if approved, and Pesapal as a locally relevant payment option after merchant onboarding. Both must feed one internal billing ledger and entitlement service. Store gateway transaction IDs, provider, currency, gross/net amounts, fee, settlement and refund states. Do not grant credits from a browser redirect; verify signed server-side webhooks or authoritative transaction status.
+Pesapal Uganda advertises card and mobile-money acceptance and UGX/USD support, but its public Uganda page does not state a numeric transaction fee; obtain a written quote before comparing it with Flutterwave.
+- https://www.pesapal.com/ug/business/online
+
+Recommended architecture: keep Paddle as the global subscription/Merchant-of-Record route if approved; pilot one local processor (Flutterwave or Pesapal) for Uganda/East Africa only after merchant onboarding and settlement verification. Do not implement two local gateways simultaneously before one is reconciled end-to-end. All routes must feed one internal billing ledger and entitlement service. Store gateway transaction IDs, provider, currency, gross/net amounts, fee, settlement and refund states. Do not grant credits from a browser redirect; verify signed server-side webhooks or authoritative transaction status.
 
 Before going live, test a small real payment and refund on each approved gateway, verify settlement to the intended business bank account, reconcile fees and currencies, and document chargeback/refund handling. Do not assume account approval or payout capability from country-list presence alone.
+
+## Packaging rules that protect contribution margin
+- Starter at $9 is an acquisition tier, not an unlimited video plan. Include the editor, project workspace and a small allowance of low-cost image/text operations; sell premium video as metered credits.
+- Creator at $29 should be the default paid conversion tier. Include a transparent monthly allowance sized from actual provider-cost distributions, then top-ups for premium models.
+- Studio at $79 should monetize collaboration, brand kits, higher concurrency and shared billing; do not bundle unlimited generations.
+- Agency at $199 should sell client workspaces, seats, approvals, pooled budgets, reporting and priority support. Charge additional seats and usage separately where needed.
+- Set a model-level gross margin floor and a maximum loss per account. Reprice or disable a model when supplier pricing changes or measured margin falls below the floor.
+- Offer annual discounts only after churn and support costs are known. Avoid lifetime deals and unlimited plans until there is reliable per-customer cost telemetry.
+
+At the proposed plan prices, the Paddle checkout fee alone leaves approximately $8.05, $27.05, $74.55 and $188.55 respectively before generation, storage, support and other variable costs. The $9 plan therefore needs strict usage limits and cheap default operations.
 
 ## Go-to-market: first 90 days
 ### Days 1–15: launch readiness

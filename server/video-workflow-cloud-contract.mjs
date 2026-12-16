@@ -263,6 +263,77 @@ function createLumaWorkflowRequest({values,config,projectId,requestId}){
  return deepFreeze({provider:"luma",model:"ray-3.2",operation,requestId,projectId:projectId.trim(),requestHash,input});
 }
 
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function createGoogleVeoWorkflowRequest({values,config,projectId,requestId,model}){
+ const prompt=firstString(values.prompt,values.text,values.input,config.prompt);
+ if(!prompt||prompt.length>1000)throw fail("Google Veo requires a prompt of at most 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const durationSeconds=Number(config.durationSeconds??config.duration??8);
+ if(![4,6,8].includes(durationSeconds))throw fail("Google Veo duration must be 4, 6 or 8 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const resolution=String(config.resolution??"720p");
+ if(!["720p","1080p"].includes(resolution))throw fail("Google Veo supports 720p or 1080p output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const aspectRatio=String(config.aspectRatio??"16:9");
+ if(!["16:9","9:16"].includes(aspectRatio))throw fail("Google Veo supports 16:9 or 9:16 output.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const generateAudio=config.generateAudio!==false;
+ if(typeof generateAudio!=="boolean")throw fail("Google Veo generateAudio must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const sampleCount=Number(config.sampleCount??1);
+ if(!Number.isInteger(sampleCount)||sampleCount<1||sampleCount>4)throw fail("Google Veo sampleCount must be an integer from 1 to 4.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const negativePrompt=firstString(config.negativePrompt,values.negativePrompt);
+ if(negativePrompt.length>1000)throw fail("Google Veo negative prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const seed=config.seed;
+ if(seed!==undefined&&(!Number.isSafeInteger(seed)||seed<0||seed>4294967295))throw fail("Google Veo seed must be an unsigned 32-bit integer.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const personGeneration=String(config.personGeneration??"allow_adult");
+ if(!["allow_adult","disallow"].includes(personGeneration))throw fail("Google Veo person-generation setting is unsupported.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ const referenceImageAssetIds=assetList(config.referenceImageAssetIds??values.referenceImageAssetIds??values.references,"Google Veo reference images",3);
+ if(referenceImageAssetIds.some(id=>!UUID.test(id)))throw fail("Google Veo references must be private project image asset IDs.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+ if(referenceImageAssetIds.length&&config.rightsConfirmed!==true)throw fail("Confirm rights to use every Google Veo reference image before generation.","MEDIA_RIGHTS_REQUIRED");
+ const providerInput={prompt,durationSeconds,resolution,aspectRatio,generateAudio,sampleCount,personGeneration,
+  ...(referenceImageAssetIds.length?{referenceImageAssetIds}:{}),
+  ...(negativePrompt?{negativePrompt}:{}),...(seed!==undefined?{seed}:{})};
+ const normalized={requestId,projectId:projectId.trim(),provider:"google-veo",model,operation:"video.generate",...providerInput};
+ const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+ const input=deepFreeze({...normalized,providerInput,requestHash});
+ return deepFreeze({provider:"google-veo",model,operation:"video.generate",requestId,projectId:projectId.trim(),requestHash,input});
+}
+
+function createHeyGenWorkflowRequest({values,config,projectId,requestId,model}){
+  if(!["avatar-iv","avatar-v"].includes(model))throw fail("HeyGen workflow generation supports only explicitly registered Avatar IV or Avatar V models.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  const prompt=firstString(values.script,values.prompt,values.text,config.script,config.prompt);
+  const voiceId=firstString(values.voiceId,values.voice_id,config.voiceId,config.voice_id);
+  const durationSeconds=Number(config.durationSeconds??config.duration??values.durationSeconds);
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(voiceId))throw fail("HeyGen requires a valid voice ID.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  if(!prompt||prompt.length>50000)throw fail("HeyGen requires a non-empty script of at most 50,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  if(!Number.isFinite(durationSeconds)||durationSeconds<1||durationSeconds>300)throw fail("HeyGen requires an explicit duration estimate between 1 and 300 seconds.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  const resolution=String(config.resolution??"1080p"),aspectRatio=String(config.aspectRatio??"auto");
+  if(!["720p","1080p"].includes(resolution)||!["auto","16:9","9:16","4:5","5:4","1:1"].includes(aspectRatio))
+   throw fail("HeyGen resolution or aspect ratio is unsupported.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+  let providerInput;
+  if(model==="avatar-iv"){
+   const imageAssetId=firstString(values.imageAssetId,values.image_asset_id,values.image,config.imageAssetId,config.image_asset_id);
+   if(!UUID.test(imageAssetId))throw fail("HeyGen Avatar IV requires a project-owned image asset ID.","VIDEO_WORKFLOW_CLOUD_ASSET_REQUIRED");
+   const expressiveness=String(config.expressiveness??"low");
+   if(!["low","medium","high"].includes(expressiveness))throw fail("HeyGen Avatar IV expressiveness is unsupported.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   const motionPrompt=firstString(config.motionPrompt,config.motion_prompt);
+   if(motionPrompt.length>1000)throw fail("HeyGen motion prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   providerInput={type:"image",image_asset_id:imageAssetId,script:prompt,voice_id:voiceId,durationSeconds,resolution,aspect_ratio:aspectRatio,expressiveness,
+    ...(motionPrompt?{motion_prompt:motionPrompt}:{})};
+  }else{
+   const avatarId=firstString(config.avatarLookId,config.avatar_look_id,config.avatarId,config.avatar_id),referenceLookId=firstString(config.referenceLookId,config.reference_look_id);
+   if(!/^[A-Za-z0-9_-]{1,160}$/.test(avatarId)||!/^[A-Za-z0-9_-]{1,160}$/.test(referenceLookId))
+    throw fail("HeyGen Avatar V requires an explicitly selected avatar ID and reference look ID.","VIDEO_WORKFLOW_CLOUD_AVATAR_REQUIRED");
+   if(config.moreBlinking!==undefined&&typeof config.moreBlinking!=="boolean")
+    throw fail("HeyGen Avatar V moreBlinking must be a boolean.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   const motionPrompt=firstString(config.motionPrompt,config.motion_prompt);
+   if(motionPrompt.length>1000)throw fail("HeyGen motion prompt exceeds 1,000 characters.","VIDEO_WORKFLOW_CLOUD_CAPABILITY_UNSUPPORTED");
+   providerInput={type:"avatar",avatar_id:avatarId,script:prompt,voice_id:voiceId,durationSeconds,resolution,aspect_ratio:aspectRatio,
+    engine:{type:"avatar_v",reference_look_id:referenceLookId,more_blinking:config.moreBlinking===true},
+    ...(motionPrompt?{motion_prompt:motionPrompt}:{})};
+  }
+  const normalized={requestId,projectId:projectId.trim(),provider:"heygen",model,operation:"video.generate",providerInput};
+  const requestHash=createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
+  const input=deepFreeze({...normalized,requestHash});
+  return deepFreeze({provider:"heygen",model,operation:"video.generate",requestId,projectId:projectId.trim(),requestHash,input});
+}
 /**
  * Build the immutable, provider-bound input for a governed cloud video job.
  *
@@ -274,6 +345,33 @@ function createLumaWorkflowRequest({values,config,projectId,requestId}){
  * Runway Model Router and Luma Ray 3.2 have dedicated governed quote/approval
  * adapters, private-source resolution, durable workers and task-level settlement.
  */
+function createReplicateWorkflowRequest({values,config,projectId,requestId,model}){
+ if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for Replicate workflow execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
+ if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for Replicate execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
+ const raw=config.providerInput;
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw fail("Replicate workflow requires a model-specific providerInput object.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ const prompt=firstString(values.prompt,values.text,values.input,config.prompt,raw.prompt);
+ if(!prompt||prompt.length>12000)throw fail("Replicate workflow requires a resolved prompt of at most 12,000 characters.","PROMPT_REQUIRED");
+ const durationSeconds=Number(config.durationSeconds??raw.durationSeconds);
+ const estimatedRuntimeSeconds=Number(config.estimatedRuntimeSeconds);
+ if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180)throw fail("Replicate workflow requires a bounded output duration.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ if(!Number.isFinite(estimatedRuntimeSeconds)||estimatedRuntimeSeconds<=0||estimatedRuntimeSeconds>1800)throw fail("Replicate workflow requires an explicit estimatedRuntimeSeconds between 1 and 1,800.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ const forbidden=new Set(["version","webhook","webhook_events_filter","webhook_url","callback_url","api_token","authorization","owner_id","project_id","request_id","image","video","start_image","reference_image","reference_images","image_url","video_url"]);
+ const inspect=(value,depth=0)=>{
+  if(depth>4)throw fail("Replicate providerInput nesting is too deep.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+  if(typeof value==="string"){if(value.length>12000||/^(?:https?:\/\/|data:)/i.test(value))throw fail("Replicate providerInput cannot contain remote URLs or raw data URLs.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");return;}
+  if(value===null||typeof value==="boolean")return;
+  if(typeof value==="number"){if(!Number.isFinite(value))throw fail("Replicate providerInput contains a non-finite number.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");return;}
+  if(Array.isArray(value)){if(value.length>32)throw fail("Replicate providerInput array is too large.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");for(const item of value)inspect(item,depth+1);return;}
+  if(value&&typeof value==="object"){for(const [key,item] of Object.entries(value)){if(!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key)||forbidden.has(key.toLowerCase()))throw fail("Replicate providerInput contains a reserved or invalid key.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");inspect(item,depth+1);}return;}
+  throw fail("Replicate providerInput contains an unsupported value.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ };
+ inspect(raw);
+ const providerInput={...raw,prompt};
+ if(Buffer.byteLength(JSON.stringify(providerInput),"utf8")>24000)throw fail("Replicate providerInput exceeds the 24 KiB limit.","VIDEO_WORKFLOW_CLOUD_INPUT_INVALID");
+ return deepFreeze({provider:"replicate",model,projectId,requestId,prompt,durationSeconds,estimatedRuntimeSeconds,providerInput});
+}
+
 export function createVideoWorkflowCloudRequest({
   node, values = {}, projectId, requestId
 } = {}) {
@@ -287,6 +385,19 @@ export function createVideoWorkflowCloudRequest({
     ? node.config : {};
   const provider = firstString(config.provider);
   const model = firstString(config.model);
+  if(provider==="google-veo"&&["veo-3.1-generate-001","veo-3.1-fast-generate-001"].includes(model)){
+    if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for Google Veo workflow execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
+    return createGoogleVeoWorkflowRequest({values,config,projectId,requestId,model});
+  }
+  if(provider==="heygen"&&["avatar-iv","avatar-v"].includes(model)){
+    if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for HeyGen workflow execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
+    if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
+    return createHeyGenWorkflowRequest({values,config,projectId,requestId,model});
+  }
+  if(provider==="replicate"&&/^[a-z0-9][a-z0-9._/-]{1,180}$/i.test(model)&&!model.includes("..")){
+    return createReplicateWorkflowRequest({values,config,projectId,requestId,model});
+  }
   if(provider==="luma"&&model==="ray-3.2"){
     if(typeof projectId!=="string"||!projectId.trim()||projectId.length>160)throw fail("A saved project ID is required for Luma cloud video execution.","VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");
     if(typeof requestId!=="string"||!/^[A-Za-z0-9._:-]{1,160}$/.test(requestId))throw fail("A stable workflow request ID is required for idempotent cloud execution.","VIDEO_WORKFLOW_CLOUD_REQUEST_ID_REQUIRED");
@@ -307,7 +418,7 @@ export function createVideoWorkflowCloudRequest({
     return createGoogleOmniWorkflowRequest({node,values,config,projectId,requestId});
   }
   if (provider !== "runway" || model !== "model-router") {
-    throw fail("Only explicit runway/model-router and google/gemini-omni-1.1-flash workflow adapters are supported.", "VIDEO_WORKFLOW_CLOUD_ADAPTER_UNAVAILABLE");
+    throw fail("Only registered Runway, Google Omni, Google Veo, HeyGen and Luma workflow adapters are supported.", "VIDEO_WORKFLOW_CLOUD_ADAPTER_UNAVAILABLE");
   }
   if (typeof projectId !== "string" || !projectId.trim() || projectId.length > 160) {
     throw fail("A saved project ID is required for cloud video workflow execution.", "VIDEO_WORKFLOW_CLOUD_PROJECT_REQUIRED");

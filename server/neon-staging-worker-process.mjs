@@ -135,7 +135,6 @@ export async function startNeonStagingWorkerProcess({
   const workerAuthorizeJob=projectAccess
     ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
     :provider?.authorizeJob;
-  const videoWorkerEnabled=videoWorkerRequested&&(provider?.adapters?.length||0)>0;
   const resolvedCreateWorkflowTimelineAdapter=createWorkflowTimelineAdapter || (
     workflowWorkerRequested && env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"
       ?async({assets,storage,executions,providerOperations,workerId:activeWorkerId,timelineWorkspaceContext})=>{
@@ -144,6 +143,7 @@ export async function startNeonStagingWorkerProcess({
       }
       :null
   );
+  const videoWorkerEnabled=videoWorkerRequested&&(provider?.adapters?.length||0)>0;
   let runtime = null;
   let timelinePool = null;
   let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
@@ -162,6 +162,8 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env:workerEnv, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
+      createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
+      workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
       workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
@@ -236,6 +238,7 @@ export async function startNeonStagingWorkerProcess({
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
         await runtime.close();
         if(timelinePool)await timelinePool.end();
+        if(timelinePool)await timelinePool.end();
       })();
       return shutdownPromise;
     };
@@ -259,6 +262,7 @@ export async function startNeonStagingWorkerProcess({
     if (runtime && typeof runtime.close === "function") {
       try { await runtime.close(); } catch {}
     }
+    if(timelinePool){try{await timelinePool.end();}catch{}}
     if(timelinePool){try{await timelinePool.end();}catch{}}
     throw error;
   }
