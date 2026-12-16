@@ -26,7 +26,8 @@ SET search_path=pg_catalog,executive_visuals,pg_temp
 AS $function$
 DECLARE v_task_id uuid; v_replayed boolean; v_updated integer;
 BEGIN
- IF p_billable_audio_seconds IS NOT NULL AND p_billable_audio_seconds NOT BETWEEN 0 AND 10800 THEN
+ IF (p_operation='dubbing.language.regenerate') IS DISTINCT FROM (p_billable_audio_seconds IS NOT NULL)
+  OR (p_billable_audio_seconds IS NOT NULL AND p_billable_audio_seconds NOT BETWEEN 0 AND 10800) THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_BILLABLE_USAGE_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT registered.task_id,registered.replayed INTO v_task_id,v_replayed
