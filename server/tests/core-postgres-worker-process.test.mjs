@@ -71,3 +71,67 @@ test("worker process stops claiming and drains its current cycle",async()=>{
  await worker.stop();await loop;
  assert.equal(worker.isStopping(),true);
 });
+
+test("worker shutdown aborts an active handler and safely requeues its lease",async()=>{
+ let started;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const queue=fakeQueue();
+ const worker=createCorePostgresWorkerProcess({
+  queue,workerId:"worker-shutdown",retryDelaySeconds:13,
+  handlers:{"image.process":async({signal})=>{
+   started();
+   await new Promise((resolve,reject)=>{
+    if(signal.aborted)return reject(signal.reason);
+    signal.addEventListener("abort",()=>reject(signal.reason),{once:true});
+   });
+  }}
+ });
+ const cycle=worker.runOnce();
+ await entered;
+ await worker.stop({abortActive:true});
+ const result=await cycle;
+ assert.equal(result.status,"retry");
+ const settle=queue.calls.find(x=>x[0]==="settle");
+ assert.equal(settle[4].status,"retry");
+ assert.equal(settle[4].retryDelaySeconds,13);
+ assert.equal(settle[4].error.code,"WORKER_SHUTDOWN");
+ assert.equal(worker.isStopping(),true);
+});
+
+test("worker shutdown does not publish a handler result after abort",async()=>{
+ let release;
+ let started;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const queue=fakeQueue();
+ const worker=createCorePostgresWorkerProcess({
+  queue,workerId:"worker-shutdown-race",
+  handlers:{"image.process":async({signal})=>{
+   started();
+   await new Promise(resolve=>{release=resolve;});
+   return {assetId:"must-not-publish"};
+  }}
+ });
+ const cycle=worker.runOnce();
+ await entered;
+ const stop=worker.stop({abortActive:true});
+ release();
+ await stop;
+ assert.equal((await cycle).status,"retry");
+ const settle=queue.calls.find(x=>x[0]==="settle");
+ assert.equal(settle[4].status,"retry");
+ assert.notEqual(settle[4].output?.assetId,"must-not-publish");
+});
+
+test("worker stop interrupts a long idle poll immediately",async()=>{
+ const queue=fakeQueue({async claim(){return null;}});
+ const worker=createCorePostgresWorkerProcess({
+  queue,workerId:"worker-idle-stop",idlePollMs:60000,
+  handlers:{"image.process":async()=>({})}
+ });
+ const loop=worker.run();
+ await new Promise(resolve=>setTimeout(resolve,5));
+ const start=Date.now();
+ await worker.stop();
+ await loop;
+ assert.ok(Date.now()-start<500);
+});
