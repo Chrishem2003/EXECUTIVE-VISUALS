@@ -16,11 +16,12 @@ Executive Visuals already has projects, briefs, scripts, shot lists and timeline
 ## Pricing snapshot
 
 The published pricing guide lists:
-- 720p: 13 credits per second.
-- 1080p: 17 credits per second.
+- 720p with audio: 13 credits per second; without audio: 9.
+- 1080p with audio: 17 credits per second; without audio: 12.
+- Every call adds 4 credits for shot planning.
 - Minimum/maximum duration: 5–15 seconds.
 
-The planner maps the documented ratio tiers to 720p or 1080p and returns an estimate. It does not reserve credits or treat the estimate as a bill.
+The planner maps the documented ratio tiers to 720p or 1080p and returns an estimate that includes the audio-dependent per-second rate and the 4-credit per-call planning charge. It does not reserve credits or treat the estimate as a bill; settlement must use the completed task's actual cost evidence.
 
 Official sources:
 - https://docs.dev.runwayml.com/recipes/multi-shot-video/
