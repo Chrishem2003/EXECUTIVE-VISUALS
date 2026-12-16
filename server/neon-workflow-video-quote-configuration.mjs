@@ -32,9 +32,10 @@ function connectedVideoValues(snapshot,node){
  const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
   "sourcevideo","sourcevideoassetid","sourceassetid","video","startframe","startframeassetid","image",
   "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
-  "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","sourceaudiodurationseconds","sourceaudioseconds","sourcedurationseconds","durationseconds"]);
+  "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","sourceaudiodurationseconds","sourceaudioseconds","sourcedurationseconds","durationseconds","providerprojectid","providerlanguageid","targetlanguage","approval","approved"]);
  for(const edge of incoming){
   const inputKey=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(["approval","approved"].includes(inputKey))continue;
   if(!requestPorts.has(inputKey))throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video input is not part of the verified Runway quote contract.");
   const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
   if(value===undefined)throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video request input is dynamic or cannot be reconstructed from the immutable graph; refusing to quote a different request.");
@@ -53,6 +54,9 @@ function connectedVideoValues(snapshot,node){
   else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
   else if(["referenceaudio","referenceaudioassetids"].includes(key))values.referenceAudioAssetIds=Array.isArray(value)?value:[value];
   else if(["sourcevideodurationseconds","sourceaudiodurationseconds","sourceaudioseconds","sourcedurationseconds","durationseconds"].includes(key)&&Number.isFinite(Number(value)))values.sourceAudioSeconds=Number(value);
+  else if(key==="providerprojectid"&&typeof value==="string")values.providerProjectId=value;
+  else if(key==="providerlanguageid"&&typeof value==="string")values.providerLanguageId=value;
+  else if(key==="targetlanguage"&&typeof value==="string")values.targetLanguage=value;
  }
  return values;
 }
