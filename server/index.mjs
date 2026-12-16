@@ -1027,7 +1027,7 @@ export function createAppServer() {
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
       if (corePostgresProjectApi && path.startsWith("/api/core-postgres/")) {
         const apiRequest = { method: req.method, path, user, readJson: () => readJson(req) };
-        const result = await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest) ?? await corePostgresSeriesProductionApi?.handle(apiRequest) ?? await corePostgresTimelineApi?.handle(apiRequest) ?? await corePostgresSeasonOtioExecutionApi?.handle(apiRequest) ?? await corePostgresSeasonOtioApprovalApi?.handle(apiRequest);
+        const result = await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest) ?? await corePostgresSeriesProductionApi.handle(apiRequest) ?? await corePostgresTimelineApi.handle(apiRequest) ?? await corePostgresSeasonOtioExecutionApi.handle(apiRequest) ?? await corePostgresSeasonOtioApprovalApi.handle(apiRequest);
         if (result) { send(res, result.status, result.body, cors); return; }
       }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
