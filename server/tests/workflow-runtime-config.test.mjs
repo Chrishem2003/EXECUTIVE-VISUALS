@@ -54,15 +54,15 @@ test("explicit workflow definitions opt-in fails when tenant project access is u
   );
 });
 
-test("dispatch cannot be enabled without the durable workflow-definition API", () => {
-  assert.throws(
-    () => resolveWorkflowRuntimeConfig({
-      NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED: "true",
-      NEON_STAGING_RUNTIME_ENABLED: "true",
-      NEON_STAGING_BRANCH_NAME: "staging"
-    }, { authMode: "supabase", projectAccessAvailable: true }),
-    error => error.code === "WORKFLOW_DISPATCH_REQUIRES_DEFINITIONS"
-  );
+test("dispatch remains closed without definitions while the API can serve its explicit 503 contract", () => {
+  const result = resolveWorkflowRuntimeConfig({
+    NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED: "true",
+    NEON_STAGING_RUNTIME_ENABLED: "false",
+    NEON_STAGING_BRANCH_NAME: "staging"
+  }, { authMode: "local", projectAccessAvailable: false });
+  assert.equal(result.definitionsEnabled, false);
+  assert.equal(result.dispatchEnabled, false);
+  assert.equal(result.dispatchBlockedReason, "WORKFLOW_DEFINITIONS_REQUIRED");
 });
 
 test("non-literal truthy values do not enable either workflow gate", () => {
