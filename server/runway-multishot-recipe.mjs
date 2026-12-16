@@ -87,13 +87,15 @@ export async function buildRunwayMultiShotRecipePayload({
   }
 
   const tier = resolutionTier(ratio);
-  const creditsPerSecond = tier === "1080p" ? 17 : 13;
+  const creditsPerSecond = audio ? (tier === "1080p" ? 17 : 13) : (tier === "1080p" ? 12 : 9);
+  const callCredits = 4;
   return Object.freeze({
     payload: Object.freeze(payload),
     estimate: Object.freeze({
       resolutionTier: tier,
       creditsPerSecond,
-      estimatedCredits: duration * creditsPerSecond,
+      callCredits,
+      estimatedCredits: duration * creditsPerSecond + callCredits,
       pricingSource: "https://docs.dev.runwayml.com/guides/pricing/",
       pricingVersion: version
     })
