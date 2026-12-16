@@ -201,3 +201,40 @@ test("Neon provider registry refuses to start without any explicitly configured 
   });
   assert.throws(() => createNeonStagingProviderAdapters({ env: noProviderEnv, storage }), /at least one explicitly configured/);
 });
+
+
+test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submission authorizer",async()=>{
+ const ownerId="123e4567-e89b-42d3-a456-426614174000";
+ const projectId="223e4567-e89b-42d3-a456-426614174000";
+ const runwayEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",
+  RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",
+  RUNWAY_API_USAGE_ENABLED:"true",RUNWAY_API_KEY:"runway-test-key",
+  RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com"};
+ delete runwayEnv.FAL_VIDEO_MODEL;delete runwayEnv.FAL_KEY;delete runwayEnv.FAL_BILLING_KEY;
+ let authorizationReads=0;
+ const fetchImpl=async(url)=>{
+  authorizationReads++;
+  assert.match(String(url),/\/rest\/v1\/projects\?/);
+  assert.match(String(url),new RegExp("id=eq\\."+projectId));
+  assert.match(String(url),new RegExp("owner_id=eq\\."+ownerId));
+  return Response.json([{id:projectId}]);
+ };
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl});
+ const result=createNeonStagingProviderAdapters({env:runwayEnv,fetchImpl,storage});
+ assert.equal(typeof result.authorizeJob,"function");
+ assert.equal(typeof result.authorizeSubmit,"function");
+ assert.notEqual(result.authorizeJob,result.authorizeSubmit);
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),true);
+ assert.equal(authorizationReads,1);
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:model-router",operation:"submit"}),false);
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"poll"}),false);
+ assert.equal(await result.authorizeSubmit({ownerId:"not-a-uuid",projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
+ assert.equal(authorizationReads,1,"invalid submission contexts must not reach the authorization service");
+ const disabled=createNeonStagingProviderAdapters({
+  env:{...runwayEnv,RUNWAY_ALEPH2_ALLOW_REMOTE:"false"},fetchImpl,storage
+ });
+ assert.equal(await disabled.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
+ assert.equal(authorizationReads,1,"disabled spend gates must deny before authorization lookup");
+});
