@@ -448,3 +448,20 @@ test("timeline rendering remains fail-closed when the adapter is absent or its r
   job:{...job,id:"523e4567-e89b-42d3-a456-426614174000"},run:{...run,id:"423e4567-e89b-42d3-a456-426614174000"}}),
   error=>error.code==="WORKFLOW_TIMELINE_RESULT_UNVERIFIED");
 });
+
+test("additional dubbing language nodes persist a queued task and defer until provider completion",async()=>{
+ const calls=[],checkpoints=[];
+ const audioAdapter={provider:"elevenlabs",async addDubbingLanguage(input){
+  calls.push(input);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing.language.create",requestHash:"d".repeat(64)});
+  return{provider:"elevenlabs",status:"queued",projectId:"proj_1234567890",languageId:"lang_abcdefgh1234",targetLanguage:"fr",operation:"dubbing.language.create"};
+ },async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"add-fr",kind:"audio.dubbing.add_language",config:{
+  providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",sourceAssetId:assetId,targetLanguage:"fr",estimate:{maximumUsd:0.3}
+ },outputs:[{id:"task"}]},job,run,persistCheckpoint:async value=>checkpoints.push(value)}),
+ error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
+ assert.equal(calls.length,1);assert.equal(calls[0].providerProjectId,"proj_1234567890");assert.equal(calls[0].providerLanguageId,"lang_1234567890");
+ assert.equal(calls[0].sourceAssetId,assetId);assert.equal(calls[0].targetLanguage,"fr");
+ assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[1].submissionState,"submitted");
+ assert.equal(checkpoints[1].operation,"dubbing.language.create");assert.equal(checkpoints[1].languageId,"lang_abcdefgh1234");
+});
