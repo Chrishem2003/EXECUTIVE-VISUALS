@@ -165,7 +165,7 @@ if (corePostgresProjectsEnabled) {
   try {
     const schema = await inspectCorePostgresSchema(corePostgresPool);
     if (!schema.ready) {
-      const missing = [...schema.missingRelations, ...schema.missingWorkerFunctions];
+      const missing = [...schema.missingRelations, ...schema.missingRlsRelations.map((name) => name + " (RLS disabled)"), ...schema.missingRlsPolicies.map((name) => name + " (RLS policy missing)"), ...schema.missingWorkerFunctions];
       throw new Error("The executive_visuals_core schema is incomplete on the configured isolated branch; missing: " + missing.join(", "));
     }
   } catch (error) {
