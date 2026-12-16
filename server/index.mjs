@@ -4,6 +4,7 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
+import { inspectCorePostgresSchema } from "./core-postgres-schema-readiness.mjs";
 import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
 import { buildSqlitePostgresMigrationPlan } from "../scripts/build-sqlite-postgres-migration-plan.mjs";
 import { decodeSupabaseAssurance } from "./owner-admin-security.mjs";
@@ -162,11 +163,10 @@ if (corePostgresProjectsEnabled) {
     ssl: { rejectUnauthorized: true }
   });
   try {
-    const schema = await corePostgresPool.query(
-      "SELECT to_regclass('executive_visuals_core.projects') AS projects, to_regclass('executive_visuals_core.project_workspace_documents') AS workspaces"
-    );
-    if (!schema.rows[0]?.projects || !schema.rows[0]?.workspaces) {
-      throw new Error("The executive_visuals_core schema is not fully provisioned on the configured isolated branch.");
+    const schema = await inspectCorePostgresSchema(corePostgresPool);
+    if (!schema.ready) {
+      const missing = [...schema.missingRelations, ...schema.missingWorkerFunctions];
+      throw new Error("The executive_visuals_core schema is incomplete on the configured isolated branch; missing: " + missing.join(", "));
     }
   } catch (error) {
     await corePostgresPool.end().catch(() => {});
