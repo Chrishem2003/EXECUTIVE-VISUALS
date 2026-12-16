@@ -205,3 +205,20 @@ test("rejects actual provider receipts without a supported billable usage dimens
   task:{usage:{requestId:"req-1"}},providerTaskId:"req-1",maxProviderCostUsd:1,
   rateCardSnapshot:quote.pricingEvidence.rateCardSnapshot}),error=>error.code==="WORKFLOW_RATE_CARD_USAGE_EMPTY");
 });
+
+
+test("prices input video with quality-specific rates and requires its resolution",async()=>{
+ const card={...runwayCard,model:"happywan_prime",videoSecondMinor:null,
+  pricingDimensions:{videoSecond480pMinor:7,videoSecond720pMinor:14,videoSecond1080pMinor:28,
+   inputVideoSecond480pMinor:5,inputVideoSecond720pMinor:9,inputVideoSecond1080pMinor:17,
+   referenceVideoSecond480pMinor:5,referenceVideoSecond720pMinor:9,referenceVideoSecond1080pMinor:17,minGenerationMinor:0}};
+ const description={provider:"runway",model:"happywan_prime",currency:"USD",
+  request:{model:"happywan_prime",durationSeconds:5,resolution:"720p"},
+  usage:{outputVideoSeconds:5,inputVideoSeconds:3,referenceVideoSeconds:2}};
+ const f=fixture({card,description});
+ const result=await f.estimator();
+ assert.equal(result.estimatedAmount,"0.840000");
+ assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["inputVideoSeconds","outputVideoSeconds","referenceVideoSeconds"]);
+ const missingResolution=fixture({card,description:{...description,request:{model:"happywan_prime",durationSeconds:5},usage:{inputVideoSeconds:3}}});
+ await assert.rejects(missingResolution.estimator(),e=>e.code==="WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED");
+});
