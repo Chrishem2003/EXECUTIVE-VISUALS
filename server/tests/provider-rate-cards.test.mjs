@@ -15,7 +15,7 @@ const rateCard={
  sourceType:"provider_pricing",sourceReference:"official-pricing-page",
  sourceUrl:"https://dev.runway.com/pricing",sourceCheckedAt:"2026-11-10T10:00:00Z",
  sourceFingerprint:"a".repeat(64),verificationStatus:"source_linked",
- pricingDimensions:{referenceVideoSecondMinor:15,minGenerationMinor:80}
+ pricingDimensions:{referenceVideoSecondMinor:15,inputVideoSecond720pMinor:9,minGenerationMinor:80}
 };
 test("provider rate-card catalogue is admin-only and supports bounded filters",async()=>{
  const denied=api(async(url)=>{
