@@ -432,7 +432,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const transcript=await gateway.getDubbingTranscript({projectId:project});
    if(!object(transcript)||!Array.isArray(transcript.segments)||transcript.segments.some(segment=>segment.end>duration+2))
     throw fail("Source transcript segment timing exceeds the verified private source duration.","ELEVENLABS_TRANSCRIPT_INVALID");
-   return Object.freeze({...transcript,provider:"elevenlabs"});
+   return Object.freeze({...transcript,provider:"elevenlabs",sourceAssetId:record.sourceAssetId,sourceAudioSeconds:duration});
   },
   async getDubbingLanguageTranscript({ownerId,projectId,providerProjectId,providerLanguageId}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Transcript access requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
@@ -445,7 +445,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const transcript=await gateway.getDubbingLanguageTranscript({projectId:project,languageId:language});
    if(!object(transcript)||!Array.isArray(transcript.segments)||transcript.segments.some(segment=>segment.end>Number(task.sourceAudioSeconds)+2))
     throw fail("Language transcript segment timing exceeds the verified private source duration.","ELEVENLABS_TRANSCRIPT_INVALID");
-   return Object.freeze({...transcript,provider:"elevenlabs"});
+   return Object.freeze({...transcript,provider:"elevenlabs",sourceAssetId:task.sourceAssetId,sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:task.targetLanguage});
   },
   async updateDubbingTranslation({ownerId,projectId,providerProjectId,providerLanguageId,segmentId,translation}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Translation editing requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
@@ -461,7 +461,7 @@ export function createNeonWorkflowElevenLabsAdapter({
     throw fail("Dubbing language is not authorized for this owner.","ELEVENLABS_DUBBING_TASK_FORBIDDEN");
    if(translation!==null&&typeof translation!=="string")throw fail("Translation must be text or null.","ELEVENLABS_INPUT_INVALID");
    const result=await gateway.updateDubbingTranslation({projectId:project,languageId:language,segmentId:segment,translation});
-   return Object.freeze({...result,provider:"elevenlabs",status:"stale"});
+   return Object.freeze({...result,provider:"elevenlabs",status:"stale",sourceAssetId:task.sourceAssetId,sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:task.targetLanguage});
   },
   async regenerateDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    const operation="dubbing.language.regenerate",model="dubbing_v2";
