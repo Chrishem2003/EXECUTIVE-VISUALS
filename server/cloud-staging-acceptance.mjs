@@ -34,7 +34,8 @@ export function evaluateCloudStagingAcceptance({baseUrl,health,readiness}={}){
  const externalDurableApplicationState=health?.database==="postgres"&&health?.storage==="object-storage"&&
   persistence.databaseProvider==="neon"&&persistence.databaseReady===true&&
   persistence.schemaMigrationsVerified===true&&persistence.backupRestoreVerified===true&&
-  persistence.objectStorageReady===true;
+  persistence.objectStorageReady===true&&
+  persistence.coreSchemaReady===true;
  const durableApplicationState=localDurableApplicationState||externalDurableApplicationState;
  const checks=[
   check("staging-target",targetValid,"Target must be the dedicated HTTPS cloud-staging Render service; production and arbitrary hosts are refused."),
@@ -42,7 +43,7 @@ export function evaluateCloudStagingAcceptance({baseUrl,health,readiness}={}){
   check("supabase-auth",health?.authMode==="supabase"&&health?.authSession?.configurationReady===true,
    "Supabase authentication and server-managed session configuration must be ready."),
   check("durable-application-state",durableApplicationState,
-   "Require either SQLite/local media on an operator-confirmed persistent volume, or verified Neon PostgreSQL, applied migration ledger, tested backup/restore and private object storage. Backend labels alone are insufficient."),
+   "Require either SQLite/local media on an operator-confirmed persistent volume, or verified Neon PostgreSQL, core application schema readiness, applied migration ledger, tested backup/restore and private object storage. Backend labels alone are insufficient."),
   check("supabase-service-credentials",worker.supabaseCredentialsConfigured===true,
    "The hosted runtime does not report its server-side Supabase credentials as configured."),
   check("private-cloud-media",media.enabled===true&&media.ready===true&&media.storage==="private"&&media.provider==="supabase",
