@@ -91,7 +91,8 @@ test("startup blocks a database login that bypasses the dedicated runtime role",
     "runtime login must be a non-owner, non-superuser, non-BYPASSRLS member of ev_core_app"
   ]);
 });
-\ntest("worker RPCs are not required until worker execution is enabled", async () => {
+
+test("worker RPCs are not required until worker execution is enabled", async () => {
   const row = { ...complete, claim_next_job_v1: false, settle_job_v1: false };
   const result = await inspectCorePostgresSchema(poolFor(row));
   assert.equal(result.ready, true);
