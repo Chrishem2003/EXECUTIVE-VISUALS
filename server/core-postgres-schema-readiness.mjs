@@ -46,10 +46,10 @@ SELECT
     )
     THEN (
       SELECT
-        current_role.rolcanlogin = true
-        AND current_role.rolinherit = true
-        AND current_role.rolsuper = false
-        AND current_role.rolbypassrls = false
+        runtime_login.rolcanlogin = true
+        AND runtime_login.rolinherit = true
+        AND runtime_login.rolsuper = false
+        AND runtime_login.rolbypassrls = false
         AND pg_has_role(current_user, 'ev_core_app', 'member')
         AND NOT EXISTS (
           SELECT 1
@@ -61,10 +61,10 @@ SELECT
               'assets', 'workflows', 'jobs', 'workflow_runs', 'workflow_node_runs',
               'job_events', 'model_usage_events'
             ])
-            AND owned.relowner = current_role.oid
+            AND owned.relowner = runtime_login.oid
         )
-      FROM pg_roles current_role
-      WHERE current_role.rolname = current_user
+      FROM pg_roles runtime_login
+      WHERE runtime_login.rolname = current_user
     )
     ELSE false
   END AS runtime_role_safe
