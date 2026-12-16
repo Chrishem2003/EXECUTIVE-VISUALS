@@ -2161,7 +2161,7 @@ export function createAppServer() {
         fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","The durable workflow API did not recognize this route.");
         return;
       }
-      const durableWorkflowExecutionRoute=durableWorkflowRoute&&(path.startsWith("/api/workflow-runs/")||/^\\/api\\/workflows\\/[0-9a-f-]+\\/run$/i.test(path));
+      const durableWorkflowExecutionRoute=durableWorkflowRoute&&(path.startsWith("/api/workflow-runs/")||/^\/api\/workflows\/[0-9a-f-]+\/run$/i.test(path));
       if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowExecutionRoute){
         fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
         return;
