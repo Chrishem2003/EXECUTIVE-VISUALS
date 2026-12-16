@@ -14,6 +14,7 @@ const complete = Object.fromEntries([
   "renew_job_lease_v1", "settle_job_v1", "recover_expired_jobs_v1"
 ].map((key) => [key, true]));
 complete.rls_status = RLS_TABLES.map((table) => ({ table, rlsEnabled: true, policyCount: 1 }));
+complete.runtime_role_safe = true;
 
 function poolFor(row) {
   const calls = [];
@@ -33,6 +34,7 @@ test("core PostgreSQL startup accepts all repository relations with tenant RLS p
   assert.deepEqual(result.missingRelations, []);
   assert.deepEqual(result.missingRlsRelations, []);
   assert.deepEqual(result.missingRlsPolicies, []);
+  assert.deepEqual(result.missingRuntimeRolePrivileges, []);
   assert.deepEqual(result.missingWorkerFunctions, []);
   assert.equal(pool.calls.length, 1);
   assert.match(pool.calls[0], /to_regclass/);
@@ -81,7 +83,15 @@ test("project membership is included in required row-level security checks", asy
   assert.deepEqual(result.missingRlsPolicies, ["project_members"]);
 });
 
-test("worker RPCs are not required until worker execution is enabled", async () => {
+
+test("startup blocks a database login that bypasses the dedicated runtime role", async () => {
+  const result = await inspectCorePostgresSchema(poolFor({ ...complete, runtime_role_safe: false }));
+  assert.equal(result.ready, false);
+  assert.deepEqual(result.missingRuntimeRolePrivileges, [
+    "runtime login must be a non-owner, non-superuser, non-BYPASSRLS member of ev_core_app"
+  ]);
+});
+\ntest("worker RPCs are not required until worker execution is enabled", async () => {
   const row = { ...complete, claim_next_job_v1: false, settle_job_v1: false };
   const result = await inspectCorePostgresSchema(poolFor(row));
   assert.equal(result.ready, true);
