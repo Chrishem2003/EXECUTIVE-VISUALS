@@ -21,6 +21,9 @@ import { createGoogleOmniCloudVideoComposition } from "./google-omni-cloud-video
 import { createGeminiOmniFlashClient } from "./google-omni-flash-client.mjs";
 import { createGoogleVideoInteractionRepository } from "./google-video-interaction-repository.mjs";
 import { createGoogleInteractionRetentionPolicy } from "./google-interaction-retention-policy.mjs";
+import { createGoogleOmniVertexClient } from "./google-omni-vertex-client.mjs";
+import { createGoogleOmniVertexOutputIngestor } from "./google-omni-vertex-output-ingestion.mjs";
+import { createGoogleOmniVertexCloudVideoIntegration } from "./google-omni-vertex-cloud-video-adapter.mjs";
 import { createLumaRay32Adapter } from "./luma-ray32-video-adapter.mjs";
 import { createLumaActualCostResolver } from "./luma-actual-cost-resolver.mjs";
 import { createLumaProviderFileRepository } from "./luma-provider-file-repository.mjs";
@@ -144,7 +147,11 @@ export function createProviderAwareCloudVideoWorkerComposition({
     resolveRunwaySourceMetadata: resolveSourceMetadata,
     resolveRunwayReferenceVideoMetadata: resolveReferenceVideoMetadata
   });
-  const googleEnabled = env.GOOGLE_OMNI_VIDEO_ENABLED === "true" || env.GOOGLE_OMNI_VIDEO_ALLOW_REMOTE === "true";
+  const googleOmniVertexEnabled = env.GOOGLE_OMNI_VERTEX_VIDEO_ENABLED === "true" ||
+    env.GOOGLE_OMNI_VERTEX_VIDEO_ALLOW_REMOTE === "true";
+  const sharedGoogleRequested = env.GOOGLE_OMNI_VIDEO_ENABLED === "true" || env.GOOGLE_OMNI_VIDEO_ALLOW_REMOTE === "true";
+  const googleEnabled = env.GEMINI_OMNI_ENABLED === "true" || env.GEMINI_OMNI_ALLOW_REMOTE === "true" ||
+    (sharedGoogleRequested && !googleOmniVertexEnabled);
   let googleOmniIntegration = providerDependencies.googleOmniIntegration;
   if (googleOmniIntegration && !googleEnabled) throw new Error("Google Omni integration cannot be injected while its explicit provider gates are disabled.");
   if (googleEnabled && (
