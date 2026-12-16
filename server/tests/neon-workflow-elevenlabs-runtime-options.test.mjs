@@ -104,7 +104,7 @@ test("resolves asynchronous dubbing cost from the task's persisted original rese
   usage:{sourceAudioSeconds:60,targetLanguage:"es"}});
  assert.equal(evidence.amount,2.2);
  assert.equal(evidence.currency,"USD");
- assert.equal(evidence.providerTaskId,"dubbing-project-1:dubbing-language-1");
+ assert.equal(evidence.providerTaskId,"dubbing-project-1:dubbing-language-1:regeneration:"+runId+":regen-free");
  assert.equal(calls.filter(x=>x[0]==="dubbing-evidence").length,1);
  assert.equal(calls.find(x=>x[0]==="dubbing-evidence")[1].reservationId,"77777777-7777-4777-8777-777777777777");
 });
@@ -132,7 +132,7 @@ test("settles free dubbing regeneration from provider-confirmed zero charged sec
  const {optionsPromise}=makeRuntimeOptions();const options=await optionsPromise;
  const evidence=await options.resolveActualCost({ownerId,projectId,job:{id:jobId},run:{id:runId},node:{id:"regen-free"},
   task:{provider:"elevenlabs",runId,nodeId:"regen-free",jobId,ownerId,projectScopeId:projectId,reservationId:"77777777-7777-4777-8777-777777777777",maximumUsd:3,requestHash},
-  provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing.language.regenerate",
+  providerTaskId:"dubbing-project-1:dubbing-language-1:regeneration:"+runId+":regen-free",provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing.language.regenerate",
   providerReceipt:{projectId:"dubbing-project-1",languageId:"dubbing-language-1"},
   usage:{sourceAudioSeconds:60,billableAudioSeconds:0,targetLanguage:"es"}});
  assert.equal(evidence.amount,0);assert.equal(evidence.currency,"USD");
