@@ -19,7 +19,7 @@ const nodeCapabilityRequirements=Object.freeze({
   "quality-check":"quality",
   timeline:"timeline",
   "voice.generate":"audio","audio.speech.generate":"audio",
-  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio","audio.dubbing.add_language":"audio","audio.dubbing.get_transcript":"audio","audio.dubbing.get_language_transcript":"audio","audio.dubbing.update_translation":"audio","audio.transcribe":"audio","audio.align":"audio",
+  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio","audio.dubbing.add_language":"audio","audio.dubbing.get_transcript":"audio","audio.dubbing.get_language_transcript":"audio","audio.dubbing.update_translation":"audio","audio.dubbing.regenerate_language":"audio","audio.transcribe":"audio","audio.align":"audio",
   approval:"control"
 });
 const unsupportedNodeReasons=Object.freeze({
@@ -330,7 +330,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       output.text=formatKnowledgeForWorkflow(result);
       output.workspaceRevision=Number(context.revision)||0;
       output.workspaceUpdatedAt=context.updatedAt||null;
-    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.get_transcript"||node.kind==="audio.dubbing.get_language_transcript"||node.kind==="audio.dubbing.update_translation"||node.kind==="audio.transcribe"||node.kind==="audio.align"){
+    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.get_transcript"||node.kind==="audio.dubbing.get_language_transcript"||node.kind==="audio.dubbing.update_translation"||node.kind==="audio.dubbing.regenerate_language"||node.kind==="audio.transcribe"||node.kind==="audio.align"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const reviewOnly=["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"].includes(node.kind);
@@ -408,6 +408,23 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
         output=outputFor(node,{providerProjectId,providerLanguageId,segmentId,revision:result.revision});
         Object.assign(output,{provider:"elevenlabs",providerProjectId,providerLanguageId,segmentId,revision:result.revision,status:"stale"});
         await persistCheckpoint(output);
+     }else if(node.kind==="audio.dubbing.regenerate_language"){
+        if(typeof audioAdapter.regenerateDubbingLanguage!=="function")throw blocked("Enterprise dubbing regeneration is not registered in this worker.","WORKFLOW_DUBBING_REGENERATION_ADAPTER_NOT_READY");
+        const providerProjectId=requiredText(config.providerProjectId??values.providerProjectId,"Dubbing provider project ID",128);
+        const providerLanguageId=requiredText(config.providerLanguageId??values.providerLanguageId??values.languageId,"Dubbing language ID",128);
+        const result=await audioAdapter.regenerateDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,estimate,signal,idempotencyKey,job,run,node,financialContext,
+          onSubmitting:async detail=>{await persistCheckpoint({submissionState:"submitting",provider:"elevenlabs",model:detail.model,operation:detail.operation,requestHash:detail.requestHash});}});
+        if(!result||result.provider!=="elevenlabs"||result.projectId!==providerProjectId||result.languageId!==providerLanguageId||
+          result.status!=="queued"||result.operation!=="dubbing.language.regenerate"||
+          !Number.isFinite(result.regeneratedSeconds)||result.regeneratedSeconds<=0||
+          !Number.isFinite(result.chargedSeconds)||result.chargedSeconds<0||result.chargedSeconds>result.regeneratedSeconds){
+          throw blocked("Dubbing regeneration was not durably journaled with provider-confirmed billable usage.","WORKFLOW_DUBBING_REGENERATION_UNVERIFIED");
+        }
+        output=outputFor(node,{providerProjectId,providerLanguageId,operation:result.operation});
+        Object.assign(output,{status:"queued",provider:"elevenlabs",model:"dubbing_v2",operation:result.operation,providerProjectId,providerLanguageId,
+          regeneratedSeconds:result.regeneratedSeconds,chargedSeconds:result.chargedSeconds,freeRegenerationSecondsRemaining:result.freeRegenerationSecondsRemaining??null,submissionState:"submitted"});
+        await persistCheckpoint(output);
+        throw Object.assign(new Error("ElevenLabs language regeneration is processing; workflow execution will resume after provider completion."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
      }else if(node.kind==="audio.transcribe"){
         const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,
