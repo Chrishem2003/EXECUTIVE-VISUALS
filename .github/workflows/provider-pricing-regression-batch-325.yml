@@ -32,10 +32,16 @@ jobs:
         run: node --test server/tests/runway-pricing-current-economics.test.mjs server/tests/runway-video-pricing.test.mjs
       - name: Verify Runway router and multi-shot preflight contracts
         run: npm run verify:runway-router && npm run verify:runway-multishot
-      - name: Verify complete Runway dry-run payload and private media contract
-        run: npm run verify:video-routing
       - name: Verify Runway private asset bindings and workflow invocation contracts
         run: npm run verify:runway-asset-bindings && npm run verify:runway-workflow-contract
+      - name: Verify estimate-only finishing plan and full-budget approval gate
+        run: npm run verify:runway-finishing-plan
+      - name: Verify evidence-backed cross-provider model selection
+        run: npm run verify:video-model-routing
+      - name: Verify Google Vertex Gemini Omni 1.2 durable video and cost contracts
+        run: npm run verify:google-omni-vertex
+      - name: Verify series storyboard output provenance and handoff
+        run: npm run verify:series
       - name: Verify provider catalog and model picker contracts
         run: node --test server/tests/video-provider-registry.test.mjs server/tests/video-workflow-model-policy.test.mjs
       - name: Verify Kling 4.5 gateway and durable worker contracts

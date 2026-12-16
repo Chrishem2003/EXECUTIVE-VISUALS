@@ -1822,7 +1822,8 @@ if(storyboardBuildTimeline){void (async()=>{
    if(approval.jobStatuses.length!==modelShots.length||approval.jobStatuses.some(job=>job.status!=="succeeded"))throw new Error("Every approved model-storyboard shot must finish successfully before it can be placed on a timeline.");
    const assets=await apiRequest<{assets:Array<{id:string;projectId?:string|null;name:string;mediaType:string;size:number;sha256:string;metadata?:Record<string,unknown>}>}>("/api/cloud/assets?projectId="+encodeURIComponent(link.id));
    const episodeShots=modelShots.map(shot=>({id:shot.id,durationSeconds:shot.durationSeconds,prompt:[shot.action,shot.visualPrompt,shot.motionPrompt].filter(Boolean).join("\\n\\n"),status:"planned" as const,camera:shot.angle,framing:shot.framing,movement:shot.movement,negativePrompt:shot.negativePrompt}));
-   const matched=matchGeneratedStoryboardAssets(episodeShots,assets.assets||[],approval.id,link.id);
+   const jobIdsByShotIndex=approval.jobStatuses.slice().sort((left,right)=>left.shotIndex-right.shotIndex).map(job=>job.jobId);
+   const matched=matchGeneratedStoryboardAssets(episodeShots,assets.assets||[],approval.id,link.id,jobIdsByShotIndex);
    const timeline=createStoryboardTimeline(link.id,uid(),modelBoard,project.name+" — Generated assembly");
    const plan=(timeline.metadata as Record<string,any>)?.storyboardPlan;
    const pictureTrack=timeline.tracks.find(track=>track.id===plan?.trackIds?.picture);
@@ -1846,7 +1847,8 @@ if(storyboardBuildTimeline){void (async()=>{
   const shots=episode.scenes.flatMap(scene=>scene.shots);
   if(approval.jobStatuses.length!==shots.length||approval.jobStatuses.some(job=>job.status!=="succeeded"))throw new Error("Every approved shot must finish successfully before it can be placed on a timeline.");
   const assets=await apiRequest<{assets:Array<{id:string;projectId?:string|null;name:string;mediaType:string;size:number;sha256:string;metadata?:Record<string,unknown>}>}>("/api/cloud/assets?projectId="+encodeURIComponent(link.id));
-  const matched=matchGeneratedStoryboardAssets(shots,assets.assets||[],approval.id,link.id);
+  const jobIdsByShotIndex=approval.jobStatuses.slice().sort((left,right)=>left.shotIndex-right.shotIndex).map(job=>job.jobId);
+  const matched=matchGeneratedStoryboardAssets(shots,assets.assets||[],approval.id,link.id,jobIdsByShotIndex);
   const document=buildEpisodeTimelineDocument(plan,episode,link.id),videoTrack=document.tracks.find(track=>track.kind==="video");
   if(!videoTrack)throw new Error("The storyboard timeline is missing its picture track.");
   const fps=document.frameRate.numerator/document.frameRate.denominator;

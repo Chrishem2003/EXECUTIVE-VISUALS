@@ -41,7 +41,7 @@
     "verify:ai-workflow": "node scripts/verify-ai-workflow.mjs",
     "start:cloud-worker": "node server/cloud-worker-process.mjs",
     "start:neon-staging-worker": "node server/neon-staging-worker-process.mjs",
-    "verify:series": "node --experimental-strip-types --test server/tests/series-production.test.mjs server/tests/series-season-production-pack.test.mjs",
+    "verify:series": "node --experimental-strip-types --test server/tests/series-production.test.mjs server/tests/series-season-production-pack.test.mjs server/tests/series-production-handoff.test.mjs",
     "verify:shot-readiness": "node --experimental-strip-types --test server/tests/series-production.test.mjs",
     "verify:ai-upscale": "node --test server/tests/ai-upscale-engine.test.mjs",
     "verify:shot-continuity": "node --test server/tests/shot-continuity.test.mjs",
@@ -128,7 +128,7 @@
     "verify:server:shard:07": "node scripts/run-server-test-shard.mjs 7 8",
     "verify:server:shard:08": "node scripts/run-server-test-shard.mjs 8 8",
     "verify:batch:10": "node --test --test-force-exit --test-concurrency=1 server/tests/google-gemini-files-gateway.test.mjs server/tests/google-gemini-files-repository.test.mjs server/tests/google-gemini-files-composition.test.mjs server/tests/google-gemini-files-upload-service.test.mjs server/tests/google-gemini-files-retention-worker.test.mjs server/tests/google-gemini-files-recovery-worker.test.mjs server/tests/google-omni-worker-dependencies.test.mjs server/tests/cloud-worker-process.test.mjs server/tests/google-omni-pricing.test.mjs server/tests/video-workflow-cloud-contract.test.mjs && npm run verify:gcs-mirror",
-    "verify:google-omni-vertex": "node --test --test-force-exit --test-concurrency=1 server/tests/google-omni-vertex-client.test.mjs server/tests/google-omni-vertex-output-ingestion.test.mjs",
+    "verify:google-omni-vertex": "node --test --test-force-exit --test-concurrency=1 server/tests/google-omni-vertex-client.test.mjs server/tests/google-omni-vertex-output-ingestion.test.mjs server/tests/google-omni-vertex-cloud-video-adapter.test.mjs server/tests/google-omni-vertex-pricing.test.mjs server/tests/google-video-interaction-repository.test.mjs server/tests/cloud-video-provider-worker-composition.test.mjs",
     "verify:gcs-mirror": "node --test --test-force-exit --test-concurrency=1 server/tests/google-gemini-gcs-asset-resolver.test.mjs server/tests/google-gemini-gcs-composition.test.mjs server/tests/google-gemini-gcs-iam-verifier.test.mjs server/tests/google-gemini-gcs-mirror-attempt-repository.test.mjs server/tests/google-gemini-gcs-mirror-bootstrap.test.mjs server/tests/google-gemini-gcs-mirror-recovery-worker.test.mjs server/tests/google-gemini-gcs-mirror-service-factory.test.mjs server/tests/google-gemini-gcs-mirror-service.test.mjs server/tests/google-gemini-gcs-mirror-upload-service.test.mjs server/tests/google-gemini-gcs-mirror-writer.test.mjs server/tests/google-gemini-gcs-registrar.test.mjs server/tests/google-gemini-gcs-source-repository.test.mjs server/tests/google-gemini-gcs-cloud-worker.test.mjs && npm run verify:google-omni-vertex",
     "verify:admin-capability": "node --experimental-strip-types --test server/tests/admin-operations-capability.test.mjs",
     "verify:brand-kit-presets": "node --test server/tests/workspace-documents.test.mjs",
@@ -186,7 +186,9 @@
     "verify:runway-multishot": "node --test server/tests/runway-multishot-recipe.test.mjs",
     "verify:runway-asset-bindings": "node --test server/tests/runway-cloud-asset-bindings.test.mjs",
     "verify:runway-workflow-contract": "node --test server/tests/runway-workflow-contract.test.mjs",
-    "verify:video-routing": "node --test server/tests/video-model-router.test.mjs server/tests/runway-router-dry-run.test.mjs server/tests/runway-cloud-asset-bindings.test.mjs server/tests/runway-workflow-contract.test.mjs"
+    "verify:video-routing": "node --test server/tests/video-model-router.test.mjs server/tests/runway-router-dry-run.test.mjs server/tests/runway-cloud-asset-bindings.test.mjs server/tests/runway-workflow-contract.test.mjs",
+    "verify:runway-finishing-plan": "node --test server/tests/runway-video-finishing-plan.test.mjs",
+    "verify:video-model-routing": "node --test server/tests/video-model-router.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
