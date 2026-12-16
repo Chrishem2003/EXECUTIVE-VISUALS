@@ -372,3 +372,36 @@ test("staging worker resolves Enterprise dubbing features from the active billin
  assert.equal(requests,2);
  await worker.close();
 });
+
+
+test("starts a transformation-only worker without enabling the ordinary video or workflow workers",async()=>{
+ const proc=processStub();let received,providerArgs,transformationStarted=0,videoStarted=0,workflowStarted=0,closed=0;
+ const transformationProvider={
+  adapters:[],
+  transformation:{runwayAdapter:{provider:"runway",model:"aleph2"}},
+  storage:{async checkReadiness(){return{ready:true};}},
+  authorizeJob:async()=>true
+ };
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"false",NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"transformation-only-worker-test",
+  createProviderAdapters(args){providerArgs=args;return transformationProvider;},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",transformationWorkerReady:true};},
+   async startTransformationWorker(){transformationStarted++;return{started:true};},
+   async startVideoWorker(){videoStarted++;return{started:true};},
+   async startWorkflowWorker(){workflowStarted++;return{started:true};},
+   async close(){closed++;}
+  };}
+ });
+ assert.equal(providerArgs.workflowOnly,true);
+ assert.equal(received.transformationProvider,transformationProvider);
+ assert.equal(typeof received.createTransformationDependencies,"function");
+ assert.equal(transformationStarted,1);
+ assert.equal(videoStarted,0);
+ assert.equal(workflowStarted,0);
+ assert.match(proc.stdout.last,/transformation-only-worker-test/);
+ await worker.close();
+ assert.equal(closed,1);
+});
