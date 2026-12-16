@@ -5,7 +5,7 @@ import { createNeonObjectStorage } from "../neon-object-storage.mjs";
 
 const env = {
   NEON_STAGING_RUNTIME_ENABLED: "true",
-  NEON_STAGING_BRANCH_NAME: "staging",
+  NEON_STAGING_BRANCH_NAME: "executive-visuals-staging",
   CLOUD_VIDEO_WORKER_ENABLED: "true",
   VIDEO_GATEWAY_ENABLED: "true",
   VIDEO_GATEWAY_ALLOW_REMOTE: "true",
