@@ -2,6 +2,7 @@ import {createSubscriptionAllowanceApprovalPacket} from "./subscription-allowanc
 
 const BPS=10_000;
 const MAX_MINOR=9_000_000_000_000;
+const MAX_COST_EVIDENCE_AGE_MS=90*24*60*60*1000;
 const PROPOSED_SUBSCRIPTION_PLANS=Object.freeze([
  Object.freeze({planCode:"starter_creator",name:"Starter Creator",monthlyPriceMinor:900,currency:"USD"}),
  Object.freeze({planCode:"professional_creator",name:"Professional Creator",monthlyPriceMinor:2900,currency:"USD"}),
@@ -22,7 +23,7 @@ function date(value,label){
  if(typeof value!=="string"||!Number.isFinite(Date.parse(value)))fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID",label+" must be a valid date.");
  return Date.parse(value);
 }
-function validateEvidence(evidence,costPerCreditMinor){
+function validateEvidence(evidence,costPerCreditMinor,now){
  if(costPerCreditMinor===undefined||costPerCreditMinor===null)return null;
  integer(costPerCreditMinor,"provider cost per customer credit",{min:1});
  if(!evidence||typeof evidence!=="object"||Array.isArray(evidence)||
@@ -37,6 +38,9 @@ function validateEvidence(evidence,costPerCreditMinor){
  const start=date(evidence.periodStart,"evidence periodStart");
  const end=date(evidence.periodEnd,"evidence periodEnd");
  if(end<=start)fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Evidence periodEnd must follow periodStart.");
+ const nowMs=now instanceof Date?now.getTime():Date.parse(now);
+ if(!Number.isFinite(nowMs)||end>nowMs||nowMs-end>MAX_COST_EVIDENCE_AGE_MS)
+  fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_STALE","Invoice-backed cost evidence must end no later than today and be no more than 90 days old.");
  // Never let a supplied blended unit cost understate the invoice-backed
  // average in the evidence packet. Round upward because costs are minor units.
  const minimumMeasuredCostPerCreditMinor=Number(
@@ -76,7 +80,8 @@ export function simulateSubscriptionAllowances({
  supportReserveMinor=0,
  infrastructureReserveMinor=0,
  providerCostPerCustomerCreditMinor,
- costEvidence
+ costEvidence,
+ now=()=>new Date()
 }={}){
  if(!Array.isArray(plans)||plans.length<1||plans.length>100)fail("SUBSCRIPTION_ECONOMICS_INPUT_INVALID","A bounded plan list is required.");
  const margin=bps(targetGrossMarginBps,"target gross margin",{max:9500});
@@ -87,7 +92,8 @@ export function simulateSubscriptionAllowances({
  const fixedFee=integer(fixedPaymentFeeMinor,"fixed payment fee");
  const support=integer(supportReserveMinor,"support reserve");
  const infrastructure=integer(infrastructureReserveMinor,"infrastructure reserve");
- const evidence=validateEvidence(costEvidence,providerCostPerCustomerCreditMinor);
+ const clock=now();
+ const evidence=validateEvidence(costEvidence,providerCostPerCustomerCreditMinor,clock);
  const costPerCredit=providerCostPerCustomerCreditMinor==null?null:integer(providerCostPerCustomerCreditMinor,"provider cost per customer credit",{min:1});
  const seen=new Set();
  const results=plans.map(raw=>{
@@ -109,7 +115,7 @@ export function simulateSubscriptionAllowances({
      providerCostPerCustomerCreditMinor:costPerCredit,costEvidence:evidence,
      targetGrossMarginBps:margin,paymentFeeBps:payment,refundReserveBps:refund,
      fixedPaymentFeeMinor:fixedFee,supportReserveMinor:support,
-     infrastructureReserveMinor:infrastructure
+     infrastructureReserveMinor:infrastructure,now:()=>clock
     })
    :null;
   return Object.freeze({

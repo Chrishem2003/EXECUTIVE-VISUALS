@@ -33,6 +33,15 @@ test("creates a deterministic, exact-plan approval packet without publishing or 
  ]);
 });
 
+test("rejects stale or future-dated evidence in the durable approval packet",()=>{
+ const now=()=>new Date("2026-12-16T00:00:00.000Z");
+ for(const stale of [{periodStart:"2026-05-01T00:00:00.000Z",periodEnd:"2026-08-01T00:00:00.000Z"},{periodEnd:"2026-12-17T00:00:00.000Z"}]){
+  assert.throws(()=>createSubscriptionAllowanceApprovalPacket({...base,now,costEvidence:{...evidence,...stale}}),
+   {code:"SUBSCRIPTION_ALLOWANCE_COST_EVIDENCE_STALE"});
+ }
+ assert.equal(createSubscriptionAllowanceApprovalPacket({...base,now}).status,"awaiting_dual_approval");
+});
+
 test("requires at least five verified invoice-backed jobs and rejects browser-like unverified evidence",()=>{
  for(const costEvidence of [
   {...evidence,sampleJobs:4},

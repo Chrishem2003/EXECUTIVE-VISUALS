@@ -51,6 +51,16 @@ test("rejects a subscription unit-cost assumption below the invoice-backed measu
  assert.ok(conservative.plans.every(plan=>plan.publishable===false));
 });
 
+test("rejects stale and future-dated invoice evidence before calculating allowances",()=>{
+ const now=()=>new Date("2026-12-16T00:00:00.000Z");
+ for(const stale of [{periodStart:"2026-05-01T00:00:00.000Z",periodEnd:"2026-08-01T00:00:00.000Z"},{periodEnd:"2026-12-17T00:00:00.000Z"}]){
+  assert.throws(()=>simulateSubscriptionAllowances({...base,now,providerCostPerCustomerCreditMinor:2,costEvidence:{...evidence,...stale}}),
+   {code:"SUBSCRIPTION_ECONOMICS_EVIDENCE_STALE"});
+ }
+ const fresh=simulateSubscriptionAllowances({...base,now,providerCostPerCustomerCreditMinor:2,costEvidence:evidence});
+ assert.equal(fresh.costEvidence.status,"verified_measured");
+});
+
 test("rejects approval-marked, incomplete or time-inverted cost evidence",()=>{
  for(const costEvidence of [
   {...evidence,approved:true},

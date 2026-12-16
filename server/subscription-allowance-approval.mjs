@@ -20,7 +20,7 @@ const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("h
 export function createSubscriptionAllowanceApprovalPacket({
  plan,planVersion,allowanceCredits,providerCostPerCustomerCreditMinor,
  costEvidence,targetGrossMarginBps,paymentFeeBps,refundReserveBps=0,
- fixedPaymentFeeMinor=0,supportReserveMinor=0,infrastructureReserveMinor=0
+ fixedPaymentFeeMinor=0,supportReserveMinor=0,infrastructureReserveMinor=0,now=()=>new Date()
 }={}){
  if(!plan||typeof plan!=="object"||Array.isArray(plan))fail("SUBSCRIPTION_ALLOWANCE_APPROVAL_INPUT_INVALID","A plan is required.");
  const planCode=text(plan.planCode,"plan code",64).toLowerCase();
@@ -50,6 +50,9 @@ export function createSubscriptionAllowanceApprovalPacket({
  const start=Date.parse(costEvidence.periodStart),end=Date.parse(costEvidence.periodEnd);
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)
   fail("SUBSCRIPTION_ALLOWANCE_COST_EVIDENCE_INVALID","Cost evidence must contain a valid increasing reporting period.");
+ const clock=now(),nowMs=clock instanceof Date?clock.getTime():Date.parse(clock);
+ if(!Number.isFinite(nowMs)||end>nowMs||nowMs-end>90*24*60*60*1000)
+  fail("SUBSCRIPTION_ALLOWANCE_COST_EVIDENCE_STALE","Invoice-backed cost evidence must end no later than today and be no more than 90 days old.");
  const proposal=Object.freeze({
   planCode,name,planVersion:version,currency,monthlyPriceMinor,includedCredits:credits,
   providerCostPerCustomerCreditMinor:cost,
