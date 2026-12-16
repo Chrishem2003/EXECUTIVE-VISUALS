@@ -17,7 +17,7 @@ test("canonical OTIO JSON rejects sparse, extended and accessor-backed arrays", 
   const sparse = new Array(2);
   const extended = [1];
   extended.extra = 2;
-  const accessor: unknown[] = [];
+  const accessor = [];
   Object.defineProperty(accessor, "0", { enumerable: true, get: () => 1 });
   accessor.length = 1;
   assert.throws(() => canonicalSeasonOtioJson(sparse), /sparse or extended array/);
