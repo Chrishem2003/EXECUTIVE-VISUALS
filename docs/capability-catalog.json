@@ -95,6 +95,11 @@
       "Review a translated dubbing transcript"
     ],
     [
+      "audio.dubbing.language.regenerate",
+      "localization",
+      "Regenerate an edited dubbing language output"
+    ],
+    [
       "audio.dubbing.source_transcript.read",
       "localization",
       "Review a source dubbing transcript"
@@ -712,6 +717,6 @@
     "Secrets never enter client bundles, prompts or logs."
   ],
   "sourceOfTruth": "src/core/capability-atlas.ts",
-  "capabilityCount": 127,
+  "capabilityCount": 128,
   "domainCount": 23
 }
