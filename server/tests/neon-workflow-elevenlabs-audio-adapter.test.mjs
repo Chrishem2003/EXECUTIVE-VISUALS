@@ -278,7 +278,7 @@ test("additional dubbing language rejects a target already present in the provid
    providerLanguageId:"lang_1234567890",sourceAssetId:"66666666-6666-4666-8666-666666666666",sourceAudioSeconds:4})
  });
  await assert.rejects(()=>adapter.addDubbingLanguage({ownerId,projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",
-  sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"fr",estimate,job,run,node:{...node,id:"add-duplicate"},
+  sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"fr",estimate:languageEstimate4,job,run,node:{...node,id:"add-duplicate"},
   idempotencyKey:"workflow:"+run.id+":add-duplicate"}),error=>error.code==="ELEVENLABS_LANGUAGE_ALREADY_EXISTS");
  assert.equal(submissions,0);
 });
