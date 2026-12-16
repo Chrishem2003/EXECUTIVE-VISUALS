@@ -9,7 +9,10 @@ function excludedJobTypes(options = {}) {
   )) {
     throw new TypeError("excludeJobTypes must contain non-empty job type strings no longer than 120 characters.");
   }
-  return [...new Set(values)];
+  if (new Set(values).size !== values.length) {
+    throw new TypeError("excludeJobTypes must contain unique non-empty job type strings no longer than 120 characters.");
+  }
+  return values;
 }
 
 function exclusionClause(excluded) {
