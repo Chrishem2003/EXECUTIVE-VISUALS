@@ -96,3 +96,49 @@ export function createVideoCaptionLocalizationWorkflow({id,projectId=""}:{id:str
  ];
  return {id,projectId,revision:1,name:"Review-first video caption localization",nodes,edges};
 }
+
+/**
+ * Creates a review-first multilingual dubbing workflow.
+ * The first language creates the Dubbing v2 project; each additional language
+ * is a separately quoted, journaled workflow node using the same private source.
+ */
+export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguages=["es","fr","de"]}:{id:string;projectId?:string;targetLanguages?:string[]}):WorkflowGraph{
+ if(!String(id||"").trim())throw new Error("A workflow ID is required.");
+ if(!Array.isArray(targetLanguages)||targetLanguages.length<1||targetLanguages.length>10)throw new Error("Choose between one and ten target languages.");
+ const languages=targetLanguages.map(value=>String(value||"").trim());
+ if(languages.some(value=>!/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(value))||new Set(languages).size!==languages.length)
+  throw new Error("Target languages must be unique valid language tags.");
+ const nodes:WorkflowNode[]=[
+  node("source-video","upload","Select original private media",[],[
+   port("asset","asset"),port("media","media"),port("video","video"),port("audio","audio")
+  ],{x:40,y:220},{assetId:""}),
+  node("approve-dubbing","approval","Approve dubbing and paid language generation",[
+   port("source","asset",true)
+  ],[port("result","any"),port("approved","structured-data")],{x:390,y:220},{targetLanguages:languages}),
+  node("create-dubbing-project","audio.dubbing.create","Create first language and dubbing project",[
+   port("sourceAssetId","asset",true),port("approval","any",true)
+  ],[port("providerProjectId","structured-data"),port("languageId","structured-data"),port("targetLanguage","structured-data"),port("status","text")],
+   {x:760,y:220},{targetLanguage:languages[0],estimate:{}})
+ ];
+ const edges:WorkflowEdge[]=[
+  {id:"source-to-approval",sourceNodeId:"source-video",sourcePortId:"asset",targetNodeId:"approve-dubbing",targetPortId:"source"},
+  {id:"source-to-create",sourceNodeId:"source-video",sourcePortId:"asset",targetNodeId:"create-dubbing-project",targetPortId:"sourceAssetId"},
+  {id:"approval-to-create",sourceNodeId:"approve-dubbing",sourcePortId:"approved",targetNodeId:"create-dubbing-project",targetPortId:"approval"}
+ ];
+ for(let index=1;index<languages.length;index++){
+  const language=languages[index],nodeId="add-language-"+index;
+  const x=1120+((index-1)%2)*380,y=100+Math.floor((index-1)/2)*260;
+  nodes.push(node(nodeId,"audio.dubbing.add_language","Generate "+language+" language target",[
+   port("providerProjectId","structured-data",true),port("providerLanguageId","structured-data",true),
+   port("sourceAssetId","asset",true),port("approval","any",true)
+  ],[port("providerProjectId","structured-data"),port("languageId","structured-data"),port("targetLanguage","structured-data"),port("status","text")],
+   {x,y},{targetLanguage:language,estimate:{}}));
+  edges.push(
+   {id:"project-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"providerProjectId",targetNodeId:nodeId,targetPortId:"providerProjectId"},
+   {id:"language-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"languageId",targetNodeId:nodeId,targetPortId:"providerLanguageId"},
+   {id:"source-to-"+nodeId,sourceNodeId:"source-video",sourcePortId:"asset",targetNodeId:nodeId,targetPortId:"sourceAssetId"},
+   {id:"approval-to-"+nodeId,sourceNodeId:"approve-dubbing",sourcePortId:"approved",targetNodeId:nodeId,targetPortId:"approval"}
+  );
+ }
+ return {id,projectId,revision:1,name:"Multilingual dubbing production",nodes,edges};
+}
