@@ -57,26 +57,6 @@ async function loadQuarantinePage(append=false){
    :"Quarantine history is not enabled or unavailable.";
  }finally{state.quarantineLoading=false;paint();}
 }
-async function loadQuarantinePage(append=false){
- if(!isAdminOperationsAllowed()||state.quarantineLoading)return;
- const cursor=append?state.quarantineNextCursor:null;
- if(append&&!cursor)return;
- state.quarantineLoading=true;state.quarantineStatus=append?"Loading older quarantine records…":"Refreshing quarantine records…";paint();
- try{
-  const result=await apiRequest<{records:CleanupQuarantineRow[];nextCursor:string|null;hasMore:boolean}>(
-   "/api/admin/storage-cleanup/quarantine?"+new URLSearchParams({limit:"50",...(state.quarantineFrom?{from:new Date(state.quarantineFrom).toISOString()}:{}),...(state.quarantineTo?{to:new Date(state.quarantineTo).toISOString()}:{}),...(cursor?{cursor}:{})}).toString()
-  );
-  state.quarantineRecords=append?[...state.quarantineRecords,...result.records]:result.records;
-  state.quarantineNextCursor=result.nextCursor;
-  state.quarantineStatus=state.quarantineRecords.length
-   ?state.quarantineRecords.length+" quarantined record(s) loaded."
-   :"No quarantined storage-cleanup records found.";
- }catch(error){
-  state.quarantineStatus=error instanceof Error
-   ?error.message+" The feature may be disabled or this account may not be on its separate administrator allowlist."
-   :"Quarantine history is not enabled or unavailable.";
- }finally{state.quarantineLoading=false;paint();}
-}
 function statusClass(value:string){return ["ready","succeeded","completed","active"].includes(value)?"good":["failed","disabled","needs_configuration","remote_opt_in_required"].includes(value)?"warn":"neutral";}
 export function renderAdminOperationsWorkspace(){
  if(!isAdminOperationsAllowed())return '<div class="notice warning">Administrator access is required to view this workspace.</div>';
