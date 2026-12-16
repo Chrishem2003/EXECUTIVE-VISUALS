@@ -46,7 +46,7 @@ export interface CapabilityDefinition {
   execution: ExecutionMode[];
   inputs: CapabilityPort[];
   outputs: CapabilityPort[];
-  approvals?: Array<"paid-execution" | "likeness" | "voice" | "publishing" | "external-action" | "destructive-action" | "source-rights" | "brand-approval" | "recording-consent" | "render-budget" | "batch-budget">;
+  approvals?: Array<"paid-execution" | "enterprise-entitlement" | "likeness" | "voice" | "publishing" | "external-action" | "destructive-action" | "source-rights" | "brand-approval" | "recording-consent" | "render-budget" | "batch-budget">;
   notes?: string;
 }
 
