@@ -311,11 +311,39 @@ function renderElevenLabsSoundEffectConfig(selected:WorkflowNode){
 function renderElevenLabsDubbingConfig(selected:WorkflowNode){
  const config=selected.config||{};
  const mediaAssets=state.assets.filter(asset=>/^(audio|video)\//i.test(asset.mediaType));
- return '<section class="wf-elevenlabs-config"><p>Dub a private audio or video asset into one target language. The measured duration is rechecked against private media metadata before submission.</p>'+
- '<label>Private source media · current project<select name="dubbingSourceAssetId" required><option value="">Choose audio or video…</option>'+mediaAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.sourceAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
+ const sourceConnected=state.graph?.edges.some(edge=>edge.targetNodeId===selected.id&&edge.targetPortId==="sourceAssetId")===true;
+ const durationConnected=state.graph?.edges.some(edge=>edge.targetNodeId===selected.id&&edge.targetPortId==="sourceDurationSeconds")===true;
+ const sourceField=sourceConnected?'<p>Private source media is connected from an upstream upload node.</p>':
+  '<label>Private source media · current project<select name="dubbingSourceAssetId" required><option value="">Choose audio or video…</option>'+mediaAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(config.sourceAssetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>';
+ const durationField=durationConnected?'<p>Measured source duration is connected from private upload metadata.</p>':
+  '<label>Measured source duration · seconds<input name="dubbingSourceDuration" type="number" min="0.5" max="10800" step="0.1" value="'+esc(config.sourceDurationSeconds??"")+'" required></label>';
+ return '<section class="wf-elevenlabs-config"><p>Dub a private audio or video asset into one target language. The server rechecks private media ownership and measured duration before submission.</p>'+
+ sourceField+
  '<div class="wf-video-provider-grid"><label>Target language code<input name="dubbingTargetLanguage" value="'+esc(config.targetLanguage||"")+'" maxlength="20" placeholder="es or fr-FR" required></label><label>Source language · optional<input name="dubbingSourceLanguage" value="'+esc(config.sourceLanguage||"")+'" maxlength="20" placeholder="en or en-US"></label></div>'+
- '<label>Measured source duration · seconds<input name="dubbingSourceDuration" type="number" min="0.5" max="10800" step="0.1" value="'+esc(config.sourceDurationSeconds??"")+'" required></label>'+
+ durationField+
  '<p>One immutable quote is required per source/target language pair. Human approval and an approved spend ceiling are mandatory.</p></section>';
+}
+function renderElevenLabsDubbingLanguageConfig(selected:WorkflowNode){
+ const config=selected.config||{};
+ return '<section class="wf-elevenlabs-config"><p>Add a new language to an existing authorized Dubbing v2 project. Connect the project, anchor language, private source asset and measured duration. Each target has its own quote, approval and financial settlement.</p>'+
+ '<label>Target language code<input name="dubbingTargetLanguage" value="'+esc(config.targetLanguage||"")+'" maxlength="20" placeholder="fr or sw-UG" required></label>'+
+ '<p>Provider project and anchor-language IDs are resolved from connected workflow nodes; they are not accepted from untrusted browser values.</p></section>';
+}
+function renderElevenLabsDubbingTranscriptConfig(selected:WorkflowNode){
+ const config=selected.config||{};
+ return '<section class="wf-elevenlabs-config"><p>Retrieve a tenant-scoped source or translated transcript. Connect an authorized Dubbing project and language task, or provide the verified IDs in this node.</p>'+
+ '<label>Provider project ID<input name="dubbingProviderProjectId" value="'+esc(config.providerProjectId||"")+'" maxlength="128" placeholder="proj_…"></label>'+
+ '<label>Provider language ID<input name="dubbingProviderLanguageId" value="'+esc(config.providerLanguageId||"")+'" maxlength="128" placeholder="lang_…"></label></section>';
+}
+function renderElevenLabsDubbingTranslationConfig(selected:WorkflowNode){
+ const config=selected.config||{};
+ return '<section class="wf-elevenlabs-config"><p>Translation edits require a current Enterprise subscription and a tenant-owned language task. The provider marks the rendered language stale; regeneration is a separate quoted and approved operation.</p>'+
+ '<label>Transcript segment ID<input name="dubbingSegmentId" value="'+esc(config.segmentId||"")+'" maxlength="120" required></label>'+
+ '<label>Replacement translation<textarea name="dubbingTranslation" rows="3" maxlength="10000">'+esc(config.translation??"")+'</textarea></label>'+
+ '<label class="check-label"><input type="checkbox" name="dubbingClearTranslation" '+(config.translation===null?"checked":"")+'> Clear this translation instead of replacing it</label></section>';
+}
+function renderElevenLabsDubbingRegenerationConfig(){
+ return '<section class="wf-elevenlabs-config"><p>Regeneration is Enterprise-gated and separately billed. Connect the edited language task, private source asset and measured duration, then obtain a fresh quote and explicit approval. The server settles only provider-confirmed charged seconds.</p></section>';
 }
 function renderVideoCostEstimate(){
  const quote=state.costEstimate;
