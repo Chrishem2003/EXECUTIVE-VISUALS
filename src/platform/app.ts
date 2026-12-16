@@ -566,6 +566,17 @@ async function loadCloudWorkspace(){
   }else{
    state.corePostgresPilotProjects=[];state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=undefined;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
   }
+  if(state.corePostgresPilotEnabled){
+   const document=state.corePostgresPilotDocument as {seriesProductionPlans?:Record<string,SeriesProductionPlan>;activeSeriesId?:string}|undefined;
+   const persistedPlans=Object.values(document?.seriesProductionPlans||{}).filter((item):item is SeriesProductionPlan=>Boolean(item&&typeof item==="object"&&typeof item.id==="string"));
+   if(persistedPlans.length){
+    const merged=new Map(state.seriesPlans.map(item=>[item.id,item]));
+    for(const item of persistedPlans)merged.set(item.id,item);
+    state.seriesPlans=[...merged.values()];
+    const selected=document?.activeSeriesId||persistedPlans[0].id;
+    if(persistedPlans.some(item=>item.id===selected))state.activeSeriesId=selected;
+   }
+  }
   state.cloudMediaReady=health.cloudMedia?.ready===true;
   if(!state.cloudMediaReady){
    state.cloudProjects=[];state.cloudAssets=[];state.cloudStorageUsage=null;state.cloudTimelines=[];state.transformationDrafts=[];state.transformationReadiness=null;state.googleGeminiFilesEnabled=false;void agencyBillingPanel.load("");
