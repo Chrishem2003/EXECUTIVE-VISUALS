@@ -269,7 +269,7 @@ export async function createNeonStagingRuntime({
         };
         audioOptions.recordSubmission = async input => {
           const governed = await suppliedRecordSubmission(input);
-          if (governed?.recorded !== true || input.operation === "dubbing") return governed;
+          if (governed?.recorded !== true || String(input.operation || "").startsWith("dubbing")) return governed;
           const journal = await workflowProviderOperations.getOperation({
             runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
             provider: input.provider, operation: input.operation
@@ -307,7 +307,7 @@ export async function createNeonStagingRuntime({
       audioOptions.markReconciliationRequired = async input => {
         const supplied = typeof suppliedMarkReconciliationRequired === "function"
           ? await suppliedMarkReconciliationRequired(input) : { recorded: true };
-        if (supplied?.recorded !== true || input.operation === "dubbing") return supplied;
+        if (supplied?.recorded !== true || String(input.operation || "").startsWith("dubbing")) return supplied;
         const journal = await workflowProviderOperations.getOperation({
           runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
           provider: input.provider, operation: input.operation
@@ -320,11 +320,12 @@ export async function createNeonStagingRuntime({
       };
       const lifecycle = { ...(audioOptions.dubbingLifecycleOptions || {}) };
       if (!audioOptions.recordDubbingTask) audioOptions.recordDubbingTask = workflowDubbingRepository.registerTask;
+      if (!audioOptions.resolveDubbingProject) audioOptions.resolveDubbingProject = workflowDubbingRepository.getDubbingTask;
       const suppliedRecordDubbingTask = audioOptions.recordDubbingTask;
       audioOptions.recordDubbingTask = async input => {
         const journal = await workflowProviderOperations.getOperation({
           runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
-          provider: "elevenlabs", operation: "dubbing"
+          provider: "elevenlabs", operation: input.operation || "dubbing"
         });
         if (!journal) return { recorded: false };
         const sourceAudioSeconds = Number(input.sourceAudioSeconds);
