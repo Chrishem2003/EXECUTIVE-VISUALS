@@ -238,8 +238,10 @@ export async function startNeonStagingWorkerProcess({
       closed = true;
       shutdownPromise = (async () => {
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
-        await runtime.close();
-        if(timelinePool)await timelinePool.end();
+        let closeError = null;
+        try { await runtime.close(); } catch (error) { closeError = error; }
+        try { if(timelinePool) await timelinePool.end(); } catch (error) { closeError ||= error; }
+        if(closeError) throw closeError;
       })();
       return shutdownPromise;
     };
