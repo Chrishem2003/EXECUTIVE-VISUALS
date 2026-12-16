@@ -35,7 +35,37 @@ SELECT
       WHERE schemaname = 'executive_visuals_core'
         AND tablename = required.table_name
     ) p ON TRUE
-  ), '[]'::json) AS rls_status
+  ), '[]'::json) AS rls_status,
+  CASE
+    WHEN EXISTS (
+      SELECT 1 FROM pg_roles
+      WHERE rolname = 'ev_core_app'
+        AND rolcanlogin = false
+        AND rolsuper = false
+        AND rolbypassrls = false
+    )
+    THEN (
+      SELECT
+        current_role.rolsuper = false
+        AND current_role.rolbypassrls = false
+        AND pg_has_role(current_user, 'ev_core_app', 'member')
+        AND NOT EXISTS (
+          SELECT 1
+          FROM pg_class owned
+          JOIN pg_namespace ns ON ns.oid = owned.relnamespace
+          WHERE ns.nspname = 'executive_visuals_core'
+            AND owned.relname = ANY(ARRAY[
+              'users', 'projects', 'project_workspace_documents', 'project_members',
+              'assets', 'workflows', 'jobs', 'workflow_runs', 'workflow_node_runs',
+              'job_events', 'model_usage_events'
+            ])
+            AND owned.relowner = current_role.oid
+        )
+      FROM pg_roles current_role
+      WHERE current_role.rolname = current_user
+    )
+    ELSE false
+  END AS runtime_role_safe
 `;
 
 const REQUIRED_RELATIONS = Object.freeze([
@@ -86,6 +116,9 @@ export async function inspectCorePostgresSchema(pool, { requireWorkerFunctions =
     const policyCount = Number(rlsByTable.get(name)?.policyCount ?? 0);
     return !Number.isSafeInteger(policyCount) || policyCount < 1;
   });
+  const missingRuntimeRolePrivileges = row.runtime_role_safe === true
+    ? []
+    : ["runtime login must be a non-owner, non-superuser, non-BYPASSRLS member of ev_core_app"];
   const missingWorkerFunctions = requireWorkerFunctions
     ? REQUIRED_WORKER_FUNCTIONS.filter((name) => row[name] !== true)
     : [];
@@ -93,10 +126,12 @@ export async function inspectCorePostgresSchema(pool, { requireWorkerFunctions =
     ready: missingRelations.length === 0 &&
       missingRlsRelations.length === 0 &&
       missingRlsPolicies.length === 0 &&
+      missingRuntimeRolePrivileges.length === 0 &&
       missingWorkerFunctions.length === 0,
     missingRelations: Object.freeze(missingRelations),
     missingRlsRelations: Object.freeze(missingRlsRelations),
     missingRlsPolicies: Object.freeze(missingRlsPolicies),
+    missingRuntimeRolePrivileges: Object.freeze(missingRuntimeRolePrivileges),
     missingWorkerFunctions: Object.freeze(missingWorkerFunctions)
   });
 }
