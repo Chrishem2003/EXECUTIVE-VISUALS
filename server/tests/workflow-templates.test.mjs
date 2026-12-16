@@ -88,7 +88,7 @@ test("dubbing transcript review and regeneration template is a valid tenant-scop
  assert.equal(new Set(graph.edges.map(edge=>edge.id)).size,graph.edges.length);
  assert.equal(graph.edges.filter(edge=>edge.targetNodeId==="regenerate-language-output"&&edge.targetPortId==="sourceDurationSeconds").length,1);
  assert.throws(()=>createDubbingTranscriptRegenerationWorkflow({id:"bad",providerProjectId:"bad",providerLanguageId:"bad",
-  sourceAssetId:"bad",sourceAudioSeconds:60,targetLanguage:"fr"}),/verified ElevenLabs project/);
+  sourceAssetId:"bad",sourceAudioSeconds:60,targetLanguage:"fr"}),/Dubbing project ID is invalid/);
 });
 
 test("blank dubbing review template remains editable before a project is selected",()=>{
