@@ -214,19 +214,31 @@ async function inspectRequiredSchema(client) {
 
 async function verifyPostMigrationSecurity(client) {
   const result = await client.query(
-    "SELECT " +
-    "(SELECT relrowsecurity FROM pg_class WHERE oid='executive_visuals.workflow_dubbing_tasks'::regclass) AS dubbing_rls, " +
-    "has_table_privilege('executive_visuals_api_login','executive_visuals.workflow_dubbing_tasks','SELECT') AS api_can_read_dubbing, " +
-    "has_table_privilege('executive_visuals_worker_login','executive_visuals.workflow_dubbing_tasks','SELECT') AS worker_can_read_dubbing, " +
-    "has_function_privilege('executive_visuals_worker_login'," +
-    "'executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)','EXECUTE') AS worker_can_register_dubbing, " +
-    "has_function_privilege('executive_visuals_api_login'," +
-    "'executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)','EXECUTE') AS api_can_register_dubbing"
+    "WITH protected(table_name) AS (SELECT unnest(ARRAY[" +
+    "'workflow_asset_upload_reservations','workflow_assets','workflow_cancellation_requests'," +
+    "'workflow_financial_quotes','workflow_node_runs','workflow_provider_budget_approvals'," +
+    "'workflow_provider_budget_reservations','workflow_provider_cost_ledger','workflow_runs'," +
+    "'workflow_dubbing_tasks','workflow_dubbing_webhook_inbox','workflow_video_translation_tasks'," +
+    "'workflow_provider_operations']::text[])) " +
+    "SELECT count(c.oid)=13 AS all_workflow_tables_present, " +
+    "bool_and(c.relrowsecurity) AS all_workflow_tables_rls, " +
+    "bool_and(NOT has_table_privilege(api.oid,c.oid,'SELECT') AND NOT has_table_privilege(api.oid,c.oid,'INSERT') " +
+    "AND NOT has_table_privilege(api.oid,c.oid,'UPDATE') AND NOT has_table_privilege(api.oid,c.oid,'DELETE')) AS api_no_direct_access, " +
+    "bool_and(NOT has_table_privilege(worker.oid,c.oid,'SELECT') AND NOT has_table_privilege(worker.oid,c.oid,'INSERT') " +
+    "AND NOT has_table_privilege(worker.oid,c.oid,'UPDATE') AND NOT has_table_privilege(worker.oid,c.oid,'DELETE')) AS worker_no_direct_access, " +
+    "(SELECT has_function_privilege('executive_visuals_worker_login'," +
+    "'executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)','EXECUTE')) AS worker_can_register_dubbing, " +
+    "(SELECT has_function_privilege('executive_visuals_api_login'," +
+    "'executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)','EXECUTE')) AS api_can_register_dubbing " +
+    "FROM protected p LEFT JOIN pg_class c ON c.oid=to_regclass('executive_visuals.'||p.table_name) " +
+    "CROSS JOIN pg_roles api CROSS JOIN pg_roles worker " +
+    "WHERE api.rolname='executive_visuals_api_login' AND worker.rolname='executive_visuals_worker_login'"
   );
   const row = result.rows[0];
-  if (!row || !row.dubbing_rls || row.api_can_read_dubbing || row.worker_can_read_dubbing ||
+  if (!row || !row.all_workflow_tables_present || !row.all_workflow_tables_rls ||
+      !row.api_no_direct_access || !row.worker_no_direct_access ||
       !row.worker_can_register_dubbing || row.api_can_register_dubbing) {
-    throw new Error("Post-migration dubbing RLS and worker-only RPC privileges did not pass acceptance.");
+    throw new Error("Post-migration workflow RLS and worker-only RPC privileges did not pass acceptance.");
   }
 }
 
