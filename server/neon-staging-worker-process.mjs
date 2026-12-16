@@ -66,7 +66,8 @@ export async function startNeonStagingWorkerProcess({
   getGoogleAccessToken = null,
   resolveGcsOutputUrl = null,
   createWorkflowTimelineAdapter = null,
-  workflowTimelineWorkspaceContext = null
+  workflowTimelineWorkspaceContext = null,
+  createTimelinePool = createNeonPostgresPool
 } = {}) {
   if (env.NEON_STAGING_WORKER_PROCESS_ENABLED !== "true") {
     throw new Error("Neon staging background worker is disabled; set NEON_STAGING_WORKER_PROCESS_ENABLED=true only on the isolated staging worker service.");
@@ -157,7 +158,7 @@ export async function startNeonStagingWorkerProcess({
       if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
         throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
       }
-      timelinePool=await createNeonPostgresPool({connectionString:workerEnv.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-timeline-worker"});
+      timelinePool=await createTimelinePool({connectionString:workerEnv.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-timeline-worker"});
       const timelineRepository=createCorePostgresProjectRepository(timelinePool);
       resolvedTimelineWorkspaceContext=createNeonWorkflowTimelineWorkspaceContext({repository:timelineRepository});
     }
@@ -165,8 +166,6 @@ export async function startNeonStagingWorkerProcess({
       env:workerEnv, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
       workflowDubbingEnterpriseEntitlement,
-      createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
-      workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
       workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       workflowDubbingWebhookWorkerEnabled:workflowDubbingWebhookWorkerRequested,
@@ -239,9 +238,10 @@ export async function startNeonStagingWorkerProcess({
       closed = true;
       shutdownPromise = (async () => {
         for (const [event, handler] of listeners) processRef?.removeListener?.(event, handler);
-        await runtime.close();
-        if(timelinePool)await timelinePool.end();
-        if(timelinePool)await timelinePool.end();
+        let closeError = null;
+        try { await runtime.close(); } catch (error) { closeError = error; }
+        try { if(timelinePool) await timelinePool.end(); } catch (error) { closeError ||= error; }
+        if(closeError) throw closeError;
       })();
       return shutdownPromise;
     };
@@ -265,7 +265,6 @@ export async function startNeonStagingWorkerProcess({
     if (runtime && typeof runtime.close === "function") {
       try { await runtime.close(); } catch {}
     }
-    if(timelinePool){try{await timelinePool.end();}catch{}}
     if(timelinePool){try{await timelinePool.end();}catch{}}
     throw error;
   }

@@ -405,3 +405,69 @@ test("starts a transformation-only worker without enabling the ordinary video or
  await worker.close();
  assert.equal(closed,1);
 });
+
+
+test("closes the dedicated timeline PostgreSQL pool exactly once on normal shutdown and startup failure",async()=>{
+ const runCase=async({failReadiness})=>{
+  const proc=processStub();let poolEnds=0,runtimeCloses=0;
+  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+   NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
+   NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+   CORE_POSTGRES_PROJECTS_ENABLED:"true",AUTH_MODE:"supabase",
+   SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+  const workerOptions={
+   env,processRef:proc,workerId:"timeline-pool-close-test",
+   createTimelinePool:async()=>({
+    async connect(){return{async query(){return{rows:[]};},release(){}};},
+    async end(){poolEnds++;}
+   }),
+   async createRuntime(args){
+    assert.equal(typeof args.workflowTimelineWorkspaceContext,"function");
+    return{
+     async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{
+      runtimeReady:!failReadiness,storageReady:true,assetRegistryReady:true,privateStorageReady:true,
+      dispatchReady:true,timelineExecutionReady:true
+     }};},
+     async startWorkflowWorker(){return{started:true};},
+     async close(){runtimeCloses++;}
+    };
+   }
+  };
+  if(failReadiness){
+   await assert.rejects(()=>startNeonStagingWorkerProcess(workerOptions),/startup blocked/);
+  }else{
+   const worker=await startNeonStagingWorkerProcess(workerOptions);
+   await worker.close();
+  }
+  assert.equal(poolEnds,1);
+  assert.equal(runtimeCloses,1);
+ };
+ await runCase({failReadiness:false});
+ await runCase({failReadiness:true});
+});
+
+test("still closes the timeline pool when runtime shutdown rejects",async()=>{
+ const proc=processStub();let poolEnds=0;
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
+  NEON_WORKFLOW_TIMELINE_RENDER_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  CORE_POSTGRES_PROJECTS_ENABLED:"true",AUTH_MODE:"supabase",
+  SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"timeline-pool-close-error-test",
+  createTimelinePool:async()=>({
+   async connect(){return{async query(){return{rows:[]};},release(){}};},
+   async end(){poolEnds++;}
+  }),
+  async createRuntime(){return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{
+    runtimeReady:true,storageReady:true,assetRegistryReady:true,privateStorageReady:true,
+    dispatchReady:true,timelineExecutionReady:true
+   }};},
+   async startWorkflowWorker(){return{started:true};},
+   async close(){throw new Error("runtime shutdown failed");}
+  };}
+ });
+ await assert.rejects(()=>worker.close(),/runtime shutdown failed/);
+ assert.equal(poolEnds,1);
+});
