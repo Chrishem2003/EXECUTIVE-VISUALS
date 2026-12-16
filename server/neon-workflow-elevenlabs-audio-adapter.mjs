@@ -300,8 +300,13 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
     throw fail("Dubbing project has no verified source duration.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    const projectState=await gateway.getDubbingProject({projectId:project});
-   if(!object(projectState)||projectState.projectId!==project||projectState.status!=="ready")
-    throw fail("Additional languages can only be added to a ready dubbing project.","ELEVENLABS_DUBBING_PROJECT_NOT_READY");
+   if(!object(projectState)||projectState.projectId!==project||projectState.status!=="ready"||
+      !Array.isArray(projectState.languageIds)||projectState.languageIds.length<1||projectState.languageIds.length>12||
+      !projectState.languageIds.includes(anchorLanguage)||typeof gateway.getDubbingLanguage!=="function")
+    throw fail("Additional languages can only be added to a ready, verifiable dubbing project.","ELEVENLABS_DUBBING_PROJECT_NOT_READY");
+   const existingLanguages=await Promise.all(projectState.languageIds.map(languageId=>gateway.getDubbingLanguage({projectId:project,languageId})));
+   if(existingLanguages.some(existing=>String(existing?.targetLanguage||"").toLowerCase()===language.toLowerCase()))
+    throw fail("This target language already exists in the dubbing project.","ELEVENLABS_LANGUAGE_ALREADY_EXISTS");
    const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"elevenlabs",model,operation});
    if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||
       typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash))
