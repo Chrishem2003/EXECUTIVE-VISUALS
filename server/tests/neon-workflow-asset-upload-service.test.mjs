@@ -85,14 +85,14 @@ test("issues a short-lived download URL only after project read authorization an
 
 test("aborts an abandoned upload only within the authorized owner/project namespace",async()=>{
  const f=fixture();
- assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:true,cleanupPending:true,state:"cancelled"});
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:true,cleanupPending:false,state:"cancelled"});
  assert.deepEqual(f.calls[1],["cancel",{assetId,ownerId:actorId,projectId}]);
  assert.deepEqual(f.calls[2],["remove",actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4"]);
 });
 
 test("refuses to remove a completed asset during upload cancellation",async()=>{
  const f=fixture({registered:true});
- assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:false,state:"completed"});
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:false,cleanupPending:false,state:"completed"});
  assert.equal(f.calls.some(x=>x[0]==="remove"),false);
 });
 
@@ -124,4 +124,28 @@ test("fails closed when signed upload URL or download URL is not HTTPS",async()=
  });
  await assert.rejects(broken.beginUpload({actorId,projectId,originalName:name,mediaType:"video/mp4",byteSize:12}),e=>e.code==="WORKFLOW_ASSET_UPLOAD_URL_INVALID");
  await assert.rejects(broken.getDownloadUrl({actorId,projectId,assetId}),e=>e.code==="WORKFLOW_ASSET_DOWNLOAD_URL_INVALID");
+});
+
+test("retries private object cleanup after cancellation when the first storage delete fails",async()=>{
+ const f=fixture();
+ let cancellationCalls=0,removeCalls=0;
+ f.assets.cancelUpload=async()=>({
+  assetId,cancelled:cancellationCalls++===0,
+  objectPath:actorId+"/"+projectId+"/"+assetId+"/source_clip.mp4",state:"cancelled"
+ });
+ f.storage.remove=async()=>{removeCalls++;if(removeCalls===1)throw new Error("temporary storage outage");return true;};
+ const first=await f.service.abortUpload({actorId,projectId,assetId});
+ assert.deepEqual(first,{assetId,removed:false,cleanupPending:true,state:"cancelled"});
+ const second=await f.service.abortUpload({actorId,projectId,assetId});
+ assert.deepEqual(second,{assetId,removed:true,cleanupPending:false,state:"cancelled"});
+ assert.equal(cancellationCalls,2);
+ assert.equal(removeCalls,2);
+});
+
+test("never retries deletion for a completed reservation or an unsafe cancellation path",async()=>{
+ const f=fixture({registered:true});
+ f.assets.cancelUpload=async()=>({assetId,cancelled:false,objectPath:"/outside/object",state:"completed"});
+ const result=await f.service.abortUpload({actorId,projectId,assetId});
+ assert.deepEqual(result,{assetId,removed:false,cleanupPending:false,state:"completed"});
+ assert.equal(f.calls.some(call=>call[0]==="remove"),false);
 });
