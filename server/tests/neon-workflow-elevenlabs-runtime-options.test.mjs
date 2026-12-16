@@ -127,3 +127,27 @@ test("publishes audio only through the tenant-scoped private asset registry and 
  assert.equal(resolved.durationSeconds,12);
  assert.equal(resolved.filename,"source.mp3");
 });
+
+test("settles free dubbing regeneration from provider-confirmed zero charged seconds",async()=>{
+ const {optionsPromise}=makeRuntimeOptions();const options=await optionsPromise;
+ const evidence=await options.resolveActualCost({ownerId,projectId,job:{id:jobId},run:{id:runId},node:{id:"regen-free"},
+  task:{provider:"elevenlabs",runId,nodeId:"regen-free",jobId,ownerId,projectScopeId:projectId,reservationId:"77777777-7777-4777-8777-777777777777",maximumUsd:3,requestHash},
+  provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing.language.regenerate",
+  providerReceipt:{projectId:"dubbing-project-1",languageId:"dubbing-language-1"},
+  usage:{sourceAudioSeconds:60,billableAudioSeconds:0,targetLanguage:"es"}});
+ assert.equal(evidence.amount,0);assert.equal(evidence.currency,"USD");
+ assert.equal(evidence.providerTaskId,"dubbing-project-1:dubbing-language-1");
+ assert.match(evidence.evidenceReference,/dubbing:regeneration:free/);
+});
+
+test("prices dubbing regeneration using provider-confirmed charged seconds rather than full source duration",async()=>{
+ const {optionsPromise}=makeRuntimeOptions();const options=await optionsPromise;
+ const evidence=await options.resolveActualCost({ownerId,projectId,job:{id:jobId},run:{id:runId},node:{id:"regen-paid"},
+  task:{provider:"elevenlabs",runId,nodeId:"regen-paid",jobId,ownerId,projectScopeId:projectId,reservationId:"77777777-7777-4777-8777-777777777777",maximumUsd:3,requestHash},
+  provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing.language.regenerate",
+  providerReceipt:{projectId:"dubbing-project-1",languageId:"dubbing-language-1"},
+  usage:{sourceAudioSeconds:60,billableAudioSeconds:12.5,targetLanguage:"es"}});
+ assert.equal(evidence.amount,0.458333);
+ assert.equal(evidence.currency,"USD");
+ assert.equal(evidence.usage.audioMinutes,0.208333);
+});
