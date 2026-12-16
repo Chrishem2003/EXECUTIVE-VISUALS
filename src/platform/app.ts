@@ -564,7 +564,7 @@ async function loadCloudWorkspace(){
    try{await loadCorePostgresPilotProjects();}
    catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"The isolated PostgreSQL pilot is unavailable.";}
   }else{
-   state.corePostgresPilotProjects=[];state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=undefined;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
+   state.corePostgresPilotProjects=[];state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];state.corePostgresPilotSelectedId="";state.corePostgresPilotDocument=null;state.corePostgresPilotRevision=0;state.corePostgresPilotMessage="";
   }
   if(state.corePostgresPilotEnabled){
    const document=state.corePostgresPilotDocument as {seriesProductionPlans?:Record<string,SeriesProductionPlan>;activeSeriesId?:string}|undefined;
