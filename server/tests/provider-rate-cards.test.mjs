@@ -80,6 +80,8 @@ test("provider rate-card endpoint rejects invalid filters, unlinked sources and 
  assert.equal(invalidDimensions.status,400);
  const fractionalMinor=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,pricingDimensions:{inputVideoSecond720pMinor:8.4}}}});
  assert.equal(fractionalMinor.status,400);
+ const fractionalBaseRate=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,videoSecondMinor:7.5}}});
+ assert.equal(fractionalBaseRate.status,400);
  const zeroPrice=await service.handle({method:"POST",path:"/api/admin/finance/model-rate-cards",ownerId:owner,body:{rateCard:{...rateCard,videoSecondMinor:0}}});
  assert.equal(zeroPrice.status,400);
 });
