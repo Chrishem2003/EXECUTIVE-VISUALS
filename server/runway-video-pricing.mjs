@@ -74,7 +74,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(typeof hasStartFrame!=="boolean")throw fail("hasStartFrame must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   const hasImageStartFrame=hasStartFrame||inputType==="image";
   const billableImageReferences=imageCount+(hasImageStartFrame?1:0);
-  if(audioCount>0&&!["grok_imagine_1_5","seedance2_5","seedance2_5_flash","pixverse_v7"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5 and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  if(audioCount>0&&!["grok_imagine_1_5","seedance2_5","seedance2_5_flash","pixverse_v7","happywan","happywan_prime"].includes(model))throw fail("Reference audio pricing is only verified for Grok Imagine Video 1.5 and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="seedance2_5"&&audioCount>10)throw fail("Seedance 2.5 accepts at most 10 reference audio clips.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5"&&imageCount>30)throw fail("Seedance 2.5 accepts at most 30 reference images.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="seedance2_5_flash"&&(audioCount>5||imageCount>10||referenceVideoCount>5||inputType==="video"&&referenceVideoCount>4))throw fail("Seedance 2.5 Flash accepts at most 10 image, 5 audio and 5 video references; video-to-video reserves one video slot for the source clip.","RUNWAY_PRICE_INVALID_INPUT");
