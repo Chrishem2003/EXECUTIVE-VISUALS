@@ -218,7 +218,8 @@ test("additional dubbing language is owner-scoped, quoted, journaled and idempot
   authorizeJob:async input=>{events.push("authorize:"+input.operation);return true;},
   beginOperation:async input=>{events.push("begin:"+input.operation);return{state:"new"};},
   gateway:{
-   getDubbingProject:async input=>({projectId:input.projectId,status:"ready"}),
+   getDubbingProject:async input=>({projectId:input.projectId,status:"ready",languageIds:[providerLanguageId]}),
+   getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"completed",targetLanguage:"es"}),
    createDubbingLanguage:async input=>{providerCalls.push(input);return{projectId:providerProjectId,languageId:"lang_abcdefgh1234",targetLanguage:input.targetLanguage,status:"queued"};}
   },
   resolveDubbingProject:async input=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId,providerLanguageId,sourceAssetId,targetLanguage:"es",sourceLanguage:"en",sourceAudioSeconds:240}),
@@ -250,7 +251,7 @@ test("additional dubbing language replays an existing task without another provi
  let providerCalls=0,beginCalls=0;
  const sourceAssetId="66666666-6666-4666-8666-666666666666";
  const adapter=makeAdapter([],{
-  gateway:{getDubbingProject:async()=>({projectId:"proj_1234567890",status:"ready"}),createDubbingLanguage:async()=>{providerCalls++;throw new Error("duplicate target must not be submitted");}},
+  gateway:{getDubbingProject:async()=>({projectId:"proj_1234567890",status:"ready",languageIds:["lang_1234567890"]}),getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"completed",targetLanguage:"es"}),createDubbingLanguage:async()=>{providerCalls++;throw new Error("duplicate target must not be submitted");}},
   resolveDubbingProject:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",sourceAssetId,sourceAudioSeconds:4}),
   beginOperation:async()=>{beginCalls++;return{state:"new"};},
   getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"fr",
@@ -260,4 +261,21 @@ test("additional dubbing language replays an existing task without another provi
   sourceAssetId,targetLanguage:"fr",estimate,job,run,node:{...node,id:"add-fr"},idempotencyKey:"workflow:"+run.id+":add-fr"});
  assert.equal(result.replayed,true);assert.equal(result.languageId,"lang_abcdefgh1234");
  assert.equal(providerCalls,0);assert.equal(beginCalls,0);
+});
+
+test("additional dubbing language rejects a target already present in the provider project",async()=>{
+ let submissions=0;
+ const adapter=makeAdapter([],{
+  gateway:{
+   getDubbingProject:async()=>({projectId:"proj_1234567890",status:"ready",languageIds:["lang_1234567890"]}),
+   getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"completed",targetLanguage:"fr"}),
+   createDubbingLanguage:async()=>{submissions++;throw new Error("must not submit duplicate");}
+  },
+  resolveDubbingProject:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId:"proj_1234567890",
+   providerLanguageId:"lang_1234567890",sourceAssetId:"66666666-6666-4666-8666-666666666666",sourceAudioSeconds:4})
+ });
+ await assert.rejects(()=>adapter.addDubbingLanguage({ownerId,projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",
+  sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"fr",estimate,job,run,node:{...node,id:"add-duplicate"},
+  idempotencyKey:"workflow:"+run.id+":add-duplicate"}),error=>error.code==="ELEVENLABS_LANGUAGE_ALREADY_EXISTS");
+ assert.equal(submissions,0);
 });
