@@ -116,9 +116,9 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
    port("source","asset",true)
   ],[port("result","any"),port("approved","structured-data")],{x:390,y:220},{targetLanguages:languages}),
   node("create-dubbing-project","audio.dubbing.create","Create first language and dubbing project",[
-   port("sourceAssetId","asset",true),port("sourceDurationSeconds","structured-data",true),port("approval","any",true)
+   port("sourceAssetId","asset",true),port("sourceDurationSeconds","number",true),port("approval","any",true)
   ],[port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),port("languageId","structured-data"),
-   port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("status","text")],
+   port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
    {x:760,y:220},{targetLanguage:languages[0],sourceDurationSeconds:null,estimate:{}})
  ];
  const edges:WorkflowEdge[]=[
@@ -166,11 +166,11 @@ export function createDubbingTranscriptRegenerationWorkflow({
  if(segmentId&&(!/^[A-Za-z0-9_-]{1,120}$/.test(segmentId)))throw new Error("Transcript segment ID is invalid.");
  if(translation!==null&&typeof translation!=="string")throw new Error("Translation must be text or null.");
  const nodes:WorkflowNode[]=[
-  node("select-dubbing-source","upload","Select original private source asset",[],[port("asset","asset"),port("sourceVideoDurationSeconds","structured-data")],{x:60,y:500},{assetId:sourceAssetId,metadata:{durationSeconds:sourceAudioSeconds}}),
+  node("select-dubbing-source","upload","Select original private source asset",[],[port("asset","asset"),port("sourceVideoDurationSeconds","number"),port("sourceAudioSeconds","number")],{x:60,y:500},{assetId:sourceAssetId,metadata:{durationSeconds:sourceAudioSeconds}}),
   node("read-language-transcript","audio.dubbing.get_language_transcript","Review translated dubbing transcript",[
    port("providerProjectId","structured-data"),port("providerLanguageId","structured-data")
   ],[port("segments","transcript"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
-   port("sourceAssetId","asset"),port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("revision","structured-data")],
+   port("sourceAssetId","asset"),port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("revision","number")],
    {x:60,y:240},{providerProjectId,providerLanguageId}),
   node("approve-translation-edit","approval","Approve selected translation edit",[
    port("source","asset",true)
