@@ -71,6 +71,7 @@ test("ElevenLabs dubbing quote binds the source, target locale and source-minute
  const described=await quoteConfig.describeNode(context(node));
  assert.equal(described.request.sourceAssetId,"asset-1");
  assert.equal(described.request.targetLanguage,"sw");
+ assert.equal(described.request.operation,"dubbing");
  assert.equal(described.usage.audioMinutes,1.5);
  const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
  assert.equal(estimate.estimatedAmount,"3.300000");
