@@ -9,16 +9,14 @@ const sourceTranscript={language:"en",revision:2,segments:[{id:segmentId,text:"H
 const targetTranscript={source_language:"en",target_language:"es",revision:3,segments:[{id:segmentId,source_text:"Hello world",translation:"Hola mundo",speaker_id:"speaker_0",start_s:0,end_s:2}]};
 const baseGateway={generateSpeech:async()=>{},generateSoundEffect:async()=>{},createDubbing:async()=>{}};
 
-function makeAdapter({gateway=baseGateway,resolveDubbingProject,getDubbingTask,hasDubbingEnterpriseEntitlement}={}){
+function makeAdapter({gateway=baseGateway,resolveDubbingProject,getDubbingTask,hasDubbingEnterpriseEntitlement,recordDubbingTask=async()=>({recorded:true}),verifyEstimate=async()=>({verified:true,currency:"USD",maximumUsd:1,requestHash:"a".repeat(64)}),authorizeJob=async()=>true,beginOperation=async()=>({state:"new"}),markSubmitting=async()=>({recorded:true}),getExistingDubbingTask=async()=>null,markReconciliationRequired=null}={}){
  return createNeonWorkflowElevenLabsAdapter({
   gateway,resolveDubbingProject,getDubbingTask,hasDubbingEnterpriseEntitlement,
-  authorizeJob:async()=>true,verifyEstimate:async()=>({verified:true,currency:"USD",maximumUsd:1,requestHash:"a".repeat(64)}),
-  beginOperation:async()=>({state:"new"}),recordSubmission:async()=>({recorded:true}),
+  authorizeJob,verifyEstimate,beginOperation,markSubmitting,recordSubmission:async()=>({recorded:true}),recordDubbingTask,markReconciliationRequired,
   publishAudioAsset:async()=>({assetId:"33333333-3333-4333-8333-333333333333"}),
   resolveActualCost:async()=>({amount:0.1,currency:"USD",evidenceId:"cost-1",evidenceReference:"provider-cost:1"}),
   settleOperation:async()=>({settled:true}),resolveSourceAsset:async()=>({}),
-  recordDubbingTask:async()=>({recorded:true}),markSubmitting:async()=>({recorded:true}),
-  getExistingDubbingTask:async()=>null
+  getExistingDubbingTask
  });
 }
 
@@ -82,7 +80,8 @@ test("language transcript and translation edit require tenant-scoped task identi
  let calls=0;
  const adapter=makeAdapter({
   gateway:{...baseGateway,getDubbingLanguageTranscript:async()=>{calls++;return {segments:[],revision:1};},updateDubbingTranslation:async()=>{calls++;return {revision:2,status:"stale"};}},
-  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true
+  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true,
+  recordDubbingTask:async input=>{recorded.push(input);return{recorded:true};}
  });
  const transcript=await adapter.getDubbingLanguageTranscript({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId});
  assert.equal(transcript.provider,"elevenlabs");
@@ -118,16 +117,13 @@ test("Enterprise dubbing regeneration is separately quoted and journals provider
  const node={id:"regenerate-fr",kind:"audio.dubbing.regenerate_language"};
  const task={provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,sourceAssetId:"66666666-6666-4666-8666-666666666666",
   sourceAudioSeconds:60,targetLanguage:"fr",sourceLanguage:"en",state:"completed"};
- const calls=[];
+ const calls=[],recorded=[];
  const adapter=makeAdapter({
   gateway:{...baseGateway,getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"stale",revision:3,outputRevision:2}),
    regenerateDubbingLanguage:async input=>{calls.push(["provider",input]);return{projectId:providerProjectId,languageId:providerLanguageId,status:"processing",
     regeneratedSegmentIds:[segmentId],regeneratedSeconds:4,chargedSeconds:1.5,freeRegenerationSecondsRemaining:36};}},
   getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async input=>input.feature==="dubbing.regeneration",
  });
- const original=adapter;
- const recorded=[];
- // Recreate with the same verified dependencies but capture the durable task write.
  const recordingAdapter=makeAdapter({
   gateway:{...baseGateway,getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"stale",revision:3,outputRevision:2}),
    regenerateDubbingLanguage:async input=>{calls.push(["provider",input]);return{projectId:providerProjectId,languageId:providerLanguageId,status:"processing",
@@ -138,7 +134,8 @@ test("Enterprise dubbing regeneration is separately quoted and journals provider
   estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id});
  assert.equal(result.status,"queued");assert.equal(result.operation,"dubbing.language.regenerate");
  assert.equal(result.chargedSeconds,1.5);assert.equal(calls.length,1);
- assert.equal(original.provider,"elevenlabs");
+ assert.equal(recorded.length,1);assert.equal(recorded[0].operation,"dubbing.language.regenerate");
+ assert.equal(recorded[0].billableAudioSeconds,1.5);assert.equal(recorded[0].sourceAudioSeconds,60);
 });
 
 test("dubbing regeneration fails closed without Enterprise entitlement or a stale translation revision",async()=>{
