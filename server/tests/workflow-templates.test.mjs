@@ -86,3 +86,11 @@ test("dubbing transcript review and regeneration template is a valid tenant-scop
  assert.throws(()=>createDubbingTranscriptRegenerationWorkflow({id:"bad",providerProjectId:"bad",providerLanguageId:"bad",
   sourceAssetId:"bad",sourceAudioSeconds:60,targetLanguage:"fr"}),/verified ElevenLabs project/);
 });
+
+test("blank dubbing review template remains editable before a project is selected",()=>{
+ const graph=createDubbingTranscriptRegenerationWorkflow({id:"workflow-dubbing-regen-draft"});
+ const validation=validateWorkflow(graph);
+ assert.equal(validation.valid,true,JSON.stringify(validation.issues));
+ assert.ok(graph.nodes.some(node=>node.kind==="upload"&&node.id==="select-dubbing-source"));
+ assert.ok(graph.nodes.some(node=>node.kind==="audio.dubbing.regenerate_language"));
+});
