@@ -3215,4 +3215,228 @@ document.addEventListener("click",event=>{
  if(!button)return;
  financialGovernanceLoadError=false;render();
 });
+document.addEventListener("click",event=>{
+ const t=event.target as HTMLElement;
+ const seasonOtioApproveButton=t.closest<HTMLElement>("[data-series-otio-approve]");
+if(seasonOtioApproveButton){void approveSeasonOtioReview();return;}
+const seasonOtioApplyButton=t.closest<HTMLElement>("[data-series-otio-apply]");
+if(seasonOtioApplyButton){void applySeasonOtioReview();return;}
+const seasonOtioRevokeButton=t.closest<HTMLElement>("[data-series-otio-revoke]");
+if(seasonOtioRevokeButton){void revokeSeasonOtioReview();return;}
+const seasonOtioDownloadButton=t.closest<HTMLElement>("[data-series-otio-download-applied]");
+if(seasonOtioDownloadButton){downloadAppliedSeasonOtio();return;}
+const seasonOtioHistoryButton=t.closest<HTMLElement>("[data-series-otio-history-refresh]");
+if(seasonOtioHistoryButton){void loadSeasonOtioRevisionHistory();return;}
+const seasonOtioRevisionDownload=t.closest<HTMLElement>("[data-series-otio-download-revision]");
+if(seasonOtioRevisionDownload){void downloadSeasonOtioRevision(seasonOtioRevisionDownload.dataset.seriesOtioDownloadRevision||"");return;}
+const seasonReviewExport=t.closest<HTMLElement>("[data-series-otio-review-export]");
+if(seasonReviewExport&&seasonOtioReview){
+ const bundle={schemaVersion:1,kind:"executive_visuals.season_otio_editorial_review",fileName:seasonOtioReview.fileName,reviewedAt:seasonOtioReview.reviewedAt,seriesId:seasonOtioReview.seriesId,seasonId:seasonOtioReview.seasonId,projectId:seasonOtioReview.projectId,sourceRevisionToken:seasonOtioReview.sourceRevisionToken,report:seasonOtioReview.report,conformPlan:seasonOtioReview.plan,approvalId:seasonOtioReview.approvalId,approvalStatus:seasonOtioReview.approvalStatus,revision:seasonOtioReview.revision};
+ const blob=new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download=(seasonOtioReview.fileName.replace(/\.otio$/i,"")||"season")+"-editorial-review.json";link.click();URL.revokeObjectURL(url);return;
+}
+
+ const seasonPackButton=t.closest<HTMLElement>("[data-series-season-package]");
+ if(seasonPackButton){
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonPackButton.dataset.seriesSeasonPackage);
+  try{
+   if(!series||!season)throw new Error("Open a valid series season first.");
+   const pack=buildSeriesSeasonProductionPack(series,season.id);
+   const blob=new Blob([JSON.stringify(pack,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+"-season-production-pack.json").replace(/[^a-z0-9._-]+/gi,"-");
+   link.click();URL.revokeObjectURL(url);
+   seriesExportMessage="Season production pack prepared: "+pack.summary.episodeCount+" episodes, "+pack.summary.sceneCount+" scenes, "+pack.summary.shotCount+" shots, "+pack.summary.totalRuntimeSeconds+" seconds. Planning only; no provider jobs, credits or media were created.";
+   render();
+  }catch(error){alert(error instanceof Error?error.message:"Could not prepare the season production pack.");}
+  return;
+ }
+ const seasonOtioReviewButton=t.closest<HTMLElement>("[data-series-season-otio-review]");
+ if(seasonOtioReviewButton){
+  const seasonId=seasonOtioReviewButton.dataset.seriesSeasonOtioReview;
+  const input=[...document.querySelectorAll<HTMLInputElement>("[data-series-season-otio-import]")].find(item=>item.dataset.seriesSeasonOtioImport===seasonId);
+  if(!input){alert("The season import control is unavailable. Refresh the Series Producer and try again.");return;}
+  input.click();return;
+ }
+ const seasonOtioButton=t.closest<HTMLElement>("[data-series-season-otio],[data-series-season-otio-legacy]");
+ if(seasonOtioButton){
+  const legacy=Boolean(seasonOtioButton.dataset.seriesSeasonOtioLegacy),seasonId=legacy?seasonOtioButton.dataset.seriesSeasonOtioLegacy:seasonOtioButton.dataset.seriesSeasonOtio;
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonId);
+  void (async()=>{
+   try{
+    if(!series||!season)throw new Error("Open a valid series season first.");
+    if(!await publishSeriesToCloud())return;
+    const projectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+    const assembly=buildSeasonEditAssembly(series,season.id,projectId),clipSchema=legacy?"Clip.1":"Clip.2";
+    const otio=buildSeasonOpenTimelineIO(assembly,{clipSchema});
+    const blob=new Blob([JSON.stringify(otio,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+(legacy?"-legacy":"")+".otio").replace(/[^a-z0-9._-]+/gi,"-");
+    link.click();URL.revokeObjectURL(url);
+    seriesExportMessage="OpenTimelineIO export prepared using "+clipSchema+": "+assembly.summary.episodeCount+" episodes and "+assembly.summary.totalShots+" offline shot placeholders. No source media was invented, rendered or sent to a provider.";
+    render();
+   }catch(error){alert(error instanceof Error?error.message:"Could not prepare the OpenTimelineIO export.");}
+  })();return;
+ }
+ const seasonAssemblyButton=t.closest<HTMLElement>("[data-series-season-assembly]");
+ if(seasonAssemblyButton){
+  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId),season=series?.seasons.find(item=>item.id===seasonAssemblyButton.dataset.seriesSeasonAssembly);
+  void (async()=>{
+   try{
+    if(!series||!season)throw new Error("Open a valid series season first.");
+    if(!await publishSeriesToCloud())return;
+    const projectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+    const assembly=buildSeasonEditAssembly(series,season.id,projectId);
+    const blob=new Blob([JSON.stringify(assembly,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download=(series.title+"-S"+String(season.number).padStart(2,"0")+"-edit-assembly.json").replace(/[^a-z0-9._-]+/gi,"-");
+    link.click();URL.revokeObjectURL(url);
+    seriesExportMessage="Season edit assembly exported: "+assembly.summary.episodeCount+" episodes, "+assembly.summary.totalFrames+" master frames. No media was rendered or provider credits reserved.";
+    render();
+   }catch(error){alert(error instanceof Error?error.message:"Could not prepare the season edit assembly.");}
+  })();return;
+ }
+});
+
+document.addEventListener("change",event=>{
+ const input=event.target as HTMLInputElement;
+ if(!input.matches("[data-series-season-otio-import]"))return;
+ const file=input.files?.[0];
+ if(!file)return;
+ const seasonId=input.dataset.seriesSeasonOtioImport||"";
+ void (async()=>{
+  try{
+   seasonOtioReview=null;if(file.size>10*1024*1024)throw new Error("OTIO review files must be 10 MB or smaller.");
+   const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);
+   const season=series?.seasons.find(item=>item.id===seasonId);
+   if(!series||!season)throw new Error("The selected series season is no longer available.");
+   if(state.corePostgresPilotEnabled&&!await publishSeriesToCloud())throw new Error("Save the authoritative series plan to PostgreSQL before importing an edited timeline.");
+   const reviewProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+   if(typeof reviewProjectId!=="string"||!reviewProjectId.trim())throw new Error(state.corePostgresPilotEnabled?"Select or create a PostgreSQL project before reviewing an edited timeline.":"Select a private cloud project before reviewing an edited timeline.");
+   const assembly=buildSeasonEditAssembly(series,season.id,reviewProjectId);
+   const parsed=JSON.parse(await file.text()) as unknown;
+   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("The imported OTIO document must be a JSON object.");
+   const report=reconcileSeasonOpenTimelineIO(assembly,parsed);
+   const plan=buildSeasonOtioConformPlan(report);
+   seasonOtioReview={seriesId:series.id,seasonId:season.id,projectId:reviewProjectId,fileName:file.name,reviewedAt:new Date().toISOString(),sourceRevisionToken:assembly.sourceRevisionToken,report,plan,importedTimeline:parsed};
+   let approvalRestoreWarning="";
+   if(state.corePostgresPilotEnabled){
+    try{
+     const approvals=await apiRequest<{approvals:Array<{id:string;seriesId:string;seasonId:string;sourceRevisionToken:string;status:"approved"|"consumed"|"revoked";createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/season-otio-approvals");
+     const prior=approvals.approvals.filter(item=>item.seriesId===series.id&&item.seasonId===season.id&&item.sourceRevisionToken===assembly.sourceRevisionToken).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+     if(prior){
+      seasonOtioReview.approvalId=prior.id;seasonOtioReview.approvalStatus=prior.status;
+      if(prior.status==="consumed"){
+       const base="/api/core-postgres/projects/"+encodeURIComponent(reviewProjectId)+"/series/"+encodeURIComponent(series.id)+"/seasons/"+encodeURIComponent(season.id)+"/otio-conform";
+       const history=await apiRequest<{revisions:Array<{id:string;revision:number;checksum:string;approvalId:string;otioSnapshot:unknown}>}>(base+"/revisions");
+       const persisted=history.revisions.find(item=>item.approvalId===prior.id);
+       if(persisted){seasonOtioReview.revision={id:persisted.id,revision:persisted.revision,checksum:persisted.checksum};seasonOtioReview.appliedTimeline=persisted.otioSnapshot;}
+      }
+     }
+    }catch(error){approvalRestoreWarning="The durable approval ledger could not be reloaded: "+(error instanceof Error?error.message:"request failed")+". Re-import to retry.";}
+   }
+   const details=[
+    "Source plan revision: "+(report.sourceRevisionMatches===true?"matches":report.sourceRevisionMatches===false?"stale":"unverified")+".",
+    "Matched "+report.matchedShotCount+"/"+report.expectedShotCount+" shots.",
+    report.durationChanges.length+" duration change(s): "+report.durationChanges.slice(0,4).map(item=>item.shotId+" ("+(item.frameDelta>0?"+":"")+item.frameDelta+"f)").join(", ")+".",
+    report.reorderedShots.length+" moved position(s): "+report.reorderedShots.slice(0,4).map(item=>item.shotId).join(", ")+".",
+    report.missingShotIds.length+" missing shot(s): "+report.missingShotIds.slice(0,4).join(", ")+".",
+    report.unknownClipIds.length+" unknown clip(s).",
+    report.unmappedClipNames.length+" unmatched clip(s).",
+    report.disabledShotIds.length+" disabled shot(s).",
+    report.nameFallbackClipCount+" clip(s) matched from stable clip-name IDs.",
+    report.gaps.length+" timeline gap(s)."
+   ];
+   seriesExportMessage="OTIO editorial review "+(report.valid?"completed":"blocked")+" for "+season.title+". "+details.join(" ")+" "+(report.issues.join(" ")||report.warnings.slice(0,3).join(" ")||"No metadata warnings.")+" No edits were applied; use the action plan to review the changes. Applying requires authenticated, durable approval. "+approvalRestoreWarning;
+   render();
+  }catch(error){
+   seasonOtioReview=null;seriesExportMessage="OTIO review could not be completed: "+(error instanceof Error?error.message:"The file is invalid.");
+   render();
+  }finally{input.value="";}
+ })();
+});
+
+document.addEventListener("submit",async event=>{
+ const form=event.target as HTMLFormElement;
+ if(form.id==="core-postgres-project-create"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const data=new FormData(form),name=String(data.get("name")||"").trim(),description=String(data.get("description")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Creating an isolated PostgreSQL project…";render();
+  try{
+   const result=await apiRequest<{project:{id:string;name:string}}>("/api/core-postgres/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,description})});
+   state.corePostgresPilotSelectedId=result.project.id;
+   await loadCorePostgresPilotProjects();
+   state.corePostgresPilotMessage="Project created and read back from PostgreSQL. This is isolated staging data.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"PostgreSQL project creation failed.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.id==="core-postgres-member-add"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,data=new FormData(form),memberId=String(data.get("memberId")||"").trim(),role=String(data.get("role")||"viewer");
+  if(!projectId)return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Adding existing account to the staging project…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({memberId,role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership added. The database enforces owner-only membership changes.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be added.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.matches("[data-core-postgres-member-update]")){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId,memberId=form.dataset.memberId||"",role=String(new FormData(form).get("role")||"");
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Updating project member role…";render();
+  try{
+   await apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({role})});
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project role updated.";
+  }catch(error){state.corePostgresPilotMessage=error instanceof Error?error.message:"Project role could not be updated.";}
+  finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+ if(form.id==="core-postgres-workspace-save"){
+  event.preventDefault();if(!form.reportValidity()||state.corePostgresPilotBusy)return;
+  const projectId=state.corePostgresPilotSelectedId;
+  if(!projectId){state.corePostgresPilotMessage="Select a PostgreSQL project first.";render();return;}
+  let documentValue:unknown;
+  try{documentValue=JSON.parse(String(new FormData(form).get("document")||""));}catch{state.corePostgresPilotMessage="Workspace document must be valid JSON. No changes were saved.";render();return;}
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Saving a revision with optimistic concurrency protection…";render();
+  try{
+   const result=await apiRequest<{workspace:{revision:number;document:unknown}}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({document:documentValue,expectedRevision:state.corePostgresPilotRevision})});
+   state.corePostgresPilotRevision=result.workspace.revision;state.corePostgresPilotDocument=result.workspace.document;
+   await loadCorePostgresPilotProjects();
+   state.corePostgresPilotMessage="Revision "+result.workspace.revision+" saved and confirmed from PostgreSQL.";
+  }catch(error){
+   state.corePostgresPilotMessage=error instanceof ApiError&&error.status===409?"Another editor saved a newer revision. Reload the latest document before trying again.":error instanceof Error?error.message:"PostgreSQL workspace save failed.";
+  }finally{state.corePostgresPilotBusy=false;render();}
+  return;
+ }
+});
+
+document.addEventListener("change",event=>{
+ const target=event.target as HTMLSelectElement;
+ if(target.id!=="core-postgres-project-select")return;
+ state.corePostgresPilotSelectedId=target.value;state.corePostgresPilotMessage="Loading the selected PostgreSQL workspace…";render();
+ void Promise.all([loadCorePostgresPilotWorkspace(target.value),loadCorePostgresPilotMembers(target.value)]).then(()=>{state.corePostgresPilotMessage="Saved workspace revision and team access loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace or team access could not be loaded.";render();});
+});
+
+document.addEventListener("click",event=>{
+ const remove=(event.target as HTMLElement).closest<HTMLElement>("[data-core-postgres-member-remove]");
+ if(remove){
+  const projectId=state.corePostgresPilotSelectedId,memberId=remove.dataset.corePostgresMemberRemove||"";
+  if(!projectId||!memberId||state.corePostgresPilotBusy)return;
+  if(!confirm("Remove this existing account from the isolated staging project? Its user account and other projects will not be affected."))return;
+  state.corePostgresPilotBusy=true;state.corePostgresPilotMessage="Removing project membership…";render();
+  void apiRequest("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members/"+encodeURIComponent(memberId),{method:"DELETE"}).then(async()=>{
+   await loadCorePostgresPilotMembers(projectId);state.corePostgresPilotMessage="Project membership removed. The account itself was not deleted.";
+  }).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Project member could not be removed.";}).finally(()=>{state.corePostgresPilotBusy=false;render();});
+  return;
+ }
+ if(!(event.target as HTMLElement).closest("[data-core-postgres-pilot-reload]"))return;
+ const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
+ state.corePostgresPilotMessage="Reloading the latest committed revision…";render();
+ void loadCorePostgresPilotWorkspace(projectId).then(()=>{state.corePostgresPilotMessage="Latest committed revision loaded.";render();}).catch(error=>{state.corePostgresPilotMessage=error instanceof Error?error.message:"Workspace reload failed.";render();});
+});
+
+document.addEventListener("change",event=>{
+ const target=event.target as HTMLSelectElement;
+ if(target.id==="series-otio-season-select"){state.seasonOtioSelectedSeasonId=target.value;render();}
+});
 render();initNavigation();window.addEventListener("ev:admin-operations-capability",()=>renderNav());void initializeAdminOperationsCapability();void initRuntime();
