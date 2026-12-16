@@ -187,6 +187,26 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
    return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
     usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
   }
+  if(node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.regenerate_language"){
+   const config=object(node.config)?node.config:{};
+   const values=connectedVideoValues(snapshot,node);
+   const sourceAssetId=String(config.sourceAssetId||values.sourceAssetId||"").trim();
+   const providerProjectId=String(config.providerProjectId||values.providerProjectId||"").trim();
+   const providerLanguageId=String(config.providerLanguageId||values.providerLanguageId||values.languageId||"").trim();
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceAudioDurationSeconds??values.sourceVideoDurationSeconds);
+   const targetLanguage=String(config.targetLanguage||values.targetLanguage||"").trim();
+   const model=String(config.modelId||"dubbing_v2");
+   if(!sourceAssetId||sourceAssetId.length>160||!/^proj_[A-Za-z0-9_-]{8,120}$/.test(providerProjectId)||
+      !/^lang_[A-Za-z0-9_-]{8,120}$/.test(providerLanguageId)||model!=="dubbing_v2"||
+      !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800||
+      node.kind==="audio.dubbing.add_language"&&!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(targetLanguage))
+    throw fail("WORKFLOW_ELEVENLABS_DUBBING_LANGUAGE_QUOTE_INVALID","Dubbing language quote requires the authorized project/language, private source asset and verified source duration.");
+   const operation=node.kind==="audio.dubbing.regenerate_language"?"dubbing.language.regenerate":"dubbing.language.create";
+   const request={sourceAssetId,providerProjectId,providerLanguageId,sourceDurationSeconds,modelId:model,operation};
+   if(targetLanguage)request.targetLanguage=targetLanguage;
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze(request),
+    usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
+  }
   if(node.kind!=="video.generate")return null;
   const provider=String(node.config?.provider||"").toLowerCase(),model=String(node.config?.model||"");
   const supported=provider==="runway"&&model==="model-router"||
