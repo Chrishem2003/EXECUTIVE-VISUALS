@@ -4,7 +4,7 @@ import { inspectCorePostgresSchema } from "../core-postgres-schema-readiness.mjs
 
 const complete = Object.fromEntries([
   "schema_migrations", "users", "projects", "project_workspace_documents",
-  "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs",
+  "project_members", "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs",
   "job_events", "model_usage_events", "claim_next_job_v1",
   "renew_job_lease_v1", "settle_job_v1", "recover_expired_jobs_v1"
 ].map((key) => [key, true]));
