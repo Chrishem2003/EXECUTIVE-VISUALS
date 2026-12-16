@@ -15,7 +15,27 @@ SELECT
   to_regprocedure('executive_visuals_core.claim_next_job_v1(text,text,integer,text[])') IS NOT NULL AS claim_next_job_v1,
   to_regprocedure('executive_visuals_core.renew_job_lease_v1(text,text,text,integer)') IS NOT NULL AS renew_job_lease_v1,
   to_regprocedure('executive_visuals_core.settle_job_v1(text,text,text,text,text,text,integer)') IS NOT NULL AS settle_job_v1,
-  to_regprocedure('executive_visuals_core.recover_expired_jobs_v1(integer)') IS NOT NULL AS recover_expired_jobs_v1
+  to_regprocedure('executive_visuals_core.recover_expired_jobs_v1(integer)') IS NOT NULL AS recover_expired_jobs_v1,
+  COALESCE((
+    SELECT json_agg(json_build_object(
+      'table', required.table_name,
+      'rlsEnabled', COALESCE(c.relrowsecurity, false),
+      'policyCount', COALESCE(p.policy_count, 0)
+    ) ORDER BY required.table_name)
+    FROM (VALUES
+      ('users'), ('projects'), ('project_workspace_documents'), ('project_members'),
+      ('assets'), ('workflows'), ('jobs'), ('workflow_runs'), ('workflow_node_runs'),
+      ('job_events'), ('model_usage_events')
+    ) AS required(table_name)
+    LEFT JOIN pg_class c
+      ON c.oid = to_regclass('executive_visuals_core.' || quote_ident(required.table_name))
+    LEFT JOIN LATERAL (
+      SELECT COUNT(*)::integer AS policy_count
+      FROM pg_policies
+      WHERE schemaname = 'executive_visuals_core'
+        AND tablename = required.table_name
+    ) p ON TRUE
+  ), '[]'::json) AS rls_status
 `;
 
 const REQUIRED_RELATIONS = Object.freeze([
@@ -24,15 +44,33 @@ const REQUIRED_RELATIONS = Object.freeze([
   "job_events", "model_usage_events"
 ]);
 
+const REQUIRED_RLS_RELATIONS = Object.freeze([
+  "users", "projects", "project_workspace_documents", "project_members",
+  "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs",
+  "job_events", "model_usage_events"
+]);
+
 const REQUIRED_WORKER_FUNCTIONS = Object.freeze([
   "claim_next_job_v1", "renew_job_lease_v1", "settle_job_v1",
   "recover_expired_jobs_v1"
 ]);
 
+function parseRlsStatus(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 /**
- * Checks that the isolated core schema contains the relations used by the
- * project/runtime repositories. Worker RPCs are optional until the worker
- * execution gate is explicitly enabled. This performs read-only catalog queries.
+ * Read-only startup verification for core project/runtime tables and tenant RLS.
+ * Worker RPCs are optional until worker execution is explicitly enabled.
  */
 export async function inspectCorePostgresSchema(pool, { requireWorkerFunctions = false } = {}) {
   if (!pool || typeof pool.query !== "function") {
@@ -41,12 +79,24 @@ export async function inspectCorePostgresSchema(pool, { requireWorkerFunctions =
   const result = await pool.query(SCHEMA_CHECK_SQL);
   const row = result?.rows?.[0] || {};
   const missingRelations = REQUIRED_RELATIONS.filter((name) => row[name] !== true);
+  const rlsStatus = parseRlsStatus(row.rls_status);
+  const rlsByTable = new Map(rlsStatus.map((item) => [item.table, item]));
+  const missingRlsRelations = REQUIRED_RLS_RELATIONS.filter((name) => rlsByTable.get(name)?.rlsEnabled !== true);
+  const missingRlsPolicies = REQUIRED_RLS_RELATIONS.filter((name) => {
+    const policyCount = Number(rlsByTable.get(name)?.policyCount ?? 0);
+    return !Number.isSafeInteger(policyCount) || policyCount < 1;
+  });
   const missingWorkerFunctions = requireWorkerFunctions
     ? REQUIRED_WORKER_FUNCTIONS.filter((name) => row[name] !== true)
     : [];
   return Object.freeze({
-    ready: missingRelations.length === 0 && missingWorkerFunctions.length === 0,
+    ready: missingRelations.length === 0 &&
+      missingRlsRelations.length === 0 &&
+      missingRlsPolicies.length === 0 &&
+      missingWorkerFunctions.length === 0,
     missingRelations: Object.freeze(missingRelations),
+    missingRlsRelations: Object.freeze(missingRlsRelations),
+    missingRlsPolicies: Object.freeze(missingRlsPolicies),
     missingWorkerFunctions: Object.freeze(missingWorkerFunctions)
   });
 }
