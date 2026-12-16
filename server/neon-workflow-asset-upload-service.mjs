@@ -106,9 +106,18 @@ export function createNeonWorkflowAssetUploadService({
    await authorize(authorizeProjectWrite,actorId,projectId);
    requiredId(assetId,"Asset ID");
    const cancellation=await assets.cancelUpload({assetId,ownerId:actorId,projectId});
-   if(!cancellation.cancelled)return Object.freeze({assetId,removed:false,state:cancellation.state});
-   await storage.remove(cancellation.objectPath);
-   return Object.freeze({assetId,removed:true,cleanupPending:true,state:"cancelled"});
+   // Cancellation is durable before object deletion. A prior delete may have
+   // failed after the reservation was cancelled; retry that cleanup idempotently.
+   if(cancellation.state!=="cancelled"||typeof cancellation.objectPath!=="string"||
+     !cancellation.objectPath.startsWith(actorId+"/"+projectId+"/"+assetId+"/")||
+     cancellation.objectPath.split("/").some(part=>!part||part==="."||part===".."))
+    return Object.freeze({assetId,removed:false,cleanupPending:false,state:cancellation.state});
+   try{
+    await storage.remove(cancellation.objectPath);
+    return Object.freeze({assetId,removed:true,cleanupPending:false,state:"cancelled"});
+   }catch{
+    return Object.freeze({assetId,removed:false,cleanupPending:true,state:"cancelled"});
+   }
   }
  });
 }
