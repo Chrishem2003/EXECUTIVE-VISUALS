@@ -20,7 +20,7 @@ test("durable Supabase-Neon workflow routing precedes legacy SQLite collection f
 
 test("durable dispatch fail-closed guard precedes legacy workflow execution", () => {
   const durableRoute = source.indexOf('const durableWorkflowRoute=path==="/api/workflows"');
-  const failClosed = source.indexOf('if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute)', durableRoute);
+  const failClosed = source.indexOf('if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowExecutionRoute)', durableRoute);
   const legacyRun = source.indexOf("const workflowRunMatch=path.match", durableRoute);
 
   assert.notEqual(failClosed, -1, "durable dispatch must fail closed when definitions API is unavailable");
