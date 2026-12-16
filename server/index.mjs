@@ -2149,6 +2149,23 @@ export function createAppServer() {
         }
       }
 
+      const durableWorkflowRoute=path==="/api/workflows"||path.startsWith("/api/workflows/")||path.startsWith("/api/workflow-runs/");
+      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
+        const browserToken=cookieValue(req,"ev_supabase_session");
+        const storedSession=supabaseSessionStore?.get(browserToken);
+        const durableResponse=await supabaseNeonWorkflowApi.handle({
+          method:req.method,path,user,readJson:()=>readJson(req,1024*1024),
+          searchParams:url.searchParams,headers:req.headers,accessToken:storedSession?.accessToken||null
+        });
+        if(durableResponse){send(res,durableResponse.status,durableResponse.body,cors);return;}
+        fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","The durable workflow API did not recognize this route.");
+        return;
+      }
+      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
+        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
+        return;
+      }
+
       if(shouldBlockWorkflowLifecycleRequest(path,{supabaseWorkflowDefinitionsEnabled,corePostgresProjectsEnabled})){
         fail(res,503,"CORE_POSTGRES_WORKFLOW_EXECUTOR_NOT_READY","The legacy SQLite workflow API is disabled while the PostgreSQL runtime is enabled. Durable executor and UI integration must pass staging acceptance before this route can be enabled.");
         return;
@@ -2167,23 +2184,6 @@ export function createAppServer() {
         db.prepare("INSERT INTO workflows(id,owner_id,project_id,name,graph_json,graph_hash) VALUES(?,?,?,?,?,?)").run(id,user.id,projectId,name,graphJson,graphHash);
         audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
       }
-      const durableWorkflowRoute=path==="/api/workflows"||path.startsWith("/api/workflows/")||path.startsWith("/api/workflow-runs/");
-      if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
-        const browserToken=cookieValue(req,"ev_supabase_session");
-        const storedSession=supabaseSessionStore?.get(browserToken);
-        const durableResponse=await supabaseNeonWorkflowApi.handle({
-          method:req.method,path,user,readJson:()=>readJson(req,1024*1024),
-          searchParams:url.searchParams,headers:req.headers,accessToken:storedSession?.accessToken||null
-        });
-        if(durableResponse){send(res,durableResponse.status,durableResponse.body,cors);return;}
-        fail(res,404,"DURABLE_WORKFLOW_ROUTE_NOT_FOUND","The durable workflow API did not recognize this route.");
-        return;
-      }
-      if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
-        fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
-        return;
-      }
-
       if(shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled})){
         fail(res,503,"CORE_POSTGRES_TIMELINE_PERSISTENCE_NOT_READY","The legacy SQLite timeline API is disabled while the PostgreSQL runtime is enabled. Project timeline UI integration and staging acceptance must pass before this route can be enabled.");
         return;
