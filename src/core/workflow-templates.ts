@@ -172,6 +172,7 @@ export function createDubbingTranscriptRegenerationWorkflow({
    {x:60,y:240},{providerProjectId,providerLanguageId}),
   node("edit-language-translation","audio.dubbing.update_translation","Edit selected translation segment",[
    port("providerProjectId","structured-data",true),port("providerLanguageId","structured-data",true),
+   port("sourceAssetId","asset",true),port("sourceAudioSeconds","number",true),
    port("segmentId","structured-data",true),port("translation","text",true)
   ],[port("revision","number"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
    port("sourceAssetId","asset"),port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
