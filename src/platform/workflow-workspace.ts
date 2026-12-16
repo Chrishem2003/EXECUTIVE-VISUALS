@@ -91,8 +91,16 @@ function renderCanvas(){
  return '<div class="wf-canvas-scroll"><div id="wf-canvas" class="wf-canvas">'+renderGraphSvg()+state.graph.nodes.map(renderNode).join("")+'</div></div>';
 }
 function renderUploadAssetField(selected:WorkflowNode){
- if(selected.kind!=="upload"||!state.graph?.nodes.some(item=>item.kind==="voice.transcribe"))return "";
- const isVideoSource=state.graph.nodes.some(item=>item.kind==="video.extract-audio");
+ const hasTranscription=Boolean(state.graph?.nodes.some(item=>item.kind==="voice.transcribe"));
+ const hasDubbing=Boolean(state.graph?.nodes.some(item=>item.kind.startsWith("audio.dubbing.")));
+ if(selected.kind!=="upload"||(!hasTranscription&&!hasDubbing))return "";
+ const isVideoSource=state.graph?.nodes.some(item=>item.kind==="video.extract-audio");
+ if(hasDubbing){
+  const mediaAssets=state.assets.filter(asset=>/^(audio|video)\//i.test(asset.mediaType));
+  return '<label>Private source audio/video asset · current project<select name="sourceAssetId" required><option value="">Choose private media…</option>'+mediaAssets.map(asset=>'<option value="'+esc(asset.id)+'" '+(String(selected.config.assetId||"")===asset.id?"selected":"")+'>'+esc(asset.name)+' · '+esc(asset.mediaType)+'</option>').join("")+'</select></label>'+
+   '<label>Measured source duration · seconds<input name="sourceDurationSeconds" type="number" min="0.5" max="10800" step="0.1" value="'+esc(selected.config.metadata?.durationSeconds??"")+'" required></label>'+
+   '<p>The server independently verifies this duration against the selected private asset before quoting or submitting any provider operation.</p>';
+ }
  const label=isVideoSource?"Private source video asset ID":"Private audio asset ID";
  const placeholder=isVideoSource?"Paste an existing private video asset ID":"Paste an existing private audio asset ID";
  const guidance=isVideoSource?"The workflow extracts audio locally before transcription. The server rechecks video ownership and media type.":"Use an audio asset you own. The server rechecks ownership and verifies its checksum before transcription.";
