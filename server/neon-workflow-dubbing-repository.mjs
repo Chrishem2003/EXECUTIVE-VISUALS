@@ -7,8 +7,12 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
  return Object.freeze({
   async registerTask(input={}){
    const billableAudioSeconds=input.billableAudioSeconds===undefined||input.billableAudioSeconds===null?null:Number(input.billableAudioSeconds);
-   if(billableAudioSeconds!==null&&(!Number.isFinite(billableAudioSeconds)||billableAudioSeconds<0||billableAudioSeconds>10800))
-    throw fail("Dubbing billable audio seconds are outside the verified range.","WORKFLOW_DUBBING_USAGE_INVALID");
+   const sourceAudioSeconds=Number(input.sourceAudioSeconds);
+   const operation=input.operation||"dubbing";
+   if((operation==="dubbing.language.regenerate")!==(billableAudioSeconds!==null)||
+      billableAudioSeconds!==null&&(!Number.isFinite(billableAudioSeconds)||billableAudioSeconds<0||billableAudioSeconds>10800||
+       !Number.isFinite(sourceAudioSeconds)||billableAudioSeconds>sourceAudioSeconds))
+    throw fail("Dubbing billable audio seconds are outside the verified source-duration and operation bounds.","WORKFLOW_DUBBING_USAGE_INVALID");
    const result=await pool.query("select * from executive_visuals.register_workflow_dubbing_task_v2($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11::numeric,$12,$13::numeric,$14,$15::numeric)",
     [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.providerProjectId,input.providerLanguageId,input.targetLanguage,input.sourceLanguage||null,input.sourceAudioSeconds,input.requestHash,input.maximumUsd,input.operation||"dubbing",billableAudioSeconds]);
    const row=rowOf(result);
