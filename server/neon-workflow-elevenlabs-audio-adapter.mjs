@@ -515,7 +515,7 @@ export function createNeonWorkflowElevenLabsAdapter({
     const receipt=await gateway.regenerateDubbingLanguage({projectId:project,languageId:language});
     providerAccepted=true;
     if(!object(receipt)||receipt.projectId!==project||receipt.languageId!==language||receipt.status!=="processing"||
-       !Number.isFinite(receipt.regeneratedSeconds)||receipt.regeneratedSeconds<0.5||receipt.regeneratedSeconds>sourceAudioSeconds||
+       !Number.isFinite(receipt.regeneratedSeconds)||receipt.regeneratedSeconds<=0||receipt.regeneratedSeconds>sourceAudioSeconds||
        !Number.isFinite(receipt.chargedSeconds)||receipt.chargedSeconds<0||receipt.chargedSeconds>receipt.regeneratedSeconds||
        !Array.isArray(receipt.regeneratedSegmentIds)||receipt.regeneratedSegmentIds.length<1)
      throw fail("ElevenLabs regeneration receipt lacks valid regenerated segments or billable usage.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
