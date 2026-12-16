@@ -19,7 +19,7 @@ const nodeCapabilityRequirements=Object.freeze({
   "quality-check":"quality",
   timeline:"timeline",
   "voice.generate":"audio","audio.speech.generate":"audio",
-  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio","audio.dubbing.add_language":"audio","audio.transcribe":"audio","audio.align":"audio",
+  "audio.sound_effect.generate":"audio","audio.dubbing.create":"audio","audio.dubbing.add_language":"audio","audio.dubbing.get_transcript":"audio","audio.dubbing.get_language_transcript":"audio","audio.dubbing.update_translation":"audio","audio.transcribe":"audio","audio.align":"audio",
   approval:"control"
 });
 const unsupportedNodeReasons=Object.freeze({
