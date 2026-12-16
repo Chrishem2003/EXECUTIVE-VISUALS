@@ -14,6 +14,7 @@ import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-poli
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
+import { createEnterpriseDubbingEntitlementResolver } from "./subscription-entitlements.mjs";
 
 export function createSafeWorkerEventLogger(writeLine) {
   if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
@@ -111,6 +112,7 @@ export async function startNeonStagingWorkerProcess({
   if(workflowWorkerRequested&&(env.AUTH_MODE!=="supabase"||!env.SUPABASE_URL||!supabaseServerKey||env.CLOUD_WORKFLOWS_POSTGRES_ENABLED!=="true")){
     throw new Error("Neon workflow worker requires Supabase authentication, canonical workflow definitions and server-side project access credentials.");
   }
+  const workflowDubbingEnterpriseEntitlement=workflowWorkerRequested?createEnterpriseDubbingEntitlementResolver({supabaseUrl:workerEnv.SUPABASE_URL,serviceRoleKey:supabaseServerKey,fetchImpl}):null;
   const projectAccess=workflowWorkerRequested?createSupabaseProjectAccessRepository({
     url:workerEnv.SUPABASE_URL,serviceRoleKey:supabaseServerKey,fetchImpl
   }):null;
@@ -162,6 +164,7 @@ export async function startNeonStagingWorkerProcess({
     runtime = await createRuntime({
       env:workerEnv, fetchImpl, Pool, storage: provider?.storage||null, includeStorage: true,
       workflowAudioAdapterOptions,
+      workflowDubbingEnterpriseEntitlement,
       createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
       workflowTimelineWorkspaceContext:resolvedTimelineWorkspaceContext,
       createWorkflowTimelineAdapter:resolvedCreateWorkflowTimelineAdapter,
