@@ -122,6 +122,7 @@ test("starts a workflow-only worker with Supabase project authorization and work
  assert.equal(typeof received.workflowAuthorizeProjectRead,"function");
  assert.equal(typeof received.workflowAuthorizeProjectApproval,"function");
  assert.equal(typeof received.workflowWorkspaceContext,"function");
+ assert.equal(typeof received.workflowDubbingEnterpriseEntitlement,"function");
  assert.equal(typeof received.workerProcessOptions.onEvent,"function");
  received.workerProcessOptions.onEvent({type:"workflow.worker.started",at:"2026-12-08T18:00:00.000Z",accessToken:"must-not-log"});
  assert.match(proc.stdout.last,/workflow.worker.started/);
@@ -341,4 +342,33 @@ test("starts the default-off transformation worker only when its dedicated gate 
   assert.match(proc.stdout.last, /transformationWorker.*started/);
   await worker.close();
   assert.equal(closed, 1);
+});
+
+test("staging worker resolves Enterprise dubbing features from the active billing entitlement snapshot",async()=>{
+ const proc=processStub();let received,requests=0;
+ const ownerId="11111111-1111-4111-8111-111111111111";
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
+  NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",
+  AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SECRET_KEY:"sb_secret_test"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"workflow-entitlement-test",
+  fetchImpl:async(url,options)=>{
+   requests++;
+   assert.match(String(url),/customer_subscriptions/);
+   assert.match(String(url),/owner_id=eq\./);
+   assert.equal(options.headers.apikey,"sb_secret_test");
+   return Response.json([{status:"active",plan_code:"enterprise",plan_version:1,current_period_end:"2027-12-01T00:00:00.000Z",
+    entitlements_snapshot:{dubbing:{transcript_edit:true,regeneration:true}}}]);
+  },
+  createProviderAdapters(){throw new Error("No video providers should be initialized.");},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,privateStorageReady:true,assetRegistryReady:true,dispatchReady:true}};},
+   async startWorkflowWorker(){return{started:true};},async close(){}
+  };}
+ });
+ assert.equal(await received.workflowDubbingEnterpriseEntitlement({ownerId,feature:"dubbing.transcript_edit"}),true);
+ assert.equal(await received.workflowDubbingEnterpriseEntitlement({ownerId,feature:"dubbing.regeneration"}),true);
+ assert.equal(await received.workflowDubbingEnterpriseEntitlement({ownerId,feature:"dubbing.other"}),false);
+ assert.equal(requests,2);
+ await worker.close();
 });
