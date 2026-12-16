@@ -56,7 +56,7 @@ AS $function$
  SELECT jsonb_build_object(
   'id',t.id,'provider','elevenlabs','ownerId',t.owner_id,'projectScopeId',t.project_id,
   'runId',t.run_id,'jobId',t.job_id,'nodeId',t.node_id,'providerProjectId',t.provider_project_id,
-  'providerLanguageId',t.provider_language_id,'sourceAssetId',t.source_asset_id,
+  'providerLanguageId',t.provider_language_id,'sourceAssetId',t.source_asset_id,'sourceLanguage',t.source_language,
   'reservationId',t.reservation_id,'maximumUsd',t.maximum_usd,'sourceAudioSeconds',t.source_audio_seconds,
   'billableAudioSeconds',t.billable_audio_seconds,'requestHash',t.request_hash,'operation',t.operation,'state',t.state,
   'outputAssetId',t.output_asset_id,'subtitleAssetId',t.subtitle_asset_id,
@@ -81,7 +81,7 @@ AS $function$
  SELECT jsonb_build_object(
   'id',t.id,'provider','elevenlabs','ownerId',t.owner_id,'projectScopeId',t.project_id,
   'runId',t.run_id,'jobId',t.job_id,'nodeId',t.node_id,'providerProjectId',t.provider_project_id,
-  'providerLanguageId',t.provider_language_id,'sourceAssetId',t.source_asset_id,
+  'providerLanguageId',t.provider_language_id,'sourceAssetId',t.source_asset_id,'sourceLanguage',t.source_language,
   'reservationId',t.reservation_id,'maximumUsd',t.maximum_usd,'sourceAudioSeconds',t.source_audio_seconds,
   'billableAudioSeconds',t.billable_audio_seconds,'requestHash',t.request_hash,'operation',t.operation,'state',t.state,
   'outputAssetId',t.output_asset_id,'subtitleAssetId',t.subtitle_asset_id,
