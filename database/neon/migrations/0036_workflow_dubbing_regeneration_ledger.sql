@@ -27,7 +27,8 @@ AS $function$
 DECLARE v_task_id uuid; v_replayed boolean; v_updated integer;
 BEGIN
  IF (p_operation='dubbing.language.regenerate') IS DISTINCT FROM (p_billable_audio_seconds IS NOT NULL)
-  OR (p_billable_audio_seconds IS NOT NULL AND p_billable_audio_seconds NOT BETWEEN 0 AND 10800) THEN
+  OR (p_billable_audio_seconds IS NOT NULL AND (p_billable_audio_seconds NOT BETWEEN 0 AND 10800 OR
+   p_source_audio_seconds IS NULL OR p_billable_audio_seconds>p_source_audio_seconds)) THEN
   RAISE EXCEPTION 'WORKFLOW_DUBBING_BILLABLE_USAGE_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT registered.task_id,registered.replayed INTO v_task_id,v_replayed
