@@ -30,6 +30,9 @@ test("task lookup and completion lease select the newest active regeneration tas
  const claim=sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1"),
   sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1"));
  assert.match(lookup,/billableAudioSeconds/);
+ assert.match(lookup,/"actualAmount",t.actual_amount/);
+ assert.match(lookup,/"providerTaskId",t.provider_task_id/);
+ assert.match(lookup,/"sourceLanguage",t.source_language/);
  assert.match(lookup,/ORDER BY CASE WHEN t\.state IN/);
  assert.match(claim,/ORDER BY created_at DESC,id DESC/);
  assert.match(claim,/LIMIT 1 FOR UPDATE SKIP LOCKED/);
