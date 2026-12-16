@@ -232,9 +232,7 @@ test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submissio
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"poll"}),false);
  assert.equal(await result.authorizeSubmit({ownerId:"not-a-uuid",projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
  assert.equal(authorizationReads,1,"invalid submission contexts must not reach the authorization service");
- const disabled=createNeonStagingProviderAdapters({
-  env:{...runwayEnv,RUNWAY_ALEPH2_ALLOW_REMOTE:"false"},fetchImpl,storage
- });
- assert.equal(await disabled.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
+ runwayEnv.RUNWAY_ALEPH2_ALLOW_REMOTE="false";
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
  assert.equal(authorizationReads,1,"disabled spend gates must deny before authorization lookup");
 });
