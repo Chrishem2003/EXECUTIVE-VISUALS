@@ -6,8 +6,11 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
  if(typeof pool?.query!=="function")throw new TypeError("Workflow dubbing repository requires a PostgreSQL pool.");
  return Object.freeze({
   async registerTask(input={}){
-   const result=await pool.query("select * from executive_visuals.register_workflow_dubbing_task_v1($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11::numeric,$12,$13::numeric,$14)",
-    [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.providerProjectId,input.providerLanguageId,input.targetLanguage,input.sourceLanguage||null,input.sourceAudioSeconds,input.requestHash,input.maximumUsd,input.operation||"dubbing"]);
+   const billableAudioSeconds=input.billableAudioSeconds===undefined||input.billableAudioSeconds===null?null:Number(input.billableAudioSeconds);
+   if(billableAudioSeconds!==null&&(!Number.isFinite(billableAudioSeconds)||billableAudioSeconds<0||billableAudioSeconds>10800))
+    throw fail("Dubbing billable audio seconds are outside the verified range.","WORKFLOW_DUBBING_USAGE_INVALID");
+   const result=await pool.query("select * from executive_visuals.register_workflow_dubbing_task_v2($1::uuid,$2::uuid,$3,$4::uuid,$5::uuid,$6::uuid,$7,$8,$9,$10,$11::numeric,$12,$13::numeric,$14,$15::numeric)",
+    [input.runId,input.jobId,input.nodeId,input.ownerId,input.projectId,input.sourceAssetId,input.providerProjectId,input.providerLanguageId,input.targetLanguage,input.sourceLanguage||null,input.sourceAudioSeconds,input.requestHash,input.maximumUsd,input.operation||"dubbing",billableAudioSeconds]);
    const row=rowOf(result);
    if(!row||!UUID.test(String(row.task_id||"")))throw fail("Neon did not confirm durable dubbing task registration.","WORKFLOW_DUBBING_TASK_JOURNAL_FAILED");
    return Object.freeze({recorded:true,taskId:row.task_id,replayed:row.replayed===true});
@@ -96,7 +99,9 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
    const result=await pool.query(`select
     to_regclass('executive_visuals.workflow_dubbing_tasks') is not null as tasks_ready,
     to_regclass('executive_visuals.workflow_dubbing_webhook_inbox') is not null as inbox_ready,
-    to_regprocedure('executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text)') is not null as register_ready,
+    to_regclass('executive_visuals.ev_workflow_dubbing_one_active_language_task') is not null as active_language_index_ready,
+    EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals' AND table_name='workflow_dubbing_tasks' AND column_name='billable_audio_seconds') as billable_usage_ready,
+    to_regprocedure('executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)') is not null as register_ready,
     to_regprocedure('executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid)') is not null as lookup_ready,
     to_regprocedure('executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid)') is not null as node_lookup_ready,
     to_regprocedure('executive_visuals.get_workflow_dubbing_financial_evidence_v1(uuid,text,uuid,uuid,uuid)') is not null as financial_evidence_ready,
@@ -109,7 +114,7 @@ export function createNeonWorkflowDubbingRepository({pool}={}){
     to_regprocedure('executive_visuals.renew_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,integer)') is not null as webhook_renew_ready,
     to_regprocedure('executive_visuals.finish_workflow_elevenlabs_dubbing_webhook_v1(uuid,text,uuid,text,text,integer)') is not null as webhook_finish_ready`);
    const row=rowOf(result)||{};
-   const checks={tasks:row.tasks_ready===true,inbox:row.inbox_ready===true,register:row.register_ready===true,lookup:row.lookup_ready===true,nodeLookup:row.node_lookup_ready===true,financialEvidence:row.financial_evidence_ready===true,completion:row.completion_ready===true,completionRenew:row.completion_renew_ready===true,checkpoint:row.checkpoint_ready===true,completionFinish:row.completion_finish_ready===true,webhookIngest:row.webhook_ingest_ready===true,webhookClaim:row.webhook_claim_ready===true,webhookRenew:row.webhook_renew_ready===true,webhookFinish:row.webhook_finish_ready===true};
+   const checks={tasks:row.tasks_ready===true,inbox:row.inbox_ready===true,activeLanguageIndex:row.active_language_index_ready===true,billableUsage:row.billable_usage_ready===true,register:row.register_ready===true,lookup:row.lookup_ready===true,nodeLookup:row.node_lookup_ready===true,financialEvidence:row.financial_evidence_ready===true,completion:row.completion_ready===true,completionRenew:row.completion_renew_ready===true,checkpoint:row.checkpoint_ready===true,completionFinish:row.completion_finish_ready===true,webhookIngest:row.webhook_ingest_ready===true,webhookClaim:row.webhook_claim_ready===true,webhookRenew:row.webhook_renew_ready===true,webhookFinish:row.webhook_finish_ready===true};
    return Object.freeze({ready:Object.values(checks).every(Boolean),checks:Object.freeze(checks)});
   }
  });
