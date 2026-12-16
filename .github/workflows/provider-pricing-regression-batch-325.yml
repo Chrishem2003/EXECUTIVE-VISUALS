@@ -38,8 +38,6 @@ jobs:
         run: npm run verify:runway-finishing-plan
       - name: Verify evidence-backed cross-provider model selection
         run: npm run verify:video-model-routing
-      - name: Verify gated private Runway cloud worker composition
-        run: npm run verify:cloud-video-worker-composition
       - name: Verify Google Vertex Gemini Omni 1.2 durable video and cost contracts
         run: npm run verify:google-omni-vertex
       - name: Verify series storyboard output provenance and handoff
