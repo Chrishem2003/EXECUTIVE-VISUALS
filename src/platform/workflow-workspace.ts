@@ -319,7 +319,7 @@ function renderVideoCostEstimate(){
 export function renderWorkflowWorkspace(){
  const nodes=state.graph?.nodes||[];
  const selected=nodes.find(n=>n.id===state.selectedNode)||nodes[0];
- return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
+ return '<div id="workflow-workspace"><div class="wf-toolbar"><span class="runtime-status '+state.status+'"><i></i>'+esc(state.status==="ready"?"WORKFLOW SAVED":state.status==="auth"?"SIGN IN REQUIRED":state.status==="offline"?"API OFFLINE":"LOADING")+'</span><select id="wf-select">'+options(state.workflows.map(w=>({id:w.id,label:w.name+" · r"+w.revision})),state.graph?.id||"")+'</select><button class="secondary" data-wf-action="new">＋ New workflow</button><button class="secondary" data-wf-action="template-transcription">Audio → captions template</button><button class="secondary" data-wf-action="template-localization">Video → localized captions</button><button class="secondary" data-wf-action="template-dubbing">Multilingual dubbing</button><button class="secondary" data-wf-action="template-dubbing-regeneration">Review / edit / regenerate dubbing</button><button class="secondary" data-wf-action="validate">Validate</button><button class="secondary" data-wf-action="plan">Preview run</button><button class="primary" data-wf-action="run">Run workflow</button><button class="primary" data-wf-action="save">Save version</button></div>'+
  (state.message?'<div class="notice">'+esc(state.message)+'</div>':'')+
  '<div class="wf-layout"><aside class="panel wf-palette"><div class="eyebrow">NODE PALETTE</div><h3>Build a workflow</h3><p>Drag nodes into the canvas, position them, then connect typed ports.</p>'+(state.capabilityStatus==="unavailable"?'<p class="wf-capability-note" role="status">Runtime capabilities could not be loaded. The server will still reject unsupported nodes before queueing.</p>':state.capabilityStatus==="ready"?'<p class="wf-capability-note">Only verified durable node types are enabled. Other adapters remain unavailable.</p>':"")+Object.entries(palette).map(([key,value])=>{const capability=state.nodeCapabilities?.[value.kind],disabled=state.capabilityStatus==="ready"&&capability?.ready!==true;return '<button data-wf-add="'+key+'" '+(disabled?'disabled aria-disabled="true" title="'+esc(capability?.reasonCode||"Not registered for durable execution")+'"':"")+'>＋ '+esc(value.label)+(disabled?' · NOT READY':"")+'</button>';}).join("")+'</aside>'+
  '<section class="panel wf-main"><div class="wf-canvas-heading"><div><div class="eyebrow">VISUAL NODE GRAPH</div><h3>'+(state.graph?esc(state.graph.name||"Untitled workflow"):"Workflow")+'</h3></div><span>'+nodes.length+' nodes · '+(state.graph?.edges.length||0)+' connections</span></div>'+renderCanvas()+
@@ -465,6 +465,24 @@ async function action(actionName:string,actionElement?:HTMLElement){
   state.selectedNode="source-audio";state.plan="";state.costEstimate=null;state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];
   await persist();
   state.message="Template saved. Select the source-audio node, enter the private audio asset ID, configure the server-side speech gateway, then run and approve the transcription step.";
+  paint();return;
+ }
+ if(actionName==="template-dubbing"){
+  if(!state.graph)return;
+  if(state.graph.nodes.length&&!window.confirm("Replace the current workflow graph with the multilingual dubbing template? Save or duplicate your current workflow first if you need to keep it."))return;
+  state.graph=createMultilingualDubbingWorkflow({id:state.graph.id,projectId:state.graph.projectId||"",targetLanguages:["es","fr","de"]});
+  state.selectedNode="source-video";state.plan="";state.costEstimate=null;state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];
+  await persist();
+  state.message="Multilingual dubbing template saved. Select the private source upload node, choose audio/video and enter its measured duration. Configure the first language, then approve the separately quoted language tasks.";
+  paint();return;
+ }
+ if(actionName==="template-dubbing-regeneration"){
+  if(!state.graph)return;
+  if(state.graph.nodes.length&&!window.confirm("Replace the current workflow graph with the dubbing review/edit/regeneration template? Save or duplicate your current workflow first if you need to keep it."))return;
+  state.graph=createDubbingTranscriptRegenerationWorkflow({id:state.graph.id,projectId:state.graph.projectId||""});
+  state.selectedNode="select-dubbing-source";state.plan="";state.costEstimate=null;state.latestRunId="";state.runStatus="";state.runNodes=[];state.workflowRuns=[];
+  await persist();
+  state.message="Dubbing review template saved. Select the private source asset and measured duration, configure the existing ElevenLabs project/language IDs, review the transcript, edit a segment, then approve the separately quoted regeneration.";
   paint();return;
  }
  if(actionName==="template-localization"){
