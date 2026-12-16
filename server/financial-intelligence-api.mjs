@@ -1409,7 +1409,7 @@ export function createFinancialIntelligenceApi({
       }
       if(path==="/api/admin/finance/subscription-allowance-proposals"&&method==="POST"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
-        const allowed=new Set(["planCode","periodMonth","targetGrossMarginBps","paymentFeeBps","fixedPaymentFeeMinor","refundReserveBps","supportReserveMinor","infrastructureReserveMinor"]);
+        const allowed=new Set(["planCode","periodMonth","targetGrossMarginBps","paymentFeeBps","paymentFeeVatBps","fixedPaymentFeeMinor","refundReserveBps","supportReserveMinor","infrastructureReserveMinor"]);
         if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).some(key=>!allowed.has(key))||typeof body.planCode!=="string")
           return error(400,"SUBSCRIPTION_ALLOWANCE_PROPOSAL_INPUT_INVALID","Provide a plan code and scenario assumptions. Provider cost evidence is derived server-side from reconciled invoices.");
         try{
