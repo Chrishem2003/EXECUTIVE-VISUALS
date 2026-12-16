@@ -108,7 +108,7 @@ test("workflow creation fails closed without durable definitions and history/app
  const createRoute=source.slice(createStart,listStart);
  const durableApi=source.indexOf("supabaseNeonWorkflowApi.handle");
  const canonicalRouteGate=source.indexOf("if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute)");
- const createGuard=source.indexOf('if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute)');
+ const createGuard=source.indexOf('if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowExecutionRoute)');
  const createLookup=createRoute.indexOf('db.prepare("SELECT * FROM workflows');
  assert.ok(canonicalRouteGate>=0&&durableApi>canonicalRouteGate&&createGuard>durableApi&&createStart>createGuard&&createLookup>=0,
   "Supabase/Neon API and canonical route gate must run before any SQLite workflow definition lookup");
