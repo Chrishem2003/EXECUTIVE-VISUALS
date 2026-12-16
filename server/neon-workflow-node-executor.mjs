@@ -221,6 +221,13 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("image/"))output.image=asset.id;
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
+      if(asset.mediaType.startsWith("audio/")||asset.mediaType.startsWith("video/")){
+        const durationSeconds=Number(asset.metadata?.durationSeconds??asset.metadata?.probe?.durationSeconds??asset.metadata?.media?.durationSeconds);
+        if(Number.isFinite(durationSeconds)&&durationSeconds>=0.5&&durationSeconds<=10800){
+          output.sourceAudioSeconds=durationSeconds;
+          output.sourceVideoDurationSeconds=durationSeconds;
+        }
+      }
     }else if(node.kind==="export"){
       if(typeof assets?.get!=="function"||typeof storage?.verifyObject!=="function"){
         throw blocked("Private workflow export resolution is not configured in this runtime.","WORKFLOW_ASSET_ADAPTER_NOT_READY");
