@@ -144,17 +144,7 @@ export async function startNeonStagingWorkerProcess({
       :null
   );
   const videoWorkerEnabled=videoWorkerRequested&&(provider?.adapters?.length||0)>0;
-  const resolvedCreateWorkflowTimelineAdapter=createWorkflowTimelineAdapter || (
-    workflowWorkerRequested && env.NEON_WORKFLOW_TIMELINE_RENDER_ENABLED==="true"
-      ?async({assets,storage,executions,providerOperations,workerId:activeWorkerId,timelineWorkspaceContext})=>{
-        const settlement=createNeonWorkflowTimelineComputeSettlement({executions,providerOperations,workerId:activeWorkerId});
-        return createNeonWorkflowTimelineAdapter({assets,storage,timelineWorkspaceContext,...settlement,fetchImpl});
-      }
-      :null
-  );
   let runtime = null;
-  let timelinePool = null;
-  let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
   let timelinePool = null;
   let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
   let closed = false;
