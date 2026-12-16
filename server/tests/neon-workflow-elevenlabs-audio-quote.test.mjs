@@ -85,3 +85,30 @@ test("ElevenLabs dubbing quote resolves a connected private source asset determi
  const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-1",projectId:"project-1",snapshot});
  assert.equal(described.request.sourceAssetId,"asset-connected");
 });
+
+test("additional dubbing language quote reserves against the verified full source duration",async()=>{
+ const node={id:"dub-add-fr",kind:"audio.dubbing.add_language",config:{sourceAssetId:"asset-1",providerProjectId:"proj_1234567890",
+  providerLanguageId:"lang_1234567890",targetLanguage:"fr",sourceDurationSeconds:60,modelId:"dubbing_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.provider,"elevenlabs");assert.equal(described.model,"dubbing_v2");
+ assert.equal(described.request.operation,"dubbing.language.create");
+ assert.equal(described.request.targetLanguage,"fr");assert.equal(described.usage.audioMinutes,1);
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"2.200000");
+});
+
+test("dubbing regeneration quote reserves against the full source duration before provider reports edited-region seconds",async()=>{
+ const node={id:"dub-regen-fr",kind:"audio.dubbing.regenerate_language",config:{sourceAssetId:"asset-1",providerProjectId:"proj_1234567890",
+  providerLanguageId:"lang_1234567890",sourceDurationSeconds:60,modelId:"dubbing_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.request.operation,"dubbing.language.regenerate");
+ assert.equal(described.request.providerProjectId,"proj_1234567890");
+ assert.equal(described.usage.audioMinutes,1);
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"2.200000");
+});
+
+test("dubbing regeneration quote fails closed without exact project, language and source duration",async()=>{
+ const node={id:"dub-regen-invalid",kind:"audio.dubbing.regenerate_language",config:{providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890"}};
+ await assert.rejects(()=>quoteConfig.describeNode(context(node)),error=>error.code==="WORKFLOW_ELEVENLABS_DUBBING_LANGUAGE_QUOTE_INVALID");
+});
