@@ -38,6 +38,8 @@ jobs:
         run: npm run verify:runway-finishing-plan
       - name: Verify evidence-backed cross-provider model selection
         run: npm run verify:video-model-routing
+      - name: Verify gated private Runway cloud worker composition
+        run: npm run verify:cloud-video-worker-composition
       - name: Verify provider catalog and model picker contracts
         run: node --test server/tests/video-provider-registry.test.mjs server/tests/video-workflow-model-policy.test.mjs
       - name: Verify Kling 4.5 gateway and durable worker contracts
