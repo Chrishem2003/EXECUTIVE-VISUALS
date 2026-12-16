@@ -16,7 +16,11 @@ DECLARE
     'workflow_provider_budget_approvals',
     'workflow_provider_budget_reservations',
     'workflow_provider_cost_ledger',
-    'workflow_runs'
+    'workflow_runs',
+    'workflow_dubbing_tasks',
+    'workflow_dubbing_webhook_inbox',
+    'workflow_video_translation_tasks',
+    'workflow_provider_operations'
   ];
   missing text[];
 BEGIN
@@ -39,5 +43,9 @@ ALTER TABLE executive_visuals.workflow_provider_budget_approvals ENABLE ROW LEVE
 ALTER TABLE executive_visuals.workflow_provider_budget_reservations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_provider_cost_ledger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE executive_visuals.workflow_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.workflow_dubbing_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.workflow_dubbing_webhook_inbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.workflow_video_translation_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE executive_visuals.workflow_provider_operations ENABLE ROW LEVEL SECURITY;
 
 COMMIT;
