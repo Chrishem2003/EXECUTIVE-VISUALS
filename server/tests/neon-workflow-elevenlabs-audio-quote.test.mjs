@@ -133,3 +133,23 @@ test("dubbing follow-on quote resolves private source metadata while deferring d
  assert.equal(described.request.sourceAssetId,"asset-1");assert.equal(described.request.targetLanguage,"fr");
  assert.equal(described.usage.audioMinutes,0.75);
 });
+
+test("regeneration quote resolves only the private upload cost drivers and ignores dynamic task IDs",async()=>{
+ const upload={id:"source-upload",kind:"upload",config:{assetId:"asset-1",metadata:{durationSeconds:90}},
+  outputs:[{id:"asset"},{id:"sourceVideoDurationSeconds"}]};
+ const edited={id:"edit",kind:"audio.dubbing.update_translation",config:{},outputs:[{id:"providerProjectId"},{id:"providerLanguageId"}]};
+ const approval={id:"approval",kind:"approval",config:{},outputs:[{id:"approved"}]};
+ const node={id:"regen",kind:"audio.dubbing.regenerate_language",config:{modelId:"dubbing_v2"},
+  inputs:[{id:"providerProjectId"},{id:"providerLanguageId"},{id:"sourceAssetId"},{id:"sourceDurationSeconds"},{id:"approval"}]};
+ const snapshot={nodes:[upload,edited,approval,node],edges:[
+  {id:"project",sourceNodeId:edited.id,sourcePortId:"providerProjectId",targetNodeId:node.id,targetPortId:"providerProjectId"},
+  {id:"language",sourceNodeId:edited.id,sourcePortId:"providerLanguageId",targetNodeId:node.id,targetPortId:"providerLanguageId"},
+  {id:"asset",sourceNodeId:upload.id,sourcePortId:"asset",targetNodeId:node.id,targetPortId:"sourceAssetId"},
+  {id:"duration",sourceNodeId:upload.id,sourcePortId:"sourceVideoDurationSeconds",targetNodeId:node.id,targetPortId:"sourceDurationSeconds"},
+  {id:"approval",sourceNodeId:approval.id,sourcePortId:"approved",targetNodeId:node.id,targetPortId:"approval"}
+ ]};
+ const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-2",projectId:"project-1",snapshot});
+ assert.equal(described.request.operation,"dubbing.language.regenerate");
+ assert.equal(described.request.sourceAssetId,"asset-1");assert.equal(described.request.sourceDurationSeconds,90);
+ assert.equal(described.usage.audioMinutes,1.5);
+});
