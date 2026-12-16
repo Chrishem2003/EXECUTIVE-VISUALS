@@ -92,7 +92,7 @@ test("aborts an abandoned upload only within the authorized owner/project namesp
 
 test("refuses to remove a completed asset during upload cancellation",async()=>{
  const f=fixture({registered:true});
- assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:false,state:"completed"});
+ assert.deepEqual(await f.service.abortUpload({actorId,projectId,assetId}),{assetId,removed:false,cleanupPending:false,state:"completed"});
  assert.equal(f.calls.some(x=>x[0]==="remove"),false);
 });
 
