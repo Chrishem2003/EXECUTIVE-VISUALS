@@ -45,14 +45,14 @@ export function estimateRunwayVideoCredits(options={}) {
     hasStartFrame=false,outputFrames,sourceWidth,sourceHeight,sourceDynamicRange,outputWidth,outputHeight,outputFormat:requestedOutputFormat,targetFramerate,inputType="text",durationAuto=false,pricingDate
   }=options;
   const outputFormat=requestedOutputFormat??(model==="ruby"?"hdr10":"mp4");
-  const durationLimit=model==="enhance_frame_rate"?300:model==="gemini_omni_flash_1.2"?15:model==="kling_4_flash"?20:model==="kling_4_5"?45:model==="pixverse_v7"?60:30;
+  const durationLimit=model==="enhance_frame_rate"?300:model==="gemini_omni_flash_1.2"?15:model==="kling_4_flash"?20:model==="kling_4_5"||model==="happywan"||model==="happywan_prime"?45:model==="pixverse_v7"?60:30;
   if(typeof durationAuto!=="boolean")throw fail("durationAuto must be a boolean.","RUNWAY_PRICE_INVALID_INPUT");
   if(durationAuto&&!["gemini_omni_flash_1.2","seedance2_5","kling_4_5"].includes(model))throw fail("Automatic duration reservation is supported only for Gemini Omni 1.2 Flash and Seedance 2.5.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(durationAuto&&durationSeconds!==undefined)throw fail("Provide either durationSeconds or durationAuto, not both.","RUNWAY_PRICE_INVALID_INPUT");
   const duration=durationAuto?(model==="seedance2_5"||model==="kling_4_5"?30:15):finiteDuration(durationSeconds,"durationSeconds",{max:durationLimit});
   if(model==="seedance2_5"&&!durationAuto&&duration<4)throw fail("Seedance 2.5 durationSeconds must be between 4 and 30, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
   if(model==="kling_4_5"&&!durationAuto&&duration<3)throw fail("Kling 4.5 durationSeconds must be between 3 and 45, or use durationAuto.","RUNWAY_PRICE_INVALID_INPUT");
-  const inputVideoLimit=model==="enhance_frame_rate"?300:30;
+  const inputVideoLimit=model==="enhance_frame_rate"?300:(model==="happywan"||model==="happywan_prime")?45:30;
   const inputVideo=finiteDuration(requestedInputVideoSeconds??(model==="enhance_frame_rate"?durationSeconds:0),"inputVideoSeconds",{allowZero:true,max:inputVideoLimit});
   if(model==="gen4.5"&&(duration<2||duration>10))throw fail("durationSeconds must be between 2 and 10 for Gen-4.5.","RUNWAY_PRICE_INVALID_INPUT");
   if(["kling_4_flash","gemini_omni_flash_1.2"].includes(model)&&duration<3) {
@@ -85,6 +85,13 @@ export function estimateRunwayVideoCredits(options={}) {
   if(model==="grok_imagine_1_5_lite"&&(imageCount>0||audioCount>0))throw fail("Grok Imagine Video 1.5 Lite does not support reference images or audio.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="kling_4_5"&&(inputType==="video"||inputVideo>0||referenceVideo>0||audioCount>0||billableImageReferences>2))throw fail("Kling 4.5 supports text-to-video or up to two image frames; video-to-video and reference audio are not supported.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="gemini_omni_flash"&&((inputType==="text"&&imageCount>0)||(inputType==="image"&&imageCount>0)||(inputType!=="video"&&audioCount>0)))throw fail("The selected Gemini Omni Flash input mode does not support the supplied reference counts.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  if(model==="happywan"||model==="happywan_prime") {
+    if(duration<2||duration>45)throw fail("HappyWan durationSeconds must be between 2 and 45.","RUNWAY_PRICE_INVALID_INPUT");
+    if(hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("HappyWan audio must be a boolean when supplied.","RUNWAY_PRICE_INVALID_INPUT");
+    if(imageCount>50||referenceVideoCount>10||audioCount>10)throw fail("HappyWan supports up to 50 image, 10 video and 10 audio references.","RUNWAY_PRICE_INVALID_INPUT");
+    if(inputType==="video"&&inputVideo<2)throw fail("HappyWan video-to-video requires an input video of at least 2 seconds.","RUNWAY_PRICE_INPUT_REQUIRED");
+    if(inputType!=="video"&&inputVideo>0)throw fail("HappyWan inputVideoSeconds is supported only for video-to-video.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  }
   if(model==="pixverse_v7") {
     if(hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("PixVerse V7 audio must be a boolean when supplied.","RUNWAY_PRICE_INVALID_INPUT");
     if(pricingDate<"2026-12-15")throw fail("PixVerse V7 pricing is available only from its 2026-12-15 Runway Dev release date.","RUNWAY_PRICE_DATE_UNAVAILABLE");
@@ -164,6 +171,17 @@ export function estimateRunwayVideoCredits(options={}) {
       credits=(inputType==="video"?inputVideo:duration)*43;
       formula=(inputType==="video"?inputVideo+"s input video":duration+"s output")+" × 43 credits/s";
       break;
+    case "happywan":
+    case "happywan_prime": {
+      const rates=model==="happywan"
+        ? {"480p":{output:5,input:5},"720p":{output:10,input:10},"1080p":{output:20,input:20}}
+        : {"480p":{output:6.8,input:4.08},"720p":{output:14,input:8.4},"1080p":{output:28,input:16.8}};
+      const rate=rates[resolution(outputResolution,Object.keys(rates))];
+      const billableInput=inputVideo+referenceVideo;
+      credits=duration*rate.output+billableInput*rate.input;
+      formula=duration+"s output × "+rate.output+" + "+billableInput+"s input/reference video × "+rate.input+" credits/s";
+      break;
+    }
     case "wan3": perSecond(resolutionRate({"480p":5,"720p":10,"1080p":20})); break;
     case "wan3_prime": perSecond(resolutionRate({"480p":6.8,"720p":14,"1080p":28})); break;
     case "seedance2":
