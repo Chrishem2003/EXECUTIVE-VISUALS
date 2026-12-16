@@ -82,7 +82,7 @@ test("requires explicit core application schema readiness for external PostgreSQ
 test("fails closed when any external durable-state evidence is missing or false",()=>{
  const complete={
   databaseProvider:"neon",databaseReady:true,schemaMigrationsVerified:true,
-  backupRestoreVerified:true,objectStorageReady:true,coreSchemaReady:true,coreSchemaReady:true
+  backupRestoreVerified:true,objectStorageReady:true,coreSchemaReady:true
  };
  for(const [key,value] of Object.entries(complete)){
   const persistence={...complete,[key]:false};
