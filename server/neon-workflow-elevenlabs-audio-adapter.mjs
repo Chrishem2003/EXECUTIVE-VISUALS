@@ -408,7 +408,7 @@ export function createNeonWorkflowElevenLabsAdapter({
      providerProjectId:project,providerLanguageId:receipt.languageId,targetLanguage:language,status:receipt.status,
      maximumUsd:approved.maximumUsd,operation});
     if(!object(recorded)||recorded.recorded!==true)throw fail("Provider accepted the language target but its durable task journal failed; reconciliation is required.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
-    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:receipt.languageId,targetLanguage:language,
+    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:receipt.languageId,targetLanguage:language,sourceAudioSeconds,
      operation,financialState:"reserved",reservationId:recorded.reservationId||null});
    }catch(error){
     if(providerAccepted||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"){
@@ -525,7 +525,7 @@ export function createNeonWorkflowElevenLabsAdapter({
      providerProjectId:project,providerLanguageId:language,targetLanguage:task.targetLanguage,status:"processing",
      maximumUsd:approved.maximumUsd,operation,billableAudioSeconds:receipt.chargedSeconds});
     if(!object(recorded)||recorded.recorded!==true)throw fail("Provider accepted regeneration but its durable financial task journal failed; reconciliation is required.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
-    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:language,targetLanguage:task.targetLanguage,
+    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:language,targetLanguage:task.targetLanguage,sourceAudioSeconds,
      operation,regeneratedSeconds:receipt.regeneratedSeconds,chargedSeconds:receipt.chargedSeconds,
      freeRegenerationSecondsRemaining:receipt.freeRegenerationSecondsRemaining,financialState:"reserved"});
    }catch(error){
