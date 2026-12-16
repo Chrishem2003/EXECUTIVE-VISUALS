@@ -2124,6 +2124,20 @@ export function createAppServer() {
         fail(res,503,"CORE_POSTGRES_WORKFLOW_EXECUTOR_NOT_READY","The legacy SQLite workflow API is disabled while the PostgreSQL runtime is enabled. Durable executor and UI integration must pass staging acceptance before this route can be enabled.");
         return;
       }
+      if(shouldHandleLegacyWorkflowCollectionRequest(path,req.method,{supabaseWorkflowDefinitionsEnabled})&&req.method==="GET"){
+        const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
+        send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
+      }
+      if(shouldHandleLegacyWorkflowCollectionRequest(path,req.method,{supabaseWorkflowDefinitionsEnabled})&&req.method==="POST"){
+        const body=await readJson(req);const name=String(body.name||"Untitled workflow").trim().slice(0,160);const graph=body.graph;
+        if(!graph||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
+        const validation=validateWorkflowGraph(graph);
+        if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
+        if(body.projectId&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
+        const id=randomUUID(),projectId=body.projectId||null,persistedGraph={...graph,id,projectId:projectId||""},graphJson=json(persistedGraph),graphHash=hash(graphJson);
+        db.prepare("INSERT INTO workflows(id,owner_id,project_id,name,graph_json,graph_hash) VALUES(?,?,?,?,?,?)").run(id,user.id,projectId,name,graphJson,graphHash);
+        audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
+      }
       const durableWorkflowRoute=path==="/api/workflows"||path.startsWith("/api/workflows/")||path.startsWith("/api/workflow-runs/");
       if(supabaseWorkflowDefinitionsEnabled&&durableWorkflowRoute){
         const browserToken=cookieValue(req,"ev_supabase_session");
@@ -2139,21 +2153,6 @@ export function createAppServer() {
       if(process.env.NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED==="true"&&durableWorkflowRoute){
         fail(res,503,"DURABLE_WORKFLOW_DEFINITIONS_REQUIRED","Durable workflow dispatch requires the Supabase workflow-definition API. No SQLite fallback was attempted.");
         return;
-      }
-
-      if(shouldHandleLegacyWorkflowCollectionRequest(path,req.method,{supabaseWorkflowDefinitionsEnabled})&&req.method==="GET"){
-        const rows=db.prepare("SELECT id,project_id,name,revision,graph_json,graph_hash,created_at,updated_at FROM workflows WHERE (project_id IS NULL AND owner_id=?) OR project_id IN (SELECT id FROM projects WHERE owner_id=?) OR project_id IN (SELECT project_id FROM project_members WHERE member_id=?) ORDER BY updated_at DESC").all(user.id,user.id,user.id);
-        send(res,200,{workflows:rows.map(x=>({id:x.id,projectId:x.project_id,name:x.name,revision:x.revision,graph:parseJson(x.graph_json),graphHash:x.graph_hash,createdAt:x.created_at,updatedAt:x.updated_at}))},cors);return;
-      }
-      if(shouldHandleLegacyWorkflowCollectionRequest(path,req.method,{supabaseWorkflowDefinitionsEnabled})&&req.method==="POST"){
-        const body=await readJson(req);const name=String(body.name||"Untitled workflow").trim().slice(0,160);const graph=body.graph;
-        if(!graph||!Array.isArray(graph.nodes)||!Array.isArray(graph.edges)){fail(res,400,"INVALID_WORKFLOW","A workflow graph with nodes and edges is required.");return;}
-        const validation=validateWorkflowGraph(graph);
-        if(!validation.valid){send(res,422,{error:{code:"WORKFLOW_INVALID",message:"Workflow graph failed validation.",issues:validation.issues}},cors);return;}
-        if(body.projectId&&!canWriteProject(db,user.id,body.projectId)){fail(res,404,"PROJECT_NOT_FOUND","Project not found or editor access required.");return;}
-        const id=randomUUID(),projectId=body.projectId||null,persistedGraph={...graph,id,projectId:projectId||""},graphJson=json(persistedGraph),graphHash=hash(graphJson);
-        db.prepare("INSERT INTO workflows(id,owner_id,project_id,name,graph_json,graph_hash) VALUES(?,?,?,?,?,?)").run(id,user.id,projectId,name,graphJson,graphHash);
-        audit(db,user.id,"workflow.created","workflow",id,{graphHash},projectId);send(res,201,{workflow:{id,projectId,name,revision:1,graphHash,graph:persistedGraph}},cors);return;
       }
 
       if(shouldBlockLegacyTimelineLifecycle(path,{corePostgresProjectsEnabled})){
