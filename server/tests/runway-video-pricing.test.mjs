@@ -372,7 +372,7 @@ test("PixVerse V7 audio toggle does not change the provider cost and must be boo
 
 test("prices HappyWan output and input/reference video at each documented resolution",()=>{
   const date="2026-12-16";
-  const expected={ "480p":{output:25,input:40}, "720p":{output:50,input:80}, "1080p":{output:100,input:160} };
+  const expected={ "480p":{output:25,input:65}, "720p":{output:50,input:130}, "1080p":{output:100,input:260} };
   for(const [resolution,rates] of Object.entries(expected)) {
     const output=estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution,pricingDate:date});
     const video=estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution,inputType:"video",inputVideoSeconds:3,referenceVideoSeconds:5,pricingDate:date});
@@ -384,7 +384,7 @@ test("prices HappyWan output and input/reference video at each documented resolu
 
 test("prices HappyWan Prime output and input/reference video at its discounted input rates",()=>{
   const date="2026-12-16";
-  const expected={ "480p":{output:34,input:50.32}, "720p":{output:70,input:112}, "1080p":{output:140,input:224} };
+  const expected={ "480p":{output:34,input:66.64}, "720p":{output:70,input:137.2}, "1080p":{output:140,input:274.4} };
   for(const [resolution,rates] of Object.entries(expected)) {
     const output=estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution,pricingDate:date});
     const video=estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution,inputType:"video",inputVideoSeconds:3,referenceVideoSeconds:5,pricingDate:date});
