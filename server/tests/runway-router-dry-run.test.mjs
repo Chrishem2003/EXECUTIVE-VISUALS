@@ -249,3 +249,32 @@ test("client rejects cross-project assets and refuses references without a priva
     referenceImages: [{ assetId: "asset_1", role: "first" }]
   }), error => error.code === "RUNWAY_ROUTER_ASSET_AUTH_REQUIRED");
 });
+
+
+test("preflight timeout is bounded and provider response size is capped", async () => {
+  const timeoutClient = createRunwayRouterDryRunClient({
+    env, timeoutMs: 1000,
+    fetchImpl: async (_url, options) => {
+      const error = new Error("aborted");
+      error.name = "AbortError";
+      assert.equal(options.signal.aborted, false);
+      throw error;
+    }
+  });
+  await assert.rejects(
+    () => timeoutClient.preflight({ configId: "creative_low_cost", prompt: "test" }),
+    error => error.code === "RUNWAY_TIMEOUT"
+  );
+
+  const oversizedClient = createRunwayRouterDryRunClient({
+    env,
+    fetchImpl: async () => ({
+      status: 200, ok: true,
+      text: async () => " ".repeat(1024 * 1024 + 1)
+    })
+  });
+  await assert.rejects(
+    () => oversizedClient.preflight({ configId: "creative_low_cost", prompt: "test" }),
+    error => error.code === "RUNWAY_ROUTER_PREFLIGHT_INVALID_RESPONSE"
+  );
+});
