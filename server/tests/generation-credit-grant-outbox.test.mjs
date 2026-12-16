@@ -50,7 +50,7 @@ test("provider wallet grant failure schedules retry without losing the payment o
 });
 
 test("relay rejects unsafe configuration and malformed claimed rows",async()=>{
- assert.throws(()=>createGenerationCreditGrantOutboxRelay({supabaseUrl:"http://example.supabase.co"}),/HTTPS/);
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({supabaseUrl:"http://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,neonFinancials:{grantCredits:async()=>({ledgerId:ledger,balance:1})}}),/HTTPS origin/);
  const relay=createGenerationCreditGrantOutboxRelay({
   supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
   neonFinancials:{grantCredits:async()=>{throw new Error("must not grant");}},
@@ -73,4 +73,61 @@ test("a structurally malformed claimed grant is released through the bounded ret
  });
  assert.deepEqual(await relay.drain(),{claimed:1,delivered:0,retried:1,failed:0});
  assert.equal(calls[1].body.p_error_code,"CREDIT_GRANT_OUTBOX_INVALID_ROW");
+});
+
+test("relay rejects URL credentials, paths, queries and fragments",()=>{
+ for(const supabaseUrl of [
+  "https://user:password@example.supabase.co",
+  "https://example.supabase.co/rest/v1",
+  "https://example.supabase.co?apikey=leak",
+  "https://example.supabase.co#fragment"
+ ]){
+  assert.throws(()=>createGenerationCreditGrantOutboxRelay({
+   supabaseUrl,serviceRoleKey:"server-only-test-secret",workerId:worker,
+   neonFinancials:{grantCredits:async()=>({ledgerId:ledger,balance:1})}
+  }),/HTTPS origin/);
+ }
+});
+
+test("outbox RPC requests carry a bounded abort signal and clear the timer after success",async()=>{
+ let options;
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co/",serviceRoleKey:"server-only-test-secret",
+  workerId:worker,timeoutMs:1000,
+  neonFinancials:{grantCredits:async()=>({ledgerId:ledger,balance:1})},
+  fetchImpl:async(_url,value)=>{options=value;return response([]);}
+ });
+ assert.deepEqual(await relay.drain(),{claimed:0,delivered:0,retried:0,failed:0});
+ assert.ok(options.signal instanceof AbortSignal);
+ assert.equal(options.signal.aborted,false);
+ assert.equal(options.headers.apikey,"server-only-test-secret");
+});
+
+test("outbox RPC timeout is reported with a stable code and no secret material",async()=>{
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",
+  workerId:worker,timeoutMs:1000,
+  neonFinancials:{grantCredits:async()=>({ledgerId:ledger,balance:1})},
+  fetchImpl:async(_url,{signal})=>new Promise((_resolve,reject)=>{
+   signal.addEventListener("abort",()=>reject(Object.assign(new Error("aborted"),{name:"AbortError"})),{once:true});
+  })
+ });
+ await assert.rejects(relay.drain(),error=>{
+  assert.equal(error.code,"CREDIT_GRANT_OUTBOX_TIMEOUT");
+  assert.equal(error.message.includes("server-only-test-secret"),false);
+  return true;
+ });
+});
+
+test("outbox RPC malformed JSON is normalized without leaking response or credentials",async()=>{
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",
+  workerId:worker,neonFinancials:{grantCredits:async()=>({ledgerId:ledger,balance:1})},
+  fetchImpl:async()=>({ok:true,json:async()=>{throw new Error("server-only-test-secret malformed");}})
+ });
+ await assert.rejects(relay.drain(),error=>{
+  assert.equal(error.code,"CREDIT_GRANT_OUTBOX_INVALID_RESPONSE");
+  assert.equal(error.message.includes("server-only-test-secret"),false);
+  return true;
+ });
 });
