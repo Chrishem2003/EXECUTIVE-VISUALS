@@ -122,4 +122,6 @@ test("regeneration lifecycle settles provider-confirmed charged seconds, not ful
  assert.equal(calls.cost[0].usage.sourceAudioSeconds,60);
  assert.equal(calls.cost[0].usage.billableAudioSeconds,1.5);
  assert.equal(calls.settle[0].operation,"dubbing.language.regenerate");
+ assert.equal(calls.cost[0].providerTaskId,providerProjectId+":"+providerLanguageId+":regeneration:55555555-5555-4555-8555-555555555555:regen-fr");
+ assert.equal(calls.settle[0].providerTaskId,providerProjectId+":"+providerLanguageId+":regeneration:55555555-5555-4555-8555-555555555555:regen-fr");
 });
