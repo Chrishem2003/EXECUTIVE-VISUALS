@@ -147,7 +147,7 @@ test("dubbing regeneration fails closed without Enterprise entitlement or a stal
  const notStale=makeAdapter({gateway:{...baseGateway,getDubbingLanguage:async()=>({projectId:providerProjectId,languageId:providerLanguageId,status:"completed",revision:2,outputRevision:2}),
   regenerateDubbingLanguage:async()=>{providerCalls++;}},getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true});
  await assert.rejects(()=>notStale.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
-  estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id}),
+  estimate:{maximumUsd:1,request:{sourceAssetId:task.sourceAssetId,sourceDurationSeconds:60,modelId:"dubbing_v2",operation:"dubbing.language.regenerate"}},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id}),
   error=>error.code==="ELEVENLABS_DUBBING_OUTPUT_NOT_STALE");
  assert.equal(providerCalls,0);
 });
