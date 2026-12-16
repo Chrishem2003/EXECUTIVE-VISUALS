@@ -2188,17 +2188,19 @@ body{
 .core-postgres-pilot-status{flex:0 0 auto;padding:7px 9px;border:1px solid rgba(116,94,220,.38);border-radius:7px;color:var(--muted);font-size:9px;font-weight:750;letter-spacing:.09em}
 .core-postgres-pilot-warning{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft,rgba(255,255,255,.025));color:var(--muted);font-size:11px;line-height:1.6}
 .core-postgres-pilot-warning b{color:var(--text)}
-.core-postgres-pilot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap
+.core-postgres-pilot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.core-postgres-pilot-grid form,.core-postgres-pilot-grid>div{display:grid;align-content:start;gap:9px;min-width:0}
+.core-postgres-pilot-grid label,.core-postgres-pilot form>label{font-size:11px;font-weight:700}
+.core-postgres-pilot input,.core-postgres-pilot select,.core-postgres-pilot textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--input,var(--panel));color:var(--text);font:inherit;font-size:12px}
+.core-postgres-pilot textarea{resize:vertical;line-height:1.55}
+.core-postgres-pilot-meta{display:grid;gap:4px;margin-top:8px;padding:11px;border:1px solid var(--line);border-radius:8px}
+.core-postgres-pilot-meta b{font-size:12px}
+.core-postgres-pilot-meta span{overflow-wrap:anywhere;color:var(--muted);font-size:9px}
+.core-postgres-pilot form#core-postgres-workspace-save{display:grid;gap:10px}
+.core-postgres-pilot #core-postgres-document{min-height:220px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;tab-size:2}
+.core-postgres-pilot-actions{display:flex;flex-wrap:wrap;gap:9px}
+@media(max-width:720px){.core-postgres-pilot-heading{flex-direction:column}.core-postgres-pilot-grid{grid-template-columns:1fr}.core-postgres-pilot-status{align-self:flex-start}}
 
-.core-postgres-pilot-members{display:grid;gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
-.core-postgres-pilot-members .section-title{margin:0}
-.core-postgres-pilot-members h3{margin:4px 0;font:650 15px Manrope,sans-serif}
-.core-postgres-pilot-members form#core-postgres-member-add{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.5fr) auto;align-items:end;gap:9px;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft,rgba(255,255,255,.02))}
-.core-postgres-pilot-members form#core-postgres-member-add label{grid-column:1/-1}
-.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:1/-1;color:var(--muted);font-size:9px;line-height:1.5}
-.core-postgres-pilot-member-list{display:grid;gap:7px}
-.core-postgres-member-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(110px,.4fr) auto auto;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
-.core-postg
 
 .season-otio-review{display:grid;gap:14px;margin:18px 0;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel-soft,rgba(255,255,255,.025))}
 .season-otio-review>header,.season-otio-review .section-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -2209,4 +2211,38 @@ body{
 .season-otio-review .season-otio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
 .season-otio-review .season-otio-metrics>div{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px}
 .season-otio-review .season-otio-metrics b{font-size:16px}
-.season-otio-review .season-otio-metrics small{color:
+.season-otio-review .season-otio-metrics small{color:var(--muted);font-size:9px}
+@media(max-width:720px){.season-otio-review>header,.season-otio-review .section-title{flex-direction:column}.season-otio-review .season-otio-actions button{flex:1 1 100%}}
+
+
+.core-postgres-pilot-members{display:grid;gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.core-postgres-pilot-members .section-title{margin:0}
+.core-postgres-pilot-members h3{margin:4px 0;font:650 15px Manrope,sans-serif}
+.core-postgres-pilot-members form#core-postgres-member-add{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.5fr) auto;align-items:end;gap:9px;padding:13px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft,rgba(255,255,255,.02))}
+.core-postgres-pilot-members form#core-postgres-member-add label{grid-column:1/-1}
+.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:1/-1;color:var(--muted);font-size:9px;line-height:1.5}
+.core-postgres-pilot-member-list{display:grid;gap:7px}
+.core-postgres-member-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(110px,.4fr) auto auto;align-items:center;gap:8px;padding:10px;border:1px solid var(--line);border-radius:8px}
+.core-postgres-member-row>div{display:grid;gap:4px;min-width:0}
+.core-postgres-member-row>div b{overflow-wrap:anywhere;font-size:10px}
+.core-postgres-member-row>div small{color:var(--muted);font-size:9px;overflow-wrap:anywhere}
+.core-postgres-member-row select{min-width:0}
+@media(max-width:720px){.core-postgres-pilot-members form#core-postgres-member-add,.core-postgres-member-row{grid-template-columns:1fr}.core-postgres-pilot-members form#core-postgres-member-add label,.core-postgres-pilot-members form#core-postgres-member-add small{grid-column:auto}}
+
+/* Ray 3.2 multi-keyframe directing */
+.luma-keyframe-panel{margin:18px 0;padding:18px;border:1px solid #51406f;border-radius:10px;background:linear-gradient(135deg,#171421,#111722)}
+.luma-keyframe-panel[hidden],[data-luma-keyframe-editor][hidden]{display:none}
+.luma-keyframe-panel>label{display:flex;align-items:center;gap:9px}
+.luma-keyframe-panel input[type=checkbox]{width:auto}
+.luma-keyframe-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;color:#c4b5fd;font-size:10px}
+.luma-keyframe-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.luma-keyframe-row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;border:1px solid #383149;border-radius:8px;background:#0e1119;min-width:0}
+.luma-keyframe-preview{width:104px;height:72px;border-radius:6px;overflow:hidden;background:#1a1c27;display:grid;place-items:center;text-align:center;color:#9ca3af;font-size:9px}
+.luma-keyframe-preview img{width:100%;height:100%;object-fit:cover}
+.luma-keyframe-empty{padding:7px}
+.luma-keyframe-fields{display:grid;gap:7px;min-width:0}
+.luma-keyframe-fields label{display:grid;gap:4px;font-size:9px;color:#b8b1c8}
+.luma-keyframe-fields select,.luma-keyframe-fields input{min-width:0;width:100%;padding:8px;font-size:10px}
+.luma-keyframe-remove{padding:7px;font-size:9px}
+@media(max-width:900px){.luma-keyframe-list{grid-template-columns:1fr}}
+@media(max-width:560px){.luma-keyframe-row{grid-template-columns:80px minmax(0,1fr)}.luma-keyframe-preview{width:80px;height:64px}.luma-keyframe-remove{grid-column:2;justify-self:end}}
