@@ -404,6 +404,8 @@ test("HappyWan enforces 2-to-45 second durations, video input and documented ref
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,inputType:"video"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,inputType:"text",inputVideoSeconds:3}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,referenceImageCount:51}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,inputType:"image",referenceImageCount:50}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.equal(estimateRunwayVideoCredits({...base,durationSeconds:5,inputType:"image",referenceImageCount:49}).estimatedCredits,50);
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,referenceVideoCount:11}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,referenceAudioCount:11}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 });
