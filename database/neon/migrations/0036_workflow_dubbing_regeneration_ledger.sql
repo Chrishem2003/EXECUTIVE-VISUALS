@@ -9,7 +9,7 @@ ALTER TABLE executive_visuals.workflow_dubbing_tasks
 -- A provider language may have a completed creation task and later regeneration
 -- tasks. Only one unfinished task may own its webhook/completion lease at a time.
 ALTER TABLE executive_visuals.workflow_dubbing_tasks
-  DROP CONSTRAINT IF EXISTS workflow_dubbing_tasks_provider_provider_project_id_provider_language_id_key;
+  DROP CONSTRAINT IF EXISTS workflow_dubbing_tasks_provider_provider_project_id_provider_la;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ev_workflow_dubbing_one_active_language_task
   ON executive_visuals.workflow_dubbing_tasks(provider,provider_project_id,provider_language_id)
