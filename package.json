@@ -214,7 +214,8 @@
     "verify:sqlite-postgres-plan": "node --test server/tests/sqlite-postgres-migration-plan.test.mjs",
     "verify:sqlite-consistent-backup": "node --test server/tests/sqlite-consistent-backup.test.mjs server/tests/sqlite-backup-archive.test.mjs",
     "backup:sqlite": "node scripts/sqlite-consistent-backup.mjs",
-    "verify:batch:11": "npm run verify:neon-workflow-execution && npm run verify:core-postgres-project-repository && npm run verify:core-postgres-api-syntax && npm run verify:core-postgres-runtime && npm run verify:core-postgres-season-otio && npm run verify:neon-workflow-node-parity && npm run verify:core-postgres-worker && npm run verify:cloud-storage-cleanup-admin && npm run verify:luma-keyframe-directing && npm run verify:sqlite-consistent-backup && npm run verify:sqlite-postgres-plan && node --test server/tests/replicate-cloud-video-adapter.test.mjs"
+    "verify:batch:11": "npm run verify:neon-workflow-execution && npm run verify:core-postgres-project-repository && npm run verify:core-postgres-api-syntax && npm run verify:core-postgres-runtime && npm run verify:core-postgres-season-otio && npm run verify:neon-workflow-node-parity && npm run verify:core-postgres-worker && npm run verify:cloud-storage-cleanup-admin && npm run verify:luma-keyframe-directing && npm run verify:sqlite-consistent-backup && npm run verify:sqlite-postgres-plan && node --test server/tests/replicate-cloud-video-adapter.test.mjs && npm run verify:vector-studio",
+    "verify:vector-studio": "node --test server/tests/vector-document.test.mjs server/tests/vector-studio-ui-contract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
