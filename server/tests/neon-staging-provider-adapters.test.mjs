@@ -229,6 +229,8 @@ test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submissio
  assert.notEqual(result.authorizeJob,result.authorizeSubmit);
  assert.ok(result.readiness.providers.some(item=>item.provider==="runway"&&item.model==="aleph2"),
   "Aleph 2.0 transformation adapter must be composed when all provider gates are enabled");
+ assert.equal(result.readiness.transformationSubmissionAuthorization,"enabled",
+  "all six explicit Aleph submission gates must be captured as enabled at registry construction");
  assert.equal(await result.authorizeJob({ownerId,projectId}),true,
   "injected trusted owner/project authorizer must be wired into job authorization");
  assert.equal(authorizationReads,1);
