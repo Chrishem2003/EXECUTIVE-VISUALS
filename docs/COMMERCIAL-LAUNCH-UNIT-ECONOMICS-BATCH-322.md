@@ -74,6 +74,10 @@ For each plan, calculate a monthly variable-cost envelope rather than assigning 
 - Offer one-time top-up packs with the same or slightly lower margin floor; do not discount below cost to drive usage.
 - Do not advertise unlimited video generation on fixed-price plans.
 
+## Important current accounting limitation
+
+The existing margin-policy/alert foundation is not yet a complete AI gross-margin ledger. Its evaluator reads the latest subscription revenue snapshot and recorded direct service-cost events; AI provider usage and worker metering are explicitly not automatically included until reconciled into that service-cost ledger. Therefore, do not treat the current margin dashboard as authoritative per-model gross margin until provider-reported actual usage and reconciled invoice costs are attributed without double counting. This is a launch blocker for paid high-volume generation, not a reason to invent or allocate costs.
+
 ## Required commercial controls
 
 1. Obtain a current, source-linked rate card for each provider/model/resolution/input mode. Reject missing, expired or stale evidence for billable work.
@@ -110,6 +114,7 @@ For each plan, calculate a monthly variable-cost envelope rather than assigning 
 - [ ] Staging end-to-end: register → subscribe → checkout → reserve credits → generate → edit → export → settle.
 - [ ] Verify Paddle and any supported local payment checkout, webhook signatures, idempotency, refunds and reconciliation.
 - [ ] Verify tenant isolation, owner MFA, private media access and download accounting.
+- [ ] Reconcile provider-reported actual usage and invoice-confirmed costs into the customer service-cost ledger without double counting; verify margin reporting by customer/model.
 - [ ] Verify rate cards and margin floors for every model enabled in the customer UI.
 - [ ] Verify production PostgreSQL, durable object storage, backups and restore exercise.
 - [ ] Verify monitoring and alerting for failed jobs, provider spend, queue age and payment events.
