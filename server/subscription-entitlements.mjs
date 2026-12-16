@@ -148,3 +148,26 @@ export function createSubscriptionEntitlementReader({
   }finally{clearTimeout(timer);}
  };
 }
+
+/**
+ * Server-only Enterprise gate for ElevenLabs dubbing edits and regeneration.
+ * The active subscription row and its immutable entitlement snapshot are read
+ * from the trusted billing schema; missing, ambiguous or non-Enterprise
+ * subscriptions fail closed.
+ */
+export function createEnterpriseDubbingEntitlementResolver(options={}){
+ const readOwnerSubscriptionEntitlements=createSubscriptionEntitlementReader(options);
+ const supported=new Set(["dubbing.transcript_edit","dubbing.regeneration"]);
+ return async function hasEnterpriseDubbingEntitlement({ownerId,feature}={}){
+  if(!supported.has(feature))return false;
+  const resolved=await readOwnerSubscriptionEntitlements({ownerId});
+  if(!resolved?.active||resolved.planCode!=="enterprise")return false;
+  const [domain,capability]=feature.split(".");
+  const dotted=resolved.entitlements?.[feature]===true;
+  const flatKey=feature.replace(/\./g,"_");
+  const flat=resolved.entitlements?.[flatKey]===true;
+  const nested=resolved.entitlements?.[domain]?.[capability]===true;
+  return dotted||flat||nested;
+ };
+}
+
