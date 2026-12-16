@@ -39,6 +39,31 @@ Source: https://higgsfield.ai/pricing.md (official pricing snapshot, last update
 
 Treat these as price-positioning references only. A competitor credit is not equivalent to an Executive Visuals credit; compare customer outcomes, workflow features, concurrency and commercial rights, not raw credit counts. The annual-equivalent price is not comparable to a month-to-month subscription without showing the annual commitment clearly.
 
+## Runway subscription benchmark
+
+Runway's official pricing page currently lists the following U.S. individual plans:
+
+| Plan | Monthly billing | Annual-billing equivalent | Monthly credits |
+|---|---:|---:|---:|
+| Standard | $15/month | $12/month ($144 billed yearly) | 625 |
+| Pro | $35/month | $28/month ($336 billed yearly) | 2,250 |
+| Max | $95/month | $76/month ($912 billed yearly) | 9,500 |
+
+The free tier includes 125 one-time credits. Standard and Pro monthly credits do not roll over; Max carries over up to one month of unused subscription credits. Paid plans include model access, generation concurrency, project/storage limits and other workflow capabilities that should be compared alongside price.
+
+Source: https://runway.com/pricing (official page checked 2026-12-16).
+
+### Positioning implications for Executive Visuals
+
+- Keep the proposed $9 Starter only as a tightly capped entry plan; do not promise unrestricted frontier-model generations at this price.
+- The $29 Creator plan can compete on workflow value against entry/mid-tier creator subscriptions, provided it includes usable editing, project storage and export capability.
+- The $79 Studio plan should sell collaboration, brand consistency, reusable workflows and higher monthly production capacity—not merely a larger credit bucket.
+- The $199 Agency plan should be priced around seats, client workspaces, approval/revision flows, brand kits and agency reporting. Define seat and usage limits explicitly.
+- Offer top-up packs for variable provider usage, but price them from current model-specific USD rate cards and protect margin on every generation.
+- Publish monthly and annual billing separately. Annual discounts should be funded by lower churn/collection costs, not by assuming all customers use less.
+
+Do not copy Runway's credit numbers into Executive Visuals. Credits are platform-specific units, not a standardized measure of generation value or provider cost.
+
 ## Provider-cost examples
 
 Runway Dev's published pricing states that one Runway credit costs $0.01. At the time of this review, the following five-second output-only examples apply:
