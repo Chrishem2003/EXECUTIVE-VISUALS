@@ -80,6 +80,8 @@ test("dubbing transcript review and regeneration template is a valid tenant-scop
  assert.equal(graph.name,"Review, edit and regenerate dubbing language");
  assert.equal(graph.nodes.filter(node=>node.kind==="audio.dubbing.get_language_transcript").length,1);
  assert.equal(graph.nodes.filter(node=>node.kind==="audio.dubbing.update_translation").length,1);
+ assert.equal(graph.nodes.filter(node=>node.kind==="approval").length,2);
+ assert.ok(graph.edges.some(edge=>edge.sourceNodeId==="approve-translation-edit"&&edge.targetNodeId==="edit-language-translation"));
  assert.equal(graph.nodes.filter(node=>node.kind==="audio.dubbing.regenerate_language").length,1);
  assert.ok(graph.edges.some(edge=>edge.sourceNodeId==="approve-language-regeneration"&&edge.targetNodeId==="regenerate-language-output"));
  assert.ok(graph.edges.some(edge=>edge.sourceNodeId==="select-dubbing-source"&&edge.targetPortId==="sourceDurationSeconds"));
