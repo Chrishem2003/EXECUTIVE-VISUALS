@@ -249,7 +249,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="video.translate"){
       if(!translationAdapter)throw blocked("Governed HeyGen video translation is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
-      const reviewOnly=["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"].includes(node.kind);\n      const estimate=reviewOnly?null:requiredEstimate(config.estimate);
+      const estimate=requiredEstimate(config.estimate);
       if(typeof persistCheckpoint!=="function")throw blocked("Video translation requires a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       const sourceAssetId=requiredText(config.sourceAssetId??values.sourceVideoAssetId??values.sourceVideo??values.assetId??values.video??values.media,"Private source video asset ID",160);
       const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages:[];
@@ -333,7 +333,8 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.get_transcript"||node.kind==="audio.dubbing.get_language_transcript"||node.kind==="audio.dubbing.update_translation"||node.kind==="audio.transcribe"||node.kind==="audio.align"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
-      const estimate=requiredEstimate(config.estimate);
+      const reviewOnly=["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"].includes(node.kind);
+      const estimate=reviewOnly?null:requiredEstimate(config.estimate);
       if(typeof persistCheckpoint!=="function")throw blocked("Audio provider nodes require a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"){
         const text=requiredText(config.text??values.text??values.script??values.prompt,"Speech text");
