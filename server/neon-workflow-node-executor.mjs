@@ -249,7 +249,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
     }else if(node.kind==="video.translate"){
       if(!translationAdapter)throw blocked("Governed HeyGen video translation is not registered in this worker. No provider request was made.","WORKFLOW_VIDEO_TRANSLATION_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
-      const estimate=requiredEstimate(config.estimate);
+      const reviewOnly=["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"].includes(node.kind);\n      const estimate=reviewOnly?null:requiredEstimate(config.estimate);
       if(typeof persistCheckpoint!=="function")throw blocked("Video translation requires a durable submission and completion checkpoint.","WORKFLOW_CHECKPOINT_REQUIRED");
       const sourceAssetId=requiredText(config.sourceAssetId??values.sourceVideoAssetId??values.sourceVideo??values.assetId??values.video??values.media,"Private source video asset ID",160);
       const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages:[];
@@ -330,7 +330,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       output.text=formatKnowledgeForWorkflow(result);
       output.workspaceRevision=Number(context.revision)||0;
       output.workspaceUpdatedAt=context.updatedAt||null;
-    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.dubbing.add_language"||node.kind==="audio.transcribe"||node.kind==="audio.align"){
+    }else if(node.kind==="voice.generate"||node.kind==="audio.speech.generate"||node.kind==="audio.sound_effect.generate"||node.kind==="audio.dubbing.create"||node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.get_transcript"||node.kind==="audio.dubbing.get_language_transcript"||node.kind==="audio.dubbing.update_translation"||node.kind==="audio.transcribe"||node.kind==="audio.align"){
       if(!audioAdapter)throw blocked("Governed ElevenLabs audio execution is not registered in this worker. No provider request was made.","WORKFLOW_AUDIO_ADAPTER_NOT_READY");
       const {ownerId,projectId}=workflowScope(job,run);
       const estimate=requiredEstimate(config.estimate);
@@ -374,6 +374,39 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
           providerLanguageId,languageId:result.languageId,targetLanguage,sourceAssetId,submissionState:"submitted"});
         await persistCheckpoint(output);
         throw Object.assign(new Error("Additional ElevenLabs dubbing language is processing; workflow execution will resume after provider completion."),{code:"WORKFLOW_NODE_DEFERRED",retryAfterSeconds:30});
+     }else if(node.kind==="audio.dubbing.get_transcript"){
+        if(typeof audioAdapter.getDubbingTranscript!=="function")throw blocked("Dubbing source transcript review is not registered in this worker.","WORKFLOW_DUBBING_TRANSCRIPT_ADAPTER_NOT_READY");
+        const providerProjectId=requiredText(config.providerProjectId??values.providerProjectId,"Dubbing provider project ID",128);
+        const providerLanguageId=requiredText(config.providerLanguageId??values.providerLanguageId??values.languageId,"Authorized existing dubbing language ID",128);
+        const result=await audioAdapter.getDubbingTranscript({ownerId,projectId,providerProjectId,providerLanguageId});
+        if(!result||result.provider!=="elevenlabs"||!Array.isArray(result.segments)||!Number.isSafeInteger(result.revision))
+          throw blocked("Dubbing source transcript was not owner-scoped and validated.","WORKFLOW_DUBBING_TRANSCRIPT_UNVERIFIED");
+        output=outputFor(node,result.segments);
+        Object.assign(output,{provider:"elevenlabs",providerProjectId,revision:result.revision,language:result.language,segments:result.segments});
+        await persistCheckpoint(output);
+     }else if(node.kind==="audio.dubbing.get_language_transcript"){
+        if(typeof audioAdapter.getDubbingLanguageTranscript!=="function")throw blocked("Dubbing language transcript review is not registered in this worker.","WORKFLOW_DUBBING_TRANSCRIPT_ADAPTER_NOT_READY");
+        const providerProjectId=requiredText(config.providerProjectId??values.providerProjectId,"Dubbing provider project ID",128);
+        const providerLanguageId=requiredText(config.providerLanguageId??values.providerLanguageId??values.languageId,"Dubbing language ID",128);
+        const result=await audioAdapter.getDubbingLanguageTranscript({ownerId,projectId,providerProjectId,providerLanguageId});
+        if(!result||result.provider!=="elevenlabs"||!Array.isArray(result.segments)||!Number.isSafeInteger(result.revision))
+          throw blocked("Dubbing translated transcript was not owner-scoped and validated.","WORKFLOW_DUBBING_TRANSCRIPT_UNVERIFIED");
+        output=outputFor(node,result.segments);
+        Object.assign(output,{provider:"elevenlabs",providerProjectId,providerLanguageId,revision:result.revision,sourceLanguage:result.sourceLanguage,targetLanguage:result.targetLanguage,segments:result.segments});
+        await persistCheckpoint(output);
+     }else if(node.kind==="audio.dubbing.update_translation"){
+        if(typeof audioAdapter.updateDubbingTranslation!=="function")throw blocked("Enterprise dubbing translation editing is not registered in this worker.","WORKFLOW_DUBBING_TRANSLATION_ADAPTER_NOT_READY");
+        const providerProjectId=requiredText(config.providerProjectId??values.providerProjectId,"Dubbing provider project ID",128);
+        const providerLanguageId=requiredText(config.providerLanguageId??values.providerLanguageId??values.languageId,"Dubbing language ID",128);
+        const segmentId=requiredText(config.segmentId??values.segmentId,"Transcript segment ID",120);
+        const translation=Object.prototype.hasOwnProperty.call(config,"translation")?config.translation:values.translation;
+        if(translation!==null&&typeof translation!=="string")throw blocked("Translation edits must contain text or an explicit null.","WORKFLOW_DUBBING_TRANSLATION_INVALID");
+        const result=await audioAdapter.updateDubbingTranslation({ownerId,projectId,providerProjectId,providerLanguageId,segmentId,translation});
+        if(!result||result.provider!=="elevenlabs"||result.status!=="stale"||!Number.isSafeInteger(result.revision))
+          throw blocked("Enterprise translation edit was not verified by the provider.","WORKFLOW_DUBBING_TRANSLATION_UNVERIFIED");
+        output=outputFor(node,{providerProjectId,providerLanguageId,segmentId,revision:result.revision});
+        Object.assign(output,{provider:"elevenlabs",providerProjectId,providerLanguageId,segmentId,revision:result.revision,status:"stale"});
+        await persistCheckpoint(output);
      }else if(node.kind==="audio.transcribe"){
         const sourceAssetId=requiredText(config.sourceAssetId??values.sourceAssetId??values.assetId??values.audio??values.video,"Private source asset ID",160);
         const result=await audioAdapter.transcribeAudio({ownerId,projectId,sourceAssetId,modelId:config.modelId,languageCode:config.languageCode,
