@@ -9,40 +9,11 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createNeonWorkflowTimelineWorkspaceContext } from "./neon-workflow-timeline-workspace-context.mjs";
 import { createNeonWorkflowTimelineAdapter } from "./neon-workflow-timeline-adapter.mjs";
 import { createNeonWorkflowTimelineComputeSettlement } from "./neon-workflow-timeline-compute-settlement.mjs";
-import { createNeonPostgresPool } from "./neon-postgres-pool.mjs";
-import { createCorePostgresProjectRepository } from "./core-postgres-project-repository.mjs";
-import { createNeonWorkflowTimelineWorkspaceContext } from "./neon-workflow-timeline-workspace-context.mjs";
-import { createNeonWorkflowTimelineAdapter } from "./neon-workflow-timeline-adapter.mjs";
-import { createNeonWorkflowTimelineComputeSettlement } from "./neon-workflow-timeline-compute-settlement.mjs";
 import { createNeonWorkflowElevenLabsRuntimeOptionsFactory } from "./neon-workflow-elevenlabs-runtime-options.mjs";
 import { createNeonCustomerCreditQuotePolicy } from "./neon-customer-credit-policy.mjs";
 import { createNeonStagingProviderAdapters } from "./neon-staging-provider-adapters.mjs";
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
-
-export function createSafeWorkerEventLogger(writeLine) {
-  if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
-  return event => {
-    if (!event || typeof event !== "object" || Array.isArray(event) ||
-        typeof event.type !== "string" || event.type.length > 128 ||
-        !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(event.type)) return;
-    const record = { type: event.type };
-    if (typeof event.at === "string" && Number.isFinite(Date.parse(event.at))) {
-      record.at = new Date(event.at).toISOString();
-    }
-    for (const key of ["code", "status"]) {
-      if (key === "code" && typeof event[key] === "string" && /^[A-Z0-9_.-]{1,80}$/.test(event[key])) record[key] = event[key];
-      if (key === "status" && typeof event[key] === "string" && /^[a-z0-9_-]{1,80}$/.test(event[key])) record[key] = event[key];
-    }
-    for (const key of ["recovered", "failures", "cycles"]) {
-      if (Number.isSafeInteger(event[key]) && event[key] >= 0) record[key] = event[key];
-    }
-    for (const key of ["claimed", "finished", "stopRequested"]) {
-      if (typeof event[key] === "boolean") record[key] = event[key];
-    }
-    try { writeLine(JSON.stringify(record)); } catch {}
-  };
-}
 
 export function createSafeWorkerEventLogger(writeLine) {
   if (typeof writeLine !== "function") throw new TypeError("Worker event logger requires a line writer.");
