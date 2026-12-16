@@ -10,7 +10,8 @@ test("regeneration migration adds billable usage and permits historical tasks pe
  assert.match(sql,/DROP CONSTRAINT IF EXISTS workflow_dubbing_tasks_provider_provider_project_id_provider_la/);
  assert.match(sql,/CREATE UNIQUE INDEX IF NOT EXISTS ev_workflow_dubbing_one_active_language_task/);
  assert.match(sql,/WHERE state IN \('submitted','processing','output_ingested','reconciliation_required'\)/);
- assert.match(sql,/UNIQUE\(run_id,node_id\)/);
+ assert.match(sql,/register_workflow_dubbing_task_v1/);
+ assert.doesNotMatch(sql,/DROP CONSTRAINT[^;]*run_id_node_id/i);
 });
 
 test("regeneration registration reuses canonical quote and source authorization with idempotent billable seconds",async()=>{
@@ -30,9 +31,9 @@ test("task lookup and completion lease select the newest active regeneration tas
  const claim=sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.claim_workflow_dubbing_completion_v1"),
   sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.ingest_workflow_elevenlabs_dubbing_webhook_v1"));
  assert.match(lookup,/billableAudioSeconds/);
- assert.match(lookup,/"actualAmount",t.actual_amount/);
- assert.match(lookup,/"providerTaskId",t.provider_task_id/);
- assert.match(lookup,/"sourceLanguage",t.source_language/);
+ assert.match(lookup,/'actualAmount',t\.actual_amount/);
+ assert.match(lookup,/'providerTaskId',t\.provider_task_id/);
+ assert.match(lookup,/'sourceLanguage',t\.source_language/);
  assert.match(lookup,/ORDER BY CASE WHEN t\.state IN/);
  assert.match(claim,/ORDER BY created_at DESC,id DESC/);
  assert.match(claim,/LIMIT 1 FOR UPDATE SKIP LOCKED/);
