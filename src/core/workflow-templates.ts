@@ -196,9 +196,6 @@ export function createDubbingTranscriptRegenerationWorkflow({
   {id:"source-to-regeneration-duration",sourceNodeId:"select-dubbing-source",sourcePortId:"sourceVideoDurationSeconds",targetNodeId:"regenerate-language-output",targetPortId:"sourceDurationSeconds"},
   {id:"edit-to-regeneration-project",sourceNodeId:"edit-language-translation",sourcePortId:"providerProjectId",targetNodeId:"regenerate-language-output",targetPortId:"providerProjectId"},
   {id:"edit-to-regeneration-language",sourceNodeId:"edit-language-translation",sourcePortId:"providerLanguageId",targetNodeId:"regenerate-language-output",targetPortId:"providerLanguageId"},
-  {id:"edit-to-regeneration-language",sourceNodeId:"edit-language-translation",sourcePortId:"providerLanguageId",targetNodeId:"regenerate-language-output",targetPortId:"providerLanguageId"},
-  {id:"edit-to-regeneration-source",sourceNodeId:"edit-language-translation",sourcePortId:"sourceAssetId",targetNodeId:"regenerate-language-output",targetPortId:"sourceAssetId"},
-  {id:"edit-to-regeneration-duration",sourceNodeId:"edit-language-translation",sourcePortId:"sourceAudioSeconds",targetNodeId:"regenerate-language-output",targetPortId:"sourceDurationSeconds"},
   {id:"approval-to-regeneration",sourceNodeId:"approve-language-regeneration",sourcePortId:"approved",targetNodeId:"regenerate-language-output",targetPortId:"approval"}
  ];
  return {id,projectId,revision:1,name:"Review, edit and regenerate dubbing language",nodes,edges};
