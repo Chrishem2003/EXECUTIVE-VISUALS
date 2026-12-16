@@ -34,10 +34,12 @@ function makeRuntimeOptions({fetchImpl=globalThis.fetch,assets={},storage={},dub
   env:{ELEVENLABS_ENABLED:"true",ELEVENLABS_ALLOW_REMOTE:"true",ELEVENLABS_API_KEY:"test-only-never-submitted"},
   fetchImpl
  });
+ const storageBucket="private-audio-test-bucket";
  const optionsPromise=factory({storage:{
-  upload:async(...args)=>{calls.push(["upload",...args.slice(0,1)]);return{};},
+  bucket:storageBucket,
+  upload:async(objectPath,buffer,mediaType)=>{calls.push(["upload",objectPath]);const sha256=createHash("sha256").update(buffer).digest("hex");return{bucket:storageBucket,path:objectPath,size:buffer.byteLength,sha256,contentType:mediaType};},
   createSignedUrl:async()=> "https://storage.test/signed",
-  verifyObject:async()=>({verified:true}),
+  verifyObject:async(objectPath,{expectedSize,expectedSha256,contentType})=>({bucket:storageBucket,path:objectPath,size:expectedSize,sha256:expectedSha256,contentType}),
   remove:async()=>({removed:true}),
   ...storage
  },workflowAssets:{
