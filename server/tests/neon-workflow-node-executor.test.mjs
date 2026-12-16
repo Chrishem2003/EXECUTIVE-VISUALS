@@ -101,6 +101,17 @@ test("upload/reference nodes expose private audio and video duration metadata to
  assert.equal(output.sourceAudioSeconds,42.5);
 });
 
+test("upload node carries its declared media duration for downstream quote verification",async()=>{
+ const media={...asset,mediaType:"audio/mpeg",metadata:{}};
+ const execute=createNeonWorkflowNodeExecutor({
+  assets:{async get(){return media;}},
+  storage:{async verifyObject(){return{size:media.byteSize,sha256:media.sha256};}}
+ });
+ const output=await execute({node:{id:"dubbing-source-declared",kind:"upload",config:{assetId,metadata:{durationSeconds:12.25}},
+  outputs:[{id:"asset"},{id:"sourceAudioSeconds"}]},job,run});
+ assert.equal(output.sourceAudioSeconds,12.25);
+});
+
 test("exports only an owner/project-scoped private asset after checksum verification",async()=>{
  let lookup,verification;
  const execute=createNeonWorkflowNodeExecutor({
