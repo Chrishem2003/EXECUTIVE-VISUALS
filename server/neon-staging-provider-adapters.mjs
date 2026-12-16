@@ -56,6 +56,7 @@ export function createNeonStagingProviderAdapters({
   maxTotalBytes = 500 * 1024 * 1024,
   timeoutMs = 30000,
   authorizeAvatar = null,
+  authorizeAsset: authorizeAssetOverride = null,
   getGoogleAccessToken = null,
   resolveGcsOutputUrl = null
 } = {}) {
@@ -90,6 +91,17 @@ export function createNeonStagingProviderAdapters({
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
   const runwayAleph2Requested = env.RUNWAY_ALEPH2_ENABLED === "true";
   const runwayApiKey = env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET;
+  // Snapshot the execution gates at adapter construction. Provider helpers may
+  // retain or normalize their config, but submission authorization must be
+  // evaluated against the exact validated startup configuration, not a mutable
+  // caller-owned environment object.
+  const aleph2SubmissionGatesReady = () =>
+    env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true" &&
+    env.RUNWAY_ALEPH2_ENABLED === "true" &&
+    env.RUNWAY_ALEPH2_ALLOW_REMOTE === "true" &&
+    env.RUNWAY_API_USAGE_ENABLED === "true" &&
+    env.VIDEO_GATEWAY_ENABLED === "true" &&
+    env.VIDEO_GATEWAY_ALLOW_REMOTE === "true";
   const veoRequested = env.GOOGLE_VEO_VIDEO_ENABLED === "true";
   const heygenRequested = env.HEYGEN_VIDEO_ENABLED === "true";
   const replicateRequested = env.REPLICATE_VIDEO_ENABLED === "true";
@@ -185,10 +197,13 @@ export function createNeonStagingProviderAdapters({
   if (neonStorage.bucket && neonStorage.bucket !== bucket) {
     throw new Error("Injected Neon storage bucket does not match the canonical asset metadata bucket.");
   }
-  const authorizeAsset = createCloudAssetAuthorizer({
+  const authorizeAsset = authorizeAssetOverride || createCloudAssetAuthorizer({
     url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
     timeoutMs: Math.min(timeoutMs, 8000)
   });
+  if (typeof authorizeAsset !== "function") {
+    throw new Error("Neon staging provider adapters require a trusted server-side asset authorizer.");
+  }
   const privateAssets = createCloudAssetService({
     url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
     storageProvider: "neon", neon: {
@@ -320,6 +335,21 @@ export function createNeonStagingProviderAdapters({
     }
   };
 
+  // Submission authorization is intentionally a separate decision from job
+  // authorization. It is scoped to the one supported transformation adapter
+  // and rechecks the owner/project write permission immediately before spend.
+  const authorizeSubmit = async ({ ownerId, projectId, adapterId, operation } = {}) => {
+    const isUuid = value => typeof value === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    if (operation !== "submit" || adapterId !== "runway:aleph2" ||
+        !aleph2SubmissionGatesReady() || !isUuid(ownerId) || !isUuid(projectId)) return false;
+    try {
+      return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
+    } catch {
+      return false;
+    }
+  };
+
   const adapterReadiness = adapters.map(adapter => Object.freeze({
     provider: adapter.provider, model: adapter.model,
     billing: adapter.provider === "fal" ? "fal-task-usage" :
@@ -339,10 +369,12 @@ export function createNeonStagingProviderAdapters({
     storage: neonStorage,
     assets: privateAssets.assets,
     authorizeJob,
+    authorizeSubmit,
     readiness: Object.freeze({
       provider: soleProvider?.provider || (providerReadiness.length ? "multi-provider" : "none"),
       model: soleProvider?.model || null,
       providers: providerReadiness,
+      transformationSubmissionAuthorization: aleph2SubmissionGatesReady() ? "enabled" : "disabled",
       storage: "neon-private",
       metadata: "supabase",
       billing: soleProvider?.billing || "provider-specific-task-cost"

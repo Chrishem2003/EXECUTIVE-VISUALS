@@ -201,3 +201,50 @@ test("Neon provider registry refuses to start without any explicitly configured 
   });
   assert.throws(() => createNeonStagingProviderAdapters({ env: noProviderEnv, storage }), /at least one explicitly configured/);
 });
+
+
+test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submission authorizer",async()=>{
+ const ownerId="123e4567-e89b-42d3-a456-426614174000";
+ const projectId="223e4567-e89b-42d3-a456-426614174000";
+ const runwayEnv={...env,NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true",
+  RUNWAY_ALEPH2_ENABLED:"true",RUNWAY_ALEPH2_ALLOW_REMOTE:"true",
+  RUNWAY_API_USAGE_ENABLED:"true",RUNWAY_API_KEY:"runway-test-key",
+  VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
+  RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com"};
+ delete runwayEnv.FAL_VIDEO_MODEL;delete runwayEnv.FAL_KEY;delete runwayEnv.FAL_BILLING_KEY;
+ let authorizationReads=0;
+ const authorizationContexts=[];
+ const authorizeAsset=async context=>{
+  authorizationReads++;
+  authorizationContexts.push(context);
+  return context.ownerId===ownerId&&context.projectId===projectId&&context.action==="write";
+ };
+ const fetchImpl=async()=>{throw new Error("provider registry test must not make network calls");};
+ const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
+  accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY,
+  bucket:env.NEON_STORAGE_BUCKET,fetchImpl});
+ const result=createNeonStagingProviderAdapters({env:runwayEnv,fetchImpl,storage,authorizeAsset});
+ assert.equal(typeof result.authorizeJob,"function");
+ assert.equal(typeof result.authorizeSubmit,"function");
+ assert.notEqual(result.authorizeJob,result.authorizeSubmit);
+ assert.ok(result.readiness.providers.some(item=>item.provider==="runway"&&item.model==="aleph2"),
+  "Aleph 2.0 transformation adapter must be composed when all provider gates are enabled");
+ assert.equal(result.readiness.transformationSubmissionAuthorization,"enabled",
+  "all six explicit Aleph submission gates must be captured as enabled at registry construction");
+ assert.equal(await result.authorizeJob({ownerId,projectId}),true,
+  "injected trusted owner/project authorizer must be wired into job authorization");
+ assert.equal(authorizationReads,1);
+ authorizationReads=0;
+ authorizationContexts.length=0;
+ const authorized=await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"});
+ assert.equal(authorizationReads,1,"valid Aleph submission must reach the trusted owner/project authorizer; "+JSON.stringify({gates:Object.fromEntries(["NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED","RUNWAY_ALEPH2_ENABLED","RUNWAY_ALEPH2_ALLOW_REMOTE","RUNWAY_API_USAGE_ENABLED","VIDEO_GATEWAY_ENABLED","VIDEO_GATEWAY_ALLOW_REMOTE"].map(key=>[key,runwayEnv[key]])),ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}));
+ assert.equal(authorized,true,"valid Aleph submission with all spend gates enabled must be authorized");
+ assert.deepEqual(authorizationContexts,[{ownerId,projectId,action:"write"}]);
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:model-router",operation:"submit"}),false);
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"poll"}),false);
+ assert.equal(await result.authorizeSubmit({ownerId:"not-a-uuid",projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
+ assert.equal(authorizationReads,1,"invalid submission contexts must not reach the authorization service");
+ runwayEnv.RUNWAY_ALEPH2_ALLOW_REMOTE="false";
+ assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
+ assert.equal(authorizationReads,1,"disabled spend gates must deny before authorization lookup");
+});
