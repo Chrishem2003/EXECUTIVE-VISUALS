@@ -40,6 +40,10 @@ jobs:
         run: npm run verify:video-model-routing
       - name: Verify gated private Runway cloud worker composition
         run: npm run verify:cloud-video-worker-composition
+      - name: Verify Google Vertex Gemini Omni 1.2 durable video and cost contracts
+        run: npm run verify:google-omni-vertex
+      - name: Verify series storyboard output provenance and handoff
+        run: npm run verify:series
       - name: Verify provider catalog and model picker contracts
         run: node --test server/tests/video-provider-registry.test.mjs server/tests/video-workflow-model-policy.test.mjs
       - name: Verify Kling 4.5 gateway and durable worker contracts
