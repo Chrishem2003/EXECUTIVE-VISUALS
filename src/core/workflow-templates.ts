@@ -110,15 +110,15 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
   throw new Error("Target languages must be unique valid language tags.");
  const nodes:WorkflowNode[]=[
   node("source-video","upload","Select original private media",[],[
-   port("asset","asset"),port("media","media"),port("video","video"),port("audio","audio"),port("sourceVideoDurationSeconds","number")
+   port("asset","asset"),port("media","media"),port("video","video"),port("audio","audio"),port("sourceVideoDurationSeconds","structured-data")
   ],{x:40,y:220},{assetId:""}),
   node("approve-dubbing","approval","Approve dubbing and paid language generation",[
    port("source","asset",true)
   ],[port("result","any"),port("approved","structured-data")],{x:390,y:220},{targetLanguages:languages}),
   node("create-dubbing-project","audio.dubbing.create","Create first language and dubbing project",[
-   port("sourceAssetId","asset",true),port("sourceDurationSeconds","number",true),port("approval","any",true)
+   port("sourceAssetId","asset",true),port("sourceDurationSeconds","structured-data",true),port("approval","any",true)
   ],[port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),port("languageId","structured-data"),
-   port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
+   port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("status","text")],
    {x:760,y:220},{targetLanguage:languages[0],sourceDurationSeconds:null,estimate:{}})
  ];
  const edges:WorkflowEdge[]=[
@@ -132,9 +132,9 @@ export function createMultilingualDubbingWorkflow({id,projectId="",targetLanguag
   const x=1120+((index-1)%2)*380,y=100+Math.floor((index-1)/2)*260;
   nodes.push(node(nodeId,"audio.dubbing.add_language","Generate "+language+" language target",[
    port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
-   port("sourceAssetId","asset",true),port("sourceDurationSeconds","number",true),port("approval","any",true)
+   port("sourceAssetId","asset",true),port("sourceDurationSeconds","structured-data",true),port("approval","any",true)
   ],[port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),port("languageId","structured-data"),
-   port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
+   port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("status","text")],
    {x,y},{targetLanguage:language,sourceDurationSeconds:null,estimate:{}}));
   edges.push(
    {id:"project-to-"+nodeId,sourceNodeId:"create-dubbing-project",sourcePortId:"providerProjectId",targetNodeId:nodeId,targetPortId:"providerProjectId"},
@@ -166,11 +166,11 @@ export function createDubbingTranscriptRegenerationWorkflow({
  if(segmentId&&(!/^[A-Za-z0-9_-]{1,120}$/.test(segmentId)))throw new Error("Transcript segment ID is invalid.");
  if(translation!==null&&typeof translation!=="string")throw new Error("Translation must be text or null.");
  const nodes:WorkflowNode[]=[
-  node("select-dubbing-source","upload","Select original private source asset",[],[port("asset","asset"),port("sourceVideoDurationSeconds","number")],{x:60,y:500},{assetId:sourceAssetId,metadata:{durationSeconds:sourceAudioSeconds}}),
+  node("select-dubbing-source","upload","Select original private source asset",[],[port("asset","asset"),port("sourceVideoDurationSeconds","structured-data")],{x:60,y:500},{assetId:sourceAssetId,metadata:{durationSeconds:sourceAudioSeconds}}),
   node("read-language-transcript","audio.dubbing.get_language_transcript","Review translated dubbing transcript",[
    port("providerProjectId","structured-data"),port("providerLanguageId","structured-data")
   ],[port("segments","transcript"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
-   port("sourceAssetId","asset"),port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("revision","number")],
+   port("sourceAssetId","asset"),port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("revision","structured-data")],
    {x:60,y:240},{providerProjectId,providerLanguageId}),
   node("approve-translation-edit","approval","Approve selected translation edit",[
    port("source","asset",true)
@@ -178,17 +178,17 @@ export function createDubbingTranscriptRegenerationWorkflow({
   node("edit-language-translation","audio.dubbing.update_translation","Edit selected translation segment",[
    port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
    port("segmentId","structured-data"),port("translation","text"),port("approval","any",true)
-  ],[port("revision","number"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
-   port("sourceAssetId","asset"),port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
+  ],[port("revision","structured-data"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
+   port("sourceAssetId","asset"),port("sourceAudioSeconds","structured-data"),port("targetLanguage","structured-data"),port("status","text")],
    {x:450,y:240},{segmentId,translation}),
   node("approve-language-regeneration","approval","Approve separately quoted language regeneration",[
    port("source","asset",true)
   ],[port("result","any"),port("approved","structured-data")],{x:830,y:430},{targetLanguage}),
   node("regenerate-language-output","audio.dubbing.regenerate_language","Regenerate edited dubbing language",[
    port("providerProjectId","structured-data",true),port("providerLanguageId","structured-data",true),
-   port("sourceAssetId","asset",true),port("sourceDurationSeconds","number",true),port("approval","any",true)
+   port("sourceAssetId","asset",true),port("sourceDurationSeconds","structured-data",true),port("approval","any",true)
   ],[port("status","text"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
-   port("regeneratedSeconds","number"),port("chargedSeconds","number"),port("freeRegenerationSecondsRemaining","number")],
+   port("regeneratedSeconds","structured-data"),port("chargedSeconds","structured-data"),port("freeRegenerationSecondsRemaining","structured-data")],
    {x:1190,y:240},{providerProjectId,providerLanguageId,estimate:{}})
  ];
  const edges:WorkflowEdge[]=[
