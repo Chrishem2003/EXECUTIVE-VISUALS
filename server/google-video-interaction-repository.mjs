@@ -188,7 +188,7 @@ export function createGoogleVideoInteractionRepository({
       const body = { state, updated_at: new Date().toISOString() };
       if (outputFileName !== undefined) body.output_file_name = outputFileName;
       if (outputUri !== undefined) {
-        if (outputUri !== null && (typeof outputUri !== "string" || !OUTPUT_URI.test(outputUri))) throw new Error("Google output URI is invalid.");
+        if (outputUri !== null && (typeof outputUri !== "string" || !validOutputUri(outputUri, model))) throw new Error("Google output URI is invalid.");
         body.output_uri = outputUri;
       }
       if (metadata !== undefined) {
@@ -203,7 +203,7 @@ export function createGoogleVideoInteractionRepository({
         method: "PATCH", body, prefer: "return=representation"
       });
       if (!Array.isArray(rows) || rows.length !== 1) throw new Error("Google interaction update did not match one authorized job record.");
-      return mapRow(rows[0]);
+      return mapRow(rows[0], models);
     },
 
     async markInteractionDeleted({ interactionId, ownerId, projectId = null, jobId } = {}) {
@@ -216,13 +216,14 @@ export function createGoogleVideoInteractionRepository({
         prefer: "return=representation"
       });
       if (!Array.isArray(rows) || rows.length !== 1) throw new Error("Google interaction deletion did not match one authorized job record.");
-      return mapRow(rows[0]);
+      return mapRow(rows[0], models);
     },
 
     async listExpired({ before = new Date().toISOString(), limit = 100 } = {}) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("Expired interaction page size is invalid.");
       const params = new URLSearchParams({
         select: columns,
+        model: models.size === 1 ? "eq." + [...models][0] : "in.(" + [...models].join(",") + ")",
         expires_at: "lte." + iso(before, "Expiry cutoff"),
         state: "not.eq.deleted",
         order: "expires_at.asc",
