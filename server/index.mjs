@@ -183,6 +183,19 @@ if (corePostgresProjectsEnabled) {
       const missing = [...schema.missingRelations, ...schema.missingRlsRelations.map((name) => name + " (RLS disabled)"), ...schema.missingRlsPolicies.map((name) => name + " (RLS policy missing)"), ...schema.missingRuntimeRolePrivileges, ...schema.missingWorkerFunctions];
       throw new Error("The executive_visuals_core schema is incomplete on the configured isolated branch; missing: " + missing.join(", "));
     }
+    if (corePostgresOtioEnabled) {
+      const otioTables = await corePostgresPool.query(
+        "SELECT c.relname, c.relrowsecurity, (SELECT count(*) FROM pg_policies p WHERE p.schemaname=n.nspname AND p.tablename=c.relname) AS policy_count FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=$1 AND c.relname = ANY($2::text[]) AND c.relkind='r'",
+        ["executive_visuals_core", ["season_otio_conform_approvals", "season_otio_conform_revisions"]]
+      );
+      const verified = new Map(otioTables.rows.map(row => [row.relname, row]));
+      for (const table of ["season_otio_conform_approvals", "season_otio_conform_revisions"]) {
+        const row = verified.get(table);
+        if (!row || row.relrowsecurity !== true || Number(row.policy_count) < 1) {
+          throw new Error("CORE_POSTGRES_OTIO_ENABLED requires both audited OTIO tables and tenant RLS policies; missing or unsafe table: " + table);
+        }
+      }
+    }
   } catch (error) {
     await corePostgresPool.end().catch(() => {});
     corePostgresPool = null;
