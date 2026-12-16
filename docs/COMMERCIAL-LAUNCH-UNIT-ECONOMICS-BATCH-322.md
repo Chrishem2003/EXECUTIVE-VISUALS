@@ -21,11 +21,23 @@ These are packaging hypotheses, not activated subscriptions. Do not publish or c
 
 ## Competitor price reference
 
-Higgsfield's published October 2026 pricing article lists Starter at $19/month, Plus at $59/month, Ultra from $129/month, Team at $79/seat/month and Scale at $215/seat/month. It describes a credit-based subscription where generation costs depend on model, duration and resolution.
+Higgsfield's official pricing Markdown was last updated December 16, 2026. Its U.S. price table currently lists:
 
-Source: https://higgsfield.ai/blog/higgsfield-pricing-explained
+| Plan | Included monthly credits | Monthly billing | Annual billing equivalent |
+|---|---:|---:|---:|
+| Starter | 270 | $19/month | $19/month ($228 billed yearly) |
+| Plus | 1,200 | $47 first month, then $59/month | $30/month ($360 billed yearly) |
+| Ultra | 3,000 | $79 first month, then $129/month | $45/month ($540 billed yearly) |
+| Ultra | 6,000 | $150 first month, then $250/month | $80/month ($960 billed yearly) |
+| Ultra | 9,000 | $225 first month, then $375/month | $119/month ($1,428 billed yearly) |
+| Team | 1,000 per seat | $55/seat/month (list $79) | $45/seat/month ($539.98 billed yearly) |
+| Scale | 2,500 per seat | $119.99/seat/month (list $215) | $80/seat/month ($960.02 billed yearly) |
 
-Treat these as price-positioning references only. A competitor credit is not equivalent to an Executive Visuals credit; compare customer outcomes, workflow features, concurrency and commercial rights, not raw credit counts.
+Enterprise is custom. Prices are U.S. offers; other regions can differ. Higgsfield says subscription credits reset each cycle and do not roll over. Its unlimited/free-generation offers are restricted to its web product and may be subject to dynamic speed adjustments.
+
+Source: https://higgsfield.ai/pricing.md (official pricing snapshot, last updated 2026-12-16).
+
+Treat these as price-positioning references only. A competitor credit is not equivalent to an Executive Visuals credit; compare customer outcomes, workflow features, concurrency and commercial rights, not raw credit counts. The annual-equivalent price is not comparable to a month-to-month subscription without showing the annual commitment clearly.
 
 ## Provider-cost examples
 
