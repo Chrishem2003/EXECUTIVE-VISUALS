@@ -333,10 +333,15 @@ export async function createNeonStagingRuntime({
         if (!Number.isFinite(sourceAudioSeconds) || sourceAudioSeconds < 0.5 || sourceAudioSeconds > 10800) {
           throw new Error("ELEVENLABS_DUBBING_USAGE_INVALID");
         }
+        const billableAudioSeconds = input.operation === "dubbing.language.regenerate"
+          ? Number(input.billableAudioSeconds) : sourceAudioSeconds;
+        if (!Number.isFinite(billableAudioSeconds) || billableAudioSeconds < 0 || billableAudioSeconds > sourceAudioSeconds) {
+          throw new Error("ELEVENLABS_DUBBING_BILLABLE_USAGE_INVALID");
+        }
         const recorded = await workflowProviderOperations.recordSubmission({
           operationId: journal.id, ownerId: input.ownerId, projectId: input.projectId,
           providerRequestId: String(input.providerProjectId || "") + ":" + String(input.providerLanguageId || ""),
-          usage: { audioMinutes: Number((sourceAudioSeconds / 60).toFixed(6)) }
+          usage: { audioMinutes: Number((billableAudioSeconds / 60).toFixed(6)) }
         });
         if (!recorded.recorded) return recorded;
         return suppliedRecordDubbingTask(input);
