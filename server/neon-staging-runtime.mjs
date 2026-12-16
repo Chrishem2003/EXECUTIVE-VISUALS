@@ -307,7 +307,7 @@ export async function createNeonStagingRuntime({
       audioOptions.markReconciliationRequired = async input => {
         const supplied = typeof suppliedMarkReconciliationRequired === "function"
           ? await suppliedMarkReconciliationRequired(input) : { recorded: true };
-        if (supplied?.recorded !== true || String(input.operation || "").startsWith("dubbing")) return supplied;
+        if (supplied?.recorded !== true || input.operation === "dubbing") return supplied;
         const journal = await workflowProviderOperations.getOperation({
           runId: input.runId, nodeId: input.nodeId, ownerId: input.ownerId, projectId: input.projectId,
           provider: input.provider, operation: input.operation
