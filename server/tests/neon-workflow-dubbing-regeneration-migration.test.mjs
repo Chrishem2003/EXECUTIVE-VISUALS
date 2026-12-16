@@ -7,7 +7,7 @@ const migrationUrl=new URL("../../database/neon/migrations/0036_workflow_dubbing
 test("regeneration migration adds billable usage and permits historical tasks per provider language",async()=>{
  const sql=await readFile(migrationUrl,"utf8");
  assert.match(sql,/ADD COLUMN IF NOT EXISTS billable_audio_seconds numeric/);
- assert.match(sql,/DROP CONSTRAINT IF EXISTS workflow_dubbing_tasks_provider_provider_project_id_provider_language_id_key/);
+ assert.match(sql,/DROP CONSTRAINT IF EXISTS workflow_dubbing_tasks_provider_provider_project_id_provider_la/);
  assert.match(sql,/CREATE UNIQUE INDEX IF NOT EXISTS ev_workflow_dubbing_one_active_language_task/);
  assert.match(sql,/WHERE state IN \('submitted','processing','output_ingested','reconciliation_required'\)/);
  assert.match(sql,/UNIQUE\(run_id,node_id\)/);
