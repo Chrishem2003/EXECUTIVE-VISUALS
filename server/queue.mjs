@@ -7,7 +7,7 @@ function excludedJobTypes(options = {}) {
   if (!Array.isArray(values) || values.some(value =>
     typeof value !== "string" || !value.trim() || value.length > 120
   )) {
-    throw new TypeError("excludeJobTypes must contain non-empty job type strings no longer than 120 characters.");
+    throw new TypeError("excludeJobTypes must contain unique non-empty job type strings no longer than 120 characters.");
   }
   if (new Set(values).size !== values.length) {
     throw new TypeError("excludeJobTypes must contain unique non-empty job type strings no longer than 120 characters.");
