@@ -37,6 +37,13 @@ test("core PostgreSQL startup reports every missing runtime relation", async () 
   assert.deepEqual(result.missingRelations, ["workflow_runs", "workflow_node_runs", "job_events"]);
 });
 
+
+test("project membership relation is part of the required application schema", async () => {
+  const result = await inspectCorePostgresSchema(poolFor({ ...complete, project_members: false }));
+  assert.equal(result.ready, false);
+  assert.deepEqual(result.missingRelations, ["project_members"]);
+});
+
 test("worker RPCs are not required until worker execution is enabled", async () => {
   const row = { ...complete, claim_next_job_v1: false, settle_job_v1: false };
   const result = await inspectCorePostgresSchema(poolFor(row));
