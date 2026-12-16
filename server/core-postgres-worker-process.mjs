@@ -117,7 +117,7 @@ export function createCorePostgresWorkerProcess({
   return loopPromise;
  }
  async function stop({abortActive=false}={}){
-  if(!abortActive&&typeof abortActive!=="boolean")throw new TypeError("abortActive must be a boolean.");
+  if(typeof abortActive!=="boolean")throw new TypeError("abortActive must be a boolean.");
   stopping=true;
   wakeIdleWait?.();
   if(abortActive&&activeController&&!activeController.signal.aborted){
