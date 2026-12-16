@@ -345,6 +345,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)throw fail("Dubbing requires verified source duration metadata before provider submission.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    if(!Number.isFinite(quotedSourceAudioSeconds)||quotedSourceAudioSeconds<0.5||quotedSourceAudioSeconds>10800)throw fail("Dubbing requires a source-duration-bound immutable quote.","ELEVENLABS_SOURCE_DURATION_QUOTE_REQUIRED");
    if(Math.round(sourceAudioSeconds*10)!==Math.round(quotedSourceAudioSeconds*10))throw fail("Verified private media duration differs from the approved quote; request a fresh quote before dubbing.","ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+   assertDubbingQuoteMatches(estimate,{sourceAssetId,sourceAudioSeconds,targetLanguage,sourceLanguage,model:"dubbing_v2",operation:"dubbing"});
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",idempotencyKey,requestHash:approved.requestHash});
@@ -373,6 +374,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const sourceAudioSeconds=Number(anchor.sourceAudioSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
     throw fail("Dubbing project has no verified source duration.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   assertDubbingQuoteMatches(estimate,{sourceAssetId:asset,sourceAudioSeconds,targetLanguage:language,model,operation});
    const projectState=await gateway.getDubbingProject({projectId:project});
    if(!object(projectState)||projectState.projectId!==project||projectState.status!=="ready"||
       !Array.isArray(projectState.languageIds)||projectState.languageIds.length<1||projectState.languageIds.length>12||
@@ -491,6 +493,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const sourceAudioSeconds=Number(task.sourceAudioSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
     throw fail("Dubbing regeneration requires verified source media duration.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   assertDubbingQuoteMatches(estimate,{sourceAssetId:task.sourceAssetId,sourceAudioSeconds,model,operation});
    const languageState=await gateway.getDubbingLanguage({projectId:project,languageId:language});
    if(!object(languageState)||languageState.projectId!==project||languageState.languageId!==language||
       languageState.status!=="stale"&&!(languageState.status==="completed"&&languageState.outputRevision!==languageState.revision))
