@@ -628,6 +628,186 @@ function uploadCloudAssetWithProgress(file:File,projectId:string,signal:AbortSig
 }
 
 let cloudUploadAbortController:AbortController|null=null;
+let seasonOtioActionBusy=false;
+function renderSeasonOtioReview(active:SeriesProductionPlan|undefined):string{
+ const review=seasonOtioReview;
+ if(!active||!review||review.seriesId!==active.id)return "";
+ const report=review.report,plan=review.plan;
+ let currentSourceMatches=false;
+ try{
+  const selectedProjectId=state.corePostgresPilotEnabled?state.corePostgresPilotSelectedId:state.cloudProjectId;
+  const currentAssembly=buildSeasonEditAssembly(active,review.seasonId,selectedProjectId||"");
+  currentSourceMatches=review.projectId===selectedProjectId&&currentAssembly.sourceRevisionToken===review.sourceRevisionToken;
+ }catch{}
+ const approvalEligible=plan.eligibleForApproval&&currentSourceMatches;
+ const actionLabel=(action:typeof plan.actions[number])=>{
+  const subject=action.shotId?" · "+action.shotId:"";
+  const delta=action.frameDelta!==undefined?" · "+(action.frameDelta>0?"+":"")+action.frameDelta+" frames":"";
+  return action.kind.replaceAll("_"," ")+subject+delta;
+ };
+ const actions=plan.actions.length
+  ?'<ol class="season-otio-action-list">'+plan.actions.slice(0,40).map(action=>'<li>'+esc(actionLabel(action))+'</li>').join("")+'</ol>'
+  :'<p class="muted">No editorial changes were detected.</p>';
+ const blockers=plan.blockers.length
+  ?'<div class="notice error"><b>Approval blockers</b><ul>'+plan.blockers.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
+  :'<div class="notice"><b>Review checks passed.</b> The plan still requires explicit approval before any conform is applied.</div>';
+ const historyPanel=review.revisionHistory===undefined?'<p class="muted">Saved conform history has not been loaded.</p>':review.revisionHistory.length?'<div class="season-otio-revision-history">'+review.revisionHistory.map(item=>'<article class="shot-body"><div class="creative-plan-meta"><span class="status">Revision '+item.revision+'</span><span>'+esc(new Date(item.createdAt).toLocaleString())+'</span></div><small>SHA-256 '+esc(item.checksum.slice(0,16))+'… · '+(item.parentRevisionId?'Parent '+esc(item.parentRevisionId):'Initial revision')+'</small><button type="button" class="secondary" data-series-otio-download-revision="'+esc(item.id)+'">Download revision '+item.revision+' ↓</button></article>').join('')+'</div>':'<p class="muted">No saved conform revisions exist for this season yet.</p>';
+ const approvalControls=!state.corePostgresPilotEnabled
+  ?'<p class="muted">Durable approval and conform application are available when the isolated PostgreSQL pilot is enabled.</p>'
+  :review.revision
+   ?'<div class="notice"><b>Persisted revision '+review.revision.revision+'</b> · '+esc(review.revision.id)+' · SHA-256 '+esc(review.revision.checksum.slice(0,16))+'…</div><button type="button" class="secondary" data-series-otio-download-applied>Download persisted OTIO snapshot ↓</button>'
+   :review.approvalId
+    ?'<div class="notice">Durable approval '+esc(review.approvalId)+' · '+esc(review.approvalStatus||"approved")+'</div>'+(review.approvalStatus==="approved"?(approvalEligible?'<button type="button" class="primary" data-series-otio-apply>Apply approved conform to PostgreSQL</button>':'<p class="muted">This approval cannot be applied because the source plan is stale or the current review is blocked.</p>')+'<button type="button" class="secondary" data-series-otio-revoke>Revoke approval</button>':review.approvalStatus==="revoked"?(approvalEligible?'<button type="button" class="primary" data-series-otio-approve>Request new approval</button>':'<p class="muted">Re-import the current source before requesting a replacement approval.</p>'):'')
+    :approvalEligible&&plan.actionCount>0
+     ?'<button type="button" class="primary" data-series-otio-approve>Approve conform plan</button>'
+     :'<p class="muted">A current, non-empty, unblocked plan is required. Only project owners and editors can approve and apply a conform.</p>';
+ return '<section class="panel season-otio-review" aria-live="polite"><div class="eyebrow">OPEN TIMELINE EDITORIAL REVIEW</div><h3>'+esc(review.fileName)+'</h3><p>'+esc(String(report.matchedShotCount))+' / '+esc(String(report.expectedShotCount))+' shots matched · '+esc(String(report.durationChanges.length))+' duration changes · '+esc(String(report.reorderedShots.length))+' ordering changes · '+esc(String(report.missingShotIds.length))+' missing shots</p><div class="status-row"><span class="status">'+(approvalEligible?"Eligible for approval":currentSourceMatches?"Blocked":"Stale review")+'</span><span class="muted">Source revision: '+(currentSourceMatches&&report.sourceRevisionMatches===true?"current":!currentSourceMatches?"changed since review":report.sourceRevisionMatches===false?"stale":"unverified")+'</span><span class="muted">'+plan.actionCount+' action(s)</span></div>'+(currentSourceMatches?blockers:'<div class="notice error"><b>Review is stale.</b> The current season plan or selected project changed after this file was reviewed. Import the edited OTIO again to rebuild the plan.</div>')+'<h4>Editorial actions</h4>'+actions+(plan.actions.length>40?'<p class="muted">Showing the first 40 of '+plan.actions.length+' actions. Export the full review bundle for the complete list.</p>':'')+approvalControls+'<section class="season-otio-history"><div class="section-title"><div><div class="eyebrow">DURABLE REVISION HISTORY</div><h4>Saved conform revisions</h4></div><button type="button" class="secondary" data-series-otio-history-refresh>Refresh history</button></div>'+historyPanel+'</section><button type="button" class="secondary" data-series-otio-review-export>Download full review bundle ↓</button><p class="muted">The imported OTIO remains unchanged. Applying a conform persists an approved, checksummed revision only; it does not import media, submit provider jobs, reserve credits or publish.</p></section>';
+}
+let seasonOtioActionBusy=false;
+
+async function approveSeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){
+  seriesExportMessage="Select the same isolated PostgreSQL project used for this review before requesting approval.";render();return;
+ }
+ const series=state.seriesPlans.find(item=>item.id===review.seriesId);
+ if(!series){seriesExportMessage="The reviewed series is no longer available.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Rechecking the source revision and creating the durable approval…";render();
+ try{
+  const seriesPath="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId);
+  const authoritative=await apiRequest<{plan:SeriesProductionPlan|null}>(seriesPath);
+  if(!authoritative.plan)throw new Error("The authoritative series is no longer available in this PostgreSQL project.");
+  const assembly=buildSeasonEditAssembly(authoritative.plan,review.seasonId,review.projectId);
+  if(assembly.sourceRevisionToken!==review.sourceRevisionToken)throw new Error("The authoritative PostgreSQL series changed after review. Import the edited OTIO again and rebuild the conform plan.");
+  const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals";
+  const result=await apiRequest<{approval:{id:string;status:"approved"|"consumed"|"revoked"};duplicate:boolean}>(path,{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({seriesId:review.seriesId,seasonId:review.seasonId,sourceRevisionToken:review.sourceRevisionToken,plan:review.plan,idempotencyKey:review.approvalIdempotencyKey||(review.approvalIdempotencyKey="otio-approval-"+uid())})
+  });
+  review.approvalId=result.approval.id;review.approvalStatus=result.approval.status;
+  seriesExportMessage="Durable conform approval "+(result.duplicate?"reused":"created")+". Review the approved action set, then explicitly apply it to persist a revision.";
+ }catch(error){seriesExportMessage="Could not create conform approval: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+
+async function applySeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review?.approvalId||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){
+  seriesExportMessage="Select the same isolated PostgreSQL project used for this approval.";render();return;
+ }
+ if(review.approvalStatus!=="approved"){seriesExportMessage="This approval is no longer available for application.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Reloading revision history and applying the approved conform…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform";
+  const history=await apiRequest<{revisions:Array<{id:string}>}>(base+"/revisions");
+  const expectedParentRevisionId=history.revisions[0]?.id??null;
+  review.applyIdempotencyKey=review.applyIdempotencyKey||"otio-apply-"+uid();
+  const result=await apiRequest<{revision:{id:string;revision:number;checksum:string;otioSnapshot:unknown};duplicate:boolean}>(base+"/apply",{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({approvalId:review.approvalId,importedTimeline:review.importedTimeline,expectedParentRevisionId,idempotencyKey:review.applyIdempotencyKey})
+  });
+  review.revision={id:result.revision.id,revision:result.revision.revision,checksum:result.revision.checksum};
+  review.appliedTimeline=result.revision.otioSnapshot;review.approvalStatus="consumed";
+  seriesExportMessage="Approved conform persisted as revision "+result.revision.revision+". The original imported OTIO and authoritative series plan were not mutated; no media or provider jobs were submitted.";
+ }catch(error){seriesExportMessage="Conform was not applied: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+
+async function revokeSeasonOtioReview(){
+ const review=seasonOtioReview;
+ if(!review?.approvalId||review.approvalStatus!=="approved"||seasonOtioActionBusy)return;
+ if(!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId){seriesExportMessage="Select the same PostgreSQL project used for this approval.";render();return;}
+ seasonOtioActionBusy=true;seriesExportMessage="Revoking the durable conform approval…";render();
+ try{
+  const path="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/season-otio-approvals/"+encodeURIComponent(review.approvalId)+"/revoke";
+  const result=await apiRequest<{approval:{id:string;status:"revoked"}}>(path,{method:"POST"});
+  review.approvalStatus=result.approval.status;review.approvalIdempotencyKey=undefined;
+  seriesExportMessage="Approval revoked. This conform can no longer be applied; create a fresh review and approval if changes are still required.";
+ }catch(error){seriesExportMessage="Could not revoke approval: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+
+async function loadSeasonOtioRevisionHistory(){
+ const review=seasonOtioReview;
+ if(!review||!state.corePostgresPilotEnabled||state.corePostgresPilotSelectedId!==review.projectId||seasonOtioActionBusy)return;
+ seasonOtioActionBusy=true;seriesExportMessage="Loading saved PostgreSQL conform revision history…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform/revisions";
+  const result=await apiRequest<{revisions:Array<{id:string;revision:number;parentRevisionId:string|null;checksum:string;createdAt:string}>}>(base);
+  review.revisionHistory=result.revisions;
+  seriesExportMessage="Loaded "+result.revisions.length+" saved conform revision(s).";
+ }catch(error){seriesExportMessage="Could not load saved conform history: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+
+async function downloadSeasonOtioRevision(revisionId:string){
+ const review=seasonOtioReview;
+ if(!review||!revisionId||seasonOtioActionBusy)return;
+ seasonOtioActionBusy=true;seriesExportMessage="Retrieving the selected immutable OTIO revision…";render();
+ try{
+  const base="/api/core-postgres/projects/"+encodeURIComponent(review.projectId)+"/series/"+encodeURIComponent(review.seriesId)+"/seasons/"+encodeURIComponent(review.seasonId)+"/otio-conform/revisions/"+encodeURIComponent(revisionId);
+  const result=await apiRequest<{revision:{revision:number;otioSnapshot:unknown;checksum:string}}>(base);
+  const blob=new Blob([JSON.stringify(result.revision.otioSnapshot,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+result.revision.revision+".otio";
+  link.click();URL.revokeObjectURL(url);seriesExportMessage="Downloaded immutable conform revision "+result.revision.revision+".";
+ }catch(error){seriesExportMessage="Could not retrieve the selected revision: "+(error instanceof Error?error.message:"The request failed.");}
+ finally{seasonOtioActionBusy=false;render();}
+}
+
+function downloadAppliedSeasonOtio(){
+ const review=seasonOtioReview;
+ if(!review?.appliedTimeline||!review.revision)return;
+ const blob=new Blob([JSON.stringify(review.appliedTimeline,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),link=document.createElement("a");
+ link.href=url;link.download=(review.fileName.replace(/\.otio$/i,"")||"season")+"-conformed-r"+review.revision.revision+".otio";
+ link.click();URL.revokeObjectURL(url);
+}
+
+async function loadCorePostgresPilotWorkspace(projectId:string){
+ if(!state.corePostgresPilotEnabled||!projectId)return;
+ const result=await apiRequest<{workspace:{revision:number;document:unknown}|null}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace");
+ if(state.corePostgresPilotSelectedId!==projectId)return;
+ state.corePostgresPilotRevision=result.workspace?.revision??0;
+ state.corePostgresPilotDocument=result.workspace?.document??{};
+ const document=result.workspace?.document as {timelineDocuments?:Record<string,{id:string;name:string;revision:number;updatedAt:string}>}|undefined;
+ state.corePostgresPilotTimelines=Object.values(document?.timelineDocuments||{}).filter(item=>item&&typeof item.id==="string").sort((a,b)=>String(b.updatedAt||"").localeCompare(String(a.updatedAt||"")));
+}
+
+async function loadCorePostgresPilotMembers(projectId:string){
+ if(!state.corePostgresPilotEnabled||!projectId)return;
+ const result=await apiRequest<{members:Array<{projectId:string;memberId:string;role:"editor"|"reviewer"|"viewer";invitedBy:string;createdAt:string}>}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/members");
+ if(state.corePostgresPilotSelectedId===projectId)state.corePostgresPilotMembers=result.members||[];
+}
+
+async function loadCorePostgresPilotProjects(){
+ const result=await apiRequest<{projects:Array<{id:string;name:string;description:string;revision:number;updatedAt:string}>}>("/api/core-postgres/projects");
+ state.corePostgresPilotProjects=result.projects||[];
+ if(!state.corePostgresPilotProjects.some(item=>item.id===state.corePostgresPilotSelectedId))state.corePostgresPilotSelectedId=state.corePostgresPilotProjects[0]?.id||"";
+ if(state.corePostgresPilotSelectedId){
+  await loadCorePostgresPilotWorkspace(state.corePostgresPilotSelectedId);
+  await loadCorePostgresPilotMembers(state.corePostgresPilotSelectedId);
+ }else{state.corePostgresPilotDocument={};state.corePostgresPilotRevision=0;state.corePostgresPilotMembers=[];state.corePostgresPilotTimelines=[];}
+}
+
+function renderCorePostgresPilot():string{
+ if(!state.corePostgresPilotEnabled)return "";
+ const selected=state.corePostgresPilotProjects.find(item=>item.id===state.corePostgresPilotSelectedId);
+ const documentText=JSON.stringify(state.corePostgresPilotDocument??{},null,2);
+ return '<section class="panel core-postgres-pilot"><div class="core-postgres-pilot-heading"><div><div class="eyebrow">ISOLATED STAGING PILOT · POSTGRESQL</div><h2>Durable project workspace</h2><p>Exercises the new authenticated PostgreSQL project API independently of the existing SQLite production workspace.</p></div><span class="core-postgres-pilot-status">POSTGRESQL · FEATURE-GATED</span></div>'+
+ (state.corePostgresPilotMessage?'<div class="notice">'+esc(state.corePostgresPilotMessage)+'</div>':'')+
+ '<div class="core-postgres-pilot-warning"><b>Staging validation only.</b> These pilot records are separate from active production projects. Series plans and timeline documents now persist here with revision checks; media, campaigns and generation jobs remain separately gated.</div>'+
+ '<div class="core-postgres-pilot-timelines"><div class="section-title"><div><div class="eyebrow">PERSISTED EDITING STRUCTURE</div><h3>PostgreSQL timelines</h3></div><span class="muted">'+state.corePostgresPilotTimelines.length+' saved</span></div>'+(state.corePostgresPilotTimelines.length?'<div class="project-grid compact">'+state.corePostgresPilotTimelines.map(item=>'<article class="project"><small>REVISION '+item.revision+'</small><b>'+esc(item.name)+'</b><p>Updated '+esc(new Date(item.updatedAt).toLocaleString())+'</p><span>'+esc(item.id)+'</span></article>').join("")+'</div>':'<p class="muted">No PostgreSQL timelines yet. Create an episode timeline from Series Producer to save its editable structure here.</p>')+'</div>'+
+ '<div class="core-postgres-pilot-grid"><form id="core-postgres-project-create"><label>New isolated project</label><input name="name" required maxlength="180" placeholder="e.g. PostgreSQL acceptance project" '+(state.corePostgresPilotBusy?'disabled':'')+'><textarea name="description" rows="2" maxlength="4000" placeholder="Purpose for this staging test" '+(state.corePostgresPilotBusy?'disabled':'')+'></textarea><button class="primary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Create test project</button></form>'+
+ '<div><label class="field-label" for="core-postgres-project-select">Saved PostgreSQL projects</label><select id="core-postgres-project-select" '+(state.corePostgresPilotBusy||!state.corePostgresPilotProjects.length?'disabled':'')+'><option value="">Select a project</option>'+state.corePostgresPilotProjects.map(item=>'<option value="'+esc(item.id)+'" '+(item.id===state.corePostgresPilotSelectedId?'selected':'')+'>'+esc(item.name)+' · r'+item.revision+'</option>').join("")+'</select>'+
+ (selected?'<div class="core-postgres-pilot-meta"><b>'+esc(selected.name)+'</b><span>Revision '+state.corePostgresPilotRevision+' · '+esc(selected.id)+'</span></div>':'<p class="muted">Create a test project to begin checking durable workspace saves.</p>')+'</div></div>'+
+ (selected?'<form id="core-postgres-workspace-save"><label for="core-postgres-document">Workspace document · JSON</label><textarea id="core-postgres-document" name="document" rows="12" spellcheck="false" required '+(state.corePostgresPilotBusy?'disabled':'')+'>'+esc(documentText)+'</textarea><div class="core-postgres-pilot-actions"><button class="primary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Save revision '+(state.corePostgresPilotRevision+1)+'</button><button class="secondary" type="button" data-core-postgres-pilot-reload '+(state.corePostgresPilotBusy?'disabled':'')+'>Reload saved revision</button></div></form>':'')+
+ (selected?'<div class="core-postgres-pilot-members"><div class="section-title"><div><div class="eyebrow">TEAM ACCESS · PROJECT ROLES</div><h3>Workspace members</h3></div><span class="muted">'+state.corePostgresPilotMembers.length+' members</span></div><form id="core-postgres-member-add"><label>Existing account ID</label><input name="memberId" required maxlength="256" placeholder="Supabase account UUID"><select name="role"><option value="editor">Editor · can edit</option><option value="reviewer">Reviewer · can review</option><option value="viewer">Viewer · read only</option></select><button class="secondary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Add existing account</button><small>Staging pilot only. This does not send an email invitation or create an account.</small></form><div class="core-postgres-pilot-member-list">'+(state.corePostgresPilotMembers.length?state.corePostgresPilotMembers.map(member=>'<form class="core-postgres-member-row" data-core-postgres-member-update data-member-id="'+esc(member.memberId)+'"><div><b>'+esc(member.memberId)+'</b><small>Added by '+esc(member.invitedBy)+' · '+esc(member.createdAt)+'</small></div><select name="role" '+(state.corePostgresPilotBusy?'disabled':'')+'>'+["editor","reviewer","viewer"].map(role=>'<option value="'+role+'" '+(member.role===role?'selected':'')+'>'+role+'</option>').join("")+'</select><button class="secondary" type="submit" '+(state.corePostgresPilotBusy?'disabled':'')+'>Update role</button><button class="quiet" type="button" data-core-postgres-member-remove="'+esc(member.memberId)+'" '+(state.corePostgresPilotBusy?'disabled':'')+'>Remove</button></form>').join(""):'<p class="muted">No team members yet. Add an existing staging account to test project roles.</p>')+'</div></div>':'')+
+ '</section>';
+}
+
 function cloudWorkspace(){
  const cloudDisabled=state.cloudMediaReady!==true;
  const usage=state.cloudStorageUsage;
