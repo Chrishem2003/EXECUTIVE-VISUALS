@@ -86,6 +86,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(model==="kling_4_5"&&(inputType==="video"||inputVideo>0||referenceVideo>0||audioCount>0||billableImageReferences>2))throw fail("Kling 4.5 supports text-to-video or up to two image frames; video-to-video and reference audio are not supported.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="gemini_omni_flash"&&((inputType==="text"&&imageCount>0)||(inputType==="image"&&imageCount>0)||(inputType!=="video"&&audioCount>0)))throw fail("The selected Gemini Omni Flash input mode does not support the supplied reference counts.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="pixverse_v7") {
+    if(hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("PixVerse V7 audio must be a boolean when supplied.","RUNWAY_PRICE_INVALID_INPUT");
     if(pricingDate<"2026-12-15")throw fail("PixVerse V7 pricing is available only from its 2026-12-15 Runway Dev release date.","RUNWAY_PRICE_DATE_UNAVAILABLE");
     if(!Number.isSafeInteger(duration)||duration<3||duration>60)throw fail("PixVerse V7 durationSeconds must be an integer between 3 and 60.","RUNWAY_PRICE_INVALID_INPUT");
     if(imageCount>30||audioCount>5||referenceVideoCount>(inputType==="video"?4:5))throw fail("PixVerse V7 supports up to 30 image, 5 audio and 5 video references (4 additional videos on video-to-video).","RUNWAY_PRICE_INVALID_INPUT");
