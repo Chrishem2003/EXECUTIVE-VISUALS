@@ -19,7 +19,7 @@ const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("h
  */
 export function createSubscriptionAllowanceApprovalPacket({
  plan,planVersion,allowanceCredits,providerCostPerCustomerCreditMinor,
- costEvidence,targetGrossMarginBps,paymentFeeBps,refundReserveBps=0,
+ costEvidence,targetGrossMarginBps,paymentFeeBps,paymentFeeVatBps=0,refundReserveBps=0,
  fixedPaymentFeeMinor=0,supportReserveMinor=0,infrastructureReserveMinor=0,now=()=>new Date()
 }={}){
  if(!plan||typeof plan!=="object"||Array.isArray(plan))fail("SUBSCRIPTION_ALLOWANCE_APPROVAL_INPUT_INVALID","A plan is required.");
@@ -33,6 +33,7 @@ export function createSubscriptionAllowanceApprovalPacket({
  const cost=integer(providerCostPerCustomerCreditMinor,"measured provider cost per platform credit",{min:1});
  const margin=integer(targetGrossMarginBps,"target gross margin",{min:0,max:9500});
  const payment=integer(paymentFeeBps,"payment fee",{min:0,max:9999});
+ const paymentVat=integer(paymentFeeVatBps,"payment fee VAT",{min:0,max:3000});
  const refund=integer(refundReserveBps,"refund reserve",{min:0,max:9999});
  const fixed=integer(fixedPaymentFeeMinor,"fixed payment fee");
  const support=integer(supportReserveMinor,"support reserve");
@@ -64,7 +65,7 @@ export function createSubscriptionAllowanceApprovalPacket({
    periodStart:new Date(start).toISOString(),periodEnd:new Date(end).toISOString()
   }),
   assumptions:Object.freeze({
-   targetGrossMarginBps:margin,paymentFeeBps:payment,refundReserveBps:refund,
+   targetGrossMarginBps:margin,paymentFeeBps:payment,paymentFeeVatBps:paymentVat,refundReserveBps:refund,
    fixedPaymentFeeMinor:fixed,supportReserveMinor:support,infrastructureReserveMinor:infrastructure
   })
  });
