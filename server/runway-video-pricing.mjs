@@ -86,6 +86,7 @@ export function estimateRunwayVideoCredits(options={}) {
   if(model==="kling_4_5"&&(inputType==="video"||inputVideo>0||referenceVideo>0||audioCount>0||billableImageReferences>2))throw fail("Kling 4.5 supports text-to-video or up to two image frames; video-to-video and reference audio are not supported.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="gemini_omni_flash"&&((inputType==="text"&&imageCount>0)||(inputType==="image"&&imageCount>0)||(inputType!=="video"&&audioCount>0)))throw fail("The selected Gemini Omni Flash input mode does not support the supplied reference counts.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   if(model==="happywan"||model==="happywan_prime") {
+    if(pricingDate<"2026-12-07")throw fail("HappyWan pricing is available only from its 2026-12-07 Runway Dev release date.","RUNWAY_PRICE_DATE_UNAVAILABLE");
     if(duration<2||duration>45)throw fail("HappyWan durationSeconds must be between 2 and 45.","RUNWAY_PRICE_INVALID_INPUT");
     if(hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("HappyWan audio must be a boolean when supplied.","RUNWAY_PRICE_INVALID_INPUT");
     if(imageCount>50||referenceVideoCount>10||audioCount>10)throw fail("HappyWan supports up to 50 image, 10 video and 10 audio references.","RUNWAY_PRICE_INVALID_INPUT");
