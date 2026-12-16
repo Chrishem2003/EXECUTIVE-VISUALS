@@ -219,6 +219,12 @@ test("prices input video with quality-specific rates and requires its resolution
  const result=await f.estimator();
  assert.equal(result.estimatedAmount,"1.150000");
  assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["outputVideoSeconds","referenceVideoSeconds","inputVideoSeconds"]);
+ const settle=createNeonWorkflowProviderActualCostResolver({now});
+ const actual=await settle({mode:"actual",provider:"runway",model:"happywan_prime",
+  input:{providerInput:{resolution:"720p"}},task:{usage:{outputVideoSeconds:5,inputVideoSeconds:3,referenceVideoSeconds:2}},
+  providerTaskId:"happywan-prime-task-1",maxProviderCostUsd:1.15,rateCardSnapshot:result.pricingEvidence.rateCardSnapshot});
+ assert.equal(actual.amount,1.15);
+ assert.equal(actual.pricingVersion,result.pricingEvidence.rateCardVersion);
  const missingResolution=fixture({card,description:{...description,request:{model:"happywan_prime",durationSeconds:5},usage:{inputVideoSeconds:3}}});
  await assert.rejects(missingResolution.estimator(),e=>e.code==="WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED");
 });
