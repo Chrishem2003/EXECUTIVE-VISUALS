@@ -321,8 +321,8 @@ export function createNeonWorkflowElevenLabsAdapter({
      if(existing.provider!=="elevenlabs"||existing.ownerId!==ownerId||existing.projectScopeId!==projectId||existing.requestHash!==approved.requestHash||existing.sourceAssetId!==sourceAssetId||existing.targetLanguage!==targetLanguage)
       throw fail("An existing dubbing task conflicts with this immutable workflow node request.","ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
      if(existing.state==="reconciliation_required")throw fail("An existing dubbing task requires financial or provider reconciliation; duplicate project creation is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
-     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,assetId:existing.outputAssetId,subtitleAssetId:existing.subtitleAssetId||null,replayed:true,financialState:"settled",providerTaskId:existing.providerTaskId,actualAmount:existing.actualAmount,currency:existing.currency,evidenceId:existing.evidenceId,evidenceReference:existing.evidenceReference});
-     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,replayed:true,financialState:existing.state});
+     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,sourceAudioSeconds:Number(existing.sourceAudioSeconds),assetId:existing.outputAssetId,subtitleAssetId:existing.subtitleAssetId||null,replayed:true,financialState:"settled",providerTaskId:existing.providerTaskId,actualAmount:existing.actualAmount,currency:existing.currency,evidenceId:existing.evidenceId,evidenceReference:existing.evidenceReference});
+     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,sourceAudioSeconds:Number(existing.sourceAudioSeconds),replayed:true,financialState:existing.state});
     }
    }
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
@@ -341,7 +341,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage,reference:idempotencyKey});
    const recorded=await recordDubbingTask({ownerId,projectId,job,run,node,financialContext,jobId:job.id,runId:run.id,nodeId:node.id,sourceAssetId,sourceAudioSeconds,sourceLanguage:sourceLanguage||null,idempotencyKey,requestHash:approved.requestHash,providerProjectId:result.projectId,providerLanguageId:result.languageId,targetLanguage:result.targetLanguage,status:result.status,maximumUsd:approved.maximumUsd,operation:"dubbing"});
    if(!object(recorded)||recorded.recorded!==true)throw fail("Dubbing project was created but its durable provider-task journal could not be confirmed; reconcile before retrying.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
-   return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,financialState:"reserved",reservationId:recorded.reservationId||null});
+   return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,sourceAudioSeconds,financialState:"reserved",reservationId:recorded.reservationId||null});
   },
 
   async addDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,sourceAssetId,targetLanguage,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
@@ -385,8 +385,8 @@ export function createNeonWorkflowElevenLabsAdapter({
         existing.providerProjectId!==project||existing.operation!==operation)
       throw fail("Existing additional-language task conflicts with this immutable workflow node request.","ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
      if(existing.state==="reconciliation_required")throw fail("Existing language task requires provider or financial reconciliation; duplicate submission is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
-     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,replayed:true,assetId:existing.outputAssetId,operation,financialState:"settled"});
-     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,replayed:true,operation,financialState:existing.state});
+     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,sourceAudioSeconds,replayed:true,assetId:existing.outputAssetId,operation,financialState:"settled"});
+     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,sourceAudioSeconds,replayed:true,operation,financialState:existing.state});
     }
    }
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model,operation});
