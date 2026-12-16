@@ -328,3 +328,35 @@ test("allows up to two Kling 4.5 image frames and refuses pre-release pricing da
   assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",inputType:"image",hasStartFrame:true,referenceImageCount:2,pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
   assert.throws(()=>estimateRunwayVideoCredits({model:"kling_4_5",durationSeconds:5,resolution:"1080p",pricingDate:"2026-12-13"}),e=>e.code==="RUNWAY_PRICE_DATE_UNAVAILABLE");
 });
+
+
+test("prices PixVerse V7 output and rounded combined reference-video duration from its 2026-12-15 release",()=>{
+  const expected={ "480p":18, "720p":36, "1080p":72, "2k":134 };
+  for(const [resolution,credits] of Object.entries(expected)) {
+    const result=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution,pricingDate:"2026-12-15"});
+    assert.equal(result.estimatedCredits,credits);
+    assert.equal(result.settlementEligible,false);
+  }
+  const referenced=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",referenceVideoSeconds:4.2,referenceVideoCount:1,pricingDate:"2026-12-16"});
+  assert.equal(referenced.estimatedCredits,72);
+  assert.match(referenced.formula,/5s output \+ 5s rounded combined input\/reference video/);
+});
+
+test("PixVerse V7 applies its 3-second minimum, 60-second maximum and no-charge image/audio references",()=>{
+  assert.equal(estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:3,resolution:"480p",pricingDate:"2026-12-15"}).estimatedCredits,11);
+  assert.equal(estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:3,resolution:"2k",pricingDate:"2026-12-15"}).estimatedCredits,80);
+  const plain=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-15"});
+  const refs=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",referenceImageCount:30,referenceAudioCount:5,pricingDate:"2026-12-15"});
+  assert.equal(refs.estimatedCredits,plain.estimatedCredits);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:2,resolution:"720p",pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:61,resolution:"720p",pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-14"}),e=>e.code==="RUNWAY_PRICE_DATE_UNAVAILABLE");
+});
+
+test("PixVerse V7 video-to-video enforces reference limits and combined 30-second input budget",()=>{
+  const result=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:3.4,referenceVideoSeconds:3.2,referenceVideoCount:4,pricingDate:"2026-12-15"});
+  assert.equal(result.estimatedCredits,86);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:2.9,pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:20,referenceVideoSeconds:10.1,pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:5,referenceVideoCount:5,pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
