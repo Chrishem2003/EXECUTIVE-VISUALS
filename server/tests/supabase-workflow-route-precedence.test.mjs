@@ -80,5 +80,5 @@ test("HTTP server uses the centralized workflow route policy before legacy SQLit
   assert.notEqual(legacyGet, -1);
   assert.notEqual(legacyPost, -1);
   assert.notEqual(durableRouter, -1);
-  assert.ok(durableRouter > legacyGate && durableRouter > legacyGet && durableRouter > legacyPost);
+  assert.ok(durableRouter < legacyGate && durableRouter < legacyGet && durableRouter < legacyPost);
 });
