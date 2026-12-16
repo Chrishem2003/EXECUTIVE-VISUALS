@@ -95,7 +95,7 @@ export function createNeonStagingProviderAdapters({
   // retain or normalize their config, but submission authorization must be
   // evaluated against the exact validated startup configuration, not a mutable
   // caller-owned environment object.
-  const aleph2SubmissionGatesReady =
+  const aleph2SubmissionGatesReady = () =>
     env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true" &&
     env.RUNWAY_ALEPH2_ENABLED === "true" &&
     env.RUNWAY_ALEPH2_ALLOW_REMOTE === "true" &&
@@ -342,7 +342,7 @@ export function createNeonStagingProviderAdapters({
     const isUuid = value => typeof value === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
     if (operation !== "submit" || adapterId !== "runway:aleph2" ||
-        !aleph2SubmissionGatesReady || !isUuid(ownerId) || !isUuid(projectId)) return false;
+        !aleph2SubmissionGatesReady() || !isUuid(ownerId) || !isUuid(projectId)) return false;
     try {
       return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
     } catch {
@@ -374,7 +374,7 @@ export function createNeonStagingProviderAdapters({
       provider: soleProvider?.provider || (providerReadiness.length ? "multi-provider" : "none"),
       model: soleProvider?.model || null,
       providers: providerReadiness,
-      transformationSubmissionAuthorization: aleph2SubmissionGatesReady ? "enabled" : "disabled",
+      transformationSubmissionAuthorization: aleph2SubmissionGatesReady() ? "enabled" : "disabled",
       storage: "neon-private",
       metadata: "supabase",
       billing: soleProvider?.billing || "provider-specific-task-cost"
