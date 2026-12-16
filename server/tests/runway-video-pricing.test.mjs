@@ -368,3 +368,47 @@ test("PixVerse V7 audio toggle does not change the provider cost and must be boo
   assert.equal(withAudio.estimatedCredits,withoutAudio.estimatedCredits);
   assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",audio:"false",pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 });
+
+
+test("prices HappyWan output and input/reference video at each documented resolution",()=>{
+  const date="2026-12-16";
+  const expected={ "480p":{output:25,input:40}, "720p":{output:50,input:80}, "1080p":{output:100,input:160} };
+  for(const [resolution,rates] of Object.entries(expected)) {
+    const output=estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution,pricingDate:date});
+    const video=estimateRunwayVideoCredits({model:"happywan",durationSeconds:5,resolution,inputType:"video",inputVideoSeconds:3,referenceVideoSeconds:5,pricingDate:date});
+    assert.equal(output.estimatedCredits,rates.output);
+    assert.equal(video.estimatedCredits,rates.input);
+    assert.equal(video.settlementEligible,false);
+  }
+});
+
+test("prices HappyWan Prime output and input/reference video at its discounted input rates",()=>{
+  const date="2026-12-16";
+  const expected={ "480p":{output:34,input:50.32}, "720p":{output:70,input:112}, "1080p":{output:140,input:224} };
+  for(const [resolution,rates] of Object.entries(expected)) {
+    const output=estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution,pricingDate:date});
+    const video=estimateRunwayVideoCredits({model:"happywan_prime",durationSeconds:5,resolution,inputType:"video",inputVideoSeconds:3,referenceVideoSeconds:5,pricingDate:date});
+    assert.equal(output.estimatedCredits,rates.output);
+    assert.equal(video.estimatedCredits,rates.input);
+  }
+});
+
+test("HappyWan enforces 2-to-45 second durations, video input and documented reference limits",()=>{
+  const base={model:"happywan",resolution:"720p",pricingDate:"2026-12-16"};
+  assert.equal(estimateRunwayVideoCredits({...base,durationSeconds:2}).estimatedCredits,20);
+  assert.equal(estimateRunwayVideoCredits({...base,durationSeconds:45}).estimatedCredits,450);
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:1.99}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:46}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,inputType:"video"}),e=>e.code==="RUNWAY_PRICE_INPUT_REQUIRED");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,inputType:"text",inputVideoSeconds:3}),e=>e.code==="RUNWAY_PRICE_UNSUPPORTED_OPTION");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,referenceImageCount:51}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,referenceVideoCount:11}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+  assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:5,referenceAudioCount:11}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
+
+test("HappyWan native audio is optional and does not alter its published video cost",()=>{
+  const base={model:"happywan_prime",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-16"};
+  assert.equal(estimateRunwayVideoCredits({...base,audio:true}).estimatedCredits,70);
+  assert.equal(estimateRunwayVideoCredits({...base,audio:false}).estimatedCredits,70);
+  assert.throws(()=>estimateRunwayVideoCredits({...base,audio:"true"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
