@@ -19,7 +19,7 @@ SELECT
 
 const REQUIRED_RELATIONS = Object.freeze([
   "schema_migrations", "users", "projects", "project_workspace_documents",
-  "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs",
+  "project_members", "assets", "workflows", "jobs", "workflow_runs", "workflow_node_runs",
   "job_events", "model_usage_events"
 ]);
 
