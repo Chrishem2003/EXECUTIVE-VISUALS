@@ -12,7 +12,7 @@ test("registers workflow dubbing task through the scoped Neon RPC",async()=>{
  const repository=createNeonWorkflowDubbingRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{task_id:id,replayed:false}]};}}});
  const result=await repository.registerTask({runId:id,jobId:id,nodeId:"dub-1",ownerId,projectId,sourceAssetId:id,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",targetLanguage:"es",sourceAudioSeconds:4,requestHash:"a".repeat(64),maximumUsd:0.2});
  assert.deepEqual(result,{recorded:true,taskId:id,replayed:false});
- assert.match(call.sql,/register_workflow_dubbing_task_v1/);
+ assert.match(call.sql,/register_workflow_dubbing_task_v2/);
  assert.equal(call.values[3],ownerId);assert.equal(call.values[6],"proj_1234567890");assert.equal(call.values[10],4);
 });
 
@@ -48,7 +48,7 @@ test("ingests verified provider events and maps inbox claims",async()=>{
 });
 
 test("readiness checks every required workflow dubbing and webhook RPC",async()=>{
- const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,financial_evidence_ready:true,completion_ready:true,completion_renew_ready:true,checkpoint_ready:true,completion_finish_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true,webhook_renew_ready:true,webhook_finish_ready:true}]};}}});
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){return{rows:[{tasks_ready:true,inbox_ready:true,active_language_index_ready:true,billable_usage_ready:true,register_ready:true,lookup_ready:true,node_lookup_ready:true,financial_evidence_ready:true,completion_ready:true,completion_renew_ready:true,checkpoint_ready:true,completion_finish_ready:true,webhook_ingest_ready:true,webhook_claim_ready:true,webhook_renew_ready:true,webhook_finish_ready:true}]};}}});
  assert.equal((await repository.checkReadiness()).ready,true);
 });
 
@@ -90,4 +90,25 @@ test("rejects cross-tenant or incomplete persisted dubbing quote evidence",async
   reservationState:"reserved",quoteState:"reserved",approvalConsumedAt:"2026-12-07T00:00:00.000Z",pricingEvidence:{}
  }}]};}}});
  await assert.rejects(repository.getDubbingFinancialEvidence({runId:id,nodeId:"dub-1",ownerId,projectId,reservationId:id}),/cross-tenant/);
+});
+
+test("registers regeneration tasks with provider-confirmed billable seconds",async()=>{
+ let call;
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(sql,values){call={sql,values};return{rows:[{task_id:id,replayed:false}]};}}});
+ const result=await repository.registerTask({runId:id,jobId:id,nodeId:"regen-fr-1",ownerId,projectId,sourceAssetId:id,
+  providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",targetLanguage:"fr",sourceAudioSeconds:60,
+  billableAudioSeconds:12.5,requestHash:"b".repeat(64),maximumUsd:0.5,operation:"dubbing.language.regenerate"});
+ assert.equal(result.recorded,true);
+ assert.match(call.sql,/register_workflow_dubbing_task_v2/);
+ assert.equal(call.values[13],"dubbing.language.regenerate");assert.equal(call.values[14],12.5);
+});
+
+test("rejects invalid regeneration usage before reaching PostgreSQL",async()=>{
+ let calls=0;
+ const repository=createNeonWorkflowDubbingRepository({pool:{async query(){calls++;return{rows:[{task_id:id,replayed:false}]};}}});
+ await assert.rejects(()=>repository.registerTask({runId:id,jobId:id,nodeId:"regen-bad",ownerId,projectId,sourceAssetId:id,
+  providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",targetLanguage:"fr",sourceAudioSeconds:60,
+  billableAudioSeconds:61,requestHash:"b".repeat(64),maximumUsd:0.5,operation:"dubbing.language.regenerate"}),
+  error=>error.code==="WORKFLOW_DUBBING_USAGE_INVALID");
+ assert.equal(calls,0);
 });

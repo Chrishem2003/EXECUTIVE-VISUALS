@@ -10,6 +10,16 @@ const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||val
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const billableAudioMinutes=seconds=>Number((Math.floor(seconds*1_000_000/60)/1_000_000).toFixed(6));
 
+function assertDubbingQuoteMatches(estimate,{sourceAssetId,sourceAudioSeconds,targetLanguage,sourceLanguage,model="dubbing_v2",operation}={}){
+ const request=object(estimate?.request)?estimate.request:null;
+ const duration=Number(request?.sourceDurationSeconds);
+ if(!request||request.sourceAssetId!==sourceAssetId||!Number.isFinite(duration)||
+    Math.round(duration*10)!==Math.round(Number(sourceAudioSeconds)*10)||request.modelId!==model||
+    request.operation!==operation||(targetLanguage!==undefined&&request.targetLanguage!==targetLanguage)||
+    (sourceLanguage!==undefined&&String(request.sourceLanguage||"")!==String(sourceLanguage||"")))
+  throw fail("Approved dubbing quote does not match the exact private source, language and verified duration.","ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+}
+
 function audioFormat(buffer){
  if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("ElevenLabs returned empty or oversized audio.","ELEVENLABS_AUDIO_INVALID");
  if(buffer.length>=3&&buffer.subarray(0,3).toString("ascii")==="ID3"||buffer[0]===0xff&&(buffer[1]&0xe0)===0xe0)return {format:"mp3",mediaType:"audio/mpeg",extension:"mp3"};
@@ -321,8 +331,8 @@ export function createNeonWorkflowElevenLabsAdapter({
      if(existing.provider!=="elevenlabs"||existing.ownerId!==ownerId||existing.projectScopeId!==projectId||existing.requestHash!==approved.requestHash||existing.sourceAssetId!==sourceAssetId||existing.targetLanguage!==targetLanguage)
       throw fail("An existing dubbing task conflicts with this immutable workflow node request.","ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
      if(existing.state==="reconciliation_required")throw fail("An existing dubbing task requires financial or provider reconciliation; duplicate project creation is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
-     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,assetId:existing.outputAssetId,subtitleAssetId:existing.subtitleAssetId||null,replayed:true,financialState:"settled",providerTaskId:existing.providerTaskId,actualAmount:existing.actualAmount,currency:existing.currency,evidenceId:existing.evidenceId,evidenceReference:existing.evidenceReference});
-     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,replayed:true,financialState:existing.state});
+     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,sourceAudioSeconds:Number(existing.sourceAudioSeconds),assetId:existing.outputAssetId,subtitleAssetId:existing.subtitleAssetId||null,replayed:true,financialState:"settled",providerTaskId:existing.providerTaskId,actualAmount:existing.actualAmount,currency:existing.currency,evidenceId:existing.evidenceId,evidenceReference:existing.evidenceReference});
+     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:existing.providerProjectId,languageId:existing.providerLanguageId,targetLanguage:existing.targetLanguage,sourceAudioSeconds:Number(existing.sourceAudioSeconds),replayed:true,financialState:existing.state});
     }
    }
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
@@ -335,13 +345,14 @@ export function createNeonWorkflowElevenLabsAdapter({
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)throw fail("Dubbing requires verified source duration metadata before provider submission.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
    if(!Number.isFinite(quotedSourceAudioSeconds)||quotedSourceAudioSeconds<0.5||quotedSourceAudioSeconds>10800)throw fail("Dubbing requires a source-duration-bound immutable quote.","ELEVENLABS_SOURCE_DURATION_QUOTE_REQUIRED");
    if(Math.round(sourceAudioSeconds*10)!==Math.round(quotedSourceAudioSeconds*10))throw fail("Verified private media duration differs from the approved quote; request a fresh quote before dubbing.","ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+   assertDubbingQuoteMatches(estimate,{sourceAssetId,sourceAudioSeconds,targetLanguage,sourceLanguage:sourceLanguage||null,model:"dubbing_v2",operation:"dubbing"});
    const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing"});
    if(!object(marked)||marked.recorded!==true)throw fail("Durable dubbing pre-submission journal could not be confirmed; provider submission is blocked.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
    if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model:"dubbing_v2",operation:"dubbing",idempotencyKey,requestHash:approved.requestHash});
    const result=await gateway.createDubbing({buffer:source.buffer,filename:source.filename,mimeType:source.mimeType,targetLanguage,sourceLanguage,reference:idempotencyKey});
    const recorded=await recordDubbingTask({ownerId,projectId,job,run,node,financialContext,jobId:job.id,runId:run.id,nodeId:node.id,sourceAssetId,sourceAudioSeconds,sourceLanguage:sourceLanguage||null,idempotencyKey,requestHash:approved.requestHash,providerProjectId:result.projectId,providerLanguageId:result.languageId,targetLanguage:result.targetLanguage,status:result.status,maximumUsd:approved.maximumUsd,operation:"dubbing"});
    if(!object(recorded)||recorded.recorded!==true)throw fail("Dubbing project was created but its durable provider-task journal could not be confirmed; reconcile before retrying.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
-   return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,financialState:"reserved",reservationId:recorded.reservationId||null});
+   return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,sourceAudioSeconds,financialState:"reserved",reservationId:recorded.reservationId||null});
   },
 
   async addDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,sourceAssetId,targetLanguage,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
@@ -363,6 +374,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const sourceAudioSeconds=Number(anchor.sourceAudioSeconds);
    if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
     throw fail("Dubbing project has no verified source duration.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   assertDubbingQuoteMatches(estimate,{sourceAssetId:asset,sourceAudioSeconds,targetLanguage:language,model,operation});
    const projectState=await gateway.getDubbingProject({projectId:project});
    if(!object(projectState)||projectState.projectId!==project||projectState.status!=="ready"||
       !Array.isArray(projectState.languageIds)||projectState.languageIds.length<1||projectState.languageIds.length>12||
@@ -385,8 +397,8 @@ export function createNeonWorkflowElevenLabsAdapter({
         existing.providerProjectId!==project||existing.operation!==operation)
       throw fail("Existing additional-language task conflicts with this immutable workflow node request.","ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
      if(existing.state==="reconciliation_required")throw fail("Existing language task requires provider or financial reconciliation; duplicate submission is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
-     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,replayed:true,assetId:existing.outputAssetId,operation,financialState:"settled"});
-     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,replayed:true,operation,financialState:existing.state});
+     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,sourceAudioSeconds,replayed:true,assetId:existing.outputAssetId,operation,financialState:"settled"});
+     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:existing.providerLanguageId,targetLanguage:language,sourceAudioSeconds,replayed:true,operation,financialState:existing.state});
     }
    }
    const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model,operation});
@@ -408,7 +420,7 @@ export function createNeonWorkflowElevenLabsAdapter({
      providerProjectId:project,providerLanguageId:receipt.languageId,targetLanguage:language,status:receipt.status,
      maximumUsd:approved.maximumUsd,operation});
     if(!object(recorded)||recorded.recorded!==true)throw fail("Provider accepted the language target but its durable task journal failed; reconciliation is required.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
-    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:receipt.languageId,targetLanguage:language,
+    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:receipt.languageId,targetLanguage:language,sourceAudioSeconds,
      operation,financialState:"reserved",reservationId:recorded.reservationId||null});
    }catch(error){
     if(providerAccepted||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"){
@@ -432,7 +444,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const transcript=await gateway.getDubbingTranscript({projectId:project});
    if(!object(transcript)||!Array.isArray(transcript.segments)||transcript.segments.some(segment=>segment.end>duration+2))
     throw fail("Source transcript segment timing exceeds the verified private source duration.","ELEVENLABS_TRANSCRIPT_INVALID");
-   return Object.freeze({...transcript,provider:"elevenlabs"});
+   return Object.freeze({...transcript,provider:"elevenlabs",sourceAssetId:record.sourceAssetId,sourceAudioSeconds:duration});
   },
   async getDubbingLanguageTranscript({ownerId,projectId,providerProjectId,providerLanguageId}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Transcript access requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
@@ -445,7 +457,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const transcript=await gateway.getDubbingLanguageTranscript({projectId:project,languageId:language});
    if(!object(transcript)||!Array.isArray(transcript.segments)||transcript.segments.some(segment=>segment.end>Number(task.sourceAudioSeconds)+2))
     throw fail("Language transcript segment timing exceeds the verified private source duration.","ELEVENLABS_TRANSCRIPT_INVALID");
-   return Object.freeze({...transcript,provider:"elevenlabs"});
+   return Object.freeze({...transcript,provider:"elevenlabs",sourceAssetId:task.sourceAssetId,sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:task.targetLanguage});
   },
   async updateDubbingTranslation({ownerId,projectId,providerProjectId,providerLanguageId,segmentId,translation}={}){
    if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Translation editing requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
@@ -461,7 +473,82 @@ export function createNeonWorkflowElevenLabsAdapter({
     throw fail("Dubbing language is not authorized for this owner.","ELEVENLABS_DUBBING_TASK_FORBIDDEN");
    if(translation!==null&&typeof translation!=="string")throw fail("Translation must be text or null.","ELEVENLABS_INPUT_INVALID");
    const result=await gateway.updateDubbingTranslation({projectId:project,languageId:language,segmentId:segment,translation});
-   return Object.freeze({...result,provider:"elevenlabs",status:"stale"});
+   return Object.freeze({...result,provider:"elevenlabs",status:"stale",sourceAssetId:task.sourceAssetId,sourceAudioSeconds:Number(task.sourceAudioSeconds),targetLanguage:task.targetLanguage});
+  },
+  async regenerateDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
+   const operation="dubbing.language.regenerate",model="dubbing_v2";
+   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!object(job)||!object(run)||!object(node)||
+      idempotencyKey!=="workflow:"+run.id+":"+node.id)
+    throw fail("Dubbing regeneration requires canonical tenant and workflow identity.","ELEVENLABS_SCOPE_INVALID");
+   if(typeof hasDubbingEnterpriseEntitlement!=="function"||
+      await hasDubbingEnterpriseEntitlement({ownerId,projectScopeId:projectId,feature:"dubbing.regeneration"})!==true)
+    throw fail("Dubbing language regeneration requires a verified Enterprise entitlement.","ELEVENLABS_ENTERPRISE_REQUIRED");
+   const project=bounded(providerProjectId,"Dubbing provider project ID",128),language=bounded(providerLanguageId,"Dubbing language ID",128);
+   if(typeof getDubbingTask!=="function"||typeof gateway.getDubbingLanguage!=="function"||typeof gateway.regenerateDubbingLanguage!=="function")
+    throw fail("Dubbing regeneration requires owner-scoped task lookup and provider gateway.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   const task=await getDubbingTask({providerProjectId:project,providerLanguageId:language,ownerId,projectScopeId:projectId});
+   if(!object(task)||task.provider!=="elevenlabs"||task.ownerId!==ownerId||task.projectScopeId!==projectId||
+      task.providerProjectId!==project||task.providerLanguageId!==language||!UUID.test(String(task.sourceAssetId||"")))
+    throw fail("Dubbing language is not authorized for this owner and project.","ELEVENLABS_DUBBING_TASK_FORBIDDEN");
+   const sourceAudioSeconds=Number(task.sourceAudioSeconds);
+   if(!Number.isFinite(sourceAudioSeconds)||sourceAudioSeconds<0.5||sourceAudioSeconds>10800)
+    throw fail("Dubbing regeneration requires verified source media duration.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   assertDubbingQuoteMatches(estimate,{sourceAssetId:task.sourceAssetId,sourceAudioSeconds,model,operation});
+   const languageState=await gateway.getDubbingLanguage({projectId:project,languageId:language});
+   if(!object(languageState)||languageState.projectId!==project||languageState.languageId!==language||
+      languageState.status!=="stale"&&!(languageState.status==="completed"&&languageState.outputRevision!==languageState.revision))
+    throw fail("Dubbing regeneration is available only after a translation edit has made the language output stale.","ELEVENLABS_DUBBING_OUTPUT_NOT_STALE");
+   const approved=await verifyEstimate({estimate,financialContext,ownerId,projectId,job,run,node,provider:"elevenlabs",model,operation});
+   if(!object(approved)||approved.verified!==true||approved.currency!=="USD"||!Number.isFinite(approved.maximumUsd)||approved.maximumUsd<=0||
+      typeof approved.requestHash!=="string"||!/^[a-f0-9]{64}$/.test(approved.requestHash))
+    throw fail("Dubbing regeneration lacks a verified, source-linked USD quote and approved maximum.","ELEVENLABS_QUOTE_UNVERIFIED");
+   if(await authorizeJob({ownerId,projectId,jobId:job.id,run,node,financialContext,provider:"elevenlabs",model,operation})!==true)
+    throw fail("Owner/project authorization denied dubbing language regeneration.","ELEVENLABS_AUTHORIZATION_DENIED");
+   if(typeof getExistingDubbingTask==="function"){
+    const existing=await getExistingDubbingTask({runId:run.id,nodeId:node.id,ownerId,projectId});
+    if(existing){
+     if(existing.provider!=="elevenlabs"||existing.ownerId!==ownerId||existing.projectScopeId!==projectId||
+        existing.requestHash!==approved.requestHash||existing.sourceAssetId!==task.sourceAssetId||
+        existing.providerProjectId!==project||existing.providerLanguageId!==language||existing.operation!==operation)
+      throw fail("Existing regeneration task conflicts with this immutable workflow node request.","ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
+     if(existing.state==="reconciliation_required")throw fail("Existing regeneration requires provider or financial reconciliation; duplicate submission is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
+     if(existing.state==="completed"&&existing.outputAssetId)return Object.freeze({provider:"elevenlabs",status:"completed",projectId:project,languageId:language,replayed:true,assetId:existing.outputAssetId,operation,financialState:"settled"});
+     return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:language,replayed:true,operation,financialState:existing.state});
+    }
+   }
+   const prior=await beginOperation({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,maximumUsd:approved.maximumUsd,provider:"elevenlabs",model,operation});
+   if(object(prior)&&prior.state==="completed"&&object(prior.result))return prior.result;
+   if(!object(prior)||prior.state!=="new")throw fail("Dubbing regeneration submission is pending or ambiguous; automatic resubmission is blocked.","ELEVENLABS_SUBMISSION_RECONCILIATION_REQUIRED");
+   if(signal?.aborted)throw fail("Dubbing regeneration was cancelled before provider submission.","ELEVENLABS_CANCELLED");
+   const marked=await markSubmitting({ownerId,projectId,jobId:job.id,runId:run.id,nodeId:node.id,financialContext,idempotencyKey,requestHash:approved.requestHash,provider:"elevenlabs",model,operation});
+   if(!object(marked)||marked.recorded!==true)throw fail("Durable regeneration pre-submission journal could not be confirmed.","ELEVENLABS_SUBMISSION_JOURNAL_REQUIRED");
+   if(typeof onSubmitting==="function")await onSubmitting({provider:"elevenlabs",model,operation,idempotencyKey,requestHash:approved.requestHash});
+   let providerAccepted=false;
+   try{
+    const receipt=await gateway.regenerateDubbingLanguage({projectId:project,languageId:language});
+    providerAccepted=true;
+    if(!object(receipt)||receipt.projectId!==project||receipt.languageId!==language||receipt.status!=="processing"||
+       !Number.isFinite(receipt.regeneratedSeconds)||receipt.regeneratedSeconds<=0||receipt.regeneratedSeconds>sourceAudioSeconds||
+       !Number.isFinite(receipt.chargedSeconds)||receipt.chargedSeconds<0||receipt.chargedSeconds>receipt.regeneratedSeconds||
+       !Array.isArray(receipt.regeneratedSegmentIds)||receipt.regeneratedSegmentIds.length<1)
+     throw fail("ElevenLabs regeneration receipt lacks valid regenerated segments or billable usage.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
+    if(signal?.aborted)throw fail("Dubbing regeneration was accepted but workflow cancellation requires reconciliation.","ELEVENLABS_SUBMISSION_UNKNOWN");
+    const recorded=await recordDubbingTask({ownerId,projectId,job,run,node,financialContext,jobId:job.id,runId:run.id,nodeId:node.id,
+     sourceAssetId:task.sourceAssetId,sourceAudioSeconds,sourceLanguage:task.sourceLanguage||null,idempotencyKey,requestHash:approved.requestHash,
+     providerProjectId:project,providerLanguageId:language,targetLanguage:task.targetLanguage,status:"processing",
+     maximumUsd:approved.maximumUsd,operation,billableAudioSeconds:receipt.chargedSeconds});
+    if(!object(recorded)||recorded.recorded!==true)throw fail("Provider accepted regeneration but its durable financial task journal failed; reconciliation is required.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
+    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:project,languageId:language,targetLanguage:task.targetLanguage,sourceAudioSeconds,
+     operation,regeneratedSeconds:receipt.regeneratedSeconds,chargedSeconds:receipt.chargedSeconds,
+     freeRegenerationSecondsRemaining:receipt.freeRegenerationSecondsRemaining,financialState:"reserved"});
+   }catch(error){
+    if(providerAccepted||error?.code==="ELEVENLABS_SUBMISSION_UNKNOWN"){
+     if(typeof markReconciliationRequired==="function"){
+      try{await markReconciliationRequired({ownerId,projectId,runId:run.id,nodeId:node.id,provider:"elevenlabs",operation,errorCode:String(error?.code||"ELEVENLABS_DUBBING_JOURNAL_REQUIRED").slice(0,100)});}catch{}
+     }
+    }
+    throw error;
+   }
   }
  });
 }

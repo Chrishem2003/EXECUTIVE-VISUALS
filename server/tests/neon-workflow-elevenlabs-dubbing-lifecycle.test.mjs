@@ -111,3 +111,17 @@ test("stale dubbing output revision is never published or settled",async()=>{
  assert.equal(calls.audio.length,0);assert.equal(calls.settle.length,0);
  assert.equal(calls.states[0].errorCode,"ELEVENLABS_DUBBING_OUTPUT_STALE");
 });
+
+test("regeneration lifecycle settles provider-confirmed charged seconds, not full source duration",async()=>{
+ const {lifecycle,calls}=harness({getDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,
+  runId:"55555555-5555-4555-8555-555555555555",jobId:"77777777-7777-4777-8777-777777777777",nodeId:"regen-fr",
+  sourceAssetId:"66666666-6666-4666-8666-666666666666",reservationId:"reservation-2",requestHash:"b".repeat(64),
+  maximumUsd:0.2,sourceAudioSeconds:60,billableAudioSeconds:1.5,targetLanguage:"fr",operation:"dubbing.language.regenerate",state:"submitted"})});
+ const result=await lifecycle.completeDubbing(input);
+ assert.equal(result.status,"completed");
+ assert.equal(calls.cost[0].usage.sourceAudioSeconds,60);
+ assert.equal(calls.cost[0].usage.billableAudioSeconds,1.5);
+ assert.equal(calls.settle[0].operation,"dubbing.language.regenerate");
+ assert.equal(calls.cost[0].providerTaskId,providerProjectId+":"+providerLanguageId+":regeneration:55555555-5555-4555-8555-555555555555:regen-fr");
+ assert.equal(calls.settle[0].providerTaskId,providerProjectId+":"+providerLanguageId+":regeneration:55555555-5555-4555-8555-555555555555:regen-fr");
+});

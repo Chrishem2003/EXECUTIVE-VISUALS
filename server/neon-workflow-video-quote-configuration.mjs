@@ -20,7 +20,7 @@ function sourceOutput(source,portId){
   const value=config.assetId??config.sourceAssetId;
   return typeof value==="string"?value:undefined;
  }
- if(["media.probe","video.probe","probe"].includes(source.kind)&&["durationSeconds","sourceVideoDurationSeconds"].includes(portId)){
+ if(["upload","reference","media.probe","video.probe","probe"].includes(source.kind)&&["durationSeconds","sourceVideoDurationSeconds"].includes(portId)){
   const duration=config.durationSeconds??config.metadata?.durationSeconds;
   return Number.isFinite(Number(duration))?Number(duration):undefined;
  }
@@ -32,9 +32,11 @@ function connectedVideoValues(snapshot,node){
  const requestPorts=new Set(["prompt","text","script","input","negativeprompt","negativeprompttext",
   "sourcevideo","sourcevideoassetid","sourceassetid","video","startframe","startframeassetid","image",
   "referenceimages","referenceimageassetids","references","referencevideos","referencevideoassetids",
-  "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","durationseconds"]);
+  "referenceaudio","referenceaudioassetids","sourcevideodurationseconds","sourceaudiodurationseconds","sourceaudioseconds","sourcedurationseconds","durationseconds","providerprojectid","providerlanguageid","targetlanguage","approval","approved"]);
  for(const edge of incoming){
   const inputKey=String(edge?.targetPortId||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  if(["approval","approved"].includes(inputKey))continue;
+  if(String(node.kind||"").startsWith("audio.dubbing.")&&["providerprojectid","providerlanguageid"].includes(inputKey))continue;
   if(!requestPorts.has(inputKey))throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video input is not part of the verified Runway quote contract.");
   const source=nodes.get(edge.sourceNodeId),value=sourceOutput(source,edge.sourcePortId);
   if(value===undefined)throw fail("WORKFLOW_VIDEO_QUOTE_INPUT_UNRESOLVED","A connected video request input is dynamic or cannot be reconstructed from the immutable graph; refusing to quote a different request.");
@@ -52,7 +54,10 @@ function connectedVideoValues(snapshot,node){
   else if(["referenceimages","referenceimageassetids","references"].includes(key))values.referenceImageAssetIds=Array.isArray(value)?value:[value];
   else if(["referencevideos","referencevideoassetids"].includes(key))values.referenceVideoAssetIds=Array.isArray(value)?value:[value];
   else if(["referenceaudio","referenceaudioassetids"].includes(key))values.referenceAudioAssetIds=Array.isArray(value)?value:[value];
-  else if(["sourcevideodurationseconds","durationseconds"].includes(key)&&Number.isFinite(Number(value)))values.sourceVideoDurationSeconds=Number(value);
+  else if(["sourcevideodurationseconds","sourceaudiodurationseconds","sourceaudioseconds","sourcedurationseconds","durationseconds"].includes(key)&&Number.isFinite(Number(value)))values.sourceAudioSeconds=Number(value);
+  else if(key==="providerprojectid"&&typeof value==="string")values.providerProjectId=value;
+  else if(key==="providerlanguageid"&&typeof value==="string")values.providerLanguageId=value;
+  else if(key==="targetlanguage"&&typeof value==="string")values.targetLanguage=value;
  }
  return values;
 }
@@ -117,7 +122,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
    const values=connectedVideoValues(snapshot,node),config=object(node.config)?node.config:{};
    const sourceAssetId=String(config.sourceAssetId||values.sourceVideoAssetId||"").trim();
    const targetLanguages=Array.isArray(config.targetLanguages)?config.targetLanguages.map(value=>typeof value==="string"?value.trim():value):[];
-   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceVideoDurationSeconds);
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceAudioSeconds??values.sourceVideoDurationSeconds);
    if(!sourceAssetId.trim()||!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<2||sourceDurationSeconds>18000||
       targetLanguages.length<1||targetLanguages.length>12||targetLanguages.some(value=>typeof value!=="string"||!value.trim()))
     throw fail("WORKFLOW_VIDEO_TRANSLATION_QUOTE_USAGE_INVALID","HeyGen translation quote requires a private source asset, verified duration and 1–12 target languages.");
@@ -177,14 +182,31 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
    const sourceAssetId=String(config.sourceAssetId||values.sourceAssetId||"").trim();
    const targetLanguage=String(config.targetLanguage||"").trim();
    const sourceLanguage=String(config.sourceLanguage||"").trim();
-   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceVideoDurationSeconds);
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceAudioSeconds??values.sourceVideoDurationSeconds);
    const model=String(config.modelId||"dubbing_v2");
    const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
    if(!sourceAssetId||sourceAssetId.length>160||!languagePattern.test(targetLanguage)||
       sourceLanguage&&!languagePattern.test(sourceLanguage)||model!=="dubbing_v2"||
       !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)
     throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 0.5–10,800 second source duration.");
-   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model,operation:"dubbing"}),
+    usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
+  }
+  if(node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.regenerate_language"){
+   const config=object(node.config)?node.config:{};
+   const values=connectedVideoValues(snapshot,node);
+   const sourceAssetId=String(config.sourceAssetId||values.sourceAssetId||"").trim();
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceAudioSeconds??values.sourceAudioDurationSeconds??values.sourceVideoDurationSeconds);
+   const targetLanguage=String(config.targetLanguage||values.targetLanguage||"").trim();
+   const model=String(config.modelId||"dubbing_v2");
+   if(!sourceAssetId||sourceAssetId.length>160||model!=="dubbing_v2"||
+      !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800||
+      node.kind==="audio.dubbing.add_language"&&!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(targetLanguage))
+    throw fail("WORKFLOW_ELEVENLABS_DUBBING_LANGUAGE_QUOTE_INVALID","Dubbing language quote requires a private source asset and verified source duration.");
+   const operation=node.kind==="audio.dubbing.regenerate_language"?"dubbing.language.regenerate":"dubbing.language.create";
+   const request={sourceAssetId,sourceDurationSeconds,modelId:model,operation};
+   if(targetLanguage)request.targetLanguage=targetLanguage;
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze(request),
     usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
   }
   if(node.kind!=="video.generate")return null;

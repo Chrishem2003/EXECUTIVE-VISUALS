@@ -91,15 +91,21 @@ export function createNeonWorkflowElevenLabsRuntimeOptionsFactory({env=process.e
    const rawUsage=object(input.usage)?input.usage:null;
    if(!rawUsage)throw fail("ElevenLabs actual-cost reconciliation requires structured billable usage.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
    let usage=rawUsage;
-   if(rawUsage.sourceAudioSeconds!==undefined){
-    const seconds=Number(rawUsage.sourceAudioSeconds);
-    if(!Number.isFinite(seconds)||seconds<0.5||seconds>10800)throw fail("Dubbing actual usage has invalid source duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
-    usage={audioMinutes:Number((seconds/60).toFixed(6))};
-   }
    const providerTaskId=String(input.providerTaskId||input.providerReceipt?.providerRequestId||
     input.providerReceipt?.requestId||
     (input.providerReceipt?.projectId&&input.providerReceipt?.languageId?input.providerReceipt.projectId+":"+input.providerReceipt.languageId:"")||
     input.idempotencyKey||"").trim();
+   if(rawUsage.billableAudioSeconds!==undefined){
+    const seconds=Number(rawUsage.billableAudioSeconds);
+    if(!Number.isFinite(seconds)||seconds<0||seconds>10800)throw fail("Dubbing regeneration receipt has invalid charged audio seconds.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
+    if(seconds===0)return Object.freeze({amount:0,currency:"USD",providerTaskId,evidenceId:providerTaskId,
+     evidenceReference:"elevenlabs:dubbing:regeneration:free:"+providerTaskId,evidenceType:"provider_task_receipt"});
+    usage={audioMinutes:Number((seconds/60).toFixed(6))};
+   }else if(rawUsage.sourceAudioSeconds!==undefined){
+    const seconds=Number(rawUsage.sourceAudioSeconds);
+    if(!Number.isFinite(seconds)||seconds<0.5||seconds>10800)throw fail("Dubbing actual usage has invalid source duration.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
+    usage={audioMinutes:Number((seconds/60).toFixed(6))};
+   }
    const evidence=await actualCostResolver({mode:"actual",provider:"elevenlabs",model:input.model,
     input:{providerInput:{}},task:{usage},providerTaskId,maxProviderCostUsd:Number(reservation.reservedAmount),
     rateCardSnapshot:reservation.pricingEvidence.rateCardSnapshot});

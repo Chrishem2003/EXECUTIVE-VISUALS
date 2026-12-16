@@ -71,6 +71,7 @@ test("ElevenLabs dubbing quote binds the source, target locale and source-minute
  const described=await quoteConfig.describeNode(context(node));
  assert.equal(described.request.sourceAssetId,"asset-1");
  assert.equal(described.request.targetLanguage,"sw");
+ assert.equal(described.request.operation,"dubbing");
  assert.equal(described.usage.audioMinutes,1.5);
  const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
  assert.equal(estimate.estimatedAmount,"3.300000");
@@ -84,4 +85,71 @@ test("ElevenLabs dubbing quote resolves a connected private source asset determi
  const snapshot={nodes:[upload,node],edges:[{sourceNodeId:"upload-1",sourcePortId:"asset",targetNodeId:"dub-connected",targetPortId:"sourceAssetId"}]};
  const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-1",projectId:"project-1",snapshot});
  assert.equal(described.request.sourceAssetId,"asset-connected");
+});
+
+test("additional dubbing language quote reserves against the verified full source duration",async()=>{
+ const node={id:"dub-add-fr",kind:"audio.dubbing.add_language",config:{sourceAssetId:"asset-1",providerProjectId:"proj_1234567890",
+  providerLanguageId:"lang_1234567890",targetLanguage:"fr",sourceDurationSeconds:60,modelId:"dubbing_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.provider,"elevenlabs");assert.equal(described.model,"dubbing_v2");
+ assert.equal(described.request.operation,"dubbing.language.create");
+ assert.equal(described.request.targetLanguage,"fr");
+ assert.equal("providerProjectId" in described.request,false);assert.equal(described.usage.audioMinutes,1);
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"2.200000");
+});
+
+test("dubbing regeneration quote reserves against the full source duration before provider reports edited-region seconds",async()=>{
+ const node={id:"dub-regen-fr",kind:"audio.dubbing.regenerate_language",config:{sourceAssetId:"asset-1",providerProjectId:"proj_1234567890",
+  providerLanguageId:"lang_1234567890",sourceDurationSeconds:60,modelId:"dubbing_v2"}};
+ const described=await quoteConfig.describeNode(context(node));
+ assert.equal(described.request.operation,"dubbing.language.regenerate");
+ assert.equal(described.request.sourceAssetId,"asset-1");
+ assert.equal(described.usage.audioMinutes,1);
+ const estimate=await createNeonWorkflowProviderCostEstimator({describeNode:quoteConfig.describeNode,resolveRateCard:quoteConfig.resolveRateCard,now:()=>new Date("2026-12-07T12:00:00.000Z")})(context(node));
+ assert.equal(estimate.estimatedAmount,"2.200000");
+});
+
+test("dubbing regeneration quote fails closed without exact project, language and source duration",async()=>{
+ const node={id:"dub-regen-invalid",kind:"audio.dubbing.regenerate_language",config:{providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890"}};
+ await assert.rejects(()=>quoteConfig.describeNode(context(node)),error=>error.code==="WORKFLOW_ELEVENLABS_DUBBING_LANGUAGE_QUOTE_INVALID");
+});
+
+test("dubbing follow-on quote resolves private source metadata while deferring dynamic provider IDs to execution",async()=>{
+ const upload={id:"source-upload",kind:"upload",config:{assetId:"asset-1",metadata:{durationSeconds:45}},
+  outputs:[{id:"asset"},{id:"sourceVideoDurationSeconds"}]};
+ const create={id:"create-project",kind:"audio.dubbing.create",config:{},outputs:[{id:"providerProjectId"},{id:"languageId"}]};
+ const approval={id:"approval",kind:"approval",config:{approved:true},outputs:[{id:"approved"}]};
+ const node={id:"add-fr",kind:"audio.dubbing.add_language",config:{targetLanguage:"fr",modelId:"dubbing_v2"},
+  inputs:[{id:"providerProjectId"},{id:"providerLanguageId"},{id:"sourceAssetId"},{id:"sourceDurationSeconds"},{id:"approval"}]};
+ const snapshot={nodes:[upload,create,approval,node],edges:[
+  {id:"project",sourceNodeId:create.id,sourcePortId:"providerProjectId",targetNodeId:node.id,targetPortId:"providerProjectId"},
+  {id:"language",sourceNodeId:create.id,sourcePortId:"languageId",targetNodeId:node.id,targetPortId:"providerLanguageId"},
+  {id:"asset",sourceNodeId:upload.id,sourcePortId:"asset",targetNodeId:node.id,targetPortId:"sourceAssetId"},
+  {id:"duration",sourceNodeId:upload.id,sourcePortId:"sourceVideoDurationSeconds",targetNodeId:node.id,targetPortId:"sourceDurationSeconds"},
+  {id:"approval",sourceNodeId:approval.id,sourcePortId:"approved",targetNodeId:node.id,targetPortId:"approval"}
+ ]};
+ const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-1",projectId:"project-1",snapshot});
+ assert.equal(described.request.sourceAssetId,"asset-1");assert.equal(described.request.targetLanguage,"fr");
+ assert.equal(described.usage.audioMinutes,0.75);
+});
+
+test("regeneration quote resolves only the private upload cost drivers and ignores dynamic task IDs",async()=>{
+ const upload={id:"source-upload",kind:"upload",config:{assetId:"asset-1",metadata:{durationSeconds:90}},
+  outputs:[{id:"asset"},{id:"sourceVideoDurationSeconds"}]};
+ const edited={id:"edit",kind:"audio.dubbing.update_translation",config:{},outputs:[{id:"providerProjectId"},{id:"providerLanguageId"}]};
+ const approval={id:"approval",kind:"approval",config:{},outputs:[{id:"approved"}]};
+ const node={id:"regen",kind:"audio.dubbing.regenerate_language",config:{modelId:"dubbing_v2"},
+  inputs:[{id:"providerProjectId"},{id:"providerLanguageId"},{id:"sourceAssetId"},{id:"sourceDurationSeconds"},{id:"approval"}]};
+ const snapshot={nodes:[upload,edited,approval,node],edges:[
+  {id:"project",sourceNodeId:edited.id,sourcePortId:"providerProjectId",targetNodeId:node.id,targetPortId:"providerProjectId"},
+  {id:"language",sourceNodeId:edited.id,sourcePortId:"providerLanguageId",targetNodeId:node.id,targetPortId:"providerLanguageId"},
+  {id:"asset",sourceNodeId:upload.id,sourcePortId:"asset",targetNodeId:node.id,targetPortId:"sourceAssetId"},
+  {id:"duration",sourceNodeId:upload.id,sourcePortId:"sourceVideoDurationSeconds",targetNodeId:node.id,targetPortId:"sourceDurationSeconds"},
+  {id:"approval",sourceNodeId:approval.id,sourcePortId:"approved",targetNodeId:node.id,targetPortId:"approval"}
+ ]};
+ const described=await quoteConfig.describeNode({node,nodeId:node.id,runId:"run-2",projectId:"project-1",snapshot});
+ assert.equal(described.request.operation,"dubbing.language.regenerate");
+ assert.equal(described.request.sourceAssetId,"asset-1");assert.equal(described.request.sourceDurationSeconds,90);
+ assert.equal(described.usage.audioMinutes,1.5);
 });

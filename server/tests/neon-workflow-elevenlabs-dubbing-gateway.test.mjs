@@ -83,3 +83,36 @@ test("additional language creation bounds chunked JSON and rejects malformed rec
  await assert.rejects(()=>malformed.createDubbingLanguage({projectId,targetLanguage:"fr"}),
   {code:"ELEVENLABS_RESPONSE_INVALID"});
 });
+
+test("source and translated transcript retrieval use tenant-bound Dubbing v2 endpoints",async()=>{
+ const calls=[];
+ const gateway=createElevenLabsAudioGateway({env,fetchImpl:async(url,options)=>{
+  calls.push({url:String(url),options});
+  if(!String(url).includes("/language/"))return Response.json({language:"en",revision:1,segments:[{id:"segment_1",text:"Hello",speaker_id:"speaker",start_s:0,end_s:1}]});
+  return Response.json({source_language:"en",target_language:"fr",revision:2,segments:[{id:"segment_1",source_text:"Hello",translation:"Bonjour",speaker_id:"speaker",start_s:0,end_s:1}]});
+ }});
+ const source=await gateway.getDubbingTranscript({projectId});
+ const translated=await gateway.getDubbingLanguageTranscript({projectId,languageId});
+ assert.equal(source.segments[0].text,"Hello");assert.equal(source.revision,1);
+ assert.equal(translated.segments[0].translation,"Bonjour");assert.equal(translated.targetLanguage,"fr");
+ assert.equal(calls[0].url,"https://api.elevenlabs.io/v1/dubbing/project/"+projectId+"/transcript");
+ assert.equal(calls[1].url,"https://api.elevenlabs.io/v1/dubbing/project/"+projectId+"/language/"+languageId+"/transcript");
+});
+
+test("translation edits use PATCH and regeneration records provider-confirmed free allowance usage",async()=>{
+ const calls=[];
+ const gateway=createElevenLabsAudioGateway({env,fetchImpl:async(url,options)=>{
+  calls.push({url:String(url),options});
+  if(options.method==="PATCH")return Response.json({revision:3});
+  return Response.json({regenerated_segment_ids:["segment_1"],regenerated_seconds:2.5,charged_seconds:0,free_regeneration_seconds_remaining:30},{status:202});
+ }});
+ const edit=await gateway.updateDubbingTranslation({projectId,languageId,segmentId:"segment_1",translation:"Bonjour"});
+ const regenerated=await gateway.regenerateDubbingLanguage({projectId,languageId});
+ assert.equal(edit.revision,3);assert.equal(edit.status,"stale");
+ assert.equal(regenerated.status,"processing");assert.equal(regenerated.regeneratedSeconds,2.5);
+ assert.equal(regenerated.chargedSeconds,0);assert.equal(regenerated.freeRegenerationSecondsRemaining,30);
+ assert.equal(calls[0].url,"https://api.elevenlabs.io/v1/dubbing/project/"+projectId+"/language/"+languageId+"/transcript/segment/segment_1");
+ assert.equal(calls[0].options.method,"PATCH");assert.deepEqual(JSON.parse(calls[0].options.body),{translation:"Bonjour"});
+ assert.equal(calls[1].url,"https://api.elevenlabs.io/v1/dubbing/project/"+projectId+"/language/"+languageId+"/transcript/regenerate");
+ assert.equal(calls[1].options.method,"POST");
+});
