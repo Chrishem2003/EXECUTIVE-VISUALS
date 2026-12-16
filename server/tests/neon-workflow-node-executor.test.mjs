@@ -503,3 +503,13 @@ test("dubbing translation edit supports clearing a translation with explicit nul
   job,run,persistCheckpoint:async()=>{}});
  assert.equal(seen.translation,null);
 });
+
+test("transcript review and translation edit nodes share the governed audio readiness gate",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ for(const kind of ["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"]){
+  assert.equal(unavailable.nodes[kind].ready,false);
+  assert.equal(unavailable.nodes[kind].reasonCode,"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
+ }
+ const ready=getNeonWorkflowNodeCapabilities({audioExecutionReady:true});
+ for(const kind of ["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"])assert.equal(ready.nodes[kind].ready,true);
+});
