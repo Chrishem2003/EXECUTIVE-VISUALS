@@ -74,6 +74,10 @@ For each plan, calculate a monthly variable-cost envelope rather than assigning 
 - Offer one-time top-up packs with the same or slightly lower margin floor; do not discount below cost to drive usage.
 - Do not advertise unlimited video generation on fixed-price plans.
 
+## Rate-card precision limitation
+
+The current durable rate-card ledger stores integer USD minor-unit rates. Provider prices that resolve to fractional cents (for example, HappyWan Prime's 4.08-cent input-video rate) cannot be represented exactly in that schema. Until a separately tested higher-precision rate-card migration is approved, any such rate used in a live ledger must be rounded upward conservatively or the model must remain disabled for billable generation. Do not silently round down or treat the non-billable preflight estimator as a settlement source.
+
 ## Important current accounting limitation
 
 The existing margin-policy/alert foundation is not yet a complete AI gross-margin ledger. Its evaluator reads the latest subscription revenue snapshot and recorded direct service-cost events; AI provider usage and worker metering are explicitly not automatically included until reconciled into that service-cost ledger. Therefore, do not treat the current margin dashboard as authoritative per-model gross margin until provider-reported actual usage and reconciled invoice costs are attributed without double counting. This is a launch blocker for paid high-volume generation, not a reason to invent or allocate costs.
@@ -115,6 +119,7 @@ The existing margin-policy/alert foundation is not yet a complete AI gross-margi
 - [ ] Verify Paddle and any supported local payment checkout, webhook signatures, idempotency, refunds and reconciliation.
 - [ ] Verify tenant isolation, owner MFA, private media access and download accounting.
 - [ ] Reconcile provider-reported actual usage and invoice-confirmed costs into the customer service-cost ledger without double counting; verify margin reporting by customer/model.
+- [ ] Resolve fractional-cent rate-card precision (higher-precision ledger or conservative upward rounding) before enabling affected models for billable work.
 - [ ] Verify rate cards and margin floors for every model enabled in the customer UI.
 - [ ] Verify production PostgreSQL, durable object storage, backups and restore exercise.
 - [ ] Verify monitoring and alerting for failed jobs, provider spend, queue age and payment events.
