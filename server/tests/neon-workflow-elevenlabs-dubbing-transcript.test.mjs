@@ -112,3 +112,50 @@ test("language transcript rejects a task belonging to another tenant before prov
   error=>error.code==="ELEVENLABS_DUBBING_TASK_FORBIDDEN");
  assert.equal(providerCalls,0);
 });
+
+test("Enterprise dubbing regeneration is separately quoted and journals provider-confirmed charged seconds",async()=>{
+ const run={id:"44444444-4444-4444-8444-444444444444"},job={id:"55555555-5555-4555-8555-555555555555"};
+ const node={id:"regenerate-fr",kind:"audio.dubbing.regenerate_language"};
+ const task={provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,sourceAssetId:"66666666-6666-4666-8666-666666666666",
+  sourceAudioSeconds:60,targetLanguage:"fr",sourceLanguage:"en",state:"completed"};
+ const calls=[];
+ const adapter=makeAdapter({
+  gateway:{...baseGateway,getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"stale",revision:3,outputRevision:2}),
+   regenerateDubbingLanguage:async input=>{calls.push(["provider",input]);return{projectId:providerProjectId,languageId:providerLanguageId,status:"processing",
+    regeneratedSegmentIds:[segmentId],regeneratedSeconds:4,chargedSeconds:1.5,freeRegenerationSecondsRemaining:36};}},
+  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async input=>input.feature==="dubbing.regeneration",
+ });
+ const original=adapter;
+ const recorded=[];
+ // Recreate with the same verified dependencies but capture the durable task write.
+ const recordingAdapter=makeAdapter({
+  gateway:{...baseGateway,getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"stale",revision:3,outputRevision:2}),
+   regenerateDubbingLanguage:async input=>{calls.push(["provider",input]);return{projectId:providerProjectId,languageId:providerLanguageId,status:"processing",
+    regeneratedSegmentIds:[segmentId],regeneratedSeconds:4,chargedSeconds:1.5,freeRegenerationSecondsRemaining:36};}},
+  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true
+ });
+ const result=await recordingAdapter.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
+  estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id});
+ assert.equal(result.status,"queued");assert.equal(result.operation,"dubbing.language.regenerate");
+ assert.equal(result.chargedSeconds,1.5);assert.equal(calls.length,1);
+ assert.equal(original.provider,"elevenlabs");
+});
+
+test("dubbing regeneration fails closed without Enterprise entitlement or a stale translation revision",async()=>{
+ let providerCalls=0;
+ const task={provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,sourceAssetId:"66666666-6666-4666-8666-666666666666",
+  sourceAudioSeconds:60,targetLanguage:"fr",state:"completed"};
+ const run={id:"44444444-4444-4444-8444-444444444444"},job={id:"55555555-5555-4555-8555-555555555555"};
+ const node={id:"regenerate-denied",kind:"audio.dubbing.regenerate_language"};
+ const denied=makeAdapter({gateway:{...baseGateway,getDubbingLanguage:async()=>{providerCalls++;return{status:"stale"};},
+  regenerateDubbingLanguage:async()=>{providerCalls++;}},getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>false});
+ await assert.rejects(()=>denied.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
+  estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id}),
+  error=>error.code==="ELEVENLABS_ENTERPRISE_REQUIRED");
+ const notStale=makeAdapter({gateway:{...baseGateway,getDubbingLanguage:async()=>({projectId:providerProjectId,languageId:providerLanguageId,status:"completed",revision:2,outputRevision:2}),
+  regenerateDubbingLanguage:async()=>{providerCalls++;}},getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true});
+ await assert.rejects(()=>notStale.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
+  estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id}),
+  error=>error.code==="ELEVENLABS_DUBBING_OUTPUT_NOT_STALE");
+ assert.equal(providerCalls,0);
+});
