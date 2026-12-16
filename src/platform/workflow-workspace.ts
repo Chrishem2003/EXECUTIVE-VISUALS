@@ -804,16 +804,44 @@ document.addEventListener("submit",event=>{
   if(!Number.isFinite(promptInfluence)||promptInfluence<0||promptInfluence>1)throw new Error("Prompt influence must be between 0 and 1.");
   config.prompt=prompt;config.durationSeconds=durationSeconds;config.promptInfluence=promptInfluence;config.loop=loop;config.outputFormat=outputFormat;config.modelId="eleven_text_to_sound_v3";
  }else if(node.kind==="audio.dubbing.create"){
+  const sourceConnected=state.graph.edges.some(edge=>edge.targetNodeId===node.id&&edge.targetPortId==="sourceAssetId");
+  const durationConnected=state.graph.edges.some(edge=>edge.targetNodeId===node.id&&edge.targetPortId==="sourceDurationSeconds");
   const sourceAssetId=String(data.get("dubbingSourceAssetId")||"").trim();
-  const source=state.assets.find(asset=>asset.id===sourceAssetId&&/^(audio|video)\//i.test(asset.mediaType));
-  if(!source)throw new Error("Choose a private audio or video asset from the active project.");
+  if(!sourceConnected){
+   const source=state.assets.find(asset=>asset.id===sourceAssetId&&/^(audio|video)\//i.test(asset.mediaType));
+   if(!source)throw new Error("Choose a private audio or video asset from the active project.");
+   config.sourceAssetId=sourceAssetId;
+  }else delete config.sourceAssetId;
   const targetLanguage=String(data.get("dubbingTargetLanguage")||"").trim(),sourceLanguage=String(data.get("dubbingSourceLanguage")||"").trim();
   const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
   if(!languagePattern.test(targetLanguage)||sourceLanguage&&!languagePattern.test(sourceLanguage))throw new Error("Enter valid BCP-47 language codes such as es or en-US.");
-  const sourceDurationSeconds=Number(data.get("dubbingSourceDuration"));
-  if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)throw new Error("Source duration must be between 0.5 seconds and 3 hours; the server verifies the actual media duration.");
-  config.sourceAssetId=sourceAssetId;config.targetLanguage=targetLanguage;config.sourceLanguage=sourceLanguage||null;
-  config.sourceDurationSeconds=sourceDurationSeconds;config.modelId="dubbing_v2";
+  config.targetLanguage=targetLanguage;config.sourceLanguage=sourceLanguage||null;config.modelId="dubbing_v2";
+  if(!durationConnected){
+   const sourceDurationSeconds=Number(data.get("dubbingSourceDuration"));
+   if(!Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)throw new Error("Source duration must be between 0.5 seconds and 3 hours; the server verifies the actual media duration.");
+   config.sourceDurationSeconds=sourceDurationSeconds;
+  }else delete config.sourceDurationSeconds;
+ }else if(node.kind==="audio.dubbing.add_language"){
+  const targetLanguage=String(data.get("dubbingTargetLanguage")||"").trim();
+  if(!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(targetLanguage))throw new Error("Enter a valid target language code such as fr or sw-UG.");
+  config.targetLanguage=targetLanguage;config.modelId="dubbing_v2";
+ }else if(node.kind==="audio.dubbing.get_transcript"||node.kind==="audio.dubbing.get_language_transcript"){
+  const projectConnected=state.graph.edges.some(edge=>edge.targetNodeId===node.id&&edge.targetPortId==="providerProjectId");
+  const languageConnected=state.graph.edges.some(edge=>edge.targetNodeId===node.id&&edge.targetPortId==="providerLanguageId");
+  const providerProjectId=String(data.get("dubbingProviderProjectId")||"").trim();
+  const providerLanguageId=String(data.get("dubbingProviderLanguageId")||"").trim();
+  if(!projectConnected&&!/^proj_[A-Za-z0-9_-]{8,120}$/.test(providerProjectId))throw new Error("Connect or enter a verified ElevenLabs project ID.");
+  if(!languageConnected&&!/^lang_[A-Za-z0-9_-]{8,120}$/.test(providerLanguageId))throw new Error("Connect or enter a verified ElevenLabs language ID.");
+  if(projectConnected)delete config.providerProjectId;else config.providerProjectId=providerProjectId;
+  if(languageConnected)delete config.providerLanguageId;else config.providerLanguageId=providerLanguageId;
+ }else if(node.kind==="audio.dubbing.update_translation"){
+  const segmentId=String(data.get("dubbingSegmentId")||"").trim();
+  if(!/^[A-Za-z0-9_-]{1,120}$/.test(segmentId))throw new Error("Enter a valid transcript segment ID.");
+  config.segmentId=segmentId;
+  config.translation=data.get("dubbingClearTranslation")==="on"?null:String(data.get("dubbingTranslation")||"").trim();
+  if(config.translation!==null&&!config.translation)throw new Error("Enter a replacement translation or choose Clear this translation.");
+ }else if(node.kind==="audio.dubbing.regenerate_language"){
+  config.modelId="dubbing_v2";config.estimate=config.estimate||{};
  }
  node.label=String(data.get("label")||node.label).trim().slice(0,120);node.config=config;state.costEstimate=null;state.graph={...state.graph,revision:state.graph.revision+1};state.plan="";void persist().then(paint).catch(error=>{state.message=error.message;paint();});}
   catch(error){alert(error instanceof Error?error.message:String(error));}
