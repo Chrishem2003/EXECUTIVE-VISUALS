@@ -227,8 +227,9 @@ test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submissio
  assert.equal(typeof result.authorizeJob,"function");
  assert.equal(typeof result.authorizeSubmit,"function");
  assert.notEqual(result.authorizeJob,result.authorizeSubmit);
- assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),true);
- assert.equal(authorizationReads,1);
+ const authorized=await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"});
+ assert.equal(authorizationReads,1,"valid Aleph submission must reach the trusted owner/project authorizer");
+ assert.equal(authorized,true,"valid Aleph submission with all spend gates enabled must be authorized");
  assert.deepEqual(authorizationContexts,[{ownerId,projectId,action:"write"}]);
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:model-router",operation:"submit"}),false);
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"poll"}),false);
