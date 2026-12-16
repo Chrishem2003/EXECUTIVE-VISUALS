@@ -4,6 +4,13 @@ const ERROR_CODE=/^[A-Z0-9_]{1,100}$/;
 
 function fail(message,code){return Object.assign(new Error(message),{code});}
 function boundedInteger(value,label,min,max){const n=Number(value);if(!Number.isSafeInteger(n)||n<min||n>max)throw new Error(label+" is outside its supported bounds.");return n;}
+function supabaseOrigin(value){
+ let url;
+ try{url=new URL(value);}catch{throw new Error("Credit grant relay requires a valid absolute Supabase URL.");}
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/")
+  throw new Error("Credit grant relay requires an HTTPS origin without embedded credentials, path, query or fragment.");
+ return url.origin;
+}
 
 /**
  * Mirrors verified Supabase credit-pack grants into the isolated Neon execution
@@ -23,13 +30,22 @@ export function createGenerationCreditGrantOutboxRelay({
   const base=supabaseUrl.replace(/\/+$/,"");
 
   async function rpc(name,args){
-    const response=await fetchImpl(base+"/rest/v1/rpc/"+name,{
-      method:"POST",
-      headers:{apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,"content-type":"application/json",accept:"application/json"},
-      body:JSON.stringify(args)
-    });
-    if(!response?.ok)throw fail("Credit grant outbox database operation failed.", "CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
-    return response.json();
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),timeoutMs);
+    try{
+      const response=await fetchImpl(base+"/rest/v1/rpc/"+name,{
+        method:"POST",
+        headers:{apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,"content-type":"application/json",accept:"application/json"},
+        body:JSON.stringify(args),signal:controller.signal
+      });
+      if(!response?.ok)throw fail("Credit grant outbox database operation failed.", "CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
+      try{return await response.json();}
+      catch{throw fail("Credit grant outbox database returned an invalid response.","CREDIT_GRANT_OUTBOX_INVALID_RESPONSE");}
+    }catch(error){
+      if(error?.name==="AbortError")throw fail("Credit grant outbox database request timed out.","CREDIT_GRANT_OUTBOX_TIMEOUT");
+      if(error?.code==="CREDIT_GRANT_OUTBOX_DATABASE_ERROR"||error?.code==="CREDIT_GRANT_OUTBOX_INVALID_RESPONSE")throw error;
+      throw fail("Credit grant outbox database request failed.","CREDIT_GRANT_OUTBOX_NETWORK_ERROR");
+    }finally{clearTimeout(timer);}
   }
 
   async function drain({limit=20}={}){
