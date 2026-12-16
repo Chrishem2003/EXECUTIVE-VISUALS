@@ -15,6 +15,12 @@ BEGIN
     RAISE EXCEPTION 'WORKFLOW_ASSET_UPLOAD_RESERVATIONS_MISSING';
   END IF;
 
+  IF to_regclass('executive_visuals.ev_workflow_dubbing_one_active_language_task') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals'
+      AND table_name='workflow_dubbing_tasks' AND column_name='billable_audio_seconds') THEN
+    RAISE EXCEPTION 'WORKFLOW_DUBBING_REGENERATION_LEDGER_MISSING';
+  END IF;
+
   v_finish := to_regprocedure('executive_visuals.finish_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,text,text,integer,integer,numeric,text,text,text,text,text)');
   IF v_finish IS NULL THEN RAISE EXCEPTION 'WORKFLOW_DUBBING_EVIDENCE_FINISH_RPC_MISSING'; END IF;
   IF to_regprocedure('executive_visuals.finish_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,uuid,text,text,integer,integer)') IS NOT NULL THEN
@@ -22,6 +28,7 @@ BEGIN
   END IF;
 
   IF to_regprocedure('executive_visuals.register_workflow_dubbing_task_v1(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text)') IS NULL
+    OR to_regprocedure('executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)') IS NULL
     OR to_regprocedure('executive_visuals.get_workflow_dubbing_task_v1(text,text,uuid,uuid)') IS NULL
     OR to_regprocedure('executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid)') IS NULL
     OR to_regprocedure('executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer)') IS NULL
@@ -37,6 +44,8 @@ BEGIN
   IF NOT has_function_privilege('executive_visuals_worker_login',v_finish,'EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
       'executive_visuals.claim_workflow_dubbing_completion_v1(text,text,uuid,uuid,text,integer)','EXECUTE')
+    OR NOT has_function_privilege('executive_visuals_worker_login',
+      'executive_visuals.register_workflow_dubbing_task_v2(uuid,uuid,text,uuid,uuid,uuid,text,text,text,text,numeric,text,numeric,text,numeric)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
       'executive_visuals.get_workflow_dubbing_task_by_node_v1(uuid,text,uuid,uuid)','EXECUTE')
     OR NOT has_function_privilege('executive_visuals_worker_login',
