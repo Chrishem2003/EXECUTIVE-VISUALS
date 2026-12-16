@@ -88,6 +88,19 @@ test("resolves private assets with the claimed job/run scope and verifies their 
  assert.deepEqual(output,{image:assetId,asset:assetId,assetId,media:assetId,mediaType:"image/png",sha256:asset.sha256,byteSize:12});
 });
 
+test("upload/reference nodes expose private audio and video duration metadata to downstream dubbing nodes",async()=>{
+ const media={...asset,mediaType:"video/mp4",metadata:{durationSeconds:42.5}};
+ const execute=createNeonWorkflowNodeExecutor({
+  assets:{async get(){return media;}},
+  storage:{async verifyObject(){return{size:media.byteSize,sha256:media.sha256};}}
+ });
+ const output=await execute({node:{id:"dubbing-source",kind:"upload",config:{assetId,metadata:{durationSeconds:42.5}},
+  outputs:[{id:"asset"},{id:"sourceVideoDurationSeconds"},{id:"sourceAudioSeconds"}]},job,run});
+ assert.equal(output.asset,assetId);
+ assert.equal(output.sourceVideoDurationSeconds,42.5);
+ assert.equal(output.sourceAudioSeconds,42.5);
+});
+
 test("exports only an owner/project-scoped private asset after checksum verification",async()=>{
  let lookup,verification;
  const execute=createNeonWorkflowNodeExecutor({
