@@ -155,14 +155,6 @@ export async function startNeonStagingWorkerProcess({
       if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
         throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
       }
-      timelinePool=await createNeonPostgresPool({connectionString:env.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-timeline-worker"});
-      const timelineRepository=createCorePostgresProjectRepository(timelinePool);
-      resolvedTimelineWorkspaceContext=createNeonWorkflowTimelineWorkspaceContext({repository:timelineRepository});
-    }
-    if(resolvedCreateWorkflowTimelineAdapter&&!resolvedTimelineWorkspaceContext){
-      if(env.CORE_POSTGRES_PROJECTS_ENABLED!=="true"){
-        throw new Error("Neon timeline rendering requires CORE_POSTGRES_PROJECTS_ENABLED=true on the worker and an authorized Core PostgreSQL workspace resolver.");
-      }
       timelinePool=await createNeonPostgresPool({connectionString:workerEnv.NEON_DATABASE_URL,Pool,max:1,applicationName:"executive-visuals-neon-timeline-worker"});
       const timelineRepository=createCorePostgresProjectRepository(timelinePool);
       resolvedTimelineWorkspaceContext=createNeonWorkflowTimelineWorkspaceContext({repository:timelineRepository});
