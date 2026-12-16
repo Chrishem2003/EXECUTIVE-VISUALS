@@ -412,3 +412,13 @@ test("HappyWan native audio is optional and does not alter its published video c
   assert.equal(estimateRunwayVideoCredits({...base,audio:false}).estimatedCredits,70);
   assert.throws(()=>estimateRunwayVideoCredits({...base,audio:"true"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 });
+
+ 
+test("HappyWan accepts documented image and audio references without adding reference charges",()=>{
+  const base={model:"happywan",durationSeconds:5,resolution:"720p",pricingDate:"2026-12-16"};
+  const plain=estimateRunwayVideoCredits(base);
+  const refs=estimateRunwayVideoCredits({...base,referenceImageCount:50,referenceVideoCount:10,referenceAudioCount:10,audio:true});
+  assert.equal(refs.estimatedCredits,plain.estimatedCredits);
+  assert.equal(estimateRunwayVideoCredits({...base,audio:false}).estimatedCredits,plain.estimatedCredits);
+  assert.throws(()=>estimateRunwayVideoCredits({...base,referenceAudioCount:11}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
