@@ -89,7 +89,7 @@ export function estimateRunwayVideoCredits(options={}) {
     if(pricingDate<"2026-12-07")throw fail("HappyWan pricing is available only from its 2026-12-07 Runway Dev release date.","RUNWAY_PRICE_DATE_UNAVAILABLE");
     if(duration<2||duration>45)throw fail("HappyWan durationSeconds must be between 2 and 45.","RUNWAY_PRICE_INVALID_INPUT");
     if(hasAudio!==undefined&&typeof hasAudio!=="boolean")throw fail("HappyWan audio must be a boolean when supplied.","RUNWAY_PRICE_INVALID_INPUT");
-    if(imageCount>50||referenceVideoCount>10||audioCount>10)throw fail("HappyWan supports up to 50 image, 10 video and 10 audio references.","RUNWAY_PRICE_INVALID_INPUT");
+    if(billableImageReferences>50||referenceVideoCount>10||audioCount>10)throw fail("HappyWan supports up to 50 image, 10 video and 10 audio references.","RUNWAY_PRICE_INVALID_INPUT");
     if(inputType==="video"&&inputVideo<2)throw fail("HappyWan video-to-video requires an input video of at least 2 seconds.","RUNWAY_PRICE_INPUT_REQUIRED");
     if(inputType!=="video"&&inputVideo>0)throw fail("HappyWan inputVideoSeconds is supported only for video-to-video.","RUNWAY_PRICE_UNSUPPORTED_OPTION");
   }
