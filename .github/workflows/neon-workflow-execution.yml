@@ -106,5 +106,7 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-execution-postgres-integration.sql
       - name: Verify durable ElevenLabs dubbing tasks, signed webhook inbox, upload reservations and settlement evidence
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-dubbing-postgres-integration.sql
+      - name: Verify default-deny RLS for every durable workflow runtime table
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-rls-postgres-integration.sql
       - name: Verify HeyGen translation migration and durable provider-operation journal
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/neon-workflow-provider-operation-postgres-integration.sql
