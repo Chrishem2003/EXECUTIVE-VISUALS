@@ -33,7 +33,7 @@ Official sources:
   - Validates auto/custom modes, pinned recipe version, duration, ratio, audio flag, prompt length and shot count.
   - Enforces 3–5 custom shots and exact duration sum.
   - Resolves optional first-frame image from a private asset ID using authenticated project context and the private asset resolver.
-  - Produces a separate, dated pricing estimate.
+  - Produces a separate, dated pricing estimate including the audio-dependent per-second rate and 4-credit per-call planning charge. The estimate remains non-billable; authoritative settlement must use the completed task cost.
 - `server/tests/runway-multishot-recipe.test.mjs`
   - Covers valid auto/custom payloads, duration arithmetic, pricing tier selection, invalid inputs and private asset authorization.
 - `package.json`
