@@ -126,7 +126,7 @@ test("Enterprise dubbing regeneration is separately quoted and journals provider
   recordDubbingTask:async input=>{recorded.push(input);return{recorded:true};}
  });
  const result=await recordingAdapter.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
-  estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id});
+  estimate:{maximumUsd:1,request:{sourceAssetId:task.sourceAssetId,sourceDurationSeconds:60,modelId:"dubbing_v2",operation:"dubbing.language.regenerate"}},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id});
  assert.equal(result.status,"queued");assert.equal(result.operation,"dubbing.language.regenerate");
  assert.equal(result.chargedSeconds,1.5);assert.equal(calls.length,1);
  assert.equal(recorded.length,1);assert.equal(recorded[0].operation,"dubbing.language.regenerate");
