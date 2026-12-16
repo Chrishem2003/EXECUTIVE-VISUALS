@@ -501,6 +501,19 @@ function director(){return header("CREATIVE INTELLIGENCE","AI Director","Turn a 
 
 async function publishSeriesToCloud(){
  const series=state.seriesPlans.find(item=>item.id===state.activeSeriesId);if(!series){state.cloudMessage="Create or open a series first.";return;}
+ if(state.corePostgresPilotEnabled){
+  const projectId=state.corePostgresPilotSelectedId;
+  if(!projectId){state.corePostgresPilotMessage="Select or create an isolated PostgreSQL project before saving the authoritative series plan.";render();return false;}
+  state.corePostgresSeriesSaving=true;state.corePostgresSeriesMessage="Saving the authoritative series plan to PostgreSQL…";render();
+  try{
+   const path="/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/series/"+encodeURIComponent(series.id);
+   const current=await apiRequest<{plan:SeriesProductionPlan|null;workspaceRevision:number}>(path);
+   const saved=await apiRequest<{plan:SeriesProductionPlan;workspaceRevision:number}>(path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({plan:series,expectedRevision:current.workspaceRevision})});
+   state.corePostgresPilotRevision=saved.workspaceRevision;state.corePostgresSeriesMessage="Series plan saved to PostgreSQL at workspace revision "+saved.workspaceRevision+".";
+   await loadCorePostgresPilotProjects();return true;
+  }catch(error){state.corePostgresSeriesMessage=error instanceof Error?error.message:"Could not save the authoritative series plan to PostgreSQL.";return false;}
+  finally{state.corePostgresSeriesSaving=false;render();}
+ }
  state.cloudMessage="Saving series bible, seasons and episode plans…";render();
  try{const existing=state.cloudProjects.find(item=>item.id===state.cloudProjectId);const settings={...(existing?.settings||{}),schemaVersion:2,creativeProduction:{...(existing?.settings?.creativeProduction||{}),version:2,seriesPlans:state.seriesPlans,activeSeriesId:series.id}};
  let saved:{id:string;name:string;revision:number};
