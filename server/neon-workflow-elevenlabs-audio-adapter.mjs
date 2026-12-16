@@ -278,7 +278,7 @@ export function createNeonWorkflowElevenLabsAdapter({
    const recorded=await recordDubbingTask({ownerId,projectId,job,run,node,financialContext,jobId:job.id,runId:run.id,nodeId:node.id,sourceAssetId,sourceAudioSeconds,sourceLanguage:sourceLanguage||null,idempotencyKey,requestHash:approved.requestHash,providerProjectId:result.projectId,providerLanguageId:result.languageId,targetLanguage:result.targetLanguage,status:result.status,maximumUsd:approved.maximumUsd,operation:"dubbing"});
    if(!object(recorded)||recorded.recorded!==true)throw fail("Dubbing project was created but its durable provider-task journal could not be confirmed; reconcile before retrying.","ELEVENLABS_DUBBING_JOURNAL_REQUIRED");
    return Object.freeze({provider:"elevenlabs",status:"queued",projectId:result.projectId,languageId:result.languageId,targetLanguage:result.targetLanguage,financialState:"reserved",reservationId:recorded.reservationId||null});
-  }
+  },
 
   async addDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,sourceAssetId,targetLanguage,estimate,financialContext,signal,idempotencyKey,job,run,node,onSubmitting}={}){
    const operation="dubbing.language.create",model="dubbing_v2";
