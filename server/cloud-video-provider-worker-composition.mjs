@@ -469,6 +469,42 @@ export function createProviderAwareCloudVideoWorkerComposition({
     ...providerDependencies,
     googleOmniIntegration
   })];
+  if (googleOmniVertexIntegration) {
+    const vertexAdapter = googleOmniVertexIntegration.adapter;
+    adapters.push(Object.freeze({
+      provider: vertexAdapter.provider,
+      model: vertexAdapter.model,
+      async prepareInput(input, context) {
+        await assertGoogleOmniVertexConnection(context?.job, "prepare");
+        return vertexAdapter.prepareInput(input, context);
+      },
+      async preflight(input, context) {
+        await assertGoogleOmniVertexConnection(context?.job, "preflight");
+        return vertexAdapter.preflight(input, context);
+      },
+      async submit(input, context) {
+        await assertGoogleOmniVertexConnection(context?.job, "submit");
+        return vertexAdapter.submit(input, context);
+      },
+      async getStatus(taskId, context) {
+        await assertGoogleOmniVertexConnection(context?.job, "poll");
+        return vertexAdapter.getStatus(taskId, context);
+      },
+      async cancel(taskId, context) {
+        await assertGoogleOmniVertexConnection(context?.job, "cancel");
+        if (typeof vertexAdapter.cancel !== "function") throw new Error("Vertex Omni cancellation is not configured.");
+        return vertexAdapter.cancel(taskId, context);
+      },
+      async ingestOutputs(args) {
+        await assertGoogleOmniVertexConnection(args?.job, "ingest");
+        return googleOmniVertexIntegration.ingestOutputs(args);
+      },
+      async resolveActualCost(args) {
+        await assertGoogleOmniVertexConnection(args?.job, "reconcile_cost");
+        return googleOmniVertexIntegration.resolveActualCost(args);
+      }
+    }));
+  }
   if (googleOmniIntegration) {
     const googleAdapter = googleOmniIntegration.adapter;
     adapters.push(Object.freeze({
