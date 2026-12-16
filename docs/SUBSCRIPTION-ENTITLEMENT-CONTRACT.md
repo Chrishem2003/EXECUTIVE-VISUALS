@@ -16,3 +16,21 @@ The gate applies to both the legacy cloud-video dispatch and the isolated Neon s
 
 ## Separate controls
 Agency team seats, project credit pools, member spend caps, subscription allowance publication and recurring wallet grants are separate controls. This contract does not grant team membership, generation credits or spend-limit exemptions. Team-seat enforcement remains a separate staging integration and must not be treated as implemented by the generation gate.
+
+
+## Enterprise dubbing entitlements
+
+The canonical staging worker resolves dubbing privileges from the active subscription row and its server-side immutable entitlement snapshot. Browser-supplied plan names or feature flags are never trusted.
+
+Enterprise plan snapshots must explicitly include:
+
+```json
+{
+  "dubbing": {
+    "transcript_edit": true,
+    "regeneration": true
+  }
+}
+```
+
+The worker accepts these features only when the owner has an active subscription with `plan_code = "enterprise"` and the corresponding boolean is true. Missing snapshots, inactive/expired subscriptions, other plan codes, missing flags, ambiguous billing records and reader errors fail closed. This contract does not grant access merely because a customer has an Enterprise-labelled workspace.
