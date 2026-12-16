@@ -513,3 +513,27 @@ test("transcript review and translation edit nodes share the governed audio read
  const ready=getNeonWorkflowNodeCapabilities({audioExecutionReady:true});
  for(const kind of ["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"])assert.equal(ready.nodes[kind].ready,true);
 });
+
+test("dubbing regeneration workflow node persists billable usage and defers for webhook completion",async()=>{
+ const calls=[],checkpoints=[];
+ const audioAdapter={provider:"elevenlabs",async regenerateDubbingLanguage(input){
+  calls.push(input);await input.onSubmitting({model:"dubbing_v2",operation:"dubbing.language.regenerate",requestHash:"e".repeat(64)});
+  return{provider:"elevenlabs",status:"queued",projectId:"proj_1234567890",languageId:"lang_1234567890",
+   operation:"dubbing.language.regenerate",regeneratedSeconds:4,chargedSeconds:1.5,freeRegenerationSecondsRemaining:36};
+ },async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await assert.rejects(()=>execute({node:{id:"regen-fr",kind:"audio.dubbing.regenerate_language",config:{
+  providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",estimate:{maximumUsd:0.4}}},
+  job,run,idempotencyKey:"workflow:"+run.id+":regen-fr",persistCheckpoint:async value=>checkpoints.push(value)}),
+  error=>error.code==="WORKFLOW_NODE_DEFERRED"&&error.retryAfterSeconds===30);
+ assert.equal(calls.length,1);assert.equal(calls[0].providerProjectId,"proj_1234567890");
+ assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[1].submissionState,"submitted");
+ assert.equal(checkpoints[1].chargedSeconds,1.5);assert.equal(checkpoints[1].operation,"dubbing.language.regenerate");
+});
+
+test("dubbing regeneration node is advertised only behind the governed audio adapter gate",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ assert.equal(unavailable.nodes["audio.dubbing.regenerate_language"].ready,false);
+ const ready=getNeonWorkflowNodeCapabilities({audioExecutionReady:true});
+ assert.equal(ready.nodes["audio.dubbing.regenerate_language"].ready,true);
+});
