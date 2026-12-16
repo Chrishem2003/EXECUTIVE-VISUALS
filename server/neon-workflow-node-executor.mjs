@@ -222,7 +222,7 @@ export function createNeonWorkflowNodeExecutor({assets=null,storage=null,audioAd
       if(asset.mediaType.startsWith("video/"))output.video=asset.id;
       if(asset.mediaType.startsWith("audio/"))output.audio=asset.id;
       if(asset.mediaType.startsWith("audio/")||asset.mediaType.startsWith("video/")){
-        const durationSeconds=Number(asset.metadata?.durationSeconds??asset.metadata?.probe?.durationSeconds??asset.metadata?.media?.durationSeconds);
+        const durationSeconds=Number(asset.metadata?.durationSeconds??asset.metadata?.probe?.durationSeconds??asset.metadata?.media?.durationSeconds??config.metadata?.durationSeconds);
         if(Number.isFinite(durationSeconds)&&durationSeconds>=0.5&&durationSeconds<=10800){
           output.sourceAudioSeconds=durationSeconds;
           output.sourceVideoDurationSeconds=durationSeconds;
