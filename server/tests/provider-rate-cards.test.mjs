@@ -63,6 +63,7 @@ test("provider rate-card creation validates source evidence and persists only th
  assert.equal(rpcBody.p_rate_card.provider,"runway");
  assert.equal(rpcBody.p_rate_card.verificationStatus,"source_linked");
  assert.equal(rpcBody.p_rate_card.pricingDimensions.referenceVideoSecondMinor,15);
+ assert.equal(rpcBody.p_rate_card.pricingDimensions.inputVideoSecond720pMinor,9);
 });
 test("provider rate-card endpoint rejects invalid filters, unlinked sources and invalid versions",async()=>{
  const service=api(async(url)=>{
