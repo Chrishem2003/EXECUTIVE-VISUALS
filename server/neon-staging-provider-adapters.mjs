@@ -56,6 +56,7 @@ export function createNeonStagingProviderAdapters({
   maxTotalBytes = 500 * 1024 * 1024,
   timeoutMs = 30000,
   authorizeAvatar = null,
+  authorizeAsset: authorizeAssetOverride = null,
   getGoogleAccessToken = null,
   resolveGcsOutputUrl = null
 } = {}) {
@@ -185,10 +186,13 @@ export function createNeonStagingProviderAdapters({
   if (neonStorage.bucket && neonStorage.bucket !== bucket) {
     throw new Error("Injected Neon storage bucket does not match the canonical asset metadata bucket.");
   }
-  const authorizeAsset = createCloudAssetAuthorizer({
+  const authorizeAsset = authorizeAssetOverride || createCloudAssetAuthorizer({
     url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
     timeoutMs: Math.min(timeoutMs, 8000)
   });
+  if (typeof authorizeAsset !== "function") {
+    throw new Error("Neon staging provider adapters require a trusted server-side asset authorizer.");
+  }
   const privateAssets = createCloudAssetService({
     url: env.SUPABASE_URL, serviceRoleKey, fetchImpl,
     storageProvider: "neon", neon: {
