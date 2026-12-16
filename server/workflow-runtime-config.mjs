@@ -33,17 +33,17 @@ export function resolveWorkflowRuntimeConfig(
     );
   }
 
-  if (dispatchRequested && !definitionsRequested) {
-    throw configurationError(
-      "WORKFLOW_DISPATCH_REQUIRES_DEFINITIONS",
-      "Neon workflow execution dispatch cannot be enabled without the Supabase workflow-definition API.",
-      { required: ["SUPABASE_WORKFLOW_DEFINITIONS_ENABLED=true"] }
-    );
-  }
+  // Keep the HTTP dispatch gate closed when its durable definition API is
+  // absent. The route layer returns the established 503 contract; startup
+  // must remain available so operators and clients can inspect that state.
+  const dispatchEnabled = dispatchRequested && definitionsRequested;
 
   return Object.freeze({
     definitionsEnabled: definitionsRequested,
-    dispatchEnabled: dispatchRequested,
+    dispatchEnabled,
+    dispatchBlockedReason: dispatchRequested && !definitionsRequested
+      ? "WORKFLOW_DEFINITIONS_REQUIRED"
+      : null,
     runtimePrerequisitesReady: missing.length === 0,
     missingPrerequisites: Object.freeze(missing)
   });
