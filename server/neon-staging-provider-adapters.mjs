@@ -91,6 +91,17 @@ export function createNeonStagingProviderAdapters({
   const runwayRouterRequested = env.RUNWAY_MODEL_ROUTER_ENABLED === "true";
   const runwayAleph2Requested = env.RUNWAY_ALEPH2_ENABLED === "true";
   const runwayApiKey = env.RUNWAY_API_KEY || env.RUNWAYML_API_SECRET;
+  // Snapshot the execution gates at adapter construction. Provider helpers may
+  // retain or normalize their config, but submission authorization must be
+  // evaluated against the exact validated startup configuration, not a mutable
+  // caller-owned environment object.
+  const aleph2SubmissionGatesReady =
+    env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED === "true" &&
+    env.RUNWAY_ALEPH2_ENABLED === "true" &&
+    env.RUNWAY_ALEPH2_ALLOW_REMOTE === "true" &&
+    env.RUNWAY_API_USAGE_ENABLED === "true" &&
+    env.VIDEO_GATEWAY_ENABLED === "true" &&
+    env.VIDEO_GATEWAY_ALLOW_REMOTE === "true";
   const veoRequested = env.GOOGLE_VEO_VIDEO_ENABLED === "true";
   const heygenRequested = env.HEYGEN_VIDEO_ENABLED === "true";
   const replicateRequested = env.REPLICATE_VIDEO_ENABLED === "true";
@@ -329,12 +340,7 @@ export function createNeonStagingProviderAdapters({
   // and rechecks the owner/project write permission immediately before spend.
   const authorizeSubmit = async ({ ownerId, projectId, adapterId, operation } = {}) => {
     if (operation !== "submit" || adapterId !== "runway:aleph2" ||
-        env.NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED !== "true" ||
-        env.RUNWAY_ALEPH2_ENABLED !== "true" ||
-        env.RUNWAY_ALEPH2_ALLOW_REMOTE !== "true" ||
-        env.RUNWAY_API_USAGE_ENABLED !== "true" ||
-        env.VIDEO_GATEWAY_ENABLED !== "true" ||
-        env.VIDEO_GATEWAY_ALLOW_REMOTE !== "true" ||
+        !aleph2SubmissionGatesReady ||
         typeof ownerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId) ||
         typeof projectId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(projectId)) return false;
     try {
