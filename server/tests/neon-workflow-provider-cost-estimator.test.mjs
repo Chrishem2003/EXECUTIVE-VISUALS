@@ -217,8 +217,8 @@ test("prices input video with quality-specific rates and requires its resolution
   usage:{outputVideoSeconds:5,inputVideoSeconds:3,referenceVideoSeconds:2}};
  const f=fixture({card,description});
  const result=await f.estimator();
- assert.equal(result.estimatedAmount,"0.840000");
- assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["inputVideoSeconds","outputVideoSeconds","referenceVideoSeconds"]);
+ assert.equal(result.estimatedAmount,"1.150000");
+ assert.deepEqual(result.pricingEvidence.lines.map(line=>line.dimension),["outputVideoSeconds","referenceVideoSeconds","inputVideoSeconds"]);
  const missingResolution=fixture({card,description:{...description,request:{model:"happywan_prime",durationSeconds:5},usage:{inputVideoSeconds:3}}});
  await assert.rejects(missingResolution.estimator(),e=>e.code==="WORKFLOW_RATE_CARD_RESOLUTION_REQUIRED");
 });
