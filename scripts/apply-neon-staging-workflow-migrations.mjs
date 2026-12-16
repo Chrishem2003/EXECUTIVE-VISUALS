@@ -203,7 +203,7 @@ async function inspectRequiredSchema(client) {
     "to_regclass('executive_visuals.workflow_dubbing_webhook_inbox') IS NOT NULL AS dubbing_webhook_inbox, " +
     "to_regclass('executive_visuals.workflow_video_translation_tasks') IS NOT NULL AS video_translation_tasks, " +
     "to_regclass('executive_visuals.workflow_provider_operations') IS NOT NULL AS provider_operations, " +
-    "to_regclass('executive_visuals.workflow_video_transformations') IS NOT NULL AS video_transformations, " +
+    "to_regclass('executive_visuals.video_transformation_plans') IS NOT NULL AS video_transformation_plans, to_regclass('executive_visuals.video_transformation_tasks') IS NOT NULL AS video_transformation_tasks, " +
     "to_regclass('executive_visuals.workflow_dubbing_tasks') IS NOT NULL AND EXISTS (" +
     "SELECT 1 FROM information_schema.columns WHERE table_schema='executive_visuals' " +
     "AND table_name='workflow_dubbing_tasks' AND column_name='billable_audio_seconds') AS billable_audio_seconds, " +
