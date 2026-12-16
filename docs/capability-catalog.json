@@ -85,6 +85,11 @@
       "Separate and identify speakers"
     ],
     [
+      "audio.dubbing.language",
+      "localization",
+      "Generate an additional language in an existing dubbing project"
+    ],
+    [
       "audio.lipsync",
       "audio",
       "Synchronize speech to presenter"
@@ -692,6 +697,6 @@
     "Secrets never enter client bundles, prompts or logs."
   ],
   "sourceOfTruth": "src/core/capability-atlas.ts",
-  "capabilityCount": 123,
+  "capabilityCount": 124,
   "domainCount": 23
 }

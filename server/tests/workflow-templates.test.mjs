@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createTranscriptionCaptionWorkflow, createVideoCaptionLocalizationWorkflow } from "../../src/core/workflow-templates.ts";
+import { createTranscriptionCaptionWorkflow, createVideoCaptionLocalizationWorkflow, createMultilingualDubbingWorkflow } from "../../src/core/workflow-templates.ts";
 import { validateWorkflow, planWorkflowExecution } from "../../src/core/workflow.ts";
 
 test("transcription and caption template is a valid connected graph with a human approval ancestor",()=>{
@@ -53,4 +53,18 @@ test("video caption localization is a valid review-first graph with private sour
 
 test("video caption localization requires an explicit workflow ID",()=>{
  assert.throws(()=>createVideoCaptionLocalizationWorkflow({id:""}),/workflow ID/i);
+});
+
+test("multilingual dubbing template is a valid review-first graph with separately planned language nodes",()=>{
+ const graph=createMultilingualDubbingWorkflow({id:"workflow-dubbing-1",projectId:"project-1",targetLanguages:["es","fr","de"]});
+ const validation=validateWorkflow(graph);
+ assert.equal(validation.valid,true,JSON.stringify(validation.issues));
+ assert.equal(planWorkflowExecution(graph,{kind:"all"}).valid,true);
+ assert.equal(graph.name,"Multilingual dubbing production");
+ assert.equal(graph.nodes.filter(node=>node.kind==="audio.dubbing.create").length,1);
+ assert.equal(graph.nodes.filter(node=>node.kind==="audio.dubbing.add_language").length,2);
+ assert.ok(graph.edges.some(edge=>edge.sourceNodeId==="approve-dubbing"&&edge.targetNodeId==="create-dubbing-project"));
+ assert.ok(graph.edges.some(edge=>edge.sourceNodeId==="create-dubbing-project"&&edge.sourcePortId==="languageId"&&edge.targetPortId==="providerLanguageId"));
+ assert.throws(()=>createMultilingualDubbingWorkflow({id:"bad",targetLanguages:["es","es"]}),/unique/);
+ assert.throws(()=>createMultilingualDubbingWorkflow({id:"bad",targetLanguages:Array(11).fill("es")}),/one and ten/);
 });
