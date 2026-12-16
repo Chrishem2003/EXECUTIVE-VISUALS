@@ -62,7 +62,7 @@ const child = spawn(process.execPath, ["server/index.mjs"], {
   cwd: process.cwd(),
   env: {
     ...process.env, NODE_ENV: "development", AUTH_MODE: "local", AUTH_RATE_LIMIT: "1000",
-    API_HOST: "127.0.0.1", API_PORT: String(port), DATA_DIR: dataDir,
+    API_HOST: "127.0.0.1", PORT: String(port), API_PORT: String(port), DATA_DIR: dataDir,
     MEDIA_ROOT: join(dataDir, "media"), WEB_ROOT: webDir, DISABLE_WORKER: "true",
     AI_GATEWAY_ENABLED: "true", AI_GATEWAY_URL: "http://127.0.0.1:" + gatewayPort + "/v1",
     AI_GATEWAY_MODEL: "storyboard-test-model", AI_GATEWAY_API_KEY: "storyboard-test-secret",
