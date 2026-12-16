@@ -320,31 +320,32 @@ export function createNeonStagingProviderAdapters({
     }
   };
 
+  const adapterReadiness = adapters.map(adapter => Object.freeze({
+    provider: adapter.provider, model: adapter.model,
+    billing: adapter.provider === "fal" ? "fal-task-usage" :
+      adapter.provider === "runway" ? "runway-model-router-task-cost" :
+      adapter.provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
+      adapter.provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
+      adapter.provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost"
+  }));
+  const transformationReadiness = transformation
+    ? [Object.freeze({ provider: "runway", model: "aleph2", billing: "runway-api-tagged-task-usage" })]
+    : [];
+  const providerReadiness = Object.freeze([...adapterReadiness, ...transformationReadiness]);
+  const soleProvider = providerReadiness.length === 1 ? providerReadiness[0] : null;
   return Object.freeze({
     adapters: Object.freeze(adapters),
+    transformation,
     storage: neonStorage,
     assets: privateAssets.assets,
     authorizeJob,
     readiness: Object.freeze({
-      provider: adapters.length === 1 ? adapters[0].provider : "multi-provider",
-      model: adapters.length === 1 ? adapters[0].model : null,
-      providers: Object.freeze(adapters.map(adapter => Object.freeze({
-        provider: adapter.provider, model: adapter.model,
-        billing: adapter.provider === "fal" ? "fal-task-usage" :
-          adapter.provider === "runway" ? "runway-model-router-task-cost" :
-          adapter.provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
-          adapter.provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
-          adapter.provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost"
-      }))),
+      provider: soleProvider?.provider || (providerReadiness.length ? "multi-provider" : "none"),
+      model: soleProvider?.model || null,
+      providers: providerReadiness,
       storage: "neon-private",
       metadata: "supabase",
-      billing: adapters.length === 1
-        ? (adapters[0].provider === "fal" ? "fal-task-usage" :
-          adapters[0].provider === "runway" ? "runway-model-router-task-cost" :
-          adapters[0].provider === "google-veo" ? "google-veo-verified-rate-card-and-task-usage" :
-          adapters[0].provider === "heygen" ? "heygen-verified-rate-card-and-task-usage" :
-          adapters[0].provider === "replicate" ? "replicate-verified-rate-card-and-task-runtime" : "provider-specific-task-cost")
-        : "provider-specific-task-cost"
+      billing: soleProvider?.billing || "provider-specific-task-cost"
     })
   });
 }
