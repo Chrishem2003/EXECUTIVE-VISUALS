@@ -46,7 +46,9 @@ SELECT
     )
     THEN (
       SELECT
-        current_role.rolsuper = false
+        current_role.rolcanlogin = true
+        AND current_role.rolinherit = true
+        AND current_role.rolsuper = false
         AND current_role.rolbypassrls = false
         AND pg_has_role(current_user, 'ev_core_app', 'member')
         AND NOT EXISTS (
