@@ -118,17 +118,12 @@ test("Enterprise dubbing regeneration is separately quoted and journals provider
  const task={provider:"elevenlabs",ownerId,projectScopeId,providerProjectId,providerLanguageId,sourceAssetId:"66666666-6666-4666-8666-666666666666",
   sourceAudioSeconds:60,targetLanguage:"fr",sourceLanguage:"en",state:"completed"};
  const calls=[],recorded=[];
- const adapter=makeAdapter({
-  gateway:{...baseGateway,getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"stale",revision:3,outputRevision:2}),
-   regenerateDubbingLanguage:async input=>{calls.push(["provider",input]);return{projectId:providerProjectId,languageId:providerLanguageId,status:"processing",
-    regeneratedSegmentIds:[segmentId],regeneratedSeconds:4,chargedSeconds:1.5,freeRegenerationSecondsRemaining:36};}},
-  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async input=>input.feature==="dubbing.regeneration",
- });
  const recordingAdapter=makeAdapter({
   gateway:{...baseGateway,getDubbingLanguage:async input=>({projectId:input.projectId,languageId:input.languageId,status:"stale",revision:3,outputRevision:2}),
    regenerateDubbingLanguage:async input=>{calls.push(["provider",input]);return{projectId:providerProjectId,languageId:providerLanguageId,status:"processing",
     regeneratedSegmentIds:[segmentId],regeneratedSeconds:4,chargedSeconds:1.5,freeRegenerationSecondsRemaining:36};}},
-  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true
+  getDubbingTask:async()=>task,hasDubbingEnterpriseEntitlement:async()=>true,
+  recordDubbingTask:async input=>{recorded.push(input);return{recorded:true};}
  });
  const result=await recordingAdapter.regenerateDubbingLanguage({ownerId,projectId:projectScopeId,providerProjectId,providerLanguageId,
   estimate:{maximumUsd:1},job,run,node,idempotencyKey:"workflow:"+run.id+":"+node.id});
