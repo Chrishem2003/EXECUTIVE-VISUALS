@@ -88,7 +88,7 @@ test("source and translated transcript retrieval use tenant-bound Dubbing v2 end
  const calls=[];
  const gateway=createElevenLabsAudioGateway({env,fetchImpl:async(url,options)=>{
   calls.push({url:String(url),options});
-  if(String(url).endsWith("/transcript"))return Response.json({language:"en",revision:1,segments:[{id:"segment_1",text:"Hello",speaker_id:"speaker",start_s:0,end_s:1}]});
+  if(!String(url).includes("/language/"))return Response.json({language:"en",revision:1,segments:[{id:"segment_1",text:"Hello",speaker_id:"speaker",start_s:0,end_s:1}]});
   return Response.json({source_language:"en",target_language:"fr",revision:2,segments:[{id:"segment_1",source_text:"Hello",translation:"Bonjour",speaker_id:"speaker",start_s:0,end_s:1}]});
  }});
  const source=await gateway.getDubbingTranscript({projectId});
