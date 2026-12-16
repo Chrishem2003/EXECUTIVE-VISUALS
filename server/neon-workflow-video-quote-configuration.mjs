@@ -177,7 +177,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
    const sourceAssetId=String(config.sourceAssetId||values.sourceAssetId||"").trim();
    const targetLanguage=String(config.targetLanguage||"").trim();
    const sourceLanguage=String(config.sourceLanguage||"").trim();
-   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceVideoDurationSeconds);
+   const sourceDurationSeconds=Number(config.sourceDurationSeconds??values.sourceAudioSeconds??values.sourceVideoDurationSeconds);
    const model=String(config.modelId||"dubbing_v2");
    const languagePattern=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
    if(!sourceAssetId||sourceAssetId.length>160||!languagePattern.test(targetLanguage)||
