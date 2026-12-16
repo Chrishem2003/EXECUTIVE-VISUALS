@@ -360,3 +360,11 @@ test("PixVerse V7 video-to-video enforces reference limits and combined 30-secon
   assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:20,referenceVideoSeconds:10.1,pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
   assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",inputType:"video",inputVideoSeconds:5,referenceVideoCount:5,pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
 });
+
+
+test("PixVerse V7 audio toggle does not change the provider cost and must be boolean",()=>{
+  const withAudio=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",audio:true,pricingDate:"2026-12-15"});
+  const withoutAudio=estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",audio:false,pricingDate:"2026-12-15"});
+  assert.equal(withAudio.estimatedCredits,withoutAudio.estimatedCredits);
+  assert.throws(()=>estimateRunwayVideoCredits({model:"pixverse_v7",durationSeconds:5,resolution:"720p",audio:"false",pricingDate:"2026-12-15"}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
+});
