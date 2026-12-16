@@ -209,3 +209,55 @@ test("dubbing workflow-node replay rejects a changed request hash or source asse
  });
  await assert.rejects(()=>adapter.createDubbing({ownerId,projectId,job,run,node:{...node,kind:"audio.dubbing.create"},sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"es",sourceDurationSeconds:4,estimate,idempotencyKey:"workflow:"+run.id+":"+node.id}),e=>e.code==="ELEVENLABS_DUBBING_IDEMPOTENCY_CONFLICT");
 });
+
+test("additional dubbing language is owner-scoped, quoted, journaled and idempotent",async()=>{
+ const sourceAssetId="66666666-6666-4666-8666-666666666666",providerProjectId="proj_1234567890",providerLanguageId="lang_1234567890";
+ const events=[],providerCalls=[],recorded=[];
+ const adapter=makeAdapter(events,{
+  verifyEstimate:async input=>{events.push("quote:"+input.operation);return{verified:true,currency:"USD",maximumUsd:0.3,requestHash:"d".repeat(64)};},
+  authorizeJob:async input=>{events.push("authorize:"+input.operation);return true;},
+  beginOperation:async input=>{events.push("begin:"+input.operation);return{state:"new"};},
+  gateway:{
+   getDubbingProject:async input=>({projectId:input.projectId,status:"ready"}),
+   createDubbingLanguage:async input=>{providerCalls.push(input);return{projectId:providerProjectId,languageId:"lang_abcdefgh1234",targetLanguage:input.targetLanguage,status:"queued"};}
+  },
+  resolveDubbingProject:async input=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId,providerLanguageId,sourceAssetId,targetLanguage:"es",sourceLanguage:"en",sourceAudioSeconds:240}),
+  recordDubbingTask:async input=>{recorded.push(input);return{recorded:true,reservationId:"reservation-language"};}
+ });
+ const languageNode={...node,id:"add-fr",kind:"audio.dubbing.add_language"};
+ const result=await adapter.addDubbingLanguage({ownerId,projectId,providerProjectId,providerLanguageId,sourceAssetId,targetLanguage:"fr",estimate,job,run,node:languageNode,idempotencyKey:"workflow:"+run.id+":add-fr"});
+ assert.equal(result.provider,"elevenlabs");assert.equal(result.status,"queued");assert.equal(result.operation,"dubbing.language.create");
+ assert.equal(result.languageId,"lang_abcdefgh1234");assert.equal(result.reservationId,"reservation-language");
+ assert.deepEqual(providerCalls,[{projectId:providerProjectId,targetLanguage:"fr"}]);
+ assert.equal(recorded.length,1);assert.equal(recorded[0].operation,"dubbing.language.create");assert.equal(recorded[0].maximumUsd,0.3);
+ assert.deepEqual(events,["quote:dubbing.language.create","authorize:dubbing.language.create","begin:dubbing.language.create","journal"]);
+});
+
+test("additional dubbing language blocks a project or source asset from another tenant before provider calls",async()=>{
+ let calls=0;
+ const adapter=makeAdapter([],{
+  gateway:{getDubbingProject:async()=>{calls++;return{projectId:"proj_1234567890",status:"ready"};},createDubbingLanguage:async()=>{calls++;}},
+  resolveDubbingProject:async()=>({provider:"elevenlabs",ownerId:"99999999-9999-4999-8999-999999999999",projectScopeId:projectId,
+   providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",sourceAssetId:"66666666-6666-4666-8666-666666666666",sourceAudioSeconds:4})
+ });
+ await assert.rejects(()=>adapter.addDubbingLanguage({ownerId,projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",
+  sourceAssetId:"66666666-6666-4666-8666-666666666666",targetLanguage:"fr",estimate,job,run,node:{...node,id:"add-fr"},idempotencyKey:"workflow:"+run.id+":add-fr"}),
+  error=>error.code==="ELEVENLABS_DUBBING_PROJECT_FORBIDDEN");
+ assert.equal(calls,0);
+});
+
+test("additional dubbing language replays an existing task without another provider POST",async()=>{
+ let providerCalls=0,beginCalls=0;
+ const sourceAssetId="66666666-6666-4666-8666-666666666666";
+ const adapter=makeAdapter([],{
+  gateway:{getDubbingProject:async()=>({projectId:"proj_1234567890",status:"ready"}),createDubbingLanguage:async()=>{providerCalls++;throw new Error("duplicate target must not be submitted");}},
+  resolveDubbingProject:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",sourceAssetId,sourceAudioSeconds:4}),
+  beginOperation:async()=>{beginCalls++;return{state:"new"};},
+  getExistingDubbingTask:async()=>({provider:"elevenlabs",ownerId,projectScopeId:projectId,requestHash:"a".repeat(64),sourceAssetId,targetLanguage:"fr",
+   providerProjectId:"proj_1234567890",providerLanguageId:"lang_abcdefgh1234",operation:"dubbing.language.create",state:"submitted"})
+ });
+ const result=await adapter.addDubbingLanguage({ownerId,projectId,providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",
+  sourceAssetId,targetLanguage:"fr",estimate,job,run,node:{...node,id:"add-fr"},idempotencyKey:"workflow:"+run.id+":add-fr"});
+ assert.equal(result.replayed,true);assert.equal(result.languageId,"lang_abcdefgh1234");
+ assert.equal(providerCalls,0);assert.equal(beginCalls,0);
+});
