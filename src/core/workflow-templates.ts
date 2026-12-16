@@ -172,9 +172,12 @@ export function createDubbingTranscriptRegenerationWorkflow({
   ],[port("segments","transcript"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
    port("sourceAssetId","asset"),port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("revision","number")],
    {x:60,y:240},{providerProjectId,providerLanguageId}),
+  node("approve-translation-edit","approval","Approve selected translation edit",[
+   port("source","asset",true)
+  ],[port("result","any"),port("approved","structured-data")],{x:260,y:430},{targetLanguage}),
   node("edit-language-translation","audio.dubbing.update_translation","Edit selected translation segment",[
    port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
-   port("segmentId","structured-data"),port("translation","text")
+   port("segmentId","structured-data"),port("translation","text"),port("approval","any",true)
   ],[port("revision","number"),port("providerProjectId","structured-data"),port("providerLanguageId","structured-data"),
    port("sourceAssetId","asset"),port("sourceAudioSeconds","number"),port("targetLanguage","structured-data"),port("status","text")],
    {x:450,y:240},{segmentId,translation}),
@@ -191,6 +194,8 @@ export function createDubbingTranscriptRegenerationWorkflow({
  const edges:WorkflowEdge[]=[
   {id:"read-to-edit-project",sourceNodeId:"read-language-transcript",sourcePortId:"providerProjectId",targetNodeId:"edit-language-translation",targetPortId:"providerProjectId"},
   {id:"read-to-edit-language",sourceNodeId:"read-language-transcript",sourcePortId:"providerLanguageId",targetNodeId:"edit-language-translation",targetPortId:"providerLanguageId"},
+  {id:"read-to-edit-approval-source",sourceNodeId:"read-language-transcript",sourcePortId:"sourceAssetId",targetNodeId:"approve-translation-edit",targetPortId:"source"},
+  {id:"approval-to-edit",sourceNodeId:"approve-translation-edit",sourcePortId:"approved",targetNodeId:"edit-language-translation",targetPortId:"approval"},
   {id:"source-to-approval",sourceNodeId:"select-dubbing-source",sourcePortId:"asset",targetNodeId:"approve-language-regeneration",targetPortId:"source"},
   {id:"source-to-regeneration-asset",sourceNodeId:"select-dubbing-source",sourcePortId:"asset",targetNodeId:"regenerate-language-output",targetPortId:"sourceAssetId"},
   {id:"source-to-regeneration-duration",sourceNodeId:"select-dubbing-source",sourcePortId:"sourceVideoDurationSeconds",targetNodeId:"regenerate-language-output",targetPortId:"sourceDurationSeconds"},
