@@ -51,6 +51,18 @@ Price floor formula:
 `required net revenue = fully loaded variable cost / (1 - target contribution margin)`
 At a 60% target, a $1 fully loaded variable generation cost needs at least $2.50 net revenue before fixed overhead and tax. Add payment fees and tax treatment before setting customer-facing prices.
 
+### Live provider-cost stress test (Runway Dev list prices, checked 2026-12-15)
+
+Runway Dev currently lists Seedance 2.5 at $0.68 per second for 1080p and Kling 4.0 at $0.235 per second for 1080p. A 10-second output therefore costs $6.80 or $2.35 respectively, before any input-reference charges or other delivery costs. These are provider API list prices, not subscription-plan credit equivalents.
+
+A conservative three-take example (all three completed takes billed, only one delivered):
+- Seedance 2.5 1080p: $20.40 provider cost for one accepted 10-second clip. At a 60% contribution-margin target, the minimum net revenue is $51.00. With Paddle's 5% + $0.50 fee, the illustrative customer price floor is about $54.21 before storage, egress, support, taxes and foreign-exchange costs.
+- Kling 4.0 1080p: $7.05 provider cost for three 10-second takes. At the same margin target and fee assumption, the illustrative customer price floor is about $19.08 before those additional costs.
+
+This is why Starter ($9) and Professional ($29) must not include unlimited premium video. Keep premium models metered and explicitly approved, use lower-cost models for routine drafts, cap concurrent jobs and per-account monthly provider exposure, and quote the complete workload (including reference-video duration and likely retries) before dispatch. Recompute these floors whenever the rate card, payment route, retry rate or output mix changes.
+
+Sources: https://dev.runwayml.com/pricing and https://dev.runwayml.com/learn/seedance-2-5-api.
+
 Use a preflight estimate and explicit approval before expensive tasks. Reserve credits atomically before provider submission; reconcile actual usage; release unused reservations only where provider billing semantics allow. Idempotent webhook processing must prevent duplicate subscription grants, top-ups and refunds. No unlimited generation until there is reliable per-model cost data and a strict fair-use ceiling.
 
 ## Payment strategy for a Uganda-based supplier
