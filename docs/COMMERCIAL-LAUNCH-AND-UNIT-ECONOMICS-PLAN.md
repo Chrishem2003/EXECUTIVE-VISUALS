@@ -27,8 +27,8 @@ Keep the existing proposed monthly price ladder for the first commercial experim
 | Agency | $199/mo | Multi-client agency | Multiple client workspaces, role controls, pooled credits, priority support, usage reporting |
 | Enterprise | Custom | Larger teams | Contracted capacity, SSO, audit/export controls, negotiated support and API terms |
 
-This ladder sits near current public competitor entry and creator tiers: Higgsfield lists Basic at $9/month and Plus at $29/month (annual billing), with Ultra at $59/month annual equivalent; Runway lists Standard at $12/month, Pro at $28/month and Max at $76/month on annual billing. Prices and offers change and may differ by billing term, tax and region. Recheck official pricing before publishing any comparison:
-- Higgsfield: https://higgsfield.ai/ai-video
+Current public price snapshot checked 16 December 2026: Higgsfield's October 2026 pricing guide lists Starter at $19/month, Plus at $59/month and Ultra from $129/month; Runway's official pricing page lists annual-billing equivalents of $12/month (Standard), $28/month (Pro) and $76/month (Max). The proposed Executive Visuals $9/$29/$79/$199 ladder therefore undercuts the first two Higgsfield individual tiers at entry and mid-level, while the $79 Studio tier is close to Runway Max. Treat this as a positioning hypothesis, not a reason to underprice: validate the actual generation volume and contribution margin per plan. Prices and offers change and may differ by billing term, tax and region. Recheck official pricing before publishing any comparison:
+- Higgsfield: https://higgsfield.ai/blog/higgsfield-pricing-explained
 - Runway: https://runway.com/pricing
 
 Do not compete on the lowest price alone. Compete on workflow completion, client workspaces, approval, predictable costs, private assets and editing handoff.
