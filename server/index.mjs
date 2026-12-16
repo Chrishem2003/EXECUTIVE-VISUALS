@@ -69,6 +69,7 @@ import { createNeonStagingApprovalDispatch } from "./neon-staging-application-ru
 import { handleNeonWorkflowElevenLabsWebhookHttp } from "./neon-workflow-elevenlabs-dubbing-webhooks.mjs";
 import { createSupabaseWorkflowRepository } from "./supabase-workflow-repository.mjs";
 import { createSupabaseNeonWorkflowApi } from "./supabase-neon-workflow-api.mjs";
+import { resolveWorkflowRuntimeConfig } from "./workflow-runtime-config.mjs";
 import { createSupabaseProjectAccessRepository } from "./supabase-project-access.mjs";
 import { getNeonWorkflowNodeCapabilities } from "./neon-workflow-node-executor.mjs";
 import { handleNeonWorkflowAssetUploadHttp } from "./neon-workflow-asset-upload-http.mjs";
@@ -496,11 +497,11 @@ const neonStagingApprovalRuntime=await createNeonStagingApprovalDispatch({
   }
  }
 });
-const supabaseWorkflowDefinitionsEnabled=AUTH_MODE==="supabase"&&
- process.env.NEON_STAGING_RUNTIME_ENABLED==="true"&&
- process.env.NEON_STAGING_BRANCH_NAME==="staging"&&
- process.env.SUPABASE_WORKFLOW_DEFINITIONS_ENABLED==="true"&&
- Boolean(neonWorkflowProjectAccess);
+const workflowRuntimeConfig=resolveWorkflowRuntimeConfig(process.env,{
+ authMode:AUTH_MODE,
+ projectAccessAvailable:Boolean(neonWorkflowProjectAccess)
+});
+const supabaseWorkflowDefinitionsEnabled=workflowRuntimeConfig.definitionsEnabled;
 const supabaseWorkflowProjectAccess=supabaseWorkflowDefinitionsEnabled?neonWorkflowProjectAccess:null;
 const supabaseWorkflowRepository=supabaseWorkflowProjectAccess
  ?createSupabaseWorkflowRepository({projectAccess:supabaseWorkflowProjectAccess})
