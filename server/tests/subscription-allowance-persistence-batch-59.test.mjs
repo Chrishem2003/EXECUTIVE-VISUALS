@@ -136,13 +136,14 @@ test("proposal creation re-derives invoice evidence server-side and stores its e
  const result=await service.handle({method:"POST",path:"/api/admin/finance/subscription-allowance-proposals",
   ownerId:financeActor,idempotencyKey:"batch59-create-001",
   body:{planCode:"starter_creator",periodMonth:"2026-11-01",targetGrossMarginBps:7000,
-   paymentFeeBps:350,refundReserveBps:200,fixedPaymentFeeMinor:30,supportReserveMinor:20,infrastructureReserveMinor:30}});
+   paymentFeeBps:350,paymentFeeVatBps:1800,refundReserveBps:200,fixedPaymentFeeMinor:30,supportReserveMinor:20,infrastructureReserveMinor:30}});
  assert.equal(result.status,201,JSON.stringify(result.body));
  const create=calls.find(x=>x.target.endsWith("/rpc/create_subscription_allowance_proposal"));
  assert.ok(create);
  assert.equal(create.body.p_proposal.costEvidence.sampleJobs,5);
  assert.equal(create.body.p_proposal.costEvidence.sampleCredits,5000);
  assert.equal(create.body.p_proposal.costEvidence.totalProviderCostMinor,500);
+ assert.equal(create.body.p_proposal.assumptions.paymentFeeVatBps,1800);
  assert.match(create.body.p_proposal.costEvidence.evidenceDigest,/^[a-f0-9]{64}$/);
  assert.equal(create.body.p_proposal_hash,result.body.proposalHash);
  assert.equal(create.body.p_event_envelope.eventType,"subscription_allowance.proposal_created");

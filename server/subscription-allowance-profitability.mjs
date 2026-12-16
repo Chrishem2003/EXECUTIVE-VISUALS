@@ -113,7 +113,7 @@ export function simulateSubscriptionAllowances({
    ?createSubscriptionAllowanceApprovalPacket({
      plan,planVersion:1,allowanceCredits:estimatedIncludedCredits,
      providerCostPerCustomerCreditMinor:costPerCredit,costEvidence:evidence,
-     targetGrossMarginBps:margin,paymentFeeBps:payment,refundReserveBps:refund,
+     targetGrossMarginBps:margin,paymentFeeBps:payment,paymentFeeVatBps:paymentVat,refundReserveBps:refund,
      fixedPaymentFeeMinor:fixedFee,supportReserveMinor:support,
      infrastructureReserveMinor:infrastructure,now:()=>clock
     })

@@ -14,7 +14,7 @@ const evidence={
 const base={
  plan:{planCode:"starter_creator",name:"Starter Creator",currency:"USD",monthlyPriceMinor:900},
  planVersion:3,allowanceCredits:80,providerCostPerCustomerCreditMinor:2,costEvidence:evidence,
- targetGrossMarginBps:7000,paymentFeeBps:350,refundReserveBps:200,
+ targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,refundReserveBps:200,
  fixedPaymentFeeMinor:30,supportReserveMinor:20,infrastructureReserveMinor:30
 };
 const approval=(stage,role,actorId,status="approved",proposalHash)=>{
@@ -40,6 +40,13 @@ test("rejects stale or future-dated evidence in the durable approval packet",()=
    {code:"SUBSCRIPTION_ALLOWANCE_COST_EVIDENCE_STALE"});
  }
  assert.equal(createSubscriptionAllowanceApprovalPacket({...base,now}).status,"awaiting_dual_approval");
+});
+
+test("persists payment-fee VAT in the immutable proposal assumptions and hash",()=>{
+ const withVat=createSubscriptionAllowanceApprovalPacket(base);
+ const withoutVat=createSubscriptionAllowanceApprovalPacket({...base,paymentFeeVatBps:0});
+ assert.equal(withVat.proposal.assumptions.paymentFeeVatBps,1800);
+ assert.notEqual(withVat.proposalHash,withoutVat.proposalHash);
 });
 
 test("requires at least five verified invoice-backed jobs and rejects browser-like unverified evidence",()=>{
