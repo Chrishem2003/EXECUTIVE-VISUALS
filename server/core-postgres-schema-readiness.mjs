@@ -4,6 +4,7 @@ SELECT
   to_regclass('executive_visuals_core.users') IS NOT NULL AS users,
   to_regclass('executive_visuals_core.projects') IS NOT NULL AS projects,
   to_regclass('executive_visuals_core.project_workspace_documents') IS NOT NULL AS project_workspace_documents,
+  to_regclass('executive_visuals_core.project_members') IS NOT NULL AS project_members,
   to_regclass('executive_visuals_core.assets') IS NOT NULL AS assets,
   to_regclass('executive_visuals_core.workflows') IS NOT NULL AS workflows,
   to_regclass('executive_visuals_core.jobs') IS NOT NULL AS jobs,
