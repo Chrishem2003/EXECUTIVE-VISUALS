@@ -80,6 +80,7 @@ export async function createNeonStagingRuntime({
   workflowTranslationWorkerId = null,
   workflowTranslationWorkerProcessOptions = {},
   workflowAudioAdapterOptions = null,
+  workflowDubbingEnterpriseEntitlement = null,
   workflowDubbingWebhookWorkerEnabled = false,
   workflowDubbingWebhookWorkerId = null,
   workflowDubbingWebhookProcessOptions = {},
@@ -341,6 +342,11 @@ export async function createNeonStagingRuntime({
         return suppliedRecordDubbingTask(input);
       };
       if (!audioOptions.getExistingDubbingTask) audioOptions.getExistingDubbingTask = workflowDubbingRepository.getDubbingTaskByNode;
+      if (!audioOptions.getDubbingTask) audioOptions.getDubbingTask = workflowDubbingRepository.getDubbingTask;
+      if (!audioOptions.hasDubbingEnterpriseEntitlement) audioOptions.hasDubbingEnterpriseEntitlement = async input => {
+        if (typeof workflowDubbingEnterpriseEntitlement !== "function") return false;
+        return await workflowDubbingEnterpriseEntitlement({ ownerId: input.ownerId, projectScopeId: input.projectScopeId, feature: input.feature }) === true;
+      };
       if (!lifecycle.getDubbingTask) lifecycle.getDubbingTask = workflowDubbingRepository.getDubbingTask;
       if (!lifecycle.claimDubbingCompletion) lifecycle.claimDubbingCompletion = workflowDubbingRepository.claimDubbingCompletion;
       if (!lifecycle.renewDubbingLease) lifecycle.renewDubbingLease = workflowDubbingRepository.renewDubbingLease;
@@ -376,6 +382,7 @@ export async function createNeonStagingRuntime({
       typeof resolvedWorkflowAudioAdapter.generateSpeech === "function" &&
       typeof resolvedWorkflowAudioAdapter.generateSoundEffect === "function" &&
       typeof resolvedWorkflowAudioAdapter.createDubbing === "function");
+    if (workflowDubbingEnterpriseEntitlement !== null && typeof workflowDubbingEnterpriseEntitlement !== "function") throw new Error("Dubbing Enterprise entitlement resolver must be a server-side function.");
     if (workflowAudioAdapter !== null && !workflowAudioAdapterReady) {
       throw new Error("Neon workflow audio requires a complete governed ElevenLabs adapter with speech, sound-effect and dubbing operations.");
     }
