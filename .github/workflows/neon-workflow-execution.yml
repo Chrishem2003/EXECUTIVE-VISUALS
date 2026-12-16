@@ -1,4 +1,5 @@
 name: Neon workflow execution integration
+# Batch 328 release candidate: execute exact-head capability, RLS and durable workflow regressions.
 on:
   pull_request:
     paths:
