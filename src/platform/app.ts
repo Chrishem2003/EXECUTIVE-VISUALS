@@ -799,7 +799,7 @@ function downloadAppliedSeasonOtio(){
 
 async function loadCorePostgresPilotWorkspace(projectId:string){
  if(!state.corePostgresPilotEnabled||!projectId)return;
- const result=await apiRequest<{workspace:{revision:number;document:unknown}|null}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace");
+ const result=await apiRequest<{workspace:{revision:number;document:Record<string,unknown>}|null}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/workspace");
  if(state.corePostgresPilotSelectedId!==projectId)return;
  state.corePostgresPilotRevision=result.workspace?.revision??0;
  state.corePostgresPilotDocument=result.workspace?.document??{};
