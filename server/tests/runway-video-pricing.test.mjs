@@ -396,6 +396,7 @@ test("prices HappyWan Prime output and input/reference video at its discounted i
 test("HappyWan enforces 2-to-45 second durations, video input and documented reference limits",()=>{
   const base={model:"happywan",resolution:"720p",pricingDate:"2026-12-16"};
   assert.equal(estimateRunwayVideoCredits({...base,durationSeconds:2}).estimatedCredits,20);
+  assert.equal(estimateRunwayVideoCredits({...base,durationSeconds:2,pricingDate:"2026-12-07"}).estimatedCredits,20);
   assert.equal(estimateRunwayVideoCredits({...base,durationSeconds:45}).estimatedCredits,450);
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:1.99}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
   assert.throws(()=>estimateRunwayVideoCredits({...base,durationSeconds:46}),e=>e.code==="RUNWAY_PRICE_INVALID_INPUT");
