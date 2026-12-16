@@ -212,11 +212,10 @@ test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submissio
   RUNWAY_ALEPH2_OUTPUT_HOSTS:"*.runwayml.com"};
  delete runwayEnv.FAL_VIDEO_MODEL;delete runwayEnv.FAL_KEY;delete runwayEnv.FAL_BILLING_KEY;
  let authorizationReads=0;
+ const authorizationUrls=[];
  const fetchImpl=async(url)=>{
   authorizationReads++;
-  assert.match(String(url),/\/rest\/v1\/projects\?/);
-  assert.match(String(url),new RegExp("id=eq\\."+projectId));
-  assert.match(String(url),new RegExp("owner_id=eq\\."+ownerId));
+  authorizationUrls.push(String(url));
   return Response.json([{id:projectId}]);
  };
  const storage=createNeonObjectStorage({endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION,
@@ -228,6 +227,9 @@ test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submissio
  assert.notEqual(result.authorizeJob,result.authorizeSubmit);
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),true);
  assert.equal(authorizationReads,1);
+ assert.match(authorizationUrls[0],/\/rest\/v1\/projects\?/);
+ assert.ok(authorizationUrls[0].includes("id=eq."+projectId));
+ assert.ok(authorizationUrls[0].includes("owner_id=eq."+ownerId));
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:model-router",operation:"submit"}),false);
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"poll"}),false);
  assert.equal(await result.authorizeSubmit({ownerId:"not-a-uuid",projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
