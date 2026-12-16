@@ -465,3 +465,51 @@ test("additional dubbing language nodes persist a queued task and defer until pr
  assert.equal(checkpoints[0].submissionState,"submitting");assert.equal(checkpoints[1].submissionState,"submitted");
  assert.equal(checkpoints[1].operation,"dubbing.language.create");assert.equal(checkpoints[1].languageId,"lang_abcdefgh1234");
 });
+
+test("dubbing transcript review nodes execute without a paid-generation estimate and checkpoint validated results",async()=>{
+ const calls=[],checkpoints=[];
+ const audioAdapter={provider:"elevenlabs",async getDubbingTranscript(input){calls.push(["source",input]);return{provider:"elevenlabs",revision:2,language:"en",segments:[{id:"segment-1",text:"Hello",start:0,end:1}]}},
+  async getDubbingLanguageTranscript(input){calls.push(["target",input]);return{provider:"elevenlabs",revision:3,sourceLanguage:"en",targetLanguage:"es",segments:[{id:"segment-1",sourceText:"Hello",translation:"Hola",start:0,end:1}]}},
+  async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ const source=await execute({node:{id:"source-transcript",kind:"audio.dubbing.get_transcript",config:{providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890"}},
+  job,run,persistCheckpoint:async value=>checkpoints.push(value)});
+ const target=await execute({node:{id:"target-transcript",kind:"audio.dubbing.get_language_transcript",config:{providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890"}},
+  job,run,persistCheckpoint:async value=>checkpoints.push(value)});
+ assert.equal(source.revision,2);assert.equal(source.segments[0].text,"Hello");
+ assert.equal(target.targetLanguage,"es");assert.equal(target.segments[0].translation,"Hola");
+ assert.deepEqual(calls.map(x=>x[0]),["source","target"]);assert.equal(checkpoints.length,2);
+});
+
+test("dubbing translation edit node persists provider revision and stale output state",async()=>{
+ const calls=[],checkpoints=[];
+ const audioAdapter={provider:"elevenlabs",async updateDubbingTranslation(input){calls.push(input);return{provider:"elevenlabs",revision:4,status:"stale"}},
+  async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ const output=await execute({node:{id:"edit-translation",kind:"audio.dubbing.update_translation",config:{
+  providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",segmentId:"segment-1",translation:"Hola a todos"}},
+  job,run,persistCheckpoint:async value=>checkpoints.push(value)});
+ assert.equal(calls.length,1);assert.equal(calls[0].translation,"Hola a todos");
+ assert.equal(output.revision,4);assert.equal(output.status,"stale");assert.equal(checkpoints.length,1);
+});
+
+test("dubbing translation edit supports clearing a translation with explicit null",async()=>{
+ let seen;
+ const audioAdapter={provider:"elevenlabs",async updateDubbingTranslation(input){seen=input;return{provider:"elevenlabs",revision:5,status:"stale"}},
+  async generateSpeech(){},async generateSoundEffect(){},async createDubbing(){},async transcribeAudio(){},async alignAudio(){}};
+ const execute=createNeonWorkflowNodeExecutor({audioAdapter});
+ await execute({node:{id:"clear-translation",kind:"audio.dubbing.update_translation",config:{
+  providerProjectId:"proj_1234567890",providerLanguageId:"lang_1234567890",segmentId:"segment-1",translation:null}},
+  job,run,persistCheckpoint:async()=>{}});
+ assert.equal(seen.translation,null);
+});
+
+test("transcript review and translation edit nodes share the governed audio readiness gate",()=>{
+ const unavailable=getNeonWorkflowNodeCapabilities();
+ for(const kind of ["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"]){
+  assert.equal(unavailable.nodes[kind].ready,false);
+  assert.equal(unavailable.nodes[kind].reasonCode,"WORKFLOW_AUDIO_ADAPTER_NOT_REGISTERED");
+ }
+ const ready=getNeonWorkflowNodeCapabilities({audioExecutionReady:true});
+ for(const kind of ["audio.dubbing.get_transcript","audio.dubbing.get_language_transcript","audio.dubbing.update_translation"])assert.equal(ready.nodes[kind].ready,true);
+});

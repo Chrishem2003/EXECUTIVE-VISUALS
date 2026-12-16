@@ -90,6 +90,21 @@
       "Generate an additional language in an existing dubbing project"
     ],
     [
+      "audio.dubbing.language_transcript.read",
+      "localization",
+      "Review a translated dubbing transcript"
+    ],
+    [
+      "audio.dubbing.source_transcript.read",
+      "localization",
+      "Review a source dubbing transcript"
+    ],
+    [
+      "audio.dubbing.translation.edit",
+      "localization",
+      "Edit a dubbing language translation"
+    ],
+    [
       "audio.lipsync",
       "audio",
       "Synchronize speech to presenter"
@@ -697,6 +712,6 @@
     "Secrets never enter client bundles, prompts or logs."
   ],
   "sourceOfTruth": "src/core/capability-atlas.ts",
-  "capabilityCount": 124,
+  "capabilityCount": 127,
   "domainCount": 23
 }

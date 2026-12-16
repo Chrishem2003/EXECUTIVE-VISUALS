@@ -385,6 +385,12 @@ test("composes ElevenLabs speech with the durable provider-operation journal bef
   createWorkflowNodeExecutor:async context=>{audioAdapter=context.audioAdapter;assert.equal(typeof context.workflowProviderOperations.beginOperation,"function");return async()=>({ok:true});}
  });
  assert.equal(typeof audioAdapter.generateSpeech,"function");
+ assert.equal(typeof audioAdapter.getDubbingTranscript,"function");
+ assert.equal(typeof audioAdapter.getDubbingLanguageTranscript,"function");
+ assert.equal(typeof audioAdapter.updateDubbingTranslation,"function");
+ await assert.rejects(()=>audioAdapter.updateDubbingTranslation({ownerId,projectId,providerProjectId:"proj_1234567890",
+  providerLanguageId:"lang_1234567890",segmentId:"segment-1",translation:"Hola"}),
+  error=>error.code==="ELEVENLABS_ENTERPRISE_REQUIRED");
  const result=await audioAdapter.generateSpeech({ownerId,projectId,job:{id:jobId},run:{id:runId},
   node:{id:"speech-1",kind:"audio.speech.generate"},text:"Hello world",voiceId:"voice-1",
   estimate:{},idempotencyKey:"workflow:"+runId+":speech-1"});

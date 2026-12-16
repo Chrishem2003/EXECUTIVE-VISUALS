@@ -46,7 +46,7 @@ export interface CapabilityDefinition {
   execution: ExecutionMode[];
   inputs: CapabilityPort[];
   outputs: CapabilityPort[];
-  approvals?: Array<"paid-execution" | "likeness" | "voice" | "publishing" | "external-action" | "destructive-action" | "source-rights" | "brand-approval" | "recording-consent" | "render-budget" | "batch-budget">;
+  approvals?: Array<"paid-execution" | "enterprise-entitlement" | "likeness" | "voice" | "publishing" | "external-action" | "destructive-action" | "source-rights" | "brand-approval" | "recording-consent" | "render-budget" | "batch-budget">;
   notes?: string;
 }
 
@@ -140,6 +140,18 @@ export const CAPABILITY_ATLAS: readonly CapabilityDefinition[] = [
     [p("project","structured-data","Owner-scoped ready Dubbing v2 project"),p("existing-language","structured-data","Authorized source language task"),p("source","asset","Original private source asset"),p("language","structured-data","Additional target locale")],
     [p("language-task","structured-data","Durable queued language target")],
     {readiness:"adapter-required",execution:["async"],approvals:["paid-execution","source-rights","voice"],notes:"Each additional language requires its own exact-operation quote, customer/provider reservation, immutable journal and tenant-scoped completion settlement."}),
+  spec("audio.dubbing.source_transcript.read", "localization", "Review a source dubbing transcript",
+    [p("project","structured-data","Owner-scoped dubbing project"),p("language-task","structured-data","Authorized project language task")],
+    [p("transcript","transcript","Validated source segments, speakers and timing")],
+    {readiness:"adapter-required",execution:["async"],notes:"Retrieves the provider source transcript only after exact owner, project, source asset and provider task authorization; segment timing is bounded by verified private media duration."}),
+  spec("audio.dubbing.language_transcript.read", "localization", "Review a translated dubbing transcript",
+    [p("project","structured-data","Owner-scoped dubbing project"),p("language-task","structured-data","Authorized language task")],
+    [p("transcript","transcript","Source and translated segment pairs with timing")],
+    {readiness:"adapter-required",execution:["async"],notes:"Retrieves translated segments only after exact owner/project/provider-language task authorization; public provider URLs and credentials are never exposed."}),
+  spec("audio.dubbing.translation.edit", "localization", "Edit a dubbing language translation",
+    [p("project","structured-data","Owner-scoped dubbing project"),p("language-task","structured-data","Authorized language task"),p("segment","structured-data","Provider segment identity"),p("translation","structured-data","Replacement translation or null to clear")],
+    [p("revision","structured-data","Provider-confirmed revision and stale output state")],
+    {readiness:"adapter-required",execution:["async"],approvals:["enterprise-entitlement"],notes:"Provider translation edits fail closed unless a server-side Enterprise entitlement check succeeds. Edits mark the language output stale; regeneration is a separately quoted and settled operation."}),
   spec("audio.diarize", "audio", "Separate and identify speakers",
     [p("audio","audio","Source audio")],[p("speakers","structured-data","Speaker turns and tracks")]),
   spec("audio.speech", "audio", "Generate speech",

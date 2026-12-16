@@ -171,7 +171,71 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
   if(!object(payload)||payload.project_id!==project||typeof payload.language_id!=="string"||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(payload.language_id)||!["queued","processing","completed"].includes(payload.status))throw fail("ElevenLabs returned an invalid language-target receipt.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
   return Object.freeze({projectId:project,languageId:payload.language_id,targetLanguage:language,status:payload.status});
  }
- return Object.freeze({generateSpeech,generateSoundEffect,createDubbing,getDubbingProject,getDubbingLanguage,downloadDubbingOutput,createDubbingLanguage});
+
+ async function getDubbingTranscript({projectId}={}){
+  const project=bounded(projectId,"Dubbing project ID",128);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project))throw fail("Dubbing project ID is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/transcript",{method:"GET",json:false});
+  const payload=await readBoundedJson(response,"Dubbing source transcript");
+  if(!Array.isArray(payload.segments)||payload.segments.length<1||payload.segments.length>20000)throw fail("Dubbing source transcript is empty or oversized.","ELEVENLABS_TRANSCRIPT_INVALID");
+  const segments=payload.segments.map(segment=>({
+   id:bounded(String(segment.id||""),"Transcript segment ID",120),
+   text:bounded(String(segment.text||""),"Transcript segment text",10000),
+   speakerId:segment.speaker_id===null||segment.speaker_id===undefined?null:bounded(String(segment.speaker_id),"Transcript speaker ID",120),
+   start:Number(segment.start_s),end:Number(segment.end_s)
+  }));
+  if(segments.some(segment=>!/^[A-Za-z0-9_-]{1,120}$/.test(segment.id)||!Number.isFinite(segment.start)||!Number.isFinite(segment.end)||segment.start<0||segment.end<=segment.start))
+   throw fail("Dubbing source transcript contains invalid segment identity or timing.","ELEVENLABS_TRANSCRIPT_INVALID");
+  return Object.freeze({projectId:project,language:typeof payload.language==="string"?payload.language:null,revision:Number(payload.revision)||0,segments:Object.freeze(segments)});
+ }
+ async function getDubbingLanguageTranscript({projectId,languageId}={}){
+  const project=bounded(projectId,"Dubbing project ID",128),language=bounded(languageId,"Dubbing language ID",128);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(language))
+   throw fail("Dubbing project or language ID is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language/"+encodeURIComponent(language)+"/transcript",{method:"GET",json:false});
+  const payload=await readBoundedJson(response,"Dubbing language transcript");
+  if(!Array.isArray(payload.segments)||payload.segments.length<1||payload.segments.length>20000)throw fail("Dubbing language transcript is empty or oversized.","ELEVENLABS_TRANSCRIPT_INVALID");
+  const segments=payload.segments.map(segment=>({
+   id:bounded(String(segment.id||""),"Transcript segment ID",120),
+   speakerId:segment.speaker_id===null||segment.speaker_id===undefined?null:bounded(String(segment.speaker_id),"Transcript speaker ID",120),
+   start:Number(segment.start_s),end:Number(segment.end_s),
+   sourceText:bounded(String(segment.source_text||""),"Source segment text",10000),
+   translation:segment.translation===null?null:bounded(String(segment.translation||""),"Translated segment",10000)
+  }));
+  if(segments.some(segment=>!/^[A-Za-z0-9_-]{1,120}$/.test(segment.id)||!Number.isFinite(segment.start)||!Number.isFinite(segment.end)||segment.start<0||segment.end<=segment.start))
+   throw fail("Dubbing language transcript contains invalid segment identity or timing.","ELEVENLABS_TRANSCRIPT_INVALID");
+  return Object.freeze({projectId:project,languageId:language,sourceLanguage:payload.source_language||null,targetLanguage:payload.target_language||null,revision:Number(payload.revision)||0,segments:Object.freeze(segments)});
+ }
+ async function updateDubbingTranslation({projectId,languageId,segmentId,translation}={}){
+  const project=bounded(projectId,"Dubbing project ID",128),language=bounded(languageId,"Dubbing language ID",128),segment=bounded(segmentId,"Transcript segment ID",120);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(language)||!/^[A-Za-z0-9_-]{1,120}$/.test(segment))
+   throw fail("Dubbing transcript identity is invalid.","ELEVENLABS_INPUT_INVALID");
+  if(translation!==null&&typeof translation!=="string")throw fail("Translation must be text or null.","ELEVENLABS_INPUT_INVALID");
+  const text=translation===null?null:bounded(translation,"Translated segment",10000);
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language/"+encodeURIComponent(language)+"/transcript/segment/"+encodeURIComponent(segment),{
+   method:"PATCH",body:{translation:text},headers:{"content-type":"application/json"}});
+  const payload=await readBoundedJson(response,"Dubbing translation edit receipt");
+  if(!Number.isSafeInteger(Number(payload.revision))||Number(payload.revision)<0)
+   throw fail("Dubbing translation edit returned no valid revision.","ELEVENLABS_RESPONSE_INVALID");
+  return Object.freeze({projectId:project,languageId:language,segmentId:segment,revision:Number(payload.revision),status:"stale"});
+ }
+ async function regenerateDubbingLanguage({projectId,languageId}={}){
+  const project=bounded(projectId,"Dubbing project ID",128),language=bounded(languageId,"Dubbing language ID",128);
+  if(!/^proj_[A-Za-z0-9_-]{8,120}$/.test(project)||!/^lang_[A-Za-z0-9_-]{8,120}$/.test(language))
+   throw fail("Dubbing project or language ID is invalid.","ELEVENLABS_DUBBING_RECEIPT_INVALID");
+  const response=await request("/v1/dubbing/project/"+encodeURIComponent(project)+"/language/"+encodeURIComponent(language)+"/transcript/regenerate",{method:"POST",json:false});
+  const payload=await readBoundedJson(response,"Dubbing regeneration receipt");
+  const ids=Array.isArray(payload.regenerated_segment_ids)?payload.regenerated_segment_ids:[];
+  if(ids.length>20000||ids.some(id=>typeof id!=="string"||!/^[A-Za-z0-9_-]{1,120}$/.test(id)))
+   throw fail("Dubbing regeneration returned invalid segment evidence.","ELEVENLABS_RESPONSE_INVALID");
+  const regeneratedSeconds=Number(payload.regenerated_seconds),chargedSeconds=Number(payload.charged_seconds),freeSeconds=Number(payload.free_regeneration_seconds_remaining);
+  if(!Number.isFinite(regeneratedSeconds)||regeneratedSeconds<0||!Number.isFinite(chargedSeconds)||chargedSeconds<0||chargedSeconds>regeneratedSeconds||
+     !Number.isFinite(freeSeconds)||freeSeconds<0)
+   throw fail("Dubbing regeneration returned invalid billable usage evidence.","ELEVENLABS_USAGE_EVIDENCE_REQUIRED");
+  return Object.freeze({projectId:project,languageId:language,regeneratedSegmentIds:Object.freeze(ids),regeneratedSeconds,chargedSeconds,freeRegenerationSecondsRemaining:freeSeconds,status:"processing"});
+ }
+
+ return Object.freeze({generateSpeech,generateSoundEffect,createDubbing,getDubbingProject,getDubbingLanguage,downloadDubbingOutput,createDubbingLanguage,getDubbingTranscript,getDubbingLanguageTranscript,updateDubbingTranslation,regenerateDubbingLanguage});
 }
 
 /**
@@ -181,7 +245,7 @@ export function createElevenLabsAudioGateway({env=process.env,fetchImpl=globalTh
  */
 export function createNeonWorkflowElevenLabsAdapter({
  gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,
- resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,markReconciliationRequired=null,dubbingLifecycleOptions=null,getExistingDubbingTask=null,resolveDubbingProject=null
+ resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,markReconciliationRequired=null,dubbingLifecycleOptions=null,getExistingDubbingTask=null,resolveDubbingProject=null,getDubbingTask=null,hasDubbingEnterpriseEntitlement=null
 }={}){
  const required={gateway,authorizeJob,verifyEstimate,beginOperation,recordSubmission,publishAudioAsset,resolveActualCost,settleOperation,resolveSourceAsset,recordDubbingTask,markSubmitting,getExistingDubbingTask};
  for(const [name,value] of Object.entries(required))if(!value||typeof value!=="object"&&typeof value!=="function")throw new TypeError("ElevenLabs workflow adapter requires "+name+".");
@@ -354,6 +418,50 @@ export function createNeonWorkflowElevenLabsAdapter({
     }
     throw error;
    }
+  },
+  async getDubbingTranscript({ownerId,projectId,providerProjectId,providerLanguageId}={}){
+   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Transcript access requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
+   const project=bounded(providerProjectId,"Dubbing provider project ID",128),language=bounded(providerLanguageId,"Existing dubbing language ID",128);
+   if(typeof resolveDubbingProject!=="function"||typeof gateway.getDubbingTranscript!=="function")throw fail("Source transcript access is not connected to an owner-scoped project resolver.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   const record=await resolveDubbingProject({providerProjectId:project,providerLanguageId:language,ownerId,projectScopeId:projectId});
+   if(!object(record)||record.provider!=="elevenlabs"||record.ownerId!==ownerId||record.projectScopeId!==projectId||
+      record.providerProjectId!==project||record.providerLanguageId!==language)
+    throw fail("Dubbing project is not authorized for this owner.","ELEVENLABS_DUBBING_PROJECT_FORBIDDEN");
+   const duration=Number(record.sourceAudioSeconds);
+   if(!Number.isFinite(duration)||duration<0.5||duration>10800)throw fail("Source transcript requires verified private asset duration.","ELEVENLABS_SOURCE_DURATION_REQUIRED");
+   const transcript=await gateway.getDubbingTranscript({projectId:project});
+   if(!object(transcript)||!Array.isArray(transcript.segments)||transcript.segments.some(segment=>segment.end>duration+2))
+    throw fail("Source transcript segment timing exceeds the verified private source duration.","ELEVENLABS_TRANSCRIPT_INVALID");
+   return Object.freeze({...transcript,provider:"elevenlabs"});
+  },
+  async getDubbingLanguageTranscript({ownerId,projectId,providerProjectId,providerLanguageId}={}){
+   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Transcript access requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
+   const project=bounded(providerProjectId,"Dubbing provider project ID",128),language=bounded(providerLanguageId,"Dubbing language ID",128);
+   if(typeof getDubbingTask!=="function"||typeof gateway.getDubbingLanguageTranscript!=="function")throw fail("Language transcript access requires owner-scoped task lookup.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   const task=await getDubbingTask({providerProjectId:project,providerLanguageId:language,ownerId,projectScopeId:projectId});
+   if(!object(task)||task.provider!=="elevenlabs"||task.ownerId!==ownerId||task.projectScopeId!==projectId||
+      task.providerProjectId!==project||task.providerLanguageId!==language)
+    throw fail("Dubbing language is not authorized for this owner.","ELEVENLABS_DUBBING_TASK_FORBIDDEN");
+   const transcript=await gateway.getDubbingLanguageTranscript({projectId:project,languageId:language});
+   if(!object(transcript)||!Array.isArray(transcript.segments)||transcript.segments.some(segment=>segment.end>Number(task.sourceAudioSeconds)+2))
+    throw fail("Language transcript segment timing exceeds the verified private source duration.","ELEVENLABS_TRANSCRIPT_INVALID");
+   return Object.freeze({...transcript,provider:"elevenlabs"});
+  },
+  async updateDubbingTranslation({ownerId,projectId,providerProjectId,providerLanguageId,segmentId,translation}={}){
+   if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Translation editing requires canonical owner and project scope.","ELEVENLABS_DUBBING_SCOPE_INVALID");
+   if(typeof hasDubbingEnterpriseEntitlement!=="function"||
+      await hasDubbingEnterpriseEntitlement({ownerId,projectScopeId:projectId,feature:"dubbing.transcript_edit"})!==true)
+    throw fail("Dubbing translation editing requires a verified Enterprise entitlement.","ELEVENLABS_ENTERPRISE_REQUIRED");
+   const project=bounded(providerProjectId,"Dubbing provider project ID",128),language=bounded(providerLanguageId,"Dubbing language ID",128);
+   const segment=bounded(segmentId,"Transcript segment ID",120);
+   if(typeof getDubbingTask!=="function"||typeof gateway.updateDubbingTranslation!=="function")throw fail("Translation editing requires owner-scoped task lookup.","ELEVENLABS_DUBBING_CONFIGURATION_REQUIRED");
+   const task=await getDubbingTask({providerProjectId:project,providerLanguageId:language,ownerId,projectScopeId:projectId});
+   if(!object(task)||task.provider!=="elevenlabs"||task.ownerId!==ownerId||task.projectScopeId!==projectId||
+      task.providerProjectId!==project||task.providerLanguageId!==language)
+    throw fail("Dubbing language is not authorized for this owner.","ELEVENLABS_DUBBING_TASK_FORBIDDEN");
+   if(translation!==null&&typeof translation!=="string")throw fail("Translation must be text or null.","ELEVENLABS_INPUT_INVALID");
+   const result=await gateway.updateDubbingTranslation({projectId:project,languageId:language,segmentId:segment,translation});
+   return Object.freeze({...result,provider:"elevenlabs",status:"stale"});
   }
  });
 }
