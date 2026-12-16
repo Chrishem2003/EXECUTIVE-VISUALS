@@ -1076,6 +1076,10 @@ export function createFinancialIntelligenceApi({
             costEvidence:costEvidence.evidence??undefined
           });
           return response(200,{simulation,source:"read-only scenario using proposed test prices",
+            assumptions:{periodMonth,targetGrossMarginBps:body.targetGrossMarginBps,paymentFeeBps:body.paymentFeeBps,
+              paymentFeeVatBps:body.paymentFeeVatBps??0,fixedPaymentFeeMinor:body.fixedPaymentFeeMinor??0,
+              refundReserveBps:body.refundReserveBps??0,supportReserveMinor:body.supportReserveMinor??0,
+              infrastructureReserveMinor:body.infrastructureReserveMinor??0},
             costEvidenceSummary:{status:costEvidence.status,periodMonth:costEvidence.periodMonth,
               sampleJobs:costEvidence.sampleJobs,sampleCredits:costEvidence.sampleCredits,
               totalProviderCostMinor:costEvidence.totalProviderCostMinor,
