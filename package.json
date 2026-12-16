@@ -185,7 +185,8 @@
     "verify:runway-router": "node --test server/tests/runway-model-router-contract.test.mjs",
     "verify:runway-multishot": "node --test server/tests/runway-multishot-recipe.test.mjs",
     "verify:runway-asset-bindings": "node --test server/tests/runway-cloud-asset-bindings.test.mjs",
-    "verify:runway-workflow-contract": "node --test server/tests/runway-workflow-contract.test.mjs"
+    "verify:runway-workflow-contract": "node --test server/tests/runway-workflow-contract.test.mjs",
+    "verify:video-routing": "node --test server/tests/video-model-router.test.mjs server/tests/runway-router-dry-run.test.mjs server/tests/runway-cloud-asset-bindings.test.mjs server/tests/runway-workflow-contract.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
