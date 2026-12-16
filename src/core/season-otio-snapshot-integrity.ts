@@ -16,7 +16,7 @@ export function canonicalSeasonOtioJson(value: unknown): string {
   if (!value || typeof value !== "object") throw new TypeError("The conform snapshot is not JSON-compatible.");
   if (Array.isArray(value)) {
     const keys = Reflect.ownKeys(value).filter((key) => key !== "length");
-    if (keys.length !== value.length || keys.some((key) => typeof key !== "string" || !/^\\d+$/.test(key))) {
+    if (keys.length !== value.length || keys.some((key) => typeof key !== "string" || !/^[0-9]+$/.test(key))) {
       throw new TypeError("The conform snapshot contains a sparse or extended array.");
     }
     const items: string[] = [];
