@@ -18,7 +18,8 @@ test("auto mode validates story prompt and pins the recipe version", async () =>
   });
   assert.deepEqual(result.estimate, {
     resolutionTier: "720p", creditsPerSecond: 13,
-    estimatedCredits: 130,
+    callCredits: 4,
+    estimatedCredits: 134,
     pricingSource: "https://docs.dev.runwayml.com/guides/pricing/",
     pricingVersion: "2026-06"
   });
@@ -35,8 +36,19 @@ test("custom mode requires three to five shots whose durations sum to the total"
   });
   assert.equal(result.payload.shots.length, 3);
   assert.equal(result.estimate.resolutionTier, "1080p");
-  assert.equal(result.estimate.estimatedCredits, 170);
+  assert.equal(result.estimate.callCredits, 4);
+  assert.equal(result.estimate.estimatedCredits, 174);
   assert.equal(result.payload.shots.reduce((sum, shot) => sum + shot.duration, 0), 10);
+});
+
+test("pricing estimate includes the per-call charge and audio-dependent tier rate", async () => {
+  const silent720 = await buildRunwayMultiShotRecipePayload({ mode: "auto", prompt: "A quiet sunrise", duration: 10, audio: false });
+  assert.equal(silent720.estimate.creditsPerSecond, 9);
+  assert.equal(silent720.estimate.callCredits, 4);
+  assert.equal(silent720.estimate.estimatedCredits, 94);
+  const silent1080 = await buildRunwayMultiShotRecipePayload({ mode: "auto", prompt: "A quiet sunrise", duration: 10, ratio: "1920:1080", audio: false });
+  assert.equal(silent1080.estimate.creditsPerSecond, 12);
+  assert.equal(silent1080.estimate.estimatedCredits, 124);
 });
 
 test("multi-shot recipe rejects invalid modes, versions, ratios, prompts and shot totals", async () => {
