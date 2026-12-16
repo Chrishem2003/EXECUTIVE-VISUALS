@@ -339,10 +339,10 @@ export function createNeonStagingProviderAdapters({
   // authorization. It is scoped to the one supported transformation adapter
   // and rechecks the owner/project write permission immediately before spend.
   const authorizeSubmit = async ({ ownerId, projectId, adapterId, operation } = {}) => {
+    const isUuid = value => typeof value === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
     if (operation !== "submit" || adapterId !== "runway:aleph2" ||
-        !aleph2SubmissionGatesReady ||
-        typeof ownerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId) ||
-        typeof projectId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(projectId)) return false;
+        !aleph2SubmissionGatesReady || !isUuid(ownerId) || !isUuid(projectId)) return false;
     try {
       return await authorizeAsset({ ownerId, projectId, action: "write" }) === true;
     } catch {
