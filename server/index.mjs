@@ -4,6 +4,14 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
+import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
+import { createCorePostgresTimelineApi } from "./core-postgres-timeline-api.mjs";
+import { createSeasonOtioConformApprovalStore } from "./season-otio-conform-approval-store.mjs";
+import { createCorePostgresSeasonOtioApprovalApi } from "./core-postgres-season-otio-approval-api.mjs";
+import { createSeasonOtioConformRevisionStore } from "./season-otio-conform-revision-store.mjs";
+import { createSeasonOtioConformExecutionService } from "./season-otio-conform-execution-service.mjs";
+import { createCorePostgresSeasonOtioDependencies } from "./core-postgres-season-otio-dependencies.mjs";
+import { createCorePostgresSeasonOtioConformExecutionApi } from "./core-postgres-season-otio-execution-api.mjs";
 import { inspectCorePostgresSchema } from "./core-postgres-schema-readiness.mjs";
 import { inspectSqliteMigrationSource } from "../scripts/inspect-sqlite-migration-source.mjs";
 import { buildSqlitePostgresMigrationPlan } from "../scripts/build-sqlite-postgres-migration-plan.mjs";
@@ -141,6 +149,10 @@ const corePostgresProjectsEnabled = process.env.CORE_POSTGRES_PROJECTS_ENABLED =
 let corePostgresPool = null;
 let corePostgresProjectApi = null;
 let corePostgresRuntimeApi = null;
+let corePostgresSeriesProductionApi = null;
+let corePostgresTimelineApi = null;
+let corePostgresSeasonOtioApprovalApi = null;
+let corePostgresSeasonOtioExecutionApi = null;
 if (corePostgresProjectsEnabled) {
   if (AUTH_MODE !== "supabase") throw new Error("Core PostgreSQL projects require verified Supabase authentication.");
   const connectionString = String(process.env.CORE_POSTGRES_DATABASE_URL || "").trim();
@@ -175,6 +187,24 @@ if (corePostgresProjectsEnabled) {
   }
   const projectRepository = createCorePostgresProjectRepository(corePostgresPool);
   const runtimeRepository = createCorePostgresRuntimeRepository(corePostgresPool);
+  corePostgresSeriesProductionApi = createCorePostgresSeriesProductionApi({ repository: projectRepository });
+  corePostgresTimelineApi = createCorePostgresTimelineApi({ repository: projectRepository });
+  const corePostgresSeasonOtioApprovalStore = createSeasonOtioConformApprovalStore(corePostgresPool);
+  corePostgresSeasonOtioApprovalApi = createCorePostgresSeasonOtioApprovalApi({
+    store: corePostgresSeasonOtioApprovalStore, repository: projectRepository
+  });
+  const corePostgresSeasonOtioRevisionStore = createSeasonOtioConformRevisionStore(corePostgresPool);
+  const corePostgresSeasonOtioExecutionDependencies = createCorePostgresSeasonOtioDependencies({ repository: projectRepository });
+  const corePostgresSeasonOtioExecutionService = createSeasonOtioConformExecutionService({
+    approvalStore: corePostgresSeasonOtioApprovalStore,
+    revisionStore: corePostgresSeasonOtioRevisionStore,
+    ...corePostgresSeasonOtioExecutionDependencies
+  });
+  corePostgresSeasonOtioExecutionApi = createCorePostgresSeasonOtioConformExecutionApi({
+    service: corePostgresSeasonOtioExecutionService,
+    revisionStore: corePostgresSeasonOtioRevisionStore,
+    repository: projectRepository
+  });
   corePostgresProjectApi = createCorePostgresProjectApi({ repository: projectRepository });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
   corePostgresRuntimeApi = createCorePostgresRuntimeApi({ repository: runtimeRepository, workflowExecutionEnabled: false });
@@ -997,7 +1027,7 @@ export function createAppServer() {
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
       if (corePostgresProjectApi && path.startsWith("/api/core-postgres/")) {
         const apiRequest = { method: req.method, path, user, readJson: () => readJson(req) };
-        const result = await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest);
+        const result = await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest) ?? await corePostgresSeriesProductionApi?.handle(apiRequest) ?? await corePostgresTimelineApi?.handle(apiRequest) ?? await corePostgresSeasonOtioExecutionApi?.handle(apiRequest) ?? await corePostgresSeasonOtioApprovalApi?.handle(apiRequest);
         if (result) { send(res, result.status, result.body, cors); return; }
       }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
