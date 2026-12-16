@@ -188,7 +188,7 @@ export function createNeonWorkflowVideoQuoteConfiguration({env=process.env,now=(
       sourceLanguage&&!languagePattern.test(sourceLanguage)||model!=="dubbing_v2"||
       !Number.isFinite(sourceDurationSeconds)||sourceDurationSeconds<0.5||sourceDurationSeconds>10800)
     throw fail("WORKFLOW_ELEVENLABS_DUBBING_QUOTE_INVALID","Dubbing quote requires a private source asset, valid locale tags and a verified 0.5–10,800 second source duration.");
-   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model}),
+   return Object.freeze({provider:"elevenlabs",model,request:Object.freeze({sourceAssetId,targetLanguage,sourceLanguage:sourceLanguage||null,sourceDurationSeconds,modelId:model,operation:"dubbing"}),
     usage:Object.freeze({audioMinutes:billableAudioMinutes(sourceDurationSeconds)})});
   }
   if(node.kind==="audio.dubbing.add_language"||node.kind==="audio.dubbing.regenerate_language"){
