@@ -10,6 +10,16 @@ const bounded=(value,label,max)=>{if(typeof value!=="string"||!value.trim()||val
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const billableAudioMinutes=seconds=>Number((Math.floor(seconds*1_000_000/60)/1_000_000).toFixed(6));
 
+function assertDubbingQuoteMatches(estimate,{sourceAssetId,sourceAudioSeconds,targetLanguage,sourceLanguage,model="dubbing_v2",operation}={}){
+ const request=object(estimate?.request)?estimate.request:null;
+ const duration=Number(request?.sourceDurationSeconds);
+ if(!request||request.sourceAssetId!==sourceAssetId||!Number.isFinite(duration)||
+    Math.round(duration*10)!==Math.round(Number(sourceAudioSeconds)*10)||request.modelId!==model||
+    request.operation!==operation||(targetLanguage!==undefined&&request.targetLanguage!==targetLanguage)||
+    (sourceLanguage!==undefined&&String(request.sourceLanguage||"")!==String(sourceLanguage||"")))
+  throw fail("Approved dubbing quote does not match the exact private source, language and verified duration.","ELEVENLABS_SOURCE_DURATION_QUOTE_MISMATCH");
+}
+
 function audioFormat(buffer){
  if(!Buffer.isBuffer(buffer)||buffer.length<4||buffer.length>MAX_AUDIO_BYTES)throw fail("ElevenLabs returned empty or oversized audio.","ELEVENLABS_AUDIO_INVALID");
  if(buffer.length>=3&&buffer.subarray(0,3).toString("ascii")==="ID3"||buffer[0]===0xff&&(buffer[1]&0xe0)===0xe0)return {format:"mp3",mediaType:"audio/mpeg",extension:"mp3"};
