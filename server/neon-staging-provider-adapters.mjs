@@ -374,6 +374,7 @@ export function createNeonStagingProviderAdapters({
       provider: soleProvider?.provider || (providerReadiness.length ? "multi-provider" : "none"),
       model: soleProvider?.model || null,
       providers: providerReadiness,
+      transformationSubmissionAuthorization: aleph2SubmissionGatesReady ? "enabled" : "disabled",
       storage: "neon-private",
       metadata: "supabase",
       billing: soleProvider?.billing || "provider-specific-task-cost"
