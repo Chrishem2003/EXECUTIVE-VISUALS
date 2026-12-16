@@ -105,8 +105,8 @@ export async function startNeonStagingWorkerProcess({
     String(env.ELEVENLABS_DUBBING_WEBHOOK_SECRET||"").length>=16&&
     elevenLabsWebhookIds.length>=1&&elevenLabsWebhookIds.length<=3&&
     elevenLabsWebhookIds.every(value=>/^[A-Za-z0-9_-]{1,120}$/.test(value));
-  if(!videoWorkerRequested&&!workflowWorkerRequested){
-    throw new Error("Neon staging worker has no enabled video or durable workflow worker.");
+  if(!videoWorkerRequested&&!workflowWorkerRequested&&!transformationWorkerRequested){
+    throw new Error("Neon staging worker has no enabled video, durable workflow or transformation worker.");
   }
   const supabaseServerKey=resolveSupabaseServerKey(workerEnv);
   if(workflowWorkerRequested&&(env.AUTH_MODE!=="supabase"||!env.SUPABASE_URL||!supabaseServerKey||env.CLOUD_WORKFLOWS_POSTGRES_ENABLED!=="true")){
