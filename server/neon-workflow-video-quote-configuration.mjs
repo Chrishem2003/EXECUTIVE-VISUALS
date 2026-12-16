@@ -20,7 +20,7 @@ function sourceOutput(source,portId){
   const value=config.assetId??config.sourceAssetId;
   return typeof value==="string"?value:undefined;
  }
- if(["media.probe","video.probe","probe"].includes(source.kind)&&["durationSeconds","sourceVideoDurationSeconds"].includes(portId)){
+ if(["upload","reference","media.probe","video.probe","probe"].includes(source.kind)&&["durationSeconds","sourceVideoDurationSeconds"].includes(portId)){
   const duration=config.durationSeconds??config.metadata?.durationSeconds;
   return Number.isFinite(Number(duration))?Number(duration):undefined;
  }
