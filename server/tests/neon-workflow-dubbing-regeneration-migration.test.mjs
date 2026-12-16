@@ -20,6 +20,7 @@ test("regeneration registration reuses canonical quote and source authorization 
   sql.indexOf("CREATE OR REPLACE FUNCTION executive_visuals.get_workflow_dubbing_task_v1"));
  assert.match(register,/register_workflow_dubbing_task_v1/);
  assert.match(register,/p_billable_audio_seconds NOT BETWEEN 0 AND 10800/);
+ assert.match(register,/p_billable_audio_seconds>p_source_audio_seconds/);
  assert.match(register,/billable_audio_seconds IS NULL OR billable_audio_seconds=p_billable_audio_seconds/);
  assert.match(register,/WORKFLOW_DUBBING_BILLABLE_USAGE_IDEMPOTENCY_CONFLICT/);
 });
