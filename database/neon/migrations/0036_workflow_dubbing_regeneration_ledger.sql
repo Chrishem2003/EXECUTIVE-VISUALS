@@ -60,7 +60,9 @@ AS $function$
   'reservationId',t.reservation_id,'maximumUsd',t.maximum_usd,'sourceAudioSeconds',t.source_audio_seconds,
   'billableAudioSeconds',t.billable_audio_seconds,'requestHash',t.request_hash,'operation',t.operation,'state',t.state,
   'outputAssetId',t.output_asset_id,'subtitleAssetId',t.subtitle_asset_id,
-  'providerRevision',t.provider_revision,'outputRevision',t.output_revision,'targetLanguage',t.target_language
+  'providerRevision',t.provider_revision,'outputRevision',t.output_revision,'targetLanguage',t.target_language,
+  'actualAmount',t.actual_amount,'currency',t.currency,'evidenceType',t.evidence_type,
+  'evidenceId',t.evidence_id,'evidenceReference',t.evidence_reference,'providerTaskId',t.provider_task_id
  )
  FROM executive_visuals.workflow_dubbing_tasks t
  WHERE t.provider='elevenlabs' AND t.provider_project_id=p_provider_project_id
@@ -83,7 +85,9 @@ AS $function$
   'reservationId',t.reservation_id,'maximumUsd',t.maximum_usd,'sourceAudioSeconds',t.source_audio_seconds,
   'billableAudioSeconds',t.billable_audio_seconds,'requestHash',t.request_hash,'operation',t.operation,'state',t.state,
   'outputAssetId',t.output_asset_id,'subtitleAssetId',t.subtitle_asset_id,
-  'providerRevision',t.provider_revision,'outputRevision',t.output_revision,'targetLanguage',t.target_language
+  'providerRevision',t.provider_revision,'outputRevision',t.output_revision,'targetLanguage',t.target_language,
+  'actualAmount',t.actual_amount,'currency',t.currency,'evidenceType',t.evidence_type,
+  'evidenceId',t.evidence_id,'evidenceReference',t.evidence_reference,'providerTaskId',t.provider_task_id
  )
  FROM executive_visuals.workflow_dubbing_tasks t
  WHERE t.run_id=p_run_id AND t.node_id=p_node_id AND t.owner_id=p_owner_id AND t.project_id=p_project_id;
