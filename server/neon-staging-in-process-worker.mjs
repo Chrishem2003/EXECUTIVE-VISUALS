@@ -50,11 +50,15 @@ export async function startNeonStagingInProcessWorker({
     try{await worker?.close?.();}catch{}
     throw new Error("Neon staging worker did not return a valid lifecycle handle.");
   }
+  let closePromise=null;
   return Object.freeze({
     enabled:true,
     reason:"explicitly_approved_staging_worker_started",
     workerId:worker.workerId,
     readiness:worker.readiness,
-    close:()=>worker.close()
+    close:()=>{
+      if(!closePromise)closePromise=Promise.resolve().then(()=>worker.close());
+      return closePromise;
+    }
   });
 }
