@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
  resolveSubscriptionEntitlements,evaluateSubscriptionEntitlement,evaluateSubscriptionLimit,
- assertSubscriptionEntitlement,assertSubscriptionLimit,createSubscriptionEntitlementReader
+ assertSubscriptionEntitlement,assertSubscriptionLimit,createSubscriptionEntitlementReader,createEnterpriseDubbingEntitlementResolver
 } from "../subscription-entitlements.mjs";
 
 const NOW=new Date("2026-11-22T08:00:00.000Z");
@@ -117,4 +117,16 @@ test("trusted entitlement reader fails closed on database errors, invalid payloa
  const invalidOwner=createSubscriptionEntitlementReader({...readerOptions,fetchImpl:async()=>{calls++;return jsonResponse([]);}});
  await assert.rejects(()=>invalidOwner({ownerId:"not-a-uuid"}),{code:"SUBSCRIPTION_OWNER_INVALID",status:400});
  assert.equal(calls,0);
+});
+
+test("Enterprise dubbing resolver requires an active Enterprise subscription and explicit feature flags",async()=>{
+ const enterprise=active({plan_code:"enterprise",entitlements_snapshot:{dubbing:{transcript_edit:true,regeneration:true}}});
+ const resolver=createEnterpriseDubbingEntitlementResolver({...readerOptions,fetchImpl:async()=>jsonResponse([enterprise])});
+ assert.equal(await resolver({ownerId,feature:"dubbing.transcript_edit"}),true);
+ assert.equal(await resolver({ownerId,feature:"dubbing.regeneration"}),true);
+ assert.equal(await resolver({ownerId,feature:"dubbing.unknown"}),false);
+ const professional=createEnterpriseDubbingEntitlementResolver({...readerOptions,fetchImpl:async()=>jsonResponse([active({entitlements_snapshot:{dubbing:{transcript_edit:true,regeneration:true}}})])});
+ assert.equal(await professional({ownerId,feature:"dubbing.transcript_edit"}),false);
+ const missingFlag=createEnterpriseDubbingEntitlementResolver({...readerOptions,fetchImpl:async()=>jsonResponse([active({plan_code:"enterprise",entitlements_snapshot:{dubbing:{transcript_edit:true}}})])});
+ assert.equal(await missingFlag({ownerId,feature:"dubbing.regeneration"}),false);
 });
