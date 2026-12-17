@@ -44,6 +44,8 @@ export function createSubscriptionAllowanceApprovalPacket({
     !Number.isSafeInteger(costEvidence.sampleJobs)||costEvidence.sampleJobs<5||
     !Number.isSafeInteger(costEvidence.sampleCredits)||costEvidence.sampleCredits<1||
     !Number.isSafeInteger(costEvidence.totalProviderCostMinor)||costEvidence.totalProviderCostMinor<1||
+    !Number.isSafeInteger(costEvidence.sampleActiveAccounts)||costEvidence.sampleActiveAccounts<5||
+    !Number.isSafeInteger(costEvidence.p95ProviderCostPerActiveAccountMinor)||costEvidence.p95ProviderCostPerActiveAccountMinor<1||
     typeof costEvidence.evidenceDigest!=="string"||!/^[a-f0-9]{64}$/.test(costEvidence.evidenceDigest)||
     typeof costEvidence.source!=="string"||!costEvidence.source.trim()||
     typeof costEvidence.rateCardVersion!=="string"||!costEvidence.rateCardVersion.trim())
@@ -61,7 +63,10 @@ export function createSubscriptionAllowanceApprovalPacket({
    status:"verified_measured",approved:false,source:text(costEvidence.source,"cost evidence source"),
    rateCardVersion:text(costEvidence.rateCardVersion,"cost evidence version",100),
    sampleJobs:costEvidence.sampleJobs,sampleCredits:costEvidence.sampleCredits,
-   totalProviderCostMinor:costEvidence.totalProviderCostMinor,evidenceDigest:costEvidence.evidenceDigest,
+   totalProviderCostMinor:costEvidence.totalProviderCostMinor,
+   sampleActiveAccounts:costEvidence.sampleActiveAccounts,
+   p95ProviderCostPerActiveAccountMinor:costEvidence.p95ProviderCostPerActiveAccountMinor,
+   evidenceDigest:costEvidence.evidenceDigest,
    periodStart:new Date(start).toISOString(),periodEnd:new Date(end).toISOString()
   }),
   assumptions:Object.freeze({
