@@ -17,8 +17,6 @@ function parseSnapshot(value){
 }
 
 function safeError(error){
-  const candidate=[error?.code,error?.message].find(value=>typeof value==="string"&&value.length<=80);
-  const code=String(candidate||"NEON_STAGING_DISPATCH_FAILED").slice(0,80);
   const known=new Set([
     "VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT","VIDEO_APPROVAL_PROJECT_SCOPE_INVALID",
     "VIDEO_APPROVAL_INVALID","VIDEO_APPROVAL_SNAPSHOT_INVALID",
@@ -32,6 +30,8 @@ function safeError(error){
     "SUBSCRIPTION_ENTITLEMENT_REQUIRED","SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","SUBSCRIPTION_RECORD_AMBIGUOUS",
     "SUBSCRIPTION_LIMIT_NOT_CONFIGURED","SUBSCRIPTION_LIMIT_EXCEEDED"
   ]);
+  const candidate=[error?.code,error?.message].find(value=>typeof value==="string"&&value.length<=80&&known.has(value));
+  const code=String(candidate||"NEON_STAGING_DISPATCH_FAILED").slice(0,80);
   return {
     code:known.has(code)?code:"NEON_STAGING_DISPATCH_FAILED",
     message:known.has(code)?String(error?.message||"Neon staging dispatch failed.").slice(0,300):
