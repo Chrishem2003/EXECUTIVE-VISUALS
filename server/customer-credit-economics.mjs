@@ -23,14 +23,16 @@ function normalizePolicy(policy){
  if(!policy||typeof policy!=="object"||Array.isArray(policy))return null;
  const required=["currency","creditValueMinor","minorUnitsPerMajor","targetMarginBps","paymentFeeBps","retryReserveBps","infrastructureReserveBps","fixedPaymentFeeMinor","pricingVersion"];
  for(const key of required)if(!own(policy,key))return null;
+ const paymentFeeVatBps=policy.paymentFeeVatBps??0;
  if(typeof policy.currency!=="string"||!/^[A-Z]{3}$/.test(policy.currency)||!safeInt(policy.creditValueMinor,1,1000000000)||
     ![1,10,100,1000,10000].includes(policy.minorUnitsPerMajor)||
-    !bps(policy.targetMarginBps)||!bps(policy.paymentFeeBps)||
+    !bps(policy.targetMarginBps)||!bps(policy.paymentFeeBps)||!safeInt(paymentFeeVatBps,0,5000)||
     !bps(policy.retryReserveBps)||!bps(policy.infrastructureReserveBps)||
     !safeInt(policy.fixedPaymentFeeMinor,0,1000000000)||
     typeof policy.pricingVersion!=="string"||!/^[A-Za-z0-9._-]{1,64}$/.test(policy.pricingVersion))return null;
- if(policy.targetMarginBps+policy.paymentFeeBps>=9500)return null;
- return Object.freeze({...policy});
+ const effectivePaymentFeeBps=Number(ceilDiv(BigInt(policy.paymentFeeBps)*(10000n+BigInt(paymentFeeVatBps)),10000n));
+ if(policy.targetMarginBps+effectivePaymentFeeBps>=9500)return null;
+ return Object.freeze({...policy,paymentFeeVatBps,effectivePaymentFeeBps});
 }
 
 export function resolveCustomerCreditPolicy(env=process.env){
@@ -40,6 +42,7 @@ export function resolveCustomerCreditPolicy(env=process.env){
   minorUnitsPerMajor:"CUSTOMER_CREDIT_MINOR_UNITS_PER_MAJOR",
   targetMarginBps:"CUSTOMER_CREDIT_TARGET_MARGIN_BPS",
   paymentFeeBps:"CUSTOMER_CREDIT_PAYMENT_FEE_BPS",
+  paymentFeeVatBps:"CUSTOMER_CREDIT_PAYMENT_FEE_VAT_BPS",
   retryReserveBps:"CUSTOMER_CREDIT_RETRY_RESERVE_BPS",
   infrastructureReserveBps:"CUSTOMER_CREDIT_INFRA_RESERVE_BPS",
   fixedPaymentFeeMinor:"CUSTOMER_CREDIT_FIXED_PAYMENT_FEE_MINOR",
@@ -48,6 +51,7 @@ export function resolveCustomerCreditPolicy(env=process.env){
  const parsed={};
  for(const [field,key] of Object.entries(names)){
   const raw=env?.[key];
+  if(field==="paymentFeeVatBps"&&(raw===undefined||raw===null||String(raw).trim()==="")){parsed[field]=0;continue;}
   if(raw===undefined||raw===null||String(raw).trim()==="")return Object.freeze({configured:false,missing:[key]});
   if(field==="pricingVersion")parsed[field]=String(raw).trim();
   else if(field==="currency")parsed[field]=String(raw).trim().toUpperCase();
@@ -107,14 +111,16 @@ export function quoteCustomerCredits(providerQuote,rawPolicy){
  const retry=ceilDiv(minor*BigInt(policy.retryReserveBps),10000n);
  const infrastructure=ceilDiv(minor*BigInt(policy.infrastructureReserveBps),10000n);
  const fullyLoaded=minor+retry+infrastructure;
- const denominator=10000n-BigInt(policy.targetMarginBps+policy.paymentFeeBps);
- const revenue=ceilDiv((fullyLoaded+BigInt(policy.fixedPaymentFeeMinor))*10000n,denominator);
+ const effectivePaymentFeeBps=BigInt(policy.effectivePaymentFeeBps);
+ const fixedPaymentFeeWithVat=ceilDiv(BigInt(policy.fixedPaymentFeeMinor)*(10000n+BigInt(policy.paymentFeeVatBps)),10000n);
+ const denominator=10000n-BigInt(policy.targetMarginBps)-effectivePaymentFeeBps;
+ const revenue=ceilDiv((fullyLoaded+fixedPaymentFeeWithVat)*10000n,denominator);
  let credits=ceilDiv(revenue,BigInt(policy.creditValueMinor));
  let customerPrice=0n,paymentFee=0n,contribution=0n;
  let marginSatisfied=false;
  for(let attempt=0;attempt<100;attempt++){
   customerPrice=credits*BigInt(policy.creditValueMinor);
-  paymentFee=ceilDiv(customerPrice*BigInt(policy.paymentFeeBps),10000n)+BigInt(policy.fixedPaymentFeeMinor);
+  paymentFee=ceilDiv(customerPrice*effectivePaymentFeeBps,10000n)+fixedPaymentFeeWithVat;
   contribution=customerPrice-paymentFee-fullyLoaded;
   if(contribution*10000n>=customerPrice*BigInt(policy.targetMarginBps)){marginSatisfied=true;break;}
   credits++;
@@ -132,6 +138,9 @@ export function quoteCustomerCredits(providerQuote,rawPolicy){
   creditValueMinor:policy.creditValueMinor,minorUnitsPerMajor:policy.minorUnitsPerMajor,customerCredits:Number(credits),
   customerPriceMinor:Number(customerPrice),estimatedPaymentFeeMinor:Number(paymentFee),
   estimatedContributionMinor:Number(contribution),estimatedMarginBps:grossMarginBps,
+  paymentFeeBps:policy.paymentFeeBps,paymentFeeVatBps:policy.paymentFeeVatBps,
+  effectivePaymentFeeBps:policy.effectivePaymentFeeBps,
+  fixedPaymentFeeMinor:policy.fixedPaymentFeeMinor,fixedPaymentFeeWithVatMinor:Number(fixedPaymentFeeWithVat),
   pricingVersion:policy.pricingVersion,
   providerPricing:providerQuote.pricing||null,
   disclaimer:"Indicative customer-credit quote only. It does not reserve credits or authorize generation. Reconcile actual provider usage, retries, fees, taxes and invoices before settlement."
