@@ -113,7 +113,7 @@ test("proposal status endpoint returns persisted approval state without publishi
 test("proposal creation re-derives invoice evidence server-side and stores its exact source digest",async()=>{
  const uuid=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
  const events=[],attributions=[],reservations=[];
- for(let i=1;i<=5;i++){
+ for(let i=1;i<=20;i++){
   const jobId=uuid(100+i),usageId=uuid(200+i);
   events.push({id:usageId,job_id:jobId,owner_id:uuid(500+i),status:"succeeded",period_month:"2026-11-01"});
   attributions.push({usage_event_id:usageId,amount_minor:100,currency:"USD",invoice_import_id:uuid(300+i),invoice_line_id:uuid(400+i)});
@@ -140,10 +140,10 @@ test("proposal creation re-derives invoice evidence server-side and stores its e
  assert.equal(result.status,201,JSON.stringify(result.body));
  const create=calls.find(x=>x.target.endsWith("/rpc/create_subscription_allowance_proposal"));
  assert.ok(create);
- assert.equal(create.body.p_proposal.costEvidence.sampleJobs,5);
- assert.equal(create.body.p_proposal.costEvidence.sampleCredits,5000);
- assert.equal(create.body.p_proposal.costEvidence.totalProviderCostMinor,500);
- assert.equal(create.body.p_proposal.costEvidence.sampleActiveAccounts,5);
+ assert.equal(create.body.p_proposal.costEvidence.sampleJobs,20);
+ assert.equal(create.body.p_proposal.costEvidence.sampleCredits,20000);
+ assert.equal(create.body.p_proposal.costEvidence.totalProviderCostMinor,2000);
+ assert.equal(create.body.p_proposal.costEvidence.sampleActiveAccounts,20);
  assert.equal(create.body.p_proposal.costEvidence.p95ProviderCostPerActiveAccountMinor,100);
  assert.equal(create.body.p_proposal.assumptions.paymentFeeVatBps,1800);
  assert.match(create.body.p_proposal.costEvidence.evidenceDigest,/^[a-f0-9]{64}$/);
