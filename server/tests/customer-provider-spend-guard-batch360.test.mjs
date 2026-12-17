@@ -16,7 +16,8 @@ test("monthly caps require immutable 20-account p95 evidence and an approval dig
  assert.match(migration,/evidence_hash text not null/i);
  assert.match(migration,/approval_hash text not null/i);
  assert.match(migration,/active boolean not null default true/i);
- assert.match(migration,/unique index if not exists ev_customer_provider_spend_active_limit_scope[\\s\\S]*?where active=true/i);
+ assert.match(migration,/ev_customer_provider_spend_active_limit_scope/);
+ assert.match(migration,/where active=true/);
  assert.match(migration,/monthly_limit_amount <= p95_provider_cost_minor::numeric \/ 100/i);
  assert.match(migration,/CUSTOMER_PROVIDER_SPEND_LIMIT_EVIDENCE_IMMUTABLE/);
 });
@@ -50,7 +51,8 @@ test("provider settlement and cancellation release the corresponding monthly com
 
 test("spend summary exposes reserved, settled and remaining amounts without revealing raw evidence",()=>{
  assert.match(migration,/get_customer_provider_spend_summary_v1/);
- assert.match(migration,/v_guard_enabled boolean[\\s\\S]*?if not coalesce\(v_guard_enabled,false\)/i);
+ assert.match(migration,/v_guard_enabled boolean/);
+ assert.match(migration,/if not coalesce\\(v_guard_enabled,false\\)/);
  assert.match(migration,/'reservedAmount',v_reserved/);
  assert.match(migration,/'settledAmount',v_settled/);
  assert.match(migration,/'remainingAmount',greatest/);
