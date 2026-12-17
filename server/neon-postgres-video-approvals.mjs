@@ -83,7 +83,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
    const row=result.rows?.[0];
    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true});
   },
-  async enqueue(id,ownerId){
+  async enqueue(id,ownerId,{maxConcurrentJobs}={}){
    if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||"")))throw fail("Neon approval enqueue requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
    return transaction(async client=>{
     const found=await client.query("select * from executive_visuals.video_generation_approvals where id=$1::uuid and owner_id=$2::uuid for update",[id,ownerId]);
@@ -93,6 +93,23 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
     const shots=shotsResult.rows||[];
     const snapshot=approval.snapshot_json;
     if(shots.length!==snapshot.shots?.length)throw fail("Neon approval shot ledger is incomplete.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
+    const pendingShotCount=shots.filter(row=>!row.job_id).length;
+    if(pendingShotCount>0){
+     if(!Number.isSafeInteger(maxConcurrentJobs)||maxConcurrentJobs<1||maxConcurrentJobs>10000)
+      throw fail("The active subscription does not contain a valid maxConcurrentJobs limit.","SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
+     // Every billable video enqueue takes this same owner-scoped transaction lock.
+     // The count and all shot inserts therefore serialize across approval and workflow paths.
+     await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))",["video-generation-owner:"+ownerId]);
+     const activeResult=await client.query(
+      "select count(*)::bigint as active_count from executive_visuals.jobs where owner_id=$1::uuid and job_type='video.generate' and status in ('queued','processing')",
+      [ownerId]
+     );
+     const activeCount=Number(activeResult.rows?.[0]?.active_count);
+     if(!Number.isSafeInteger(activeCount)||activeCount<0)
+      throw fail("Active video-job usage could not be verified.","SUBSCRIPTION_LIMIT_USAGE_UNAVAILABLE");
+     if(activeCount+pendingShotCount>maxConcurrentJobs)
+      throw fail("The production would exceed the active plan's concurrent video-job limit.","SUBSCRIPTION_LIMIT_EXCEEDED");
+    }
     const receipts=[];
     for(const row of shots){
      const shot=snapshot.shots[Number(row.shot_index)];
@@ -130,7 +147,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
   },
   async enqueueWorkflowNode(raw){
    if(!raw||typeof raw!=="object"||Array.isArray(raw))throw fail("Neon workflow dispatch requires a quote-bound approval object.","VIDEO_WORKFLOW_APPROVAL_INVALID");
-   const {quoteId,ownerId,projectId,requestId,requestHash,provider,model,operation,input,estimatedAmount,approvedMaxAmount,expiresAt,quoteState}=raw;
+   const {quoteId,ownerId,projectId,requestId,requestHash,provider,model,operation,input,estimatedAmount,approvedMaxAmount,expiresAt,quoteState,maxConcurrentJobs}=raw;
    if(!UUID.test(String(quoteId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Neon workflow dispatch requires valid quote, owner and project IDs.","VIDEO_WORKFLOW_APPROVAL_INVALID");
    if(typeof requestId!=="string"||requestId.length<8||requestId.length>200||!/^[A-Za-z0-9._:-]+$/.test(requestId)||!HASH.test(String(requestHash||"")))throw fail("Neon workflow request identity is invalid.","VIDEO_WORKFLOW_APPROVAL_INVALID");
    if(provider!=="runway"||model!=="model-router"||!["text-to-video","image-to-video","video-to-video"].includes(operation))throw fail("This Neon workflow adapter only admits the explicitly registered Runway Model Router contract.","VIDEO_WORKFLOW_MODEL_UNSUPPORTED");
@@ -162,7 +179,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
    if(!registered||registered.id!==quoteId||registered.ownerId!==ownerId||registered.projectId!==projectId||
       registered.requestHash!==requestHash||registered.quotedAmountMicros!==quotedAmountMicros||
       registered.budgetCeilingMicros!==budgetCeilingMicros)throw fail("Neon workflow approval registration did not match the exact approved quote.","VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID");
-   const jobs=await approvals.enqueue(quoteId,ownerId);
+   const jobs=await approvals.enqueue(quoteId,ownerId,{maxConcurrentJobs});
    if(!Array.isArray(jobs)||jobs.length!==1||!UUID.test(String(jobs[0]?.jobId||"")))throw fail("Neon workflow enqueue did not return one durable job receipt.","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID");
    return Object.freeze({backend:"neon-postgres",approvalId:quoteId,jobId:jobs[0].jobId,status:jobs[0].status,
     idempotentReplay:jobs[0].idempotentReplay===true,queuedForWorker:true,providerCallMadeByApi:false});
