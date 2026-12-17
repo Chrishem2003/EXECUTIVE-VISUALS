@@ -82,3 +82,15 @@ test("revision detail rejects cross-series or cross-season identifiers and unkno
  const wrongSeason=await api.handle(req("GET",revisionsPath.replace("/seasons/"+SEASON+"/","/seasons/other-season/")+"/revision-1"));
  assert.equal(wrongSeason.status,404);
 });
+
+test("approval and revision idempotency collisions map to HTTP 409 conflicts",async()=>{
+ for(const code of ["OTIO_APPROVAL_IDEMPOTENCY_CONFLICT","OTIO_REVISION_IDEMPOTENCY_CONFLICT"]){
+  const collision=fixture({error:Object.assign(new Error("The idempotency key was already used for a different operation."),{code})});
+  const result=await collision.api.handle(req("POST",applyPath,{
+   approvalId:"approval-1",importedTimeline:{OTIO_SCHEMA:"Timeline.1"},idempotencyKey:"apply-collision"
+  }));
+  assert.equal(result.status,409,code);
+  assert.equal(result.body.error.code,code);
+  assert.equal(collision.calls.some(item=>item[0]==="apply"),true);
+ }
+});
