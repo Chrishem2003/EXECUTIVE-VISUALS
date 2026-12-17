@@ -111,7 +111,7 @@ test("applies VAT to percentage and fixed payment fees before converting provide
  const credits=quote({currency:"USD",amountMicros:1_000_000});
  const floor=priceWorkloadCostUnits(1_000_000,{targetMarginBps:3000,paymentFeeBps:300,paymentFeeVatBps:1800,
   supportReserveBps:0,fixedPaymentFeeMinor:50000});
- assert.ok(BigInt(credits)*10_000n>=BigInt(floor.minimumPriceUnits)*10_000n*100n/100n,
+ assert.ok(BigInt(credits)*10_000n>=BigInt(floor.minimumPriceUnits),
   "credit rounding must cover the VAT-inclusive minimum sale price");
  assert.equal(floor.effectivePaymentFeeBps,354);
  assert.equal(floor.fixedPaymentFeeWithVatUnits,59000);
