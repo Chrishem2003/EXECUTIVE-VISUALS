@@ -52,7 +52,7 @@ test("provider settlement and cancellation release the corresponding monthly com
 test("spend summary exposes reserved, settled and remaining amounts without revealing raw evidence",()=>{
  assert.match(migration,/get_customer_provider_spend_summary_v1/);
  assert.match(migration,/v_guard_enabled boolean/);
- assert.match(migration,/if not coalesce\\(v_guard_enabled,false\\)/);
+ assert.ok(migration.includes("if not coalesce(v_guard_enabled,false)"));
  assert.match(migration,/'reservedAmount',v_reserved/);
  assert.match(migration,/'settledAmount',v_settled/);
  assert.match(migration,/'remainingAmount',greatest/);
