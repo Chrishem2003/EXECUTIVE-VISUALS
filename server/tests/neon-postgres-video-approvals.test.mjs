@@ -61,10 +61,6 @@ test("enqueue quotes credits server-side and atomically admits the approved shot
  assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");
  assert.equal(enqueue.values[8],3);
  assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
- assert.equal(enqueue.values[8],3);
- assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
- assert.equal(enqueue.values[8],3);
- assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
  assert.equal(f.calls.at(-1).sql,"commit");
 });
 
