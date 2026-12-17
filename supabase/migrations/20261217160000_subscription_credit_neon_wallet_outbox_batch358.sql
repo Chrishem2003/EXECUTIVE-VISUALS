@@ -25,7 +25,7 @@ begin
  if payment_purpose='credit_pack_purchase' then
   outbox_key:='credit-pack-neon-wallet:'||payment_row.id::text;
  elsif payment_purpose in ('subscription_purchase','subscription_renewal') then
-  if payment_row.provider not in ('paddle','pesapal') then
+  if payment_row.provider not in ('flutterwave','paddle','pesapal') then
    raise exception 'SUBSCRIPTION_NEON_GRANT_PROVIDER_UNSUPPORTED';
   end if;
   begin
@@ -92,7 +92,7 @@ join executive_visuals.customer_subscriptions s
  and s.plan_code=l.metadata->>'plan_code'
 where l.entry_type='purchase_grant' and l.credit_delta>0
  and p.status='successful'
- and p.provider in ('paddle','pesapal')
+ and p.provider in ('flutterwave','paddle','pesapal')
  and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
  and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
  and l.metadata->>'plan_code'=p.metadata->>'plan_code'
@@ -112,7 +112,7 @@ begin
    and p.status='successful'
    and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
    and (
-    p.provider not in ('paddle','pesapal')
+    p.provider not in ('flutterwave','paddle','pesapal')
     or l.metadata->>'subscription_id' is distinct from p.metadata->>'subscription_id'
     or l.metadata->>'plan_code' is distinct from p.metadata->>'plan_code'
     or nullif(l.metadata->>'period_start','') is null
@@ -138,7 +138,7 @@ begin
    and s.plan_code=l.metadata->>'plan_code'
   where l.entry_type='purchase_grant' and l.credit_delta>0
    and p.status='successful'
-   and p.provider in ('paddle','pesapal')
+   and p.provider in ('flutterwave','paddle','pesapal')
    and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
    and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
    and l.metadata->>'plan_code'=p.metadata->>'plan_code'
