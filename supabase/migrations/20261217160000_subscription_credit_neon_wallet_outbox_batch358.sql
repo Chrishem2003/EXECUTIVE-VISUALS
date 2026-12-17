@@ -2,6 +2,22 @@
 -- existing Neon execution-wallet outbox. Supabase remains the source ledger.
 begin;
 
+-- Historical metadata may contain arbitrary legacy text. Use an exception-safe
+-- parser because not every built-in timestamp input path supports soft validation.
+create or replace function executive_visuals.try_parse_subscription_period_v1(p_value text)
+returns timestamptz
+language plpgsql
+stable
+strict
+set search_path=pg_catalog
+as $try_parse_subscription_period_v1$
+begin
+ return p_value::timestamptz;
+exception when others then
+ return null;
+end;
+$try_parse_subscription_period_v1$;
+
 create or replace function executive_visuals.enqueue_verified_customer_credit_neon_grant_v1()
 returns trigger language plpgsql security definer
 set search_path=pg_catalog,executive_visuals
@@ -99,12 +115,8 @@ where l.entry_type='purchase_grant' and l.credit_delta>0
  and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
  and l.metadata->>'plan_code'=p.metadata->>'plan_code'
   and s.included_credits=l.credit_delta
- and case
-   when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
-    and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
-   then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
-   else false
-  end
+ and executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_end')
+    >executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_start')
 on conflict(payment_transaction_id) do nothing;
 
 do $subscription_neon_grant_backfill_check$
@@ -129,12 +141,8 @@ begin
    and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
    and l.metadata->>'plan_code'=p.metadata->>'plan_code'
   and s.included_credits=l.credit_delta
-   and case
-   when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
-    and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
-   then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
-   else false
-  end
+   and executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_end')
+    >executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_start')
    and not exists(
     select 1 from executive_visuals.generation_credit_grant_outbox o
     where o.payment_transaction_id=p.id and o.owner_id=p.owner_id
@@ -146,6 +154,8 @@ begin
  end if;
 end;
 $subscription_neon_grant_backfill_check$;
+
+drop function executive_visuals.try_parse_subscription_period_v1(text);
 
 comment on function executive_visuals.enqueue_verified_customer_credit_neon_grant_v1()
  is 'Mirrors verified credit-pack and subscription-period purchase grants into the existing idempotent Neon wallet outbox.';
