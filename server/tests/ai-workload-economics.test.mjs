@@ -62,8 +62,8 @@ test("no route is recommended when all candidates fail measured quality or cost 
 });
 
 
-test("verified total-cost pricing bridge uses the exact shared workload margin, fee and reserve engine",()=>{
- const assumptions={targetMarginBps:6000,paymentFeeBps:300,fixedPaymentFeeMinor:50,supportReserveBps:500};
+test("verified total-cost pricing bridge uses the exact shared workload margin, fee, VAT and reserve engine",()=>{
+ const assumptions={targetMarginBps:6000,paymentFeeBps:300,paymentFeeVatBps:1800,fixedPaymentFeeMinor:50,supportReserveBps:500};
  const estimated=estimateWorkloadEconomics({
   rateCard:rateCard("provider-a","model-a",1000000,2000000),
   workload:{operation:"video",currency:"UGX",videoSeconds:12,successfulOutputs:1},
@@ -73,5 +73,9 @@ test("verified total-cost pricing bridge uses the exact shared workload margin, 
  assert.equal(verified.minimumPriceUnits,estimated.pricing.minimumPriceMinor);
  assert.equal(verified.targetMarginBps,assumptions.targetMarginBps);
  assert.equal(verified.paymentFeeBps,assumptions.paymentFeeBps);
+ assert.equal(verified.paymentFeeVatBps,assumptions.paymentFeeVatBps);
+ assert.equal(verified.effectivePaymentFeeBps,354);
+ assert.equal(verified.fixedPaymentFeeWithVatUnits,59);
  assert.equal(verified.supportReserveBps,assumptions.supportReserveBps);
+ assert.equal(verified.minimumPriceUnits,estimated.pricing.minimumPriceMinor);
 });
