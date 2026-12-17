@@ -20,7 +20,7 @@ export function createNeonVideoEnqueue({pool}={}){
    if(!Number.isSafeInteger(reservedCredits)||reservedCredits<1||reservedCredits>100000000)throw new Error("Reserved customer credits must be a positive bounded integer.");
    if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
    return query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8,$9::integer)",[
-    ownerId,projectId,idempotencyKey,JSON.stringify(input),approvalId,reservedAmount,reservedCredits,maxAttempts
+    ownerId,projectId,idempotencyKey,JSON.stringify(input),approvalId,reservedAmount,reservedCredits,maxAttempts,maxConcurrentJobs
    ]).then(result=>{
     const row=result.rows?.[0];
     if(!row||!UUID.test(String(row.job_id||""))||!STATUSES.has(row.job_status)||typeof row.idempotent_replay!=="boolean"||!UUID.test(String(row.budget_reservation_id||""))||!UUID.test(String(row.credit_reservation_id||""))||!Number.isFinite(Number(row.available_credits)))throw fail("Neon atomic video enqueue returned an invalid receipt.","NEON_VIDEO_ENQUEUE_INVALID_RECEIPT");
