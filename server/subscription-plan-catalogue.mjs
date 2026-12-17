@@ -78,15 +78,18 @@ export function buildPublicSubscriptionCatalogue({plans,providerPrices,now=()=>n
  const clock=now(),nowMs=clock instanceof Date?clock.getTime():Date.parse(clock);
  if(!Number.isFinite(nowMs))throw fail("SUBSCRIPTION_CATALOGUE_INVALID","Catalogue clock is invalid.");
  const normalizedPlans=plans.map(row=>normalizePlan(row,nowMs));
- const seen=new Set();
+ const seenVersions=new Set(),seenIds=new Set();
  for(const plan of normalizedPlans){
+  if(seenIds.has(plan.id))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan ID appears more than once.");
+  seenIds.add(plan.id);
   const key=plan.planCode+":"+plan.version;
-  if(seen.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan version appears more than once.");
-  seen.add(key);
+  if(seenVersions.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan version appears more than once.");
+  seenVersions.add(key);
  }
  const normalizedPrices=providerPrices.map(normalizePrice);
  const priceKeys=new Set();
  for(const price of normalizedPrices){
+  if(!seenIds.has(price.planId))throw fail("SUBSCRIPTION_CATALOGUE_REFERENCE_INVALID","A provider price references an unknown plan ID.");
   const key=price.planId+":"+price.provider;
   if(priceKeys.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan has more than one provider price for the same provider.");
   priceKeys.add(key);
