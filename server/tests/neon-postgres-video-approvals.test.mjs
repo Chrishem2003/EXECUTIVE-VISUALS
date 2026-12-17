@@ -72,7 +72,7 @@ test("failed shot reservation rolls back the entire multi-shot transaction",asyn
 
 test("credit quote must be server-side, deterministic and bounded",async()=>{
  const f=fixture({quoteCustomerCredits:()=>0});
- await assert.rejects(()=>f.repos.approvals.enqueue(approval,owner),e=>e.code==="VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
+ await assert.rejects(()=>f.repos.approvals.enqueue(approval,owner,{maxConcurrentJobs:3}),e=>e.code==="VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID");
  const asyncQuote=fixture({quoteCustomerCredits:()=>Promise.resolve(10)});
  await assert.rejects(()=>asyncQuote.repos.approvals.enqueue(approval,owner,{maxConcurrentJobs:3}),/must be synchronous and deterministic/);
  assert.ok(f.released);
