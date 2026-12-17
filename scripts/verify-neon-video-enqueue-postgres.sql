@@ -7,7 +7,9 @@ declare
  v_project_id uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
  v_request_hash text:='cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
  v_failed_hash text:='dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
- v_approval_id uuid; v_failed_approval uuid; v_first_result record; v_replay_result record;
+ v_approval_id uuid; v_failed_approval uuid; v_limited_approval uuid; v_first_result record; v_replay_result record;
+ v_limited_hash text:='eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+ v_limit_jobs_before integer; v_limit_jobs_after integer;
  v_job_count integer; v_budget_count integer; v_credit_count integer; v_ledger_count integer;
  v_jobs_before integer; v_jobs_after integer;
 begin
@@ -25,7 +27,7 @@ begin
  select * into v_first_result from executive_visuals.enqueue_video_generation_job_v1(
   v_owner_id,v_project_id,'ci-video-request-1',
   jsonb_build_object('provider','runway','model','gen4.5','requestHash',v_request_hash,'prompt','CI atomic enqueue'),
-  v_approval_id,4,150,2
+  v_approval_id,4,150,2,3
  );
  if v_first_result.job_id is null or v_first_result.idempotent_replay then
   raise exception 'first atomic enqueue did not create a fresh job';
@@ -37,6 +39,30 @@ begin
  if v_job_count<>1 or v_budget_count<>1 or v_credit_count<>1 or v_ledger_count<>1 then
   raise exception 'atomic enqueue did not persist exactly one job, budget, credit reservation and ledger event';
  end if;
+ -- The owner already has one active job. A second request under a one-job
+ -- plan must roll back the newly inserted queue row before any reservation.
+ v_limited_approval:=executive_visuals.issue_video_budget_approval_v1(
+  v_owner_id,v_project_id,'runway','gen4.5',v_limited_hash,'USD',4,
+  'Concurrency ceiling integration test',300
+ );
+ select count(*) into v_limit_jobs_before from executive_visuals.jobs
+  where owner_id=v_owner_id and idempotency_key='ci-video-request-over-limit';
+ begin
+  perform * from executive_visuals.enqueue_video_generation_job_v1(
+   v_owner_id,v_project_id,'ci-video-request-over-limit',
+   jsonb_build_object('provider','runway','model','gen4.5','requestHash',v_limited_hash,'prompt','must exceed plan limit'),
+   v_limited_approval,4,100,2,1
+  );
+  raise exception 'subscription concurrency limit unexpectedly admitted a second job';
+ exception when others then
+  if sqlerrm<>'SUBSCRIPTION_LIMIT_EXCEEDED' then raise; end if;
+ end;
+ select count(*) into v_limit_jobs_after from executive_visuals.jobs
+  where owner_id=v_owner_id and idempotency_key='ci-video-request-over-limit';
+ if v_limit_jobs_before<>v_limit_jobs_after or v_limit_jobs_after<>0 then
+  raise exception 'concurrency denial did not roll back the queue row';
+ end if;
+
 
  select * into v_replay_result from executive_visuals.enqueue_video_generation_job_v1(
   v_owner_id,v_project_id,'ci-video-request-1',
@@ -52,7 +78,7 @@ begin
   perform * from executive_visuals.enqueue_video_generation_job_v1(
    v_owner_id,v_project_id,'ci-video-request-1',
    jsonb_build_object('provider','runway','model','gen4.5','requestHash',v_request_hash,'prompt','CI atomic enqueue'),
-   v_approval_id,4,151,2
+   v_approval_id,4,151,2,3
   );
   raise exception 'changed reservation unexpectedly replayed';
  exception when others then
@@ -68,7 +94,7 @@ begin
   perform * from executive_visuals.enqueue_video_generation_job_v1(
    v_owner_id,v_project_id,'ci-video-request-insufficient-credits',
    jsonb_build_object('provider','runway','model','gen4.5','requestHash',v_failed_hash,'prompt','must rollback'),
-   v_failed_approval,4,5000,2
+   v_failed_approval,4,5000,2,3
   );
   raise exception 'insufficient credit reservation unexpectedly succeeded';
  exception when others then
