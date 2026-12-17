@@ -19,7 +19,7 @@ test("atomic video enqueue binds owner, project, idempotency, approval and both 
 });
 test("atomic enqueue accepts an exact idempotent replay receipt",async()=>{
  const adapter=createNeonVideoEnqueue({pool:{query:async()=>({rows:[receipt({idempotent_replay:true,job_status:"processing"})]})}});
- const result=await adapter.enqueueVideoGenerationJob({ownerId:owner,idempotencyKey:"request-1",input,approvalId:approval,reservedAmount:4.5,reservedCredits:150});
+ const result=await adapter.enqueueVideoGenerationJob({ownerId:owner,idempotencyKey:"request-1",input,approvalId:approval,reservedAmount:4.5,reservedCredits:150,maxConcurrentJobs:3});
  assert.equal(result.idempotentReplay,true);assert.equal(result.status,"processing");
 });
 test("atomic enqueue validates all financial and identity inputs before database access",async()=>{
