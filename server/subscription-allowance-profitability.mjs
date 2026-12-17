@@ -46,6 +46,12 @@ function validateEvidence(evidence,costPerCreditMinor,now){
  const minimumMeasuredCostPerCreditMinor=Number(
   (BigInt(evidence.totalProviderCostMinor)+BigInt(evidence.sampleCredits)-1n)/BigInt(evidence.sampleCredits)
  );
+ const sampleActiveAccounts=evidence.sampleActiveAccounts??null;
+ const p95ProviderCostPerActiveAccountMinor=evidence.p95ProviderCostPerActiveAccountMinor??null;
+ if((sampleActiveAccounts===null)!==(p95ProviderCostPerActiveAccountMinor===null)||
+    (sampleActiveAccounts!==null&&(!Number.isSafeInteger(sampleActiveAccounts)||sampleActiveAccounts<5||
+     !Number.isSafeInteger(p95ProviderCostPerActiveAccountMinor)||p95ProviderCostPerActiveAccountMinor<1)))
+  fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","p95 account-cost evidence must contain at least five distinct active accounts and a positive measured p95 cost.");
  if(costPerCreditMinor<minimumMeasuredCostPerCreditMinor)
   fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Provider cost per customer credit cannot be lower than the invoice-backed measured average.");
  return Object.freeze({
@@ -53,6 +59,7 @@ function validateEvidence(evidence,costPerCreditMinor,now){
   rateCardVersion:evidence.rateCardVersion.trim().slice(0,100),
   sampleJobs:evidence.sampleJobs,sampleCredits:evidence.sampleCredits,
   totalProviderCostMinor:evidence.totalProviderCostMinor,minimumMeasuredCostPerCreditMinor,
+  sampleActiveAccounts,p95ProviderCostPerActiveAccountMinor,
   evidenceDigest:evidence.evidenceDigest,
   periodStart:new Date(start).toISOString(),periodEnd:new Date(end).toISOString()
  });
@@ -108,8 +115,10 @@ export function simulateSubscriptionAllowances({
   const fixedDeliveryReserveMinor=support+infrastructure;
   const providerCostBudgetMinor=Math.max(0,totalCostCeilingMinor-fixedDeliveryReserveMinor);
   const maxProviderCostAtTargetMarginMinor=providerCostBudgetMinor;
-  const estimatedIncludedCredits=costPerCredit===null?null:Number(BigInt(providerCostBudgetMinor)/BigInt(costPerCredit));
-  const approvalPacket=estimatedIncludedCredits>0&&evidence
+  const accountProviderSpendCapMinor=costPerCredit===null||evidence?.p95ProviderCostPerActiveAccountMinor==null?null:
+   Math.min(providerCostBudgetMinor,evidence.p95ProviderCostPerActiveAccountMinor);
+  const estimatedIncludedCredits=accountProviderSpendCapMinor===null?null:Number(BigInt(accountProviderSpendCapMinor)/BigInt(costPerCredit));
+  const approvalPacket=estimatedIncludedCredits>0&&evidence?.p95ProviderCostPerActiveAccountMinor!==null
    ?createSubscriptionAllowanceApprovalPacket({
      plan,planVersion:1,allowanceCredits:estimatedIncludedCredits,
      providerCostPerCustomerCreditMinor:costPerCredit,costEvidence:evidence,
@@ -123,9 +132,13 @@ export function simulateSubscriptionAllowances({
    netAfterPaymentAndRefundMinor,targetGrossMarginBps:margin,
    totalCostCeilingMinor,fixedDeliveryReserveMinor,
    providerCostBudgetMinor,maxProviderCostAtTargetMarginMinor,
+   sampleActiveAccounts:evidence?.sampleActiveAccounts??null,
+   p95ProviderCostPerActiveAccountMinor:evidence?.p95ProviderCostPerActiveAccountMinor??null,
+   accountProviderSpendCapMinor,
    providerCostPerCustomerCreditMinor:costPerCredit,
    estimatedIncludedCredits,approvalPacket,
-   allowanceStatus:costPerCredit===null?"awaiting_approved_cost_evidence":"scenario_only_requires_product_finance_approval",
+   allowanceStatus:costPerCredit===null?"awaiting_approved_cost_evidence":
+    evidence?.p95ProviderCostPerActiveAccountMinor==null?"awaiting_p95_account_cost_evidence":"scenario_only_requires_product_finance_approval",
    publishable:false
   });
  });
@@ -134,11 +147,12 @@ export function simulateSubscriptionAllowances({
   assumptions:Object.freeze({targetGrossMarginBps:margin,paymentFeeBps:payment,paymentFeeVatBps:paymentVat,fixedPaymentFeeMinor:fixedFee,
    refundReserveBps:refund,supportReserveMinor:support,infrastructureReserveMinor:infrastructure}),
   costEvidence:evidence,
-  creditAllowanceCalculated:costPerCredit!==null,
+  creditAllowanceCalculated:costPerCredit!==null&&evidence?.p95ProviderCostPerActiveAccountMinor!==null,
   plans:Object.freeze(results),
   limitations:Object.freeze([
    "Scenario output is not invoice or payment evidence.",
    "Provider costs must be measured from reconciled usage and versioned rate cards.",
+   "Included credits are capped by the lower of the plan margin budget and the invoice-backed p95 active-account provider cost; missing p95 evidence blocks approval.",
    "A customer credit is a platform unit, not a provider credit or currency amount.",
    "Credits remain unpublished until finance and product approval; this simulator never writes entitlements."
   ])
