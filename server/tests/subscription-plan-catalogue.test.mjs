@@ -42,10 +42,10 @@ test("publishes included credits only when an explicit server-side approval flag
 test("filters inactive, private and not-yet-effective or expired plans",()=>{
  const results=build([
   plan(),
-  plan({plan_code:"private",is_public:false}),
-  plan({plan_code:"inactive",status:"inactive"}),
-  plan({plan_code:"future",effective_from:"2026-12-01T00:00:00.000Z"}),
-  plan({plan_code:"expired",effective_until:"2026-11-22T07:59:59.000Z"})
+  plan({id:"plan-private-v1",plan_code:"private",is_public:false}),
+  plan({id:"plan-inactive-v1",plan_code:"inactive",status:"inactive"}),
+  plan({id:"plan-future-v1",plan_code:"future",effective_from:"2026-12-01T00:00:00.000Z"}),
+  plan({id:"plan-expired-v1",plan_code:"expired",effective_until:"2026-11-22T07:59:59.000Z"})
  ]);
  assert.deepEqual(results.map(row=>row.planCode),["professional"]);
 });
