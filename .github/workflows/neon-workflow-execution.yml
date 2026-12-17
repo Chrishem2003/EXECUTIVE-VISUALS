@@ -102,7 +102,8 @@ jobs:
             0030_workflow_internal_ffmpeg_compute_settlement.sql \
             0031_workflow_runtime_default_deny_existing_tables.sql \
             0036_workflow_dubbing_regeneration_ledger.sql \
-            0037_workflow_financial_evidence_idempotency.sql; do
+            0037_workflow_financial_evidence_idempotency.sql \
+            0038_atomic_subscription_video_concurrency_limits.sql; do
             psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "database/neon/migrations/$migration"
           done
       - name: Verify real PostgreSQL workflow admission, idempotency, checkpoints, lease fencing and approval pause

@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,authorizeSubscription=async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5","model-router"]}}),cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,registerError=null,enqueueError=null,jobs=null,authorizeSubscription=async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5","model-router"]}}),cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -37,7 +37,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       currency:input.currency,quotedAmountMicros:input.quotedAmountMicros,
       budgetCeilingMicros:input.budgetCeilingMicros,status:"approved_pending_submission"
     };},
-    async enqueue(id,ownerId){calls.push(["enqueue",id,ownerId]);return receipts;},
+    async enqueue(id,ownerId,policy){calls.push(["enqueue",id,ownerId,policy]);if(enqueueError)throw enqueueError;return receipts;},
     async enqueueWorkflowNode(input){calls.push(["enqueueWorkflowNode",input]);return{
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
@@ -168,7 +168,7 @@ test("subscription entitlement is verified before any approval is registered or 
  assert.equal(f.calls.some(x=>x[0]==="register"||x[0]==="enqueue"),false);
 });
 test("provider and model access tiers are enforced from the server-side subscription snapshot",async()=>{
- const noProvider=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["google"],models:["gen4.5","model-router"]}})});
+ const noProvider=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["google"],models:["gen4.5","model-router"]}})});
  const providerResult=await noProvider.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(providerResult.status,403);assert.equal(noProvider.calls.some(x=>x[0]==="register"),false);
  const noModel=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["other-model"]}})});
@@ -182,7 +182,7 @@ test("subscription verification outage fails closed before durable enqueue",asyn
  assert.equal(f.calls.some(x=>x[0]==="register"||x[0]==="enqueue"),false);
 });
 test("quote-bound workflow dispatch enforces active subscription and model-router entitlements",async()=>{
- const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5"]}})});
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5"]}})});
  const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-001",requestHash:"f".repeat(64),provider:"runway",model:"model-router",routedProvider:"runway",routedModel:"gen4.5",operation:"text-to-video",input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,expiresAt:new Date(Date.now()+60000).toISOString()};
  const result=await f.dispatch.submitWorkflowNode(quote);
  assert.equal(result.status,202);assert.ok(f.calls.some(x=>x[0]==="enqueueWorkflowNode"));
@@ -202,7 +202,36 @@ test("consumed approval replay remains idempotent without requiring a renewed su
 
 test("one trusted subscription snapshot is reused for every approved shot",async()=>{
  let checks=0;
- const f=fixture({authorizeSubscription:async()=>{checks++;return {active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5","model-router"]}};}});
+ const f=fixture({authorizeSubscription:async()=>{checks++;return {active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5","model-router"]}};}});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,202);assert.equal(checks,1);
+});
+
+test("generation approval fails closed when the active plan omits its concurrency limit",async()=>{
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5"]}})});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
+ assert.equal(f.calls.some(call=>call[0]==="register"||call[0]==="enqueue"),false);
+});
+
+test("workflow-node dispatch carries the server-resolved concurrency limit into atomic enqueue",async()=>{
+ const f=fixture();
+ const quote={quoteId:approval,ownerId:owner,projectId:project,requestId:"workflow-request-001",
+  requestHash:"f".repeat(64),provider:"runway",model:"model-router",operation:"text-to-video",
+  input:{prompt:"A cinematic sunrise"},estimatedAmount:1.25,approvedMaxAmount:2.5,
+  expiresAt:new Date(Date.now()+60000).toISOString()};
+ const result=await f.dispatch.submitWorkflowNode(quote);
+ assert.equal(result.status,202);
+ const call=f.calls.find(item=>item[0]==="enqueueWorkflowNode");
+ assert.equal(call[1].maxConcurrentJobs,3);
+});
+
+test("atomic database concurrency denial is returned as a plan-limit conflict without consuming approval",async()=>{
+ const f=fixture({enqueueError:Object.assign(new Error("SUBSCRIPTION_LIMIT_EXCEEDED"),{code:"42501"})});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,403);
+ assert.equal(result.body.error.code,"SUBSCRIPTION_LIMIT_EXCEEDED");
+ assert.equal(f.row.status,"approved_pending_submission");
+ assert.equal(f.calls.some(call=>call[0]==="audit"),false);
 });

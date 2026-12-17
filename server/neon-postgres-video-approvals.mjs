@@ -83,7 +83,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
    const row=result.rows?.[0];
    return Object.freeze({configured:true,ready:row?.approvals_ready===true&&row?.shots_ready===true,approvalsReady:row?.approvals_ready===true,shotsReady:row?.shots_ready===true});
   },
-  async enqueue(id,ownerId){
+  async enqueue(id,ownerId,{maxConcurrentJobs}={}){
    if(!UUID.test(String(id||""))||!UUID.test(String(ownerId||"")))throw fail("Neon approval enqueue requires scoped UUIDs.","VIDEO_APPROVAL_SCOPE_INVALID");
    return transaction(async client=>{
     const found=await client.query("select * from executive_visuals.video_generation_approvals where id=$1::uuid and owner_id=$2::uuid for update",[id,ownerId]);
@@ -93,6 +93,9 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
     const shots=shotsResult.rows||[];
     const snapshot=approval.snapshot_json;
     if(shots.length!==snapshot.shots?.length)throw fail("Neon approval shot ledger is incomplete.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
+    const pendingShotCount=shots.filter(row=>!row.job_id).length;
+    if(pendingShotCount>0&&(!Number.isSafeInteger(maxConcurrentJobs)||maxConcurrentJobs<1||maxConcurrentJobs>10000))
+     throw fail("The active subscription does not contain a valid maxConcurrentJobs limit.","SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
     const receipts=[];
     for(const row of shots){
      const shot=snapshot.shots[Number(row.shot_index)];
@@ -114,8 +117,8 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
      }else if(!UUID.test(String(budgetApprovalId||"")))throw fail("Persisted per-shot budget approval is invalid.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
      const idempotencyKey="video-shot:"+id+":"+row.shot_index;
      const input={...shot,provider:row.provider,model:row.model,requestHash:row.request_hash,approvalId:id,approvalRequestHash:approval.request_hash,shotIndex:Number(row.shot_index),estimated_cost:{amount:amountFromMicros(row.estimated_cost_micros),currency:approval.currency}};
-     const enqueued=await client.query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8)",[
-      ownerId,approval.project_id,idempotencyKey,JSON.stringify(input),budgetApprovalId,amountFromMicros(approvedMaxAmountMicros),reservedCredits,2
+     const enqueued=await client.query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8,$9::integer)",[
+      ownerId,approval.project_id,idempotencyKey,JSON.stringify(input),budgetApprovalId,amountFromMicros(approvedMaxAmountMicros),reservedCredits,2,maxConcurrentJobs??null
      ]);
      const receipt=enqueued.rows?.[0];
      if(!receipt||!UUID.test(String(receipt.job_id||""))||!UUID.test(String(receipt.budget_reservation_id||""))||!UUID.test(String(receipt.credit_reservation_id||""))||typeof receipt.idempotent_replay!=="boolean")throw fail("Neon atomic enqueue returned an invalid per-shot receipt.","NEON_VIDEO_ENQUEUE_INVALID_RECEIPT");
@@ -130,7 +133,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
   },
   async enqueueWorkflowNode(raw){
    if(!raw||typeof raw!=="object"||Array.isArray(raw))throw fail("Neon workflow dispatch requires a quote-bound approval object.","VIDEO_WORKFLOW_APPROVAL_INVALID");
-   const {quoteId,ownerId,projectId,requestId,requestHash,provider,model,operation,input,estimatedAmount,approvedMaxAmount,expiresAt,quoteState}=raw;
+   const {quoteId,ownerId,projectId,requestId,requestHash,provider,model,operation,input,estimatedAmount,approvedMaxAmount,expiresAt,quoteState,maxConcurrentJobs}=raw;
    if(!UUID.test(String(quoteId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||"")))throw fail("Neon workflow dispatch requires valid quote, owner and project IDs.","VIDEO_WORKFLOW_APPROVAL_INVALID");
    if(typeof requestId!=="string"||requestId.length<8||requestId.length>200||!/^[A-Za-z0-9._:-]+$/.test(requestId)||!HASH.test(String(requestHash||"")))throw fail("Neon workflow request identity is invalid.","VIDEO_WORKFLOW_APPROVAL_INVALID");
    if(provider!=="runway"||model!=="model-router"||!["text-to-video","image-to-video","video-to-video"].includes(operation))throw fail("This Neon workflow adapter only admits the explicitly registered Runway Model Router contract.","VIDEO_WORKFLOW_MODEL_UNSUPPORTED");
@@ -162,7 +165,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
    if(!registered||registered.id!==quoteId||registered.ownerId!==ownerId||registered.projectId!==projectId||
       registered.requestHash!==requestHash||registered.quotedAmountMicros!==quotedAmountMicros||
       registered.budgetCeilingMicros!==budgetCeilingMicros)throw fail("Neon workflow approval registration did not match the exact approved quote.","VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID");
-   const jobs=await approvals.enqueue(quoteId,ownerId);
+   const jobs=await approvals.enqueue(quoteId,ownerId,{maxConcurrentJobs});
    if(!Array.isArray(jobs)||jobs.length!==1||!UUID.test(String(jobs[0]?.jobId||"")))throw fail("Neon workflow enqueue did not return one durable job receipt.","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID");
    return Object.freeze({backend:"neon-postgres",approvalId:quoteId,jobId:jobs[0].jobId,status:jobs[0].status,
     idempotentReplay:jobs[0].idempotentReplay===true,queuedForWorker:true,providerCallMadeByApi:false});

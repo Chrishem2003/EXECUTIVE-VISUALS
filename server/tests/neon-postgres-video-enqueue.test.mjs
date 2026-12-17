@@ -10,12 +10,12 @@ const input={provider:"runway",model:"gen4.5",requestHash:"a".repeat(64),prompt:
 function receipt(overrides={}){return{job_id:job,job_status:"queued",idempotent_replay:false,budget_reservation_id:budget,credit_reservation_id:credit,available_credits:"850",...overrides};}
 test("atomic video enqueue binds owner, project, idempotency, approval and both reservations in one RPC",async()=>{
  let call;const adapter=createNeonVideoEnqueue({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[receipt()]};}}});
- const result=await adapter.enqueueVideoGenerationJob({ownerId:owner,projectId:null,idempotencyKey:"request-1",input,approvalId:approval,reservedAmount:4.5,reservedCredits:150});
+ const result=await adapter.enqueueVideoGenerationJob({ownerId:owner,projectId:null,idempotencyKey:"request-1",input,approvalId:approval,reservedAmount:4.5,reservedCredits:150,maxConcurrentJobs:3});
  assert.deepEqual(result,{jobId:job,status:"queued",idempotentReplay:false,budgetReservationId:budget,creditReservationId:credit,availableCredits:850});
  assert.match(call.sql,/enqueue_video_generation_job_v1/);
  assert.deepEqual(call.values.slice(0,3),[owner,null,"request-1"]);
  assert.equal(JSON.parse(call.values[3]).requestHash,input.requestHash);
- assert.deepEqual(call.values.slice(4),[approval,4.5,150,2]);
+ assert.deepEqual(call.values.slice(4),[approval,4.5,150,2,3]);
 });
 test("atomic enqueue accepts an exact idempotent replay receipt",async()=>{
  const adapter=createNeonVideoEnqueue({pool:{query:async()=>({rows:[receipt({idempotent_replay:true,job_status:"processing"})]})}});
@@ -42,4 +42,32 @@ test("atomic enqueue migration keeps the job and financial reservation in one tr
  const sql=await readFile(new URL("../../database/neon/migrations/0006_atomic_video_enqueue.sql",import.meta.url),"utf8");
  assert.match(sql,/begin;/i);assert.match(sql,/enqueue_job_v1/);assert.match(sql,/reserve_video_generation_financials_v1/);assert.match(sql,/revoke all on function/);assert.match(sql,/commit;/i);
  assert.doesNotMatch(sql,/drop table|truncate|delete from/i);
+});
+
+test("video enqueue passes a server-resolved concurrency ceiling separately from immutable job input",async()=>{
+ let call;
+ const adapter=createNeonVideoEnqueue({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[receipt({idempotent_replay:true})]};}}});
+ const base={ownerId:owner,idempotencyKey:"request-limit-01",input,approvalId:approval,reservedAmount:1,reservedCredits:10};
+ await assert.rejects(()=>adapter.enqueueVideoGenerationJob({...base,maxConcurrentJobs:0}),/maxConcurrentJobs/);
+ const result=await adapter.enqueueVideoGenerationJob(base);
+ assert.equal(result.idempotentReplay,true);
+ assert.equal(call.values[8],null);
+ assert.equal(Object.hasOwn(JSON.parse(call.values[3]),"maxConcurrentJobs"),false);
+});
+
+test("Neon atomic video enqueue serializes owner jobs and enforces plan concurrency before credit reservation",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const sql=await readFile(new URL("../../database/neon/migrations/0038_atomic_subscription_video_concurrency_limits.sql",import.meta.url),"utf8");
+ assert.match(sql,/pg_advisory_xact_lock/);
+ assert.match(sql,/hashtextextended\('video-generation-owner:'/);
+ assert.match(sql,/p_max_concurrent_jobs/);
+ assert.match(sql,/active_video_jobs>p_max_concurrent_jobs/);
+ assert.match(sql,/if not coalesce\(queued\.replayed,false\) then/i);
+ assert.ok(sql.indexOf("enqueue_job_v1")<sql.indexOf("active_video_jobs>p_max_concurrent_jobs"));
+ assert.ok(sql.indexOf("active_video_jobs>p_max_concurrent_jobs")<sql.indexOf("reserve_video_generation_financials_v1"));
+ assert.match(sql,/create or replace function executive_visuals\.enqueue_video_generation_job_v1\([\s\S]*?p_max_concurrent_jobs integer/);
+ assert.match(sql,/p_max_attempts,null::integer/);
+ assert.match(sql,/VIDEO_FINANCIAL_REPLAY_LIFECYCLE_CONFLICT/);
+ assert.match(sql,/credit_row\.state in \(\x27reserved\x27,\x27settled\x27\)/);
+ assert.match(sql,/grant execute on function executive_visuals\.enqueue_video_generation_job_v1/);
 });
