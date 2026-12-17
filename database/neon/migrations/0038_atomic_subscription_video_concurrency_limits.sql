@@ -116,5 +116,6 @@ comment on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,
  is 'Atomically serializes owner video admissions and enforces the server-resolved maxConcurrentJobs plan limit before financial reservation.';
 
 revoke all on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer,integer) from public;
+grant execute on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer,integer) to executive_visuals_api_login;
 revoke all on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer) from public;
 commit;
