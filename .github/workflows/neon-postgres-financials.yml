@@ -242,6 +242,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0033_transformation_keyframes_api_lifecycle.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0034_provider_submission_evidence.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0035_transformation_provider_submission_timestamp.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/neon/migrations/0038_atomic_subscription_video_concurrency_limits.sql
       - name: Verify durable Aleph 2.0 transformation plans, provider submission and lease-fenced task lifecycle
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-video-transformations-postgres.sql
       - name: Verify durable subscription allowance proposals, dual approvals and publication
