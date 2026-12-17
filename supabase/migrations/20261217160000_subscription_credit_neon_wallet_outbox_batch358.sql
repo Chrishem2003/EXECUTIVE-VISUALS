@@ -91,15 +91,20 @@ join executive_visuals.payment_transactions p
 join executive_visuals.customer_subscriptions s
  on s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
  and s.plan_code=l.metadata->>'plan_code'
+  and s.provider=p.provider
 where l.entry_type='purchase_grant' and l.credit_delta>0
  and p.status='successful'
  and p.provider in ('flutterwave','paddle','pesapal')
  and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
  and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
  and l.metadata->>'plan_code'=p.metadata->>'plan_code'
- and nullif(l.metadata->>'period_start','') is not null
- and nullif(l.metadata->>'period_end','') is not null
- and (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+  and s.included_credits=l.credit_delta
+ and case
+   when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
+    and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
+   then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+   else false
+  end
 on conflict(payment_transaction_id) do nothing;
 
 do $subscription_neon_grant_backfill_check$
@@ -116,15 +121,20 @@ begin
   join executive_visuals.customer_subscriptions s
    on s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
    and s.plan_code=l.metadata->>'plan_code'
+  and s.provider=p.provider
   where l.entry_type='purchase_grant' and l.credit_delta>0
    and p.status='successful'
    and p.provider in ('flutterwave','paddle','pesapal')
    and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
    and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
    and l.metadata->>'plan_code'=p.metadata->>'plan_code'
-   and nullif(l.metadata->>'period_start','') is not null
-   and nullif(l.metadata->>'period_end','') is not null
-   and (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+  and s.included_credits=l.credit_delta
+   and case
+   when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
+    and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
+   then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+   else false
+  end
    and not exists(
     select 1 from executive_visuals.generation_credit_grant_outbox o
     where o.payment_transaction_id=p.id and o.owner_id=p.owner_id
