@@ -10,7 +10,7 @@ const input={provider:"runway",model:"gen4.5",requestHash:"a".repeat(64),prompt:
 function receipt(overrides={}){return{job_id:job,job_status:"queued",idempotent_replay:false,budget_reservation_id:budget,credit_reservation_id:credit,available_credits:"850",...overrides};}
 test("atomic video enqueue binds owner, project, idempotency, approval and both reservations in one RPC",async()=>{
  let call;const adapter=createNeonVideoEnqueue({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[receipt()]};}}});
- const result=await adapter.enqueueVideoGenerationJob({ownerId:owner,projectId:null,idempotencyKey:"request-1",input,approvalId:approval,reservedAmount:4.5,reservedCredits:150});
+ const result=await adapter.enqueueVideoGenerationJob({ownerId:owner,projectId:null,idempotencyKey:"request-1",input,approvalId:approval,reservedAmount:4.5,reservedCredits:150,maxConcurrentJobs:3});
  assert.deepEqual(result,{jobId:job,status:"queued",idempotentReplay:false,budgetReservationId:budget,creditReservationId:credit,availableCredits:850});
  assert.match(call.sql,/enqueue_video_generation_job_v1/);
  assert.deepEqual(call.values.slice(0,3),[owner,null,"request-1"]);
