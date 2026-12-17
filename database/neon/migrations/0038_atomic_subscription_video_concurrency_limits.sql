@@ -1,6 +1,7 @@
 -- Enforce the server-resolved subscription concurrency ceiling at the same
 -- transaction boundary that creates billable video jobs and reserves credits.
--- This migration is source-controlled for isolated staging verification only.
+-- The 8-argument compatibility overload permits only idempotent replays.
+-- Source-controlled for isolated staging verification; do not apply to production.
 begin;
 
 create or replace function executive_visuals.enqueue_video_generation_job_v1(
@@ -11,7 +12,8 @@ create or replace function executive_visuals.enqueue_video_generation_job_v1(
  p_budget_approval_id uuid,
  p_reserved_amount numeric,
  p_reserved_credits bigint,
- p_max_attempts integer default 2
+ p_max_attempts integer,
+ p_max_concurrent_jobs integer
 ) returns table(
  job_id uuid,
  job_status text,
@@ -27,7 +29,6 @@ declare
  queued record;
  reserved record;
  credit_key text;
- max_concurrent_jobs integer;
  active_video_jobs bigint;
 begin
  if p_owner_id is null or p_budget_approval_id is null
@@ -55,19 +56,18 @@ begin
  if queued.job_id is null then raise exception 'VIDEO_ENQUEUE_JOB_ADMISSION_FAILED'; end if;
 
  -- Replays do not create additional concurrent work and must remain replayable
- -- after a plan change or expiry. New jobs require the trusted plan limit that
- -- the authenticated server resolved and injected into this queue payload.
+ -- after plan change or expiry. New jobs must have the trusted plan limit
+ -- resolved by the authenticated server, passed separately from job input.
  if not coalesce(queued.replayed,false) then
-  if coalesce(p_input->>'maxConcurrentJobs','') !~ '^(?:[1-9][0-9]{0,3}|10000)$' then
+  if p_max_concurrent_jobs is null or p_max_concurrent_jobs not between 1 and 10000 then
    raise exception 'SUBSCRIPTION_LIMIT_NOT_CONFIGURED' using errcode='42501';
   end if;
-  max_concurrent_jobs:=(p_input->>'maxConcurrentJobs')::integer;
   select count(*) into active_video_jobs
   from executive_visuals.jobs j
   where j.owner_id=p_owner_id
     and j.job_type='video.generate'
     and j.status in ('queued','processing');
-  if active_video_jobs>max_concurrent_jobs then
+  if active_video_jobs>p_max_concurrent_jobs then
    raise exception 'SUBSCRIPTION_LIMIT_EXCEEDED' using errcode='42501';
   end if;
  end if;
@@ -84,8 +84,37 @@ begin
   reserved.budget_reservation_id,reserved.credit_reservation_id,reserved.available_credits;
 end $$;
 
-comment on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer)
+-- Legacy 8-argument callers can replay an existing idempotent job, but cannot
+-- admit a new job without a server-resolved concurrency ceiling.
+create or replace function executive_visuals.enqueue_video_generation_job_v1(
+ p_owner_id uuid,
+ p_project_id uuid,
+ p_idempotency_key text,
+ p_input jsonb,
+ p_budget_approval_id uuid,
+ p_reserved_amount numeric,
+ p_reserved_credits bigint,
+ p_max_attempts integer default 2
+) returns table(
+ job_id uuid,
+ job_status text,
+ idempotent_replay boolean,
+ budget_reservation_id uuid,
+ credit_reservation_id uuid,
+ available_credits bigint
+)
+language sql security definer
+set search_path=pg_catalog,executive_visuals
+as $$
+ select * from executive_visuals.enqueue_video_generation_job_v1(
+  p_owner_id,p_project_id,p_idempotency_key,p_input,p_budget_approval_id,
+  p_reserved_amount,p_reserved_credits,p_max_attempts,null::integer
+ )
+$$;
+
+comment on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer,integer)
  is 'Atomically serializes owner video admissions and enforces the server-resolved maxConcurrentJobs plan limit before financial reservation.';
 
+revoke all on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer,integer) from public;
 revoke all on function executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer) from public;
 commit;
