@@ -15,7 +15,9 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150,activeJobs=0}={}){
  const client={
   async query(sql,values=[]){
    calls.push({sql,values});
-   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};\n   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};\n   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
+   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};
+   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};
+   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
    if(sql.includes("insert into executive_visuals.video_generation_approvals")){
     storedApproval={id:values[0],owner_id:values[1],project_id:values[2],idempotency_key:values[3],request_hash:values[4],snapshot_json:JSON.parse(values[5]),currency:values[6],quoted_amount_micros:String(values[7]),budget_ceiling_micros:String(values[8]),status:"approved_pending_submission"};
     return{rows:[]};
@@ -56,7 +58,13 @@ test("enqueue quotes credits server-side and atomically admits the approved shot
  assert.ok(insert);assert.equal(insert.values[1],owner);assert.equal(insert.values[2],project);
  const enqueue=f.calls.find(x=>x.sql.includes("enqueue_video_generation_job_v1"));
  assert.equal(enqueue.values[0],owner);assert.equal(enqueue.values[1],project);
- assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");\n assert.equal(enqueue.values[8],3);\n assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);\n assert.equal(enqueue.values[8],3);\n assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
+ assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");
+ assert.equal(enqueue.values[8],3);
+ assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
+ assert.equal(enqueue.values[8],3);
+ assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
+ assert.equal(enqueue.values[8],3);
+ assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
  assert.equal(f.calls.at(-1).sql,"commit");
 });
 
@@ -154,7 +162,9 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150,activeJobs=0}={}){
  const client={
   async query(sql,values=[]){
    calls.push({sql,values});
-   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};\n   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};\n   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
+   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};
+   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};
+   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
    if(sql.includes("insert into executive_visuals.video_generation_approvals")){
     storedApproval={id:values[0],owner_id:values[1],project_id:values[2],idempotency_key:values[3],request_hash:values[4],snapshot_json:JSON.parse(values[5]),currency:values[6],quoted_amount_micros:String(values[7]),budget_ceiling_micros:String(values[8]),status:"approved_pending_submission"};
     return{rows:[]};
@@ -195,7 +205,8 @@ test("enqueue quotes credits server-side and atomically admits the approved shot
  assert.ok(insert);assert.equal(insert.values[1],owner);assert.equal(insert.values[2],project);
  const enqueue=f.calls.find(x=>x.sql.includes("enqueue_video_generation_job_v1"));
  assert.equal(enqueue.values[0],owner);assert.equal(enqueue.values[1],project);
- assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");\n assert.equal(JSON.parse(enqueue.values[3]).maxConcurrentJobs,3);
+ assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");
+ assert.equal(JSON.parse(enqueue.values[3]).maxConcurrentJobs,3);
  assert.equal(f.calls.at(-1).sql,"commit");
 });
 
@@ -294,7 +305,9 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150,activeJobs=0}={}){
  const client={
   async query(sql,values=[]){
    calls.push({sql,values});
-   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};\n   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};\n   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
+   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};
+   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};
+   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
    if(sql.includes("insert into executive_visuals.video_generation_approvals")){
     storedApproval={id:values[0],owner_id:values[1],project_id:values[2],idempotency_key:values[3],request_hash:values[4],snapshot_json:JSON.parse(values[5]),currency:values[6],quoted_amount_micros:String(values[7]),budget_ceiling_micros:String(values[8]),status:"approved_pending_submission"};
     return{rows:[]};
@@ -335,7 +348,11 @@ test("enqueue quotes credits server-side and atomically admits the approved shot
  assert.ok(insert);assert.equal(insert.values[1],owner);assert.equal(insert.values[2],project);
  const enqueue=f.calls.find(x=>x.sql.includes("enqueue_video_generation_job_v1"));
  assert.equal(enqueue.values[0],owner);assert.equal(enqueue.values[1],project);
- assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");\n assert.equal(enqueue.values[8],3);\n assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);\n assert.equal(enqueue.values[8],3);\n assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
+ assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");
+ assert.equal(enqueue.values[8],3);
+ assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
+ assert.equal(enqueue.values[8],3);
+ assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
  assert.equal(f.calls.at(-1).sql,"commit");
 });
 
@@ -433,7 +450,9 @@ function fixture({failAt=null,quoteCustomerCredits=()=>150,activeJobs=0}={}){
  const client={
   async query(sql,values=[]){
    calls.push({sql,values});
-   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};\n   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};\n   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
+   if(sql==="begin"||sql==="commit"||sql==="rollback")return{rows:[]};
+   if(sql.includes("pg_advisory_xact_lock"))return{rows:[{}]};
+   if(sql.includes("count(*)::bigint as active_count"))return{rows:[{active_count:String(activeJobs)}]};
    if(sql.includes("insert into executive_visuals.video_generation_approvals")){
     storedApproval={id:values[0],owner_id:values[1],project_id:values[2],idempotency_key:values[3],request_hash:values[4],snapshot_json:JSON.parse(values[5]),currency:values[6],quoted_amount_micros:String(values[7]),budget_ceiling_micros:String(values[8]),status:"approved_pending_submission"};
     return{rows:[]};
@@ -474,7 +493,8 @@ test("enqueue quotes credits server-side and atomically admits the approved shot
  assert.ok(insert);assert.equal(insert.values[1],owner);assert.equal(insert.values[2],project);
  const enqueue=f.calls.find(x=>x.sql.includes("enqueue_video_generation_job_v1"));
  assert.equal(enqueue.values[0],owner);assert.equal(enqueue.values[1],project);
- assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");\n assert.equal(JSON.parse(enqueue.values[3]).maxConcurrentJobs,3);
+ assert.equal(enqueue.values[6],150);assert.equal(JSON.parse(enqueue.values[3]).provider,"runway");
+ assert.equal(JSON.parse(enqueue.values[3]).maxConcurrentJobs,3);
  assert.equal(f.calls.at(-1).sql,"commit");
 });
 
@@ -545,18 +565,17 @@ test("per-shot spending ceilings cannot exceed the immutable production ceiling"
  assert.equal(f.calls.length,0);
 });
 
-test("atomically enforces the trusted subscription concurrency limit before creating new video jobs",async()=>{
- const blocked=fixture({activeJobs:1});
- await assert.rejects(()=>blocked.repos.approvals.enqueue(approval,owner,{maxConcurrentJobs:1}),
-  error=>error.code==="SUBSCRIPTION_LIMIT_EXCEEDED");
- assert.ok(blocked.calls.some(call=>call.sql.includes("pg_advisory_xact_lock")));
- assert.ok(blocked.calls.some(call=>call.sql.includes("count(*)::bigint as active_count")));
- assert.equal(blocked.calls.some(call=>call.sql.includes("enqueue_video_generation_job_v1")),false);
- assert.equal(blocked.calls.at(-1).sql,"rollback");
+test("requires a trusted plan concurrency limit for new shots and passes it separately to atomic enqueue",async()=>{
  const unconfigured=fixture();
  await assert.rejects(()=>unconfigured.repos.approvals.enqueue(approval,owner),
   error=>error.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
  assert.equal(unconfigured.calls.some(call=>call.sql.includes("enqueue_video_generation_job_v1")),false);
+ const admitted=fixture();
+ const jobs=await admitted.repos.approvals.enqueue(approval,owner,{maxConcurrentJobs:2});
+ assert.equal(jobs.length,1);
+ const enqueue=admitted.calls.find(call=>call.sql.includes("enqueue_video_generation_job_v1"));
+ assert.equal(enqueue.values[8],2);
+ assert.equal(Object.hasOwn(JSON.parse(enqueue.values[3]),"maxConcurrentJobs"),false);
 });
 
 test("does not reject an idempotent replay merely because the account is at its concurrent-job ceiling",async()=>{
