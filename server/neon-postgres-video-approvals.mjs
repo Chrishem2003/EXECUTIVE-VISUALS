@@ -118,7 +118,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
      const idempotencyKey="video-shot:"+id+":"+row.shot_index;
      const input={...shot,provider:row.provider,model:row.model,requestHash:row.request_hash,approvalId:id,approvalRequestHash:approval.request_hash,shotIndex:Number(row.shot_index),estimated_cost:{amount:amountFromMicros(row.estimated_cost_micros),currency:approval.currency}};
      const enqueued=await client.query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8,$9::integer)",[
-      ownerId,approval.project_id,idempotencyKey,JSON.stringify(input),budgetApprovalId,amountFromMicros(approvedMaxAmountMicros),reservedCredits,2
+      ownerId,approval.project_id,idempotencyKey,JSON.stringify(input),budgetApprovalId,amountFromMicros(approvedMaxAmountMicros),reservedCredits,2,maxConcurrentJobs??null
      ]);
      const receipt=enqueued.rows?.[0];
      if(!receipt||!UUID.test(String(receipt.job_id||""))||!UUID.test(String(receipt.budget_reservation_id||""))||!UUID.test(String(receipt.credit_reservation_id||""))||typeof receipt.idempotent_replay!=="boolean")throw fail("Neon atomic enqueue returned an invalid per-shot receipt.","NEON_VIDEO_ENQUEUE_INVALID_RECEIPT");
