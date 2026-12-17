@@ -1,14 +1,21 @@
 -- Batch 268 and 358 integration test. Run only against disposable billing PostgreSQL.
 begin;
+-- Exception-safe parser used to model historical billing metadata.
+create or replace function executive_visuals.try_parse_subscription_period_v1(p_value text)
+returns timestamptz language plpgsql stable strict set search_path=pg_catalog
+as $test_try_parse_subscription_period_v1$
+begin
+ return p_value::timestamptz;
+exception when others then
+ return null;
+end;
+$test_try_parse_subscription_period_v1$;
+
 -- Legacy self-service fixtures can predate complete period evidence. They remain in
 -- the authoritative Supabase ledger but must not be guessed into the Neon wallet.
 do $batch358_legacy_evidence$
 begin
- if (case
-  when pg_input_is_valid('not-a-timestamp','timestamp with time zone')
-  then 'not-a-timestamp'::timestamptz>now()
-  else false
- end) then
+ if executive_visuals.try_parse_subscription_period_v1('not-a-timestamp') is not null then
   raise exception 'Malformed historical billing period was accepted by safe timestamp validation';
  end if;
  if not exists(
@@ -35,12 +42,10 @@ begin
       and (p.provider not in ('flutterwave','paddle','pesapal')
         or nullif(l.metadata->>'period_start','') is null
         or nullif(l.metadata->>'period_end','') is null
-        or not case
-         when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
-          and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
-         then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
-         else false
-        end)
+        or executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_end') is null
+         or executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_start') is null
+         or executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_end')
+          <=executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_start'))
    )
    and not exists(
     select 1
@@ -59,12 +64,8 @@ begin
       and s.included_credits=l.credit_delta
       and nullif(l.metadata->>'period_start','') is not null
       and nullif(l.metadata->>'period_end','') is not null
-      and case
-       when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
-        and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
-       then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
-       else false
-      end
+      and executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_end')
+        >executive_visuals.try_parse_subscription_period_v1(l.metadata->>'period_start')
    )
    and exists(
     select 1 from executive_visuals.generation_credit_grant_outbox o
@@ -230,4 +231,6 @@ begin
 end;
 $batch268$;
 reset role;
+drop function executive_visuals.try_parse_subscription_period_v1(text);
+
 rollback;
