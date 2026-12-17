@@ -31,14 +31,14 @@ function evidenceFetch(data,requests=[]){
 const assumptions={periodMonth,targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,fixedPaymentFeeMinor:30,refundReserveBps:200,supportReserveMinor:20,infrastructureReserveMinor:30};
 
 test("invoice-backed allowance endpoint derives cost only from complete invoice-attributed settled jobs",async()=>{
- const data=fixture(5),requests=[];
+ const data=fixture(20),requests=[];
  const service=api(evidenceFetch(data,requests));
  const result=await service.handle({method:"POST",path:"/api/admin/finance/subscription-allowance-simulation",ownerId:owner,body:assumptions});
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.costEvidenceSummary.status,"verified_measured");
- assert.equal(result.body.costEvidenceSummary.sampleJobs,5);
- assert.equal(result.body.costEvidenceSummary.sampleCredits,5000);
- assert.equal(result.body.costEvidenceSummary.totalProviderCostMinor,500);
+ assert.equal(result.body.costEvidenceSummary.sampleJobs,20);
+ assert.equal(result.body.costEvidenceSummary.sampleCredits,20000);
+ assert.equal(result.body.costEvidenceSummary.totalProviderCostMinor,2000);
  assert.equal(result.body.costEvidenceSummary.providerCostPerCustomerCreditMinor,1);
  assert.equal(result.body.costEvidenceSummary.sampleComplete,true);
  assert.equal(result.body.costEvidenceSummary.evidenceDigest.length,64);
@@ -46,7 +46,7 @@ test("invoice-backed allowance endpoint derives cost only from complete invoice-
  assert.equal(result.body.costEvidenceSummary.periodEnd,"2026-12-01T00:00:00.000Z");
  assert.ok(Number.isFinite(Date.parse(result.body.costEvidenceSummary.evidenceCapturedAt)));
  assert.deepEqual(result.body.costEvidenceSummary.queryCoverage,{
-  candidateUsageEvents:{rowsReturned:5,rowCapReached:false},
+  candidateUsageEvents:{rowsReturned:20,rowCapReached:false},
   allUsageEvents:{queried:true,rowsReturned:5,rowCapReached:false},
   invoiceAttributions:{queried:true,rowsReturned:5,rowCapReached:false},
   creditReservations:{queried:true,rowsReturned:5,rowCapReached:false}
@@ -54,7 +54,7 @@ test("invoice-backed allowance endpoint derives cost only from complete invoice-
  assert.deepEqual(result.body.assumptions,{periodMonth,targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,
   fixedPaymentFeeMinor:30,refundReserveBps:200,supportReserveMinor:20,infrastructureReserveMinor:30});
  assert.equal(result.body.simulation.creditAllowanceCalculated,true);
- assert.equal(result.body.simulation.plans[0].sampleActiveAccounts,5);
+ assert.equal(result.body.simulation.plans[0].sampleActiveAccounts,20);
  assert.equal(result.body.simulation.plans[0].p95ProviderCostPerActiveAccountMinor,100);
  assert.ok(result.body.simulation.plans.every(plan=>plan.publishable===false));
  assert.ok(result.body.simulation.plans.every(plan=>Number.isSafeInteger(plan.estimatedIncludedCredits)));
