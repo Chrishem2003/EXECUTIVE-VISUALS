@@ -25,6 +25,7 @@ begin
   join executive_visuals.generation_credit_grant_outbox o
     on o.payment_transaction_id=p.id and o.owner_id=p.owner_id
   where p.tx_ref in ('EVS-SQL-INITIAL-01','EVS-SQL-REFERRAL-01','EVR-SQL-RENEWAL-01')
+    and l.entry_type='purchase_grant'
     and (p.provider not in ('flutterwave','paddle','pesapal')
       or nullif(l.metadata->>'period_start','') is null
       or nullif(l.metadata->>'period_end','') is null)
