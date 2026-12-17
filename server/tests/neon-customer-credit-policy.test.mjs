@@ -7,6 +7,7 @@ const env = {
   NEON_CUSTOMER_CREDITS_PER_USD: "100",
   NEON_CUSTOMER_TARGET_MARGIN_BPS: "3000",
   NEON_CUSTOMER_PAYMENT_FEE_BPS: "0",
+  NEON_CUSTOMER_PAYMENT_FEE_VAT_BPS: "0",
   NEON_CUSTOMER_SUPPORT_RESERVE_BPS: "0",
   NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS: "0"
 };
@@ -59,6 +60,7 @@ test("requires an explicit target margin and validates optional payment/reserve 
   }
   for (const [key, value] of [
     ["NEON_CUSTOMER_PAYMENT_FEE_BPS", "2001"],
+    ["NEON_CUSTOMER_PAYMENT_FEE_VAT_BPS", "5001"],
     ["NEON_CUSTOMER_SUPPORT_RESERVE_BPS", "5001"],
     ["NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS", "-1"]
   ]) {
@@ -101,4 +103,17 @@ test("rejects conversion results outside the supported customer-credit bounds", 
   assert.throws(() => quote({ currency: "USD", amountMicros: 100_000_000 }), {
     code: "VIDEO_CUSTOMER_CREDIT_QUOTE_INVALID"
   });
+});
+
+test("applies VAT to percentage and fixed payment fees before converting provider cost into customer credits",()=>{
+ const vatEnv={...env,NEON_CUSTOMER_PAYMENT_FEE_BPS:"300",NEON_CUSTOMER_PAYMENT_FEE_VAT_BPS:"1800",
+  NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS:"50000"};
+ const quote=createNeonCustomerCreditQuotePolicy({env:vatEnv});
+ const credits=quote({currency:"USD",amountMicros:1_000_000});
+ const floor=priceWorkloadCostUnits(1_000_000,{targetMarginBps:3000,paymentFeeBps:300,paymentFeeVatBps:1800,
+  supportReserveBps:0,fixedPaymentFeeMinor:50000});
+ assert.ok(BigInt(credits)*10_000n>=BigInt(floor.minimumPriceUnits),
+  "credit rounding must cover the VAT-inclusive minimum sale price");
+ assert.equal(floor.effectivePaymentFeeBps,354);
+ assert.equal(floor.fixedPaymentFeeWithVatUnits,59000);
 });

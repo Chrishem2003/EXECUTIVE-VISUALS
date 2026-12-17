@@ -33,6 +33,8 @@ test("rejects invalid currency, unsafe quantity and impossible margin assumption
  assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",currency:"USD",imageCount:1}}),{code:"WORKLOAD_CURRENCY_MISMATCH"});
  assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1e20}}),{code:"WORKLOAD_ECONOMICS_VALUE_INVALID"});
  assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:9000,paymentFeeBps:2000}}),{code:"WORKLOAD_PRICING_ASSUMPTIONS_INVALID"});
+ assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:6000,paymentFeeBps:300,paymentFeeVatBps:5001}}),{code:"WORKLOAD_ECONOMICS_VALUE_INVALID"});
+ assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:9000,paymentFeeBps:1000,paymentFeeVatBps:5000}}),{code:"WORKLOAD_PRICING_ASSUMPTIONS_INVALID"});
 });
 test("shadow candidate selection requires evaluation evidence and all guardrails",()=>{
  const workload={operation:"image",currency:"UGX",imageCount:2};
@@ -62,8 +64,8 @@ test("no route is recommended when all candidates fail measured quality or cost 
 });
 
 
-test("verified total-cost pricing bridge uses the exact shared workload margin, fee and reserve engine",()=>{
- const assumptions={targetMarginBps:6000,paymentFeeBps:300,fixedPaymentFeeMinor:50,supportReserveBps:500};
+test("verified total-cost pricing bridge uses the exact shared workload margin, fee, VAT and reserve engine",()=>{
+ const assumptions={targetMarginBps:6000,paymentFeeBps:300,paymentFeeVatBps:1800,fixedPaymentFeeMinor:50,supportReserveBps:500};
  const estimated=estimateWorkloadEconomics({
   rateCard:rateCard("provider-a","model-a",1000000,2000000),
   workload:{operation:"video",currency:"UGX",videoSeconds:12,successfulOutputs:1},
@@ -73,5 +75,9 @@ test("verified total-cost pricing bridge uses the exact shared workload margin, 
  assert.equal(verified.minimumPriceUnits,estimated.pricing.minimumPriceMinor);
  assert.equal(verified.targetMarginBps,assumptions.targetMarginBps);
  assert.equal(verified.paymentFeeBps,assumptions.paymentFeeBps);
+ assert.equal(verified.paymentFeeVatBps,assumptions.paymentFeeVatBps);
+ assert.equal(verified.effectivePaymentFeeBps,354);
+ assert.equal(verified.fixedPaymentFeeWithVatUnits,59);
  assert.equal(verified.supportReserveBps,assumptions.supportReserveBps);
+ assert.equal(verified.minimumPriceUnits,estimated.pricing.minimumPriceMinor);
 });

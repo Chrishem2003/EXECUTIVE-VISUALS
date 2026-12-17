@@ -33,6 +33,8 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
     "NEON_CUSTOMER_TARGET_MARGIN_BPS", { min: 1_000, max: 9_000 });
   const paymentFeeBps = parseOptionalInteger(env.NEON_CUSTOMER_PAYMENT_FEE_BPS,
     "NEON_CUSTOMER_PAYMENT_FEE_BPS", 300, { min: 0, max: 2_000 });
+  const paymentFeeVatBps = parseOptionalInteger(env.NEON_CUSTOMER_PAYMENT_FEE_VAT_BPS,
+    "NEON_CUSTOMER_PAYMENT_FEE_VAT_BPS", 0, { min: 0, max: 5_000 });
   const supportReserveBps = parseOptionalInteger(env.NEON_CUSTOMER_SUPPORT_RESERVE_BPS,
     "NEON_CUSTOMER_SUPPORT_RESERVE_BPS", 500, { min: 0, max: 5_000 });
   const fixedPaymentFeeMicros = parseOptionalInteger(env.NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS,
@@ -41,6 +43,7 @@ export function createNeonCustomerCreditQuotePolicy({ env = process.env } = {}) 
   const pricing = Object.freeze({
     targetMarginBps: Number(targetMarginBps),
     paymentFeeBps: Number(paymentFeeBps),
+    paymentFeeVatBps: Number(paymentFeeVatBps),
     supportReserveBps: Number(supportReserveBps),
     fixedPaymentFeeMinor: Number(fixedPaymentFeeMicros)
   });
