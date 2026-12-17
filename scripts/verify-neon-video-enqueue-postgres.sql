@@ -1,5 +1,5 @@
 -- Disposable PostgreSQL integration test for atomic video admission.
--- Run after Neon migrations 0001-0006; never run against production.
+-- Run after Neon migrations 0001-0006 and 0038; never run against production.
 \set ON_ERROR_STOP on
 do $atomic_video_enqueue$
 declare
