@@ -75,13 +75,16 @@ function costLines(card,job){
 function pricing(costMinor,assumptions={}){
  const targetMarginBps=number(assumptions.targetMarginBps??6000,"targetMarginBps",{integer:true,min:1000,max:9000});
  const paymentFeeBps=number(assumptions.paymentFeeBps??300,"paymentFeeBps",{integer:true,min:0,max:2000});
+ const paymentFeeVatBps=number(assumptions.paymentFeeVatBps??0,"paymentFeeVatBps",{integer:true,min:0,max:5000});
  const fixedPaymentFeeMinor=number(assumptions.fixedPaymentFeeMinor??0,"fixedPaymentFeeMinor",{integer:true,min:0});
  const supportReserveBps=number(assumptions.supportReserveBps??500,"supportReserveBps",{integer:true,min:0,max:5000});
- if(targetMarginBps+paymentFeeBps>=9500)fail("WORKLOAD_PRICING_ASSUMPTIONS_INVALID","Target margin plus payment fee must remain below 95%.");
+ const effectivePaymentFeeBps=minorCeil(BigInt(paymentFeeBps)*(10000n+BigInt(paymentFeeVatBps)),10000n);
+ const fixedPaymentFeeWithVatMinor=minorCeil(BigInt(fixedPaymentFeeMinor)*(10000n+BigInt(paymentFeeVatBps)),10000n);
+ if(targetMarginBps+effectivePaymentFeeBps>=9500)fail("WORKLOAD_PRICING_ASSUMPTIONS_INVALID","Target margin plus payment fee including VAT must remain below 95%.");
  const reservedCost=costMinor+minorCeil(BigInt(costMinor)*BigInt(supportReserveBps),10000n);
- const denominator=10000-targetMarginBps-paymentFeeBps;
- const floorPrice=minorCeil(BigInt(reservedCost+fixedPaymentFeeMinor)*10000n,BigInt(denominator));
- return {targetMarginBps,paymentFeeBps,fixedPaymentFeeMinor,supportReserveBps,reservedCostMinor:reservedCost,minimumPriceMinor:floorPrice};
+ const denominator=10000-targetMarginBps-effectivePaymentFeeBps;
+ const floorPrice=minorCeil(BigInt(reservedCost+fixedPaymentFeeWithVatMinor)*10000n,BigInt(denominator));
+ return {targetMarginBps,paymentFeeBps,paymentFeeVatBps,effectivePaymentFeeBps,fixedPaymentFeeMinor,fixedPaymentFeeWithVatMinor,supportReserveBps,reservedCostMinor:reservedCost,minimumPriceMinor:floorPrice};
 }
 function range(cost,uncertaintyBps){
  const low=Math.max(0,cost-minorCeil(BigInt(cost)*BigInt(uncertaintyBps),10000n));
@@ -149,7 +152,10 @@ export function priceWorkloadCostUnits(costUnits, assumptions = {}) {
  return Object.freeze({
   targetMarginBps:result.targetMarginBps,
   paymentFeeBps:result.paymentFeeBps,
+  paymentFeeVatBps:result.paymentFeeVatBps,
+  effectivePaymentFeeBps:result.effectivePaymentFeeBps,
   fixedPaymentFeeUnits:result.fixedPaymentFeeMinor,
+  fixedPaymentFeeWithVatUnits:result.fixedPaymentFeeWithVatMinor,
   supportReserveBps:result.supportReserveBps,
   reservedCostUnits:result.reservedCostMinor,
   minimumPriceUnits:result.minimumPriceMinor
