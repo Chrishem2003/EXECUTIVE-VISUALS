@@ -39,7 +39,12 @@ begin
      or subscription_id::text is distinct from payment_row.metadata->>'subscription_id'
      or nullif(new.metadata->>'plan_code','') is null
      or new.metadata->>'plan_code' is distinct from payment_row.metadata->>'plan_code'
-     or period_start is null or period_end is null or period_end<=period_start then
+     or period_start is null or period_end is null or period_end<=period_start
+     or not exists(
+      select 1 from executive_visuals.customer_subscriptions s
+      where s.id=subscription_id and s.owner_id=new.owner_id
+        and s.plan_code=new.metadata->>'plan_code'
+     ) then
    raise exception 'SUBSCRIPTION_NEON_GRANT_EVIDENCE_INVALID';
   end if;
   outbox_key:='subscription-neon-wallet:'||payment_row.id::text;
@@ -82,6 +87,9 @@ select l.owner_id,p.id,l.credit_delta,'subscription-neon-wallet:'||p.id::text
 from executive_visuals.credit_ledger l
 join executive_visuals.payment_transactions p
  on p.id=l.payment_transaction_id and p.owner_id=l.owner_id
+join executive_visuals.customer_subscriptions s
+ on s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
+ and s.plan_code=l.metadata->>'plan_code'
 where l.entry_type='purchase_grant' and l.credit_delta>0
  and p.status='successful'
  and p.provider in ('paddle','pesapal')
@@ -100,6 +108,9 @@ begin
   from executive_visuals.credit_ledger l
   join executive_visuals.payment_transactions p
    on p.id=l.payment_transaction_id and p.owner_id=l.owner_id
+  join executive_visuals.customer_subscriptions s
+   on s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
+   and s.plan_code=l.metadata->>'plan_code'
   where l.entry_type='purchase_grant' and l.credit_delta>0
    and p.status='successful'
    and p.provider in ('paddle','pesapal')
