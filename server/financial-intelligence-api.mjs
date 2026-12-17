@@ -506,11 +506,11 @@ export function createFinancialIntelligenceApi({
         const remaining=Number(summary.remainingAmount),utilization=Number(summary.utilizationPercent);
         const sample=Number(summary.sampleActiveAccounts);
         if(!Number.isFinite(Date.parse(periodStart))||!Number.isFinite(Date.parse(periodEnd))||
-          Date.parse(periodEnd)<=Date.parse(periodStart)||!Number.isFinite(limit)||limit<=0||
+          Date.parse(periodEnd)<=Date.parse(periodStart)||summary.currency!=="USD"||!Number.isFinite(limit)||limit<=0||
           !Number.isFinite(reserved)||reserved<0||!Number.isFinite(settled)||settled<0||
           !Number.isFinite(committed)||Math.abs(committed-reserved-settled)>0.000001||
-          !Number.isFinite(remaining)||remaining<0||remaining>limit||
-          !Number.isFinite(utilization)||utilization<0||utilization>100||
+          !Number.isFinite(remaining)||remaining<0||remaining>limit||Math.abs(remaining-Math.max(limit-committed,0))>0.000001||
+          !Number.isFinite(utilization)||utilization<0||utilization>100||Math.abs(utilization-Math.min(100,Number(((committed/limit)*100).toFixed(2))))>0.02||
           !Number.isSafeInteger(sample)||sample<20)
           throw Object.assign(new Error("Customer provider-spend summary returned invalid accounting data."),{code:"CUSTOMER_PROVIDER_SPEND_SUMMARY_INVALID"});
         return response(200,{spend:{
