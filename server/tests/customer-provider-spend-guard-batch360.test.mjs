@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {createFinancialIntelligenceApi} from "../financial-intelligence-api.mjs";
 
 const migration=await readFile(new URL("../../supabase/migrations/20261217170000_customer_provider_spend_guard_batch360.sql",import.meta.url),"utf8");
 
@@ -61,4 +62,65 @@ test("guard tables and functions are inaccessible to client roles",()=>{
   assert.match(migration,new RegExp("revoke all on executive_visuals\\."+table+" from public,anon,authenticated","i"));
  }
  assert.match(migration,/revoke all on function executive_visuals\.get_customer_provider_spend_summary_v1\(uuid\) from public,anon,authenticated/i);
+});
+
+
+const testOwner="11111111-1111-4111-8111-111111111111";
+function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});}
+function financeApi(fetchImpl,billingEnabled=false){
+ return createFinancialIntelligenceApi({
+  supabaseUrl:"https://project.supabase.co",serviceRoleKey:"service-role-test",
+  flutterwaveClientId:"client-test",flutterwaveClientSecret:"client-secret-test",
+  billingEnabled,fetchImpl
+ });
+}
+
+test("provider spend endpoint is owner-scoped, validated and available in read-only mode",async()=>{
+ const calls=[];
+ const api=financeApi(async(url,options={})=>{
+  calls.push({url:String(url),body:options.body?JSON.parse(options.body):null});
+  if(String(url).endsWith("/rpc/get_customer_provider_spend_summary_v1"))return json({
+   available:true,currency:"USD",periodStart:"2026-11-01T00:00:00.000Z",periodEnd:"2026-12-01T00:00:00.000Z",
+   monthlyLimitAmount:100,reservedAmount:15,settledAmount:35,committedAmount:50,
+   remainingAmount:50,utilizationPercent:50,sampleActiveAccounts:25
+  });
+  throw new Error("Unexpected request: "+String(url));
+ });
+ const result=await api.handle({method:"GET",path:"/api/billing/provider-spend",ownerId:testOwner});
+ assert.equal(result.status,200);
+ assert.equal(result.body.spend.committedAmount,50);
+ assert.equal(result.body.spend.remainingAmount,50);
+ assert.equal(result.body.spend.sampleActiveAccounts,25);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].body.p_owner_id,testOwner);
+});
+
+test("provider spend endpoint reports unavailable without inventing a limit",async()=>{
+ const api=financeApi(async url=>{
+  if(String(url).endsWith("/rpc/get_customer_provider_spend_summary_v1"))
+   return json({available:false,reason:"spend_limit_not_configured"});
+  throw new Error("Unexpected request: "+String(url));
+ });
+ const result=await api.handle({method:"GET",path:"/api/billing/provider-spend",ownerId:testOwner});
+ assert.equal(result.status,200);
+ assert.deepEqual(result.body.spend,{available:false,reason:"spend_limit_not_configured"});
+});
+
+test("provider spend endpoint rejects inconsistent totals, invalid p95 sample and negative amounts",async()=>{
+ for(const mutate of [
+  value=>({...value,committedAmount:49}),
+  value=>({...value,sampleActiveAccounts:19}),
+  value=>({...value,reservedAmount:-1}),
+  value=>({...value,periodEnd:"invalid"})
+ ]){
+  const base={available:true,currency:"USD",periodStart:"2026-11-01T00:00:00.000Z",periodEnd:"2026-12-01T00:00:00.000Z",
+   monthlyLimitAmount:100,reservedAmount:15,settledAmount:35,committedAmount:50,remainingAmount:50,
+   utilizationPercent:50,sampleActiveAccounts:25};
+  const api=financeApi(async url=>{
+   if(String(url).endsWith("/rpc/get_customer_provider_spend_summary_v1"))return json(mutate(base));
+   throw new Error("Unexpected request: "+String(url));
+  });
+  const result=await api.handle({method:"GET",path:"/api/billing/provider-spend",ownerId:testOwner});
+  assert.notEqual(result.status,200);
+ }
 });
