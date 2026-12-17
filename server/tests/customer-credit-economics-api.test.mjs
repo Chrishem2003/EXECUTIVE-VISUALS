@@ -103,6 +103,8 @@ test("multi-shot production quote aggregates provider costs and returns a single
  assert.equal(body.shotCount,2);
  assert.equal(body.customerCreditQuote.available,true);
  assert.equal(body.customerCreditQuote.billable,false);
+ assert.equal(body.customerCreditQuote.paymentFeeVatBps,1800);
+ assert.equal(body.customerCreditQuote.effectivePaymentFeeBps,354);
  assert.ok(body.customerCreditQuote.customerCredits>255);
 });
 
