@@ -11,7 +11,8 @@ begin
     on l.payment_transaction_id=p.id and l.owner_id=p.owner_id
   where p.tx_ref in ('EVS-SQL-INITIAL-01','EVS-SQL-REFERRAL-01','EVR-SQL-RENEWAL-01')
     and l.entry_type='purchase_grant'
-    and (nullif(l.metadata->>'period_start','') is null
+    and (p.provider not in ('flutterwave','paddle','pesapal')
+      or nullif(l.metadata->>'period_start','') is null
       or nullif(l.metadata->>'period_end','') is null)
  ) then
   raise exception 'Expected incomplete legacy subscription-period fixture was not present';
