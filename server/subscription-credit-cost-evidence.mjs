@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_MINOR=9_000_000_000_000;
 const MIN_SAMPLE_JOBS=5;
+const MIN_P95_ACTIVE_ACCOUNTS=20;
 
 /**
  * Derive a conservative blended USD-cent cost per platform credit from
@@ -85,7 +86,7 @@ export function deriveInvoiceBackedCreditCostEvidence({
  const sampleCredits=sampleJobs&&safeCost?Number(totalCredits):null;
  const totalProviderCostMinor=sampleJobs&&safeCost?Number(totalCost):null;
  const accountRows=[...accountCosts.entries()].map(([ownerId,costMinor])=>({ownerId,costMinor:String(costMinor)})).sort((a,b)=>a.ownerId.localeCompare(b.ownerId));
- const accountEvidenceReady=accountEvidenceComplete&&accountRows.length>=5&&accountRows.every(row=>BigInt(row.costMinor)>0n&&BigInt(row.costMinor)<=BigInt(MAX_MINOR));
+ const accountEvidenceReady=accountEvidenceComplete&&accountRows.length>=MIN_P95_ACTIVE_ACCOUNTS&&accountRows.every(row=>BigInt(row.costMinor)>0n&&BigInt(row.costMinor)<=BigInt(MAX_MINOR));
  const p95Index=accountEvidenceReady?Math.ceil(accountRows.length*0.95)-1:-1;
  const p95ProviderCostPerActiveAccountMinor=accountEvidenceReady?Number([...accountRows].sort((a,b)=>BigInt(a.costMinor)<BigInt(b.costMinor)?-1:BigInt(a.costMinor)>BigInt(b.costMinor)?1:0)[p95Index].costMinor):null;
  const evidenceDigest=enough?createHash("sha256").update(JSON.stringify(
