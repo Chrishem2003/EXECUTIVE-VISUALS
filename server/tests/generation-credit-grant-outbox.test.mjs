@@ -158,6 +158,8 @@ test("subscription grant migration keeps credit-pack grants and backfills verifi
  assert.match(sql,/credit_pack_purchase/);
  assert.match(sql,/subscription_purchase/);
  assert.match(sql,/subscription_renewal/);
+ assert.match(sql,/flutterwave.*paddle.*pesapal/s);
+ assert.match(sql,/expected_credits<>new\.credit_delta/);
  assert.match(sql,/subscription-neon-wallet:/);
  assert.match(sql,/credit-pack-neon-wallet:/);
  assert.match(sql,/period_start/);
