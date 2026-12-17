@@ -1,4 +1,4 @@
--- Batch 268 integration test. Run only against disposable billing PostgreSQL.
+-- Batch 268 and 358 integration test. Run only against disposable billing PostgreSQL.
 begin;
 insert into auth.users(id,email)
 values('62626868-6262-4262-8626-626268682680','batch268-credit-sync@example.test')
