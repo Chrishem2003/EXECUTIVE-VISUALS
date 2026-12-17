@@ -4,11 +4,11 @@ begin;
 -- the authoritative Supabase ledger but must not be guessed into the Neon wallet.
 do $batch358_legacy_evidence$
 begin
- if case
+ if (case
   when pg_input_is_valid('not-a-timestamp','timestamp with time zone')
   then 'not-a-timestamp'::timestamptz>now()
   else false
- end then
+ end) then
   raise exception 'Malformed historical billing period was accepted by safe timestamp validation';
  end if;
  if not exists(
