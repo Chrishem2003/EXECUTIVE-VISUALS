@@ -18,6 +18,7 @@ create table if not exists executive_visuals.customer_provider_spend_limits (
   period_end timestamptz not null,
   currency text not null check(currency='USD'),
   monthly_limit_amount numeric(14,6) not null check(monthly_limit_amount>0),
+  active boolean not null default true,
   p95_provider_cost_minor bigint not null check(p95_provider_cost_minor>0),
   sample_active_accounts integer not null check(sample_active_accounts>=20),
   evidence_hash text not null check(evidence_hash ~ '^[a-f0-9]{64}$'),
@@ -28,6 +29,33 @@ create table if not exists executive_visuals.customer_provider_spend_limits (
   check(monthly_limit_amount <= p95_provider_cost_minor::numeric / 100),
   unique(owner_id,period_start,period_end)
 );
+
+create or replace function executive_visuals.protect_customer_provider_spend_limit_evidence_v1()
+returns trigger language plpgsql set search_path=pg_catalog
+as $protect_customer_provider_spend_limit_evidence_v1$
+begin
+ if new.owner_id is distinct from old.owner_id
+    or new.period_start is distinct from old.period_start
+    or new.period_end is distinct from old.period_end
+    or new.currency is distinct from old.currency
+    or new.monthly_limit_amount is distinct from old.monthly_limit_amount
+    or new.p95_provider_cost_minor is distinct from old.p95_provider_cost_minor
+    or new.sample_active_accounts is distinct from old.sample_active_accounts
+    or new.evidence_hash is distinct from old.evidence_hash
+    or new.approval_hash is distinct from old.approval_hash
+    or new.approved_by is distinct from old.approved_by then
+  raise exception 'CUSTOMER_PROVIDER_SPEND_LIMIT_EVIDENCE_IMMUTABLE';
+ end if;
+ return new;
+end;
+$protect_customer_provider_spend_limit_evidence_v1$;
+revoke all on function executive_visuals.protect_customer_provider_spend_limit_evidence_v1()
+ from public,anon,authenticated,service_role;
+drop trigger if exists ev_customer_provider_spend_limit_evidence_immutable
+ on executive_visuals.customer_provider_spend_limits;
+create trigger ev_customer_provider_spend_limit_evidence_immutable
+ before update on executive_visuals.customer_provider_spend_limits
+ for each row execute function executive_visuals.protect_customer_provider_spend_limit_evidence_v1();
 
 create table if not exists executive_visuals.customer_provider_spend_reservations (
   id uuid primary key default gen_random_uuid(),
@@ -108,7 +136,7 @@ begin
 
  select * into v_limit from executive_visuals.customer_provider_spend_limits
   where owner_id=new.owner_id and period_start=v_period_start
-    and period_end=v_period_end and currency=new.currency
+    and period_end=v_period_end and currency=new.currency and active=true
   for update;
  if v_limit.id is null then
   raise exception 'CUSTOMER_PROVIDER_SPEND_LIMIT_NOT_CONFIGURED';
@@ -205,7 +233,7 @@ begin
   return jsonb_build_object('available',false,'reason','subscription_period_unavailable');
  end if;
  select * into v_limit from executive_visuals.customer_provider_spend_limits
-  where owner_id=p_owner_id and period_start=v_period_start and period_end=v_period_end and currency='USD';
+  where owner_id=p_owner_id and period_start=v_period_start and period_end=v_period_end and currency='USD' and active=true;
  if v_limit.id is null then
   return jsonb_build_object('available',false,'reason','spend_limit_not_configured');
  end if;
@@ -234,7 +262,7 @@ revoke all on function executive_visuals.get_customer_provider_spend_summary_v1(
 grant execute on function executive_visuals.get_customer_provider_spend_summary_v1(uuid) to service_role;
 
 comment on table executive_visuals.customer_provider_spend_limits is
- 'Immutable-by-default owner subscription-period provider spend ceilings; requires 20+ account p95 evidence and finance approval hashes. USD only.';
+ 'Owner subscription-period provider spend ceilings; evidence and approval fields are immutable, while service-role operators may suspend a cap. Requires 20+ account p95 evidence. USD only.';
 comment on table executive_visuals.customer_provider_spend_reservations is
  'Atomic provider-spend reservations for quote-backed workflow jobs; pending reservations count against the account monthly ceiling until provider-verified settlement or release.';
 commit;
