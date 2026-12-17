@@ -16,6 +16,7 @@ test("monthly caps require immutable 20-account p95 evidence and an approval dig
  assert.match(migration,/evidence_hash text not null/i);
  assert.match(migration,/approval_hash text not null/i);
  assert.match(migration,/active boolean not null default true/i);
+ assert.match(migration,/unique index if not exists ev_customer_provider_spend_active_limit_scope[\\s\\S]*?where active=true/i);
  assert.match(migration,/monthly_limit_amount <= p95_provider_cost_minor::numeric \/ 100/i);
  assert.match(migration,/CUSTOMER_PROVIDER_SPEND_LIMIT_EVIDENCE_IMMUTABLE/);
 });
@@ -110,6 +111,8 @@ test("provider spend endpoint rejects inconsistent totals, invalid p95 sample an
   value=>({...value,committedAmount:49}),
   value=>({...value,sampleActiveAccounts:19}),
   value=>({...value,reservedAmount:-1}),
+  value=>({...value,remainingAmount:5}),
+  value=>({...value,currency:"EUR"}),
   value=>({...value,periodEnd:"invalid"})
  ]){
   const base={available:true,currency:"USD",periodStart:"2026-11-01T00:00:00.000Z",periodEnd:"2026-12-01T00:00:00.000Z",
