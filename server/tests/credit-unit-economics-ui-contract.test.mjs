@@ -14,6 +14,10 @@ test("finance workspace exposes the non-binding credit pricing and subscription 
     "finance-credit-pricing-variable-credit",
     "data-finance-credit-pricing",
     "/api/admin/finance/credit-pricing/scenario",
-    "no customer charge, subscription entitlement change, credit grant"
+    "no customer charge, subscription entitlement change, credit grant",
+    "Processing fee incl. VAT",
+    "customer.effectivePaymentFeeBps",
+    "customer.paymentFeeVatBps",
+    "customer.fixedPaymentFeeWithVatMinor"
   ])assert.ok(source.includes(fragment),"Finance workspace is missing "+fragment);
 });
