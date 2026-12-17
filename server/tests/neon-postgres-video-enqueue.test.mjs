@@ -209,12 +209,15 @@ test("atomic enqueue migration keeps the job and financial reservation in one tr
  assert.doesNotMatch(sql,/drop table|truncate|delete from/i);
 });
 
-test("video enqueue rejects malformed server-resolved concurrency limits but permits idempotent replay without one",async()=>{
- const queue=createNeonPostgresQueue({pool:{query:async()=>({rows:[]})}});
- const base={ownerId:id,projectId:id,idempotencyKey:"request-limit-01",approvalId:id,reservedAmount:1,reservedCredits:10,
-  input:{provider:"runway",model:"gen4.5",requestHash:"a".repeat(64)}};
- await assert.rejects(()=>queue.enqueueVideoGenerationJob(base),/maxConcurrentJobs/);
- await assert.rejects(()=>queue.enqueueVideoGenerationJob({...base,input:{...base.input,maxConcurrentJobs:0}}),/maxConcurrentJobs/);
+test("video enqueue passes a server-resolved concurrency ceiling separately from immutable job input",async()=>{
+ let call;
+ const adapter=createNeonVideoEnqueue({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[receipt({idempotent_replay:true})]};}}});
+ const base={ownerId:owner,idempotencyKey:"request-limit-01",input,approvalId,reservedAmount:1,reservedCredits:10};
+ await assert.rejects(()=>adapter.enqueueVideoGenerationJob({...base,maxConcurrentJobs:0}),/maxConcurrentJobs/);
+ const result=await adapter.enqueueVideoGenerationJob(base);
+ assert.equal(result.idempotentReplay,true);
+ assert.equal(call.values[8],null);
+ assert.equal(Object.hasOwn(JSON.parse(call.values[3]),"maxConcurrentJobs"),false);
 });
 
 test("Neon atomic video enqueue serializes owner jobs and enforces plan concurrency before credit reservation",async()=>{
