@@ -208,9 +208,9 @@ test("one trusted subscription snapshot is reused for every approved shot",async
 });
 
 test("generation approval fails closed when the active plan omits its concurrency limit",async()=>{
- const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5"]}})});
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5"]}})});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
- assert.equal(result.status,403);
+ assert.equal(result.status,503);
  assert.equal(result.body.error.code,"SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
  assert.equal(f.calls.some(call=>call[0]==="register"||call[0]==="enqueue"),false);
 });
