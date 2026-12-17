@@ -165,8 +165,8 @@ test("subscription grant migration keeps credit-pack grants and backfills verifi
  assert.match(sql,/period_start/);
  assert.match(sql,/period_end/);
  assert.match(sql,/pg_input_is_valid/);
- assert.match(sql,/s\\.provider=p\\.provider/);
- assert.match(sql,/s\\.included_credits=l\\.credit_delta/);
+ assert.match(sql,/s\.provider=p\.provider/);
+ assert.match(sql,/s\.included_credits=l\.credit_delta/);
  assert.match(sql,/SUBSCRIPTION_NEON_GRANT_EVIDENCE_INVALID/);
  assert.match(sql,/on conflict\(payment_transaction_id\) do nothing/);
 });
