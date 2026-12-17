@@ -4,6 +4,13 @@ begin;
 -- the authoritative Supabase ledger but must not be guessed into the Neon wallet.
 do $batch358_legacy_evidence$
 begin
+ if case
+  when pg_input_is_valid('not-a-timestamp','timestamp with time zone')
+  then 'not-a-timestamp'::timestamptz>now()
+  else false
+ end then
+  raise exception 'Malformed historical billing period was accepted by safe timestamp validation';
+ end if;
  if not exists(
   select 1
   from executive_visuals.payment_transactions p
@@ -44,7 +51,12 @@ begin
       and l.metadata->>'plan_code'=p.metadata->>'plan_code'
       and nullif(l.metadata->>'period_start','') is not null
       and nullif(l.metadata->>'period_end','') is not null
-      and (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+      and case
+       when pg_input_is_valid(l.metadata->>'period_start','timestamp with time zone')
+        and pg_input_is_valid(l.metadata->>'period_end','timestamp with time zone')
+       then (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+       else false
+      end
    )
    and exists(
     select 1 from executive_visuals.generation_credit_grant_outbox o
