@@ -16,21 +16,21 @@ function fixture(count=5){
 }
 
 test("derives a conservative blended USD-cent cost per platform credit from five complete invoiced jobs",()=>{
- const result=deriveInvoiceBackedCreditCostEvidence(fixture());
+ const result=deriveInvoiceBackedCreditCostEvidence(fixture(20));
  assert.equal(result.status,"verified_measured");
- assert.equal(result.sampleJobs,5);
- assert.equal(result.sampleCredits,5000);
- assert.equal(result.totalProviderCostMinor,500);
+ assert.equal(result.sampleJobs,20);
+ assert.equal(result.sampleCredits,20000);
+ assert.equal(result.totalProviderCostMinor,2000);
  assert.equal(result.providerCostPerCustomerCreditMinor,1);
  assert.equal(result.evidence.status,"verified_measured");
  assert.equal(result.evidence.approved,false);
- assert.equal(result.sampleActiveAccounts,5);
+ assert.equal(result.sampleActiveAccounts,20);
  assert.equal(result.p95ProviderCostPerActiveAccountMinor,100);
- assert.equal(result.evidence.sampleActiveAccounts,5);
+ assert.equal(result.evidence.sampleActiveAccounts,20);
  assert.equal(result.evidence.p95ProviderCostPerActiveAccountMinor,100);
  assert.equal(result.evidence.rateCardVersion,"invoice-attribution-derived-v1");
- assert.equal(result.evidence.sampleCredits,5000);
- assert.equal(result.evidence.totalProviderCostMinor,500);
+ assert.equal(result.evidence.sampleCredits,20000);
+ assert.equal(result.evidence.totalProviderCostMinor,2000);
  assert.match(result.evidence.evidenceDigest,/^[a-f0-9]{64}$/);
 });
 
@@ -110,8 +110,8 @@ test("excludes jobs whose usage events cross the selected reporting month",()=>{
 });
 
 
-test("withholds p95 account evidence when fewer than five distinct active accounts are represented",()=>{
- const data=fixture(5);
+test("withholds p95 account evidence when fewer than twenty distinct active accounts are represented",()=>{
+ const data=fixture(19);
  for(const event of data.usageEvents)event.owner_id=uuid(501);
  const result=deriveInvoiceBackedCreditCostEvidence(data);
  assert.equal(result.status,"verified_measured");
