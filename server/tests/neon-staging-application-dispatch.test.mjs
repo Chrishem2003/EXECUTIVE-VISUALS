@@ -202,13 +202,13 @@ test("consumed approval replay remains idempotent without requiring a renewed su
 
 test("one trusted subscription snapshot is reused for every approved shot",async()=>{
  let checks=0;
- const f=fixture({authorizeSubscription:async()=>{checks++;return {active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5","model-router"]}};}});
+ const f=fixture({authorizeSubscription:async()=>{checks++;return {active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5","model-router"]}};}});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,202);assert.equal(checks,1);
 });
 
 test("generation approval fails closed when the active plan omits its concurrency limit",async()=>{
- const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},providers:["runway"],models:["gen4.5"]}})});
+ const f=fixture({authorizeSubscription:async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5"]}})});
  const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
  assert.equal(result.status,403);
  assert.equal(result.body.error.code,"SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
