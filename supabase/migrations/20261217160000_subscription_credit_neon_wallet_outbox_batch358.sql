@@ -117,6 +117,7 @@ begin
     or l.metadata->>'plan_code' is distinct from p.metadata->>'plan_code'
     or nullif(l.metadata->>'period_start','') is null
     or nullif(l.metadata->>'period_end','') is null
+    or (l.metadata->>'period_end')::timestamptz<=(l.metadata->>'period_start')::timestamptz
     or not exists(
      select 1 from executive_visuals.customer_subscriptions s
      where s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
