@@ -323,7 +323,7 @@ export function createFinancialIntelligenceApi({
 
   async function handle({method,path,ownerId,body={},query={},idempotencyKey=""}={}){
     const customerSuccessRoute=String(path||"").startsWith("/api/customer-success/")||String(path||"").startsWith("/api/admin/customer-success/");
-    const customerReadOnlyUsageRoute=method==="GET"&&path==="/api/billing/credits/usage";
+    const customerReadOnlyUsageRoute=method==="GET"&&(path==="/api/billing/credits/usage"||path==="/api/billing/provider-spend");
     if(!billingEnabled&&!customerSuccessRoute&&!customerReadOnlyUsageRoute)return error(503,"BILLING_DISABLED","Financial intelligence APIs are disabled until staging verification is complete.");
     if(!UUID.test(String(ownerId||"")))return error(401,"AUTH_REQUIRED","A verified Supabase account is required.");
     try{
@@ -489,6 +489,34 @@ export function createFinancialIntelligenceApi({
           settledCredits:settled,reservedCredits:reserved,usedCredits:used,
           usagePercent:allowance===null?null:Math.min(100,Math.floor(used*100/allowance)),
           alertsEnabled,alerts,
+          accountingBasis:"settled_actual_plus_active_reservations"
+        }});
+      }
+      if(path==="/api/billing/provider-spend"&&method==="GET"){
+        const result=await rpc("get_customer_provider_spend_summary_v1",{p_owner_id:ownerId});
+        const summary=Array.isArray(result)?result[0]:result;
+        if(summary?.available!==true){
+          const reason=["subscription_period_unavailable","spend_limit_not_configured"].includes(String(summary?.reason))
+            ?String(summary.reason):"spend_limit_unavailable";
+          return response(200,{spend:{available:false,reason}});
+        }
+        const periodStart=String(summary.periodStart||""),periodEnd=String(summary.periodEnd||"");
+        const limit=Number(summary.monthlyLimitAmount),reserved=Number(summary.reservedAmount);
+        const settled=Number(summary.settledAmount),committed=Number(summary.committedAmount);
+        const remaining=Number(summary.remainingAmount),utilization=Number(summary.utilizationPercent);
+        const sample=Number(summary.sampleActiveAccounts);
+        if(!Number.isFinite(Date.parse(periodStart))||!Number.isFinite(Date.parse(periodEnd))||
+          Date.parse(periodEnd)<=Date.parse(periodStart)||!Number.isFinite(limit)||limit<=0||
+          !Number.isFinite(reserved)||reserved<0||!Number.isFinite(settled)||settled<0||
+          !Number.isFinite(committed)||Math.abs(committed-reserved-settled)>0.000001||
+          !Number.isFinite(remaining)||remaining<0||remaining>limit||
+          !Number.isFinite(utilization)||utilization<0||utilization>100||
+          !Number.isSafeInteger(sample)||sample<20)
+          throw Object.assign(new Error("Customer provider-spend summary returned invalid accounting data."),{code:"CUSTOMER_PROVIDER_SPEND_SUMMARY_INVALID"});
+        return response(200,{spend:{
+          available:true,currency:"USD",periodStart,periodEnd,monthlyLimitAmount:limit,
+          reservedAmount:reserved,settledAmount:settled,committedAmount:committed,
+          remainingAmount:remaining,utilizationPercent:utilization,sampleActiveAccounts:sample,
           accountingBasis:"settled_actual_plus_active_reservations"
         }});
       }
