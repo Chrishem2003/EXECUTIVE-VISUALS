@@ -83,3 +83,16 @@ test("rejects malformed clock, missing references and unbounded catalogues",()=>
  assert.throws(()=>build([plan()],[{...prices[0],plan_id:""}]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
  assert.throws(()=>build(new Array(1001).fill(plan()),[]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
 });
+
+test("rejects duplicate plan IDs even when their plan codes and versions differ",()=>{
+ assert.throws(()=>build([
+  plan(),
+  plan({plan_code:"studio",name:"Studio",version:1})
+ ]),{code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"});
+});
+
+test("rejects provider prices that reference plans absent from the trusted catalogue",()=>{
+ assert.throws(()=>build([plan()],[{...prices[0],plan_id:"missing-plan"}]),{
+  code:"SUBSCRIPTION_CATALOGUE_REFERENCE_INVALID"
+ });
+});
