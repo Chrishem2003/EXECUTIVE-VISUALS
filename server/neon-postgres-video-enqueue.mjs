@@ -7,7 +7,7 @@ export function createNeonVideoEnqueue({pool}={}){
  if(!pool||typeof pool.query!=="function")throw new Error("Neon video enqueue requires a PostgreSQL pool.");
  async function query(sql,values=[]){try{return await pool.query(sql,values);}catch(error){const e=fail(String(error?.message||"Neon video enqueue failed.").slice(0,300),"NEON_VIDEO_ENQUEUE_DATABASE_ERROR");e.sqlState=typeof error?.code==="string"?error.code:null;throw e;}}
  return Object.freeze({
-  async enqueueVideoGenerationJob({ownerId,projectId=null,idempotencyKey,input,approvalId,reservedAmount,reservedCredits,maxAttempts=2}={}){
+  async enqueueVideoGenerationJob({ownerId,projectId=null,idempotencyKey,input,approvalId,reservedAmount,reservedCredits,maxAttempts=2,maxConcurrentJobs=null}={}){
    if(!UUID.test(String(ownerId||""))||(projectId!==null&&!UUID.test(String(projectId))))throw new Error("Video enqueue owner and optional project IDs must be UUIDs.");
    required(idempotencyKey,"Video idempotency key",200);
    if(!input||typeof input!=="object"||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),"utf8")>1048576)throw new Error("Video enqueue input must be an object no larger than 1 MiB.");
@@ -19,7 +19,7 @@ export function createNeonVideoEnqueue({pool}={}){
    if(typeof reservedAmount!=="number"||!Number.isFinite(reservedAmount)||reservedAmount<=0||reservedAmount>1000000)throw new Error("Reserved provider amount must be positive and bounded.");
    if(!Number.isSafeInteger(reservedCredits)||reservedCredits<1||reservedCredits>100000000)throw new Error("Reserved customer credits must be a positive bounded integer.");
    if(!Number.isInteger(maxAttempts)||maxAttempts<1||maxAttempts>10)throw new Error("Maximum attempts must be between 1 and 10.");
-   return query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8)",[
+   return query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8,$9::integer)",[
     ownerId,projectId,idempotencyKey,JSON.stringify(input),approvalId,reservedAmount,reservedCredits,maxAttempts
    ]).then(result=>{
     const row=result.rows?.[0];
@@ -28,7 +28,7 @@ export function createNeonVideoEnqueue({pool}={}){
    });
   },
   async checkReadiness(){
-   const result=await query("select to_regprocedure('executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer)') is not null as atomic_video_enqueue_ready");
+   const result=await query("select to_regprocedure('executive_visuals.enqueue_video_generation_job_v1(uuid,uuid,text,jsonb,uuid,numeric,bigint,integer,integer)') is not null as atomic_video_enqueue_ready");
    const ready=result.rows?.[0]?.atomic_video_enqueue_ready===true;
    return Object.freeze({configured:true,ready,atomicVideoEnqueueReady:ready});
   }
