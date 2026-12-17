@@ -28,7 +28,7 @@ function safeError(error){
     "VIDEO_WORKFLOW_APPROVAL_INVALID","VIDEO_WORKFLOW_MODEL_UNSUPPORTED","VIDEO_WORKFLOW_INPUT_INVALID",
     "VIDEO_WORKFLOW_QUOTE_EXPIRED","VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID",
     "VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID",
-    "SUBSCRIPTION_ENTITLEMENT_REQUIRED","SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","SUBSCRIPTION_RECORD_AMBIGUOUS"
+    "SUBSCRIPTION_ENTITLEMENT_REQUIRED","SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","SUBSCRIPTION_RECORD_AMBIGUOUS",\n    "SUBSCRIPTION_LIMIT_NOT_CONFIGURED","SUBSCRIPTION_LIMIT_USAGE_UNAVAILABLE","SUBSCRIPTION_LIMIT_EXCEEDED"
   ]);
   return {
     code:known.has(code)?code:"NEON_STAGING_DISPATCH_FAILED",
@@ -65,7 +65,10 @@ export function createNeonStagingApplicationDispatch({
         if(shot?.provider)assertSubscriptionEntitlement(resolved,{path:"providers",requested:String(shot.provider).toLowerCase()});
         if(shot?.model)assertSubscriptionEntitlement(resolved,{path:"models",requested:shot.model});
       }
-      return null;
+      const maxConcurrentJobs=resolved?.entitlements?.limits?.maxConcurrentJobs;
+      if(!Number.isSafeInteger(maxConcurrentJobs)||maxConcurrentJobs<1||maxConcurrentJobs>10000)
+        throw fail("The active subscription does not define a valid concurrent video-job limit.","SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
+      return Object.freeze({maxConcurrentJobs});
     }catch(error){
       const detail=safeError(error);
       const status=error?.status===403?403:error?.status===409?409:error?.status===400?400:503;
@@ -104,9 +107,11 @@ export function createNeonStagingApplicationDispatch({
         throw fail("Saved shot prices do not match the approved production quote.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
       }
     }catch(error){return {status:409,body:{error:safeError(error)}};}
+    let concurrencyPolicy=null;
     if(!replay){
-      const denied=await checkVideoEntitlements({ownerId,projectId:local.project_id,shots:snapshot.shots});
-      if(denied)return denied;
+      const checked=await checkVideoEntitlements({ownerId,projectId:local.project_id,shots:snapshot.shots});
+      if(checked?.status)return checked;
+      concurrencyPolicy=checked;
     }
     try{
       const cloud=await runtime.videoApprovals.approvals.register({
@@ -122,7 +127,7 @@ export function createNeonStagingApplicationDispatch({
          !["approved_pending_submission","processing"].includes(cloud.status)){
         throw fail("Neon approval receipt does not match the immutable application approval.","VIDEO_APPROVAL_SNAPSHOT_MISMATCH");
       }
-      const jobs=await runtime.videoApprovals.approvals.enqueue(local.id,ownerId);
+      const jobs=await runtime.videoApprovals.approvals.enqueue(local.id,ownerId,{maxConcurrentJobs:concurrencyPolicy?.maxConcurrentJobs});
       if(!Array.isArray(jobs)||jobs.length!==snapshot.shots.length||
          jobs.some((job,index)=>!job||job.shotIndex!==index||!UUID.test(String(job.jobId||"")))){
         throw fail("Neon did not confirm every approved shot in the durable queue.","VIDEO_QUEUE_RECEIPT_INVALID");
@@ -140,7 +145,7 @@ export function createNeonStagingApplicationDispatch({
       }};
     }catch(error){
       const detail=safeError(error);
-      const status=detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"||detail.code==="VIDEO_APPROVAL_SNAPSHOT_MISMATCH"?409:
+      const status=detail.code==="SUBSCRIPTION_LIMIT_EXCEEDED"||detail.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED"?403:\n        detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"||detail.code==="VIDEO_APPROVAL_SNAPSHOT_MISMATCH"?409:
         detail.code==="VIDEO_REPOSITORY_TIMEOUT"?503:502;
       return {status,body:{error:detail,providerRequestsSubmitted:false,backend:"neon-postgres"}};
     }
@@ -199,13 +204,15 @@ export function createNeonStagingApplicationDispatch({
     if(typeof runtime?.videoApprovals?.approvals?.enqueueWorkflowNode!=="function"){
       return {status:503,body:{error:{code:"VIDEO_WORKFLOW_DISPATCH_UNAVAILABLE",message:"The Neon workflow-node adapter is not configured."},providerRequestsSubmitted:false}};
     }
+    let concurrencyPolicy=null;
     if(input.quoteState!=="consumed"){
-      const denied=await checkVideoEntitlements({ownerId,projectId,provider:input.routedProvider||input.provider,model:input.routedModel||input.model});
-      if(denied)return denied;
+      const checked=await checkVideoEntitlements({ownerId,projectId,provider:input.routedProvider||input.provider,model:input.routedModel||input.model});
+      if(checked?.status)return checked;
+      concurrencyPolicy=checked;
     }
     let queueState="not-queued";
     try{
-      const receipt=await runtime.videoApprovals.approvals.enqueueWorkflowNode(input);
+      const receipt=await runtime.videoApprovals.approvals.enqueueWorkflowNode({...input,maxConcurrentJobs:concurrencyPolicy?.maxConcurrentJobs});
       queueState="queued";
       if(!receipt||receipt.backend!=="neon-postgres"||receipt.approvalId!==quoteId||!UUID.test(String(receipt.jobId||""))){
         throw fail("Neon workflow dispatch returned an invalid durable job receipt.","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID");
@@ -218,7 +225,7 @@ export function createNeonStagingApplicationDispatch({
       }};
     }catch(error){
       const detail=safeError(error);
-      const status=detail.code==="VIDEO_WORKFLOW_APPROVAL_INVALID"?400:
+      const status=detail.code==="SUBSCRIPTION_LIMIT_EXCEEDED"||detail.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED"?403:\n        detail.code==="VIDEO_WORKFLOW_APPROVAL_INVALID"?400:
         detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"?409:
         detail.code==="VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID"||detail.code==="VIDEO_WORKFLOW_MODEL_UNSUPPORTED"||
         detail.code==="VIDEO_WORKFLOW_INPUT_INVALID"||detail.code==="VIDEO_WORKFLOW_QUOTE_EXPIRED"?422:
