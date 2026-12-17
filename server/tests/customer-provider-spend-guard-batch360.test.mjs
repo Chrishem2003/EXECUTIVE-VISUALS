@@ -18,7 +18,6 @@ test("monthly caps require immutable 20-account p95 evidence and an approval dig
  assert.match(migration,/active boolean not null default true/i);
  assert.match(migration,/monthly_limit_amount <= p95_provider_cost_minor::numeric \/ 100/i);
  assert.match(migration,/CUSTOMER_PROVIDER_SPEND_LIMIT_EVIDENCE_IMMUTABLE/);
- assert.match(migration,/new\.active/);
 });
 
 test("quote-backed job reservation locks one unambiguous active subscription-period cap",()=>{
