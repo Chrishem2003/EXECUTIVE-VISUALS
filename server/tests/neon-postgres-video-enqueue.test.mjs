@@ -43,3 +43,11 @@ test("atomic enqueue migration keeps the job and financial reservation in one tr
  assert.match(sql,/begin;/i);assert.match(sql,/enqueue_job_v1/);assert.match(sql,/reserve_video_generation_financials_v1/);assert.match(sql,/revoke all on function/);assert.match(sql,/commit;/i);
  assert.doesNotMatch(sql,/drop table|truncate|delete from/i);
 });
+
+test("video enqueue requires a server-resolved bounded concurrency limit",async()=>{
+ const queue=createNeonPostgresQueue({pool:{query:async()=>({rows:[]})}});
+ const base={ownerId:id,projectId:id,idempotencyKey:"request-limit-01",approvalId:id,reservedAmount:1,reservedCredits:10,
+  input:{provider:"runway",model:"gen4.5",requestHash:"a".repeat(64)}};
+ await assert.rejects(()=>queue.enqueueVideoGenerationJob(base),/maxConcurrentJobs/);
+ await assert.rejects(()=>queue.enqueueVideoGenerationJob({...base,input:{...base.input,maxConcurrentJobs:0}}),/maxConcurrentJobs/);
+});
