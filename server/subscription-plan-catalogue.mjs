@@ -64,7 +64,7 @@ function normalizePrice(row){
   throw fail("SUBSCRIPTION_CATALOGUE_INVALID","Paddle prices require a valid price ID and USD, EUR or GBP currency.");
  if(provider==="pesapal"&&(priceId!==""||currency!=="UGX"))
   throw fail("SUBSCRIPTION_CATALOGUE_INVALID","Pesapal prices require UGX and no provider price ID.");
- return {planId,provider,currency,amountMinor,active,hasProviderPriceId:Boolean(priceId)};
+ return {planId,provider,currency,amountMinor,active,providerPriceId:priceId,hasProviderPriceId:Boolean(priceId)};
 }
 
 /**
@@ -78,24 +78,32 @@ export function buildPublicSubscriptionCatalogue({plans,providerPrices,now=()=>n
  const clock=now(),nowMs=clock instanceof Date?clock.getTime():Date.parse(clock);
  if(!Number.isFinite(nowMs))throw fail("SUBSCRIPTION_CATALOGUE_INVALID","Catalogue clock is invalid.");
  const normalizedPlans=plans.map(row=>normalizePlan(row,nowMs));
- const seen=new Set();
+ const seenVersions=new Set(),seenIds=new Set();
  for(const plan of normalizedPlans){
+  if(seenIds.has(plan.id))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan ID appears more than once.");
+  seenIds.add(plan.id);
   const key=plan.planCode+":"+plan.version;
-  if(seen.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan version appears more than once.");
-  seen.add(key);
+  if(seenVersions.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan version appears more than once.");
+  seenVersions.add(key);
  }
  const normalizedPrices=providerPrices.map(normalizePrice);
- const priceKeys=new Set();
+ const priceKeys=new Set(),providerPriceIds=new Set();
  for(const price of normalizedPrices){
-  const key=price.planId+":"+price.provider;
-  if(priceKeys.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan has more than one provider price for the same provider.");
+  if(!seenIds.has(price.planId))throw fail("SUBSCRIPTION_CATALOGUE_REFERENCE_INVALID","A provider price references an unknown plan ID.");
+  const key=price.planId+":"+price.provider+":"+price.currency;
+  if(priceKeys.has(key))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A plan has more than one provider price for the same provider and currency.");
   priceKeys.add(key);
+  if(price.providerPriceId){
+   const providerPriceKey=price.provider+":"+price.providerPriceId;
+   if(providerPriceIds.has(providerPriceKey))throw fail("SUBSCRIPTION_CATALOGUE_DUPLICATE","A provider price identifier is assigned more than once.");
+   providerPriceIds.add(providerPriceKey);
+  }
  }
  return Object.freeze(normalizedPlans.filter(plan=>plan.eligible).map(plan=>{
   const prices=normalizedPrices.filter(price=>plan.billingInterval!=="none"&&price.planId===plan.id&&price.active)
    .map(price=>Object.freeze({provider:price.provider,currency:price.currency,amountMinor:price.amountMinor}));
   const includedCredits=plan.creditAllowancePublished?plan.includedCredits:null;
-  const checkoutProviders=Object.freeze(prices.map(price=>price.provider));
+  const checkoutProviders=Object.freeze([...new Set(prices.map(price=>price.provider))]);
   return Object.freeze({
    // Canonical API fields.
    planCode:plan.planCode,name:plan.name,description:plan.description,version:plan.version,

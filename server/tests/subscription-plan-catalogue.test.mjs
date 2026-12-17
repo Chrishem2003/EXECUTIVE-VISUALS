@@ -42,10 +42,10 @@ test("publishes included credits only when an explicit server-side approval flag
 test("filters inactive, private and not-yet-effective or expired plans",()=>{
  const results=build([
   plan(),
-  plan({plan_code:"private",is_public:false}),
-  plan({plan_code:"inactive",status:"inactive"}),
-  plan({plan_code:"future",effective_from:"2026-12-01T00:00:00.000Z"}),
-  plan({plan_code:"expired",effective_until:"2026-11-22T07:59:59.000Z"})
+  plan({id:"plan-private-v1",plan_code:"private",is_public:false}),
+  plan({id:"plan-inactive-v1",plan_code:"inactive",status:"inactive"}),
+  plan({id:"plan-future-v1",plan_code:"future",effective_from:"2026-12-01T00:00:00.000Z"}),
+  plan({id:"plan-expired-v1",plan_code:"expired",effective_until:"2026-11-22T07:59:59.000Z"})
  ]);
  assert.deepEqual(results.map(row=>row.planCode),["professional"]);
 });
@@ -82,4 +82,43 @@ test("rejects malformed clock, missing references and unbounded catalogues",()=>
  assert.throws(()=>build([plan({id:""})]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
  assert.throws(()=>build([plan()],[{...prices[0],plan_id:""}]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
  assert.throws(()=>build(new Array(1001).fill(plan()),[]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
+});
+
+test("rejects duplicate plan IDs even when their plan codes and versions differ",()=>{
+ assert.throws(()=>build([
+  plan(),
+  plan({plan_code:"studio",name:"Studio",version:1})
+ ]),{code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"});
+});
+
+test("rejects provider prices that reference plans absent from the trusted catalogue",()=>{
+ assert.throws(()=>build([plan()],[{...prices[0],plan_id:"missing-plan"}]),{
+  code:"SUBSCRIPTION_CATALOGUE_REFERENCE_INVALID"
+ });
+});
+
+test("supports one Paddle price per supported currency without duplicating checkout providers",()=>{
+ const multiCurrency=[
+  ...prices,
+  {plan_id:"plan-professional-v2",provider:"paddle",provider_price_id:"pri_02ProfessionalEUR",amount_minor:2700,currency:"EUR",active:true},
+  {plan_id:"plan-professional-v2",provider:"paddle",provider_price_id:"pri_03ProfessionalGBP",amount_minor:2300,currency:"GBP",active:true}
+ ];
+ const [result]=build([plan()],multiCurrency);
+ assert.deepEqual(result.prices.map(price=>price.currency),["USD","UGX","EUR","GBP"]);
+ assert.deepEqual(result.checkoutProviders,["paddle","pesapal"]);
+});
+
+test("rejects duplicate provider price identifiers across different plans",()=>{
+ const otherPlan=plan({id:"plan-studio-v1",plan_code:"studio",name:"Studio",version:1});
+ const duplicateId=[
+  prices[0],
+  {...prices[0],plan_id:"plan-studio-v1"}
+ ];
+ assert.throws(()=>build([plan(),otherPlan],duplicateId),{code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"});
+});
+
+test("rejects duplicate provider prices for the same plan and currency",()=>{
+ assert.throws(()=>build([plan()],[...prices,{...prices[0],amount_minor:3000}]),{
+  code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"
+ });
 });
