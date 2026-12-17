@@ -9,7 +9,8 @@ const base={
 const evidence={
  status:"verified_measured",approved:false,source:"reconciled provider usage ledger",
  rateCardVersion:"runway-2026-11-v1",sampleJobs:100,sampleCredits:50000,totalProviderCostMinor:1000,evidenceDigest:"b".repeat(64),
- periodStart:"2026-10-01T00:00:00.000Z",periodEnd:"2026-11-01T00:00:00.000Z"
+ periodStart:"2026-10-01T00:00:00.000Z",periodEnd:"2026-11-01T00:00:00.000Z",
+ sampleActiveAccounts:20,p95ProviderCostPerActiveAccountMinor:1000
 };
 
 test("uses the four fixed-price tiers but leaves allowances unset without approved measured cost evidence",()=>{
@@ -31,7 +32,9 @@ test("applies VAT to percentage and fixed payment fees before calculating contri
 test("calculates conservative credit scenarios from verified evidence while keeping plans unpublished",()=>{
  const result=simulateSubscriptionAllowances({...base,providerCostPerCustomerCreditMinor:2,costEvidence:evidence});
  assert.equal(result.creditAllowanceCalculated,true);
- assert.deepEqual(result.plans.map(p=>p.estimatedIncludedCredits),[98,381,1090,2791]);
+ assert.deepEqual(result.plans.map(p=>p.estimatedIncludedCredits),[98,381,500,500]);
+ assert.deepEqual(result.plans.map(p=>p.accountProviderSpendCapMinor),[196,763,1000,1000]);
+ assert.ok(result.plans.every(p=>p.approvalPacket?.proposal.costEvidence.p95ProviderCostPerActiveAccountMinor===1000));
  assert.deepEqual(result.plans.map(p=>p.providerCostBudgetMinor),[196,763,2180,5582]);
  assert.ok(result.plans.every(p=>p.publishable===false));
  assert.equal(result.costEvidence.status,"verified_measured");
@@ -97,4 +100,27 @@ test("ceil-rounds payment and refund reserves and never returns a negative provi
  assert.equal(plan.refundReserveMinor,90);
  assert.equal(plan.providerCostBudgetMinor,0);
  assert.equal(plan.estimatedIncludedCredits,null);
+});
+
+
+test("does not calculate or approve included credits without five-account p95 cost evidence",()=>{
+ const withoutP95={...evidence};
+ delete withoutP95.sampleActiveAccounts;
+ delete withoutP95.p95ProviderCostPerActiveAccountMinor;
+ const result=simulateSubscriptionAllowances({...base,providerCostPerCustomerCreditMinor:2,costEvidence:withoutP95});
+ assert.equal(result.creditAllowanceCalculated,false);
+ assert.ok(result.plans.every(plan=>plan.estimatedIncludedCredits===null));
+ assert.ok(result.plans.every(plan=>plan.approvalPacket===null));
+ assert.ok(result.plans.every(plan=>plan.allowanceStatus==="awaiting_p95_account_cost_evidence"));
+});
+
+test("rejects malformed or impossible p95 active-account evidence",()=>{
+ for(const changes of [
+  {sampleActiveAccounts:4},
+  {p95ProviderCostPerActiveAccountMinor:0},
+  {p95ProviderCostPerActiveAccountMinor:1001}
+ ]){
+  assert.throws(()=>simulateSubscriptionAllowances({...base,providerCostPerCustomerCreditMinor:2,costEvidence:{...evidence,...changes}}),
+   {code:"SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID"});
+ }
 });
