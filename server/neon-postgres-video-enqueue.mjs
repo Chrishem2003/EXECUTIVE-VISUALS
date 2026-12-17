@@ -13,7 +13,7 @@ export function createNeonVideoEnqueue({pool}={}){
    if(!input||typeof input!=="object"||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),"utf8")>1048576)throw new Error("Video enqueue input must be an object no larger than 1 MiB.");
    required(input.provider,"Provider",100);required(input.model,"Model",160);
    if(!HASH.test(String(input.requestHash||"")))throw new Error("Video enqueue requires the canonical SHA-256 request hash.");
-   if(input.maxConcurrentJobs!==undefined&&(!Number.isSafeInteger(input.maxConcurrentJobs)||input.maxConcurrentJobs<1||input.maxConcurrentJobs>10000))
+   if(maxConcurrentJobs!==null&&(!Number.isSafeInteger(maxConcurrentJobs)||maxConcurrentJobs<1||maxConcurrentJobs>10000))
     throw new Error("Video enqueue maxConcurrentJobs must be a bounded server-side integer when supplied.");
    if(!UUID.test(String(approvalId||"")))throw new Error("A scoped budget approval UUID is required.");
    if(typeof reservedAmount!=="number"||!Number.isFinite(reservedAmount)||reservedAmount<=0||reservedAmount>1000000)throw new Error("Reserved provider amount must be positive and bounded.");
