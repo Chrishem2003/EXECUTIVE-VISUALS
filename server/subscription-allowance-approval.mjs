@@ -46,6 +46,7 @@ export function createSubscriptionAllowanceApprovalPacket({
     !Number.isSafeInteger(costEvidence.totalProviderCostMinor)||costEvidence.totalProviderCostMinor<1||
     !Number.isSafeInteger(costEvidence.sampleActiveAccounts)||costEvidence.sampleActiveAccounts<5||
     !Number.isSafeInteger(costEvidence.p95ProviderCostPerActiveAccountMinor)||costEvidence.p95ProviderCostPerActiveAccountMinor<1||
+    costEvidence.p95ProviderCostPerActiveAccountMinor>costEvidence.totalProviderCostMinor||
     typeof costEvidence.evidenceDigest!=="string"||!/^[a-f0-9]{64}$/.test(costEvidence.evidenceDigest)||
     typeof costEvidence.source!=="string"||!costEvidence.source.trim()||
     typeof costEvidence.rateCardVersion!=="string"||!costEvidence.rateCardVersion.trim())
