@@ -12,6 +12,10 @@ do $batch268$
 declare v_owner_id constant uuid:='62626868-6262-4262-8626-626268682680';
  payment jsonb; settled jsonb; first_claim record; second_claim record;
  payment_id uuid; neon_ledger uuid:='72626868-7262-4262-8626-726268682680';
+ v_plan_id uuid:='82626868-8262-4262-8626-826268682680';
+ v_subscription_id uuid:='92626868-9262-4262-8626-926268682680';
+ v_subscription_payment_id uuid; v_renewal_payment_id uuid;
+ v_subscription_claim record; v_renewal_claim record; v_claim record;
  outbox_count integer; outbox_status text; attempts_count integer;
 begin
  payment:=executive_visuals.reserve_credit_pack_purchase(v_owner_id,'batch268-neon-sync-pack','pesapal',
@@ -51,6 +55,101 @@ begin
   from executive_visuals.generation_credit_grant_outbox where payment_transaction_id=payment_id;
  if outbox_count<>1 or outbox_status<>'delivered' or attempts_count<>2 then
   raise exception 'Outbox replay duplicated or regressed the delivered Neon wallet grant'; end if;
+ -- Verified subscription initial-purchase and renewal grants use the same
+ -- transactional outbox, but have a distinct idempotency namespace.
+ insert into executive_visuals.subscription_plans(
+  id,plan_code,name,description,status,billing_interval,amount_minor,currency,
+  included_credits,entitlements,is_public
+ ) values(
+  v_plan_id,'batch358-monthly','Batch 358 Monthly','Disposable monthly subscription grant fixture',
+  'active','monthly',25000,'UGX',12000,'{"ai_generation":true,"limits":{"maxConcurrentJobs":2}}'::jsonb,true
+ ) on conflict(plan_code) do update set
+  status='active',billing_interval='monthly',amount_minor=25000,currency='UGX',
+  included_credits=12000,entitlements=excluded.entitlements,is_public=true
+ returning id into v_plan_id;
+
+ insert into executive_visuals.customer_subscriptions(
+  id,owner_id,plan_id,plan_code,plan_version,status,billing_interval,amount_minor,currency,
+  included_credits,entitlements_snapshot,provider,current_period_start,current_period_end
+ ) values(
+  v_subscription_id,v_owner_id,v_plan_id,'batch358-monthly',1,'active','monthly',25000,'UGX',
+  12000,'{"ai_generation":true,"limits":{"maxConcurrentJobs":2}}'::jsonb,'paddle',
+  '2026-12-01T00:00:00Z'::timestamptz,'2027-01-01T00:00:00Z'::timestamptz
+ );
+
+ insert into executive_visuals.payment_transactions(
+  owner_id,provider,provider_transaction_id,tx_ref,amount_minor,currency,status,
+  payment_method,customer_email,description,metadata
+ ) values(
+  v_owner_id,'paddle','txn_batch358_initial','EVS-BATCH358-INITIAL',25000,'UGX','successful',
+  'card','batch268-credit-sync@example.test','Verified initial subscription payment',
+  jsonb_build_object('payment_purpose','subscription_purchase','subscription_id',v_subscription_id,
+    'plan_code','batch358-monthly','provider','paddle')
+ ) returning id into v_subscription_payment_id;
+
+ insert into executive_visuals.credit_ledger(
+  owner_id,entry_type,credit_delta,idempotency_key,payment_transaction_id,reason,metadata
+ ) values(
+  v_owner_id,'purchase_grant',12000,'subscription-purchase:'||v_subscription_payment_id::text,
+  v_subscription_payment_id,'Verified included credits for initial subscription period',
+  jsonb_build_object('subscription_id',v_subscription_id,'plan_code','batch358-monthly',
+    'period_start','2026-12-01T00:00:00Z'::timestamptz,
+    'period_end','2027-01-01T00:00:00Z'::timestamptz,'provider','paddle')
+ );
+
+ insert into executive_visuals.payment_transactions(
+  owner_id,provider,provider_transaction_id,tx_ref,amount_minor,currency,status,
+  payment_method,customer_email,description,metadata
+ ) values(
+  v_owner_id,'paddle','txn_batch358_renewal','EVS-BATCH358-RENEWAL',25000,'UGX','successful',
+  'card','batch268-credit-sync@example.test','Verified subscription renewal payment',
+  jsonb_build_object('payment_purpose','subscription_renewal','subscription_id',v_subscription_id,
+    'plan_code','batch358-monthly','provider','paddle','provider_subscription_id','sub_batch358_test')
+ ) returning id into v_renewal_payment_id;
+
+ insert into executive_visuals.credit_ledger(
+  owner_id,entry_type,credit_delta,idempotency_key,payment_transaction_id,reason,metadata
+ ) values(
+  v_owner_id,'purchase_grant',12000,'subscription-renewal:'||v_renewal_payment_id::text,
+  v_renewal_payment_id,'Verified included credits for renewed subscription period',
+  jsonb_build_object('subscription_id',v_subscription_id,'plan_code','batch358-monthly',
+    'period_start','2027-01-01T00:00:00Z'::timestamptz,
+    'period_end','2027-02-01T00:00:00Z'::timestamptz,'provider','paddle')
+ );
+
+ select count(*) into outbox_count from executive_visuals.generation_credit_grant_outbox
+  where payment_transaction_id in (v_subscription_payment_id,v_renewal_payment_id)
+   and idempotency_key in (
+    'subscription-neon-wallet:'||v_subscription_payment_id::text,
+    'subscription-neon-wallet:'||v_renewal_payment_id::text
+   ) and credit_units=12000 and status='pending';
+ if outbox_count<>2 then
+  raise exception 'Verified initial and renewal subscription grants did not create two pending Neon outbox records';
+ end if;
+
+ for v_claim in select * from executive_visuals.claim_generation_credit_grants_v1('batch358-subscription-worker',10,90)
+ loop
+  if v_claim.payment_transaction_id=v_subscription_payment_id then v_subscription_claim:=v_claim; end if;
+  if v_claim.payment_transaction_id=v_renewal_payment_id then v_renewal_claim:=v_claim; end if;
+ end loop;
+ if v_subscription_claim.id is null or v_renewal_claim.id is null then
+  raise exception 'Subscription-period outbox records were not both claimable';
+ end if;
+ if (executive_visuals.complete_generation_credit_grant_v1(
+  v_subscription_claim.id,'batch358-subscription-worker',v_subscription_claim.lease_token,
+  'a2626868-a262-4262-8626-a26268682680'::uuid,12000)->>'completed')::boolean is not true then
+  raise exception 'Initial subscription credit mirror was not acknowledged';
+ end if;
+ if (executive_visuals.complete_generation_credit_grant_v1(
+  v_renewal_claim.id,'batch358-subscription-worker',v_renewal_claim.lease_token,
+  'b2626868-b262-4262-8626-b26268682680'::uuid,24000)->>'completed')::boolean is not true then
+  raise exception 'Renewal subscription credit mirror was not acknowledged';
+ end if;
+ select count(*) into outbox_count from executive_visuals.generation_credit_grant_outbox
+  where payment_transaction_id in (v_subscription_payment_id,v_renewal_payment_id)
+   and status='delivered' and delivered_at is not null and neon_ledger_id is not null;
+ if outbox_count<>2 then raise exception 'Subscription grant outbox delivery receipts were not persisted'; end if;
+
 end;
 $batch268$;
 reset role;
