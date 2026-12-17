@@ -70,10 +70,10 @@ begin
 
  insert into executive_visuals.customer_subscriptions(
   id,owner_id,plan_id,plan_code,plan_version,status,billing_interval,amount_minor,currency,
-  included_credits,entitlements_snapshot,provider,current_period_start,current_period_end
+  included_credits,entitlements_snapshot,provider,provider_subscription_id,current_period_start,current_period_end
  ) values(
   v_subscription_id,v_owner_id,v_plan_id,'batch358-monthly',1,'active','monthly',25000,'UGX',
-  12000,'{"ai_generation":true,"limits":{"maxConcurrentJobs":2}}'::jsonb,'paddle',
+  12000,'{"ai_generation":true,"limits":{"maxConcurrentJobs":2}}'::jsonb,'paddle','sub_aaaaaaaaaaaaaaaaaaaaaaaaaa',
   '2026-12-01T00:00:00Z'::timestamptz,'2027-01-01T00:00:00Z'::timestamptz
  );
 
@@ -81,7 +81,7 @@ begin
   owner_id,provider,provider_transaction_id,tx_ref,amount_minor,currency,status,
   payment_method,customer_email,description,metadata
  ) values(
-  v_owner_id,'paddle','txn_batch358_initial','EVS-BATCH358-INITIAL',25000,'UGX','successful',
+  v_owner_id,'paddle','txn_aaaaaaaaaaaaaaaaaaaaaaaaaa','EVS-BATCH358-INITIAL',25000,'UGX','successful',
   'card','batch268-credit-sync@example.test','Verified initial subscription payment',
   jsonb_build_object('payment_purpose','subscription_purchase','subscription_id',v_subscription_id,
     'plan_code','batch358-monthly','provider','paddle')
@@ -101,10 +101,10 @@ begin
   owner_id,provider,provider_transaction_id,tx_ref,amount_minor,currency,status,
   payment_method,customer_email,description,metadata
  ) values(
-  v_owner_id,'paddle','txn_batch358_renewal','EVS-BATCH358-RENEWAL',25000,'UGX','successful',
+  v_owner_id,'paddle','txn_bbbbbbbbbbbbbbbbbbbbbbbbbb','EVS-BATCH358-RENEWAL',25000,'UGX','successful',
   'card','batch268-credit-sync@example.test','Verified subscription renewal payment',
   jsonb_build_object('payment_purpose','subscription_renewal','subscription_id',v_subscription_id,
-    'plan_code','batch358-monthly','provider','paddle','provider_subscription_id','sub_batch358_test')
+    'plan_code','batch358-monthly','provider','paddle','provider_subscription_id','sub_aaaaaaaaaaaaaaaaaaaaaaaaaa')
  ) returning id into v_renewal_payment_id;
 
  insert into executive_visuals.credit_ledger(
