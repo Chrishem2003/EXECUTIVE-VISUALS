@@ -34,7 +34,7 @@ test("rejects invalid currency, unsafe quantity and impossible margin assumption
  assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1e20}}),{code:"WORKLOAD_ECONOMICS_VALUE_INVALID"});
  assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:9000,paymentFeeBps:2000}}),{code:"WORKLOAD_PRICING_ASSUMPTIONS_INVALID"});
  assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:6000,paymentFeeBps:300,paymentFeeVatBps:5001}}),{code:"WORKLOAD_ECONOMICS_VALUE_INVALID"});
- assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:9000,paymentFeeBps:100,paymentFeeVatBps:5000}}),{code:"WORKLOAD_PRICING_ASSUMPTIONS_INVALID"});
+ assert.throws(()=>estimateWorkloadEconomics({rateCard:card,workload:{operation:"image",imageCount:1},pricing:{targetMarginBps:9000,paymentFeeBps:1000,paymentFeeVatBps:5000}}),{code:"WORKLOAD_PRICING_ASSUMPTIONS_INVALID"});
 });
 test("shadow candidate selection requires evaluation evidence and all guardrails",()=>{
  const workload={operation:"image",currency:"UGX",imageCount:2};
