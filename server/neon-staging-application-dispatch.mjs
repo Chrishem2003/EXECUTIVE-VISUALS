@@ -17,7 +17,8 @@ function parseSnapshot(value){
 }
 
 function safeError(error){
-  const candidate=[error?.code,error?.message].find(value=>typeof value==="string"&&value.length<=80);\n  const code=String(candidate||"NEON_STAGING_DISPATCH_FAILED").slice(0,80);
+  const candidate=[error?.code,error?.message].find(value=>typeof value==="string"&&value.length<=80);
+  const code=String(candidate||"NEON_STAGING_DISPATCH_FAILED").slice(0,80);
   const known=new Set([
     "VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT","VIDEO_APPROVAL_PROJECT_SCOPE_INVALID",
     "VIDEO_APPROVAL_INVALID","VIDEO_APPROVAL_SNAPSHOT_INVALID",
@@ -28,7 +29,8 @@ function safeError(error){
     "VIDEO_WORKFLOW_APPROVAL_INVALID","VIDEO_WORKFLOW_MODEL_UNSUPPORTED","VIDEO_WORKFLOW_INPUT_INVALID",
     "VIDEO_WORKFLOW_QUOTE_EXPIRED","VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID",
     "VIDEO_WORKFLOW_APPROVAL_RECEIPT_INVALID","VIDEO_WORKFLOW_JOB_RECEIPT_INVALID",
-    "SUBSCRIPTION_ENTITLEMENT_REQUIRED","SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","SUBSCRIPTION_RECORD_AMBIGUOUS",\n    "SUBSCRIPTION_LIMIT_NOT_CONFIGURED","SUBSCRIPTION_LIMIT_EXCEEDED"
+    "SUBSCRIPTION_ENTITLEMENT_REQUIRED","SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","SUBSCRIPTION_RECORD_AMBIGUOUS",
+    "SUBSCRIPTION_LIMIT_NOT_CONFIGURED","SUBSCRIPTION_LIMIT_EXCEEDED"
   ]);
   return {
     code:known.has(code)?code:"NEON_STAGING_DISPATCH_FAILED",
@@ -145,7 +147,8 @@ export function createNeonStagingApplicationDispatch({
       }};
     }catch(error){
       const detail=safeError(error);
-      const status=detail.code==="SUBSCRIPTION_LIMIT_EXCEEDED"||detail.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED"?403:\n        detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"||detail.code==="VIDEO_APPROVAL_SNAPSHOT_MISMATCH"?409:
+      const status=detail.code==="SUBSCRIPTION_LIMIT_EXCEEDED"||detail.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED"?403:
+        detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"||detail.code==="VIDEO_APPROVAL_SNAPSHOT_MISMATCH"?409:
         detail.code==="VIDEO_REPOSITORY_TIMEOUT"?503:502;
       return {status,body:{error:detail,providerRequestsSubmitted:false,backend:"neon-postgres"}};
     }
@@ -225,7 +228,8 @@ export function createNeonStagingApplicationDispatch({
       }};
     }catch(error){
       const detail=safeError(error);
-      const status=detail.code==="SUBSCRIPTION_LIMIT_EXCEEDED"||detail.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED"?403:\n        detail.code==="VIDEO_WORKFLOW_APPROVAL_INVALID"?400:
+      const status=detail.code==="SUBSCRIPTION_LIMIT_EXCEEDED"||detail.code==="SUBSCRIPTION_LIMIT_NOT_CONFIGURED"?403:
+        detail.code==="VIDEO_WORKFLOW_APPROVAL_INVALID"?400:
         detail.code==="VIDEO_APPROVAL_IDEMPOTENCY_CONFLICT"?409:
         detail.code==="VIDEO_WORKFLOW_APPROVED_AMOUNT_INVALID"||detail.code==="VIDEO_WORKFLOW_MODEL_UNSUPPORTED"||
         detail.code==="VIDEO_WORKFLOW_INPUT_INVALID"||detail.code==="VIDEO_WORKFLOW_QUOTE_EXPIRED"?422:
