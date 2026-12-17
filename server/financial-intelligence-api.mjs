@@ -1032,33 +1032,47 @@ export function createFinancialIntelligenceApi({
             return error(400,"SUBSCRIPTION_COST_EVIDENCE_PERIOD_INVALID","Choose a valid reporting month.");
           const candidateResult=await dbRequest("ai_usage_cost_events?select=id,job_id,status,period_month&job_id=not.is.null&period_month=eq."+encodeURIComponent(periodMonth)+"&order=occurred_at.asc,id.asc&limit=1000");
           const candidates=Array.isArray(candidateResult.data)?candidateResult.data:[];
-          let sampleComplete=candidates.length<1000;
+          const candidateRowCapReached=candidates.length>=1000;
+          let sampleComplete=!candidateRowCapReached;
           const candidateJobIds=[...new Set(candidates.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
           const fetchBatched=async(table,select,field,ids)=>{
-            if(!ids.length)return {data:[],complete:true};
+            if(!ids.length)return {data:[],complete:true,rowCount:0,rowCapReached:false};
             const chunks=[];
             for(let offset=0;offset<ids.length;offset+=100)chunks.push(ids.slice(offset,offset+100));
             const responses=await Promise.all(chunks.map(batch=>dbRequest(table+"?select="+select+"&"+field+"=in.("+batch.join(",")+")&limit=1000")));
             const rows=[];
             for(const result of responses){
               const part=Array.isArray(result.data)?result.data:[];
-              if(part.length>=1000||rows.length+part.length>=1000)return {data:[],complete:false};
+              if(part.length>=1000||rows.length+part.length>=1000)
+                return {data:[],complete:false,rowCount:rows.length+part.length,rowCapReached:true};
               rows.push(...part);
             }
-            return {data:rows,complete:true};
+            return {data:rows,complete:true,rowCount:rows.length,rowCapReached:false};
           };
-          const allUsageResult=sampleComplete
+          const allUsageQueried=sampleComplete;
+          const allUsageResult=allUsageQueried
             ?await fetchBatched("ai_usage_cost_events","id,job_id,status,period_month","job_id",candidateJobIds)
-            :{data:[],complete:false};
+            :{data:[],complete:false,rowCount:null,rowCapReached:null};
           sampleComplete=sampleComplete&&allUsageResult.complete;
           const usageEvents=sampleComplete?allUsageResult.data:[];
           const usageIds=usageEvents.map(row=>String(row.id||"")).filter(id=>UUID.test(id));
           const jobIds=[...new Set(usageEvents.map(row=>String(row.job_id||"")).filter(id=>UUID.test(id)))];
+          const attributionQueried=sampleComplete;
+          const reservationQueried=sampleComplete;
           const [attributionResult,reservationResult]=sampleComplete?await Promise.all([
             fetchBatched("financial_cost_attribution_links","usage_event_id,amount_minor,currency,invoice_import_id,invoice_line_id","usage_event_id",usageIds),
             fetchBatched("billing_credit_reservations","job_id,actual_credits,state","job_id",jobIds)
-          ]):[{data:[],complete:false},{data:[],complete:false}];
+          ]):[
+            {data:[],complete:false,rowCount:null,rowCapReached:null},
+            {data:[],complete:false,rowCount:null,rowCapReached:null}
+          ];
           sampleComplete=sampleComplete&&attributionResult.complete&&reservationResult.complete;
+          const queryCoverage={
+            candidateUsageEvents:{rowsReturned:candidates.length,rowCapReached:candidateRowCapReached},
+            allUsageEvents:{queried:allUsageQueried,rowsReturned:allUsageResult.rowCount,rowCapReached:allUsageResult.rowCapReached},
+            invoiceAttributions:{queried:attributionQueried,rowsReturned:attributionResult.rowCount,rowCapReached:attributionResult.rowCapReached},
+            creditReservations:{queried:reservationQueried,rowsReturned:reservationResult.rowCount,rowCapReached:reservationResult.rowCapReached}
+          };
           const costEvidence=deriveInvoiceBackedCreditCostEvidence({
             periodMonth,usageEvents:sampleComplete?usageEvents:[],
             invoiceAttributions:sampleComplete?attributionResult.data:[],
@@ -1086,6 +1100,11 @@ export function createFinancialIntelligenceApi({
               providerCostPerCustomerCreditMinor:costEvidence.providerCostPerCustomerCreditMinor,
               excludedJobs:costEvidence.excludedJobs,minimumSampleJobs:costEvidence.minimumSampleJobs,
               rateCardVersion:costEvidence.evidence?.rateCardVersion||null,
+              periodStart:costEvidence.evidence?.periodStart||costEvidence.periodStart,
+              periodEnd:costEvidence.evidence?.periodEnd||costEvidence.periodEnd,
+              evidenceDigest:costEvidence.evidence?.evidenceDigest||null,
+              evidenceCapturedAt:new Date().toISOString(),
+              sampleComplete,queryCoverage,
               limitations:["Only complete jobs with exactly one immutable USD invoice attribution per usage event and one settled customer-credit reservation are included.","At least five verified jobs are required; partial, ambiguous, non-USD and unsettled records are excluded.","The blended cost per platform credit is rounded upward to the next USD cent, intentionally conservative.","This is a measured historical sample, not a guarantee of future provider cost; allowances remain unpublished pending approval."]}});
         }catch(err){
           const code=String(err?.code||"");

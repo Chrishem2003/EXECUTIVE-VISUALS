@@ -40,6 +40,17 @@ test("invoice-backed allowance endpoint derives cost only from complete invoice-
  assert.equal(result.body.costEvidenceSummary.sampleCredits,5000);
  assert.equal(result.body.costEvidenceSummary.totalProviderCostMinor,500);
  assert.equal(result.body.costEvidenceSummary.providerCostPerCustomerCreditMinor,1);
+ assert.equal(result.body.costEvidenceSummary.sampleComplete,true);
+ assert.equal(result.body.costEvidenceSummary.evidenceDigest.length,64);
+ assert.equal(result.body.costEvidenceSummary.periodStart,"2026-11-01T00:00:00.000Z");
+ assert.equal(result.body.costEvidenceSummary.periodEnd,"2026-12-01T00:00:00.000Z");
+ assert.ok(Number.isFinite(Date.parse(result.body.costEvidenceSummary.evidenceCapturedAt)));
+ assert.deepEqual(result.body.costEvidenceSummary.queryCoverage,{
+  candidateUsageEvents:{rowsReturned:5,rowCapReached:false},
+  allUsageEvents:{queried:true,rowsReturned:5,rowCapReached:false},
+  invoiceAttributions:{queried:true,rowsReturned:5,rowCapReached:false},
+  creditReservations:{queried:true,rowsReturned:5,rowCapReached:false}
+ });
  assert.deepEqual(result.body.assumptions,{periodMonth,targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,
   fixedPaymentFeeMinor:30,refundReserveBps:200,supportReserveMinor:20,infrastructureReserveMinor:30});
  assert.equal(result.body.simulation.creditAllowanceCalculated,true);
@@ -90,6 +101,12 @@ test("a row-capped invoice sample is marked incomplete and produces no allowance
  const result=await service.handle({method:"POST",path:"/api/admin/finance/subscription-allowance-simulation",ownerId:owner,body:assumptions});
  assert.equal(result.status,200);
  assert.equal(result.body.costEvidenceSummary.status,"sample_incomplete");
+ assert.equal(result.body.costEvidenceSummary.sampleComplete,false);
+ assert.equal(result.body.costEvidenceSummary.queryCoverage.candidateUsageEvents.rowCapReached,true);
+ assert.equal(result.body.costEvidenceSummary.queryCoverage.allUsageEvents.queried,false);
+ assert.equal(result.body.costEvidenceSummary.queryCoverage.invoiceAttributions.queried,false);
+ assert.equal(result.body.costEvidenceSummary.queryCoverage.creditReservations.queried,false);
+ assert.equal(result.body.costEvidenceSummary.evidenceDigest,null);
  assert.equal(result.body.costEvidenceSummary.providerCostPerCustomerCreditMinor,null);
  assert.equal(result.body.simulation.creditAllowanceCalculated,false);
  assert.equal(requests.filter(url=>url.includes("/ai_usage_cost_events?")).length,1);
