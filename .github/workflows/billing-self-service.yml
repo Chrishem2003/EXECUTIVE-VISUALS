@@ -188,6 +188,8 @@ jobs:
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213200000_credit_pack_neon_wallet_outbox_batch_268.sql
       - name: Apply single-pending-credit-pack checkout guard
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220000_credit_pack_pending_checkout_guard_batch_270.sql
+      - name: Extend Neon wallet outbox to verified subscription periods
+        run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217160000_subscription_credit_neon_wallet_outbox_batch358.sql
       - name: Verify credit-pack server pricing, payment matching and idempotent fulfillment
         run: psql "$BILLING_TEST_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verified-credit-pack-topups-postgres-integration.sql
       - name: Verify transactional credit grant outbox, retry leases and idempotent delivery
