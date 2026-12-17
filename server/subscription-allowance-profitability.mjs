@@ -50,7 +50,8 @@ function validateEvidence(evidence,costPerCreditMinor,now){
  const p95ProviderCostPerActiveAccountMinor=evidence.p95ProviderCostPerActiveAccountMinor??null;
  if((sampleActiveAccounts===null)!==(p95ProviderCostPerActiveAccountMinor===null)||
     (sampleActiveAccounts!==null&&(!Number.isSafeInteger(sampleActiveAccounts)||sampleActiveAccounts<5||
-     !Number.isSafeInteger(p95ProviderCostPerActiveAccountMinor)||p95ProviderCostPerActiveAccountMinor<1)))
+     !Number.isSafeInteger(p95ProviderCostPerActiveAccountMinor)||p95ProviderCostPerActiveAccountMinor<1||
+     p95ProviderCostPerActiveAccountMinor>evidence.totalProviderCostMinor)))
   fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","p95 account-cost evidence must contain at least five distinct active accounts and a positive measured p95 cost.");
  if(costPerCreditMinor<minimumMeasuredCostPerCreditMinor)
   fail("SUBSCRIPTION_ECONOMICS_EVIDENCE_INVALID","Provider cost per customer credit cannot be lower than the invoice-backed measured average.");
