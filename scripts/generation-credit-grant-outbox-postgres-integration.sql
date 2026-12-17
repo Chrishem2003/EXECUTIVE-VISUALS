@@ -20,6 +20,8 @@ begin
  if exists(
   select 1
   from executive_visuals.payment_transactions p
+  join executive_visuals.credit_ledger l
+    on l.payment_transaction_id=p.id and l.owner_id=p.owner_id
   join executive_visuals.generation_credit_grant_outbox o
     on o.payment_transaction_id=p.id and o.owner_id=p.owner_id
   where p.tx_ref in ('EVS-SQL-INITIAL-01','EVS-SQL-REFERRAL-01','EVR-SQL-RENEWAL-01')
