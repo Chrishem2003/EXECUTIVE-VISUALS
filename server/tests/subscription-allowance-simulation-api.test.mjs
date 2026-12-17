@@ -11,7 +11,7 @@ function fixture(count=5){
  const usageEvents=[],invoiceAttributions=[],creditReservations=[];
  for(let i=1;i<=count;i++){
   const jobId=uuid(100+i),usageId=uuid(200+i);
-  usageEvents.push({id:usageId,job_id:jobId,status:"succeeded",period_month:periodMonth});
+  usageEvents.push({id:usageId,job_id:jobId,owner_id:uuid(500+i),status:"succeeded",period_month:periodMonth});
   invoiceAttributions.push({usage_event_id:usageId,amount_minor:100,currency:"USD",invoice_import_id:uuid(300+i),invoice_line_id:uuid(400+i)});
   creditReservations.push({job_id:jobId,actual_credits:1000,state:"settled"});
  }
@@ -54,6 +54,8 @@ test("invoice-backed allowance endpoint derives cost only from complete invoice-
  assert.deepEqual(result.body.assumptions,{periodMonth,targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,
   fixedPaymentFeeMinor:30,refundReserveBps:200,supportReserveMinor:20,infrastructureReserveMinor:30});
  assert.equal(result.body.simulation.creditAllowanceCalculated,true);
+ assert.equal(result.body.simulation.plans[0].sampleActiveAccounts,5);
+ assert.equal(result.body.simulation.plans[0].p95ProviderCostPerActiveAccountMinor,100);
  assert.ok(result.body.simulation.plans.every(plan=>plan.publishable===false));
  assert.ok(result.body.simulation.plans.every(plan=>Number.isSafeInteger(plan.estimatedIncludedCredits)));
  assert.ok(requests.some(url=>url.includes("/financial_cost_attribution_links?")));
