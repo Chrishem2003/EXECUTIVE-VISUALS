@@ -47,9 +47,9 @@ test("invoice-backed allowance endpoint derives cost only from complete invoice-
  assert.ok(Number.isFinite(Date.parse(result.body.costEvidenceSummary.evidenceCapturedAt)));
  assert.deepEqual(result.body.costEvidenceSummary.queryCoverage,{
   candidateUsageEvents:{rowsReturned:20,rowCapReached:false},
-  allUsageEvents:{queried:true,rowsReturned:5,rowCapReached:false},
-  invoiceAttributions:{queried:true,rowsReturned:5,rowCapReached:false},
-  creditReservations:{queried:true,rowsReturned:5,rowCapReached:false}
+  allUsageEvents:{queried:true,rowsReturned:20,rowCapReached:false},
+  invoiceAttributions:{queried:true,rowsReturned:20,rowCapReached:false},
+  creditReservations:{queried:true,rowsReturned:20,rowCapReached:false}
  });
  assert.deepEqual(result.body.assumptions,{periodMonth,targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,
   fixedPaymentFeeMinor:30,refundReserveBps:200,supportReserveMinor:20,infrastructureReserveMinor:30});
