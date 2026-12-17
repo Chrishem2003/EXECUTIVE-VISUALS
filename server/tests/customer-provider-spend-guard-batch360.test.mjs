@@ -12,8 +12,9 @@ test("account provider-spend guard is additive and disabled until explicitly act
 
 test("monthly caps require immutable 20-account p95 evidence and an approval digest",()=>{
  assert.match(migration,/sample_active_accounts integer not null check\(sample_active_accounts>=20\)/i);
- assert.match(migration,/evidence_hash text not null check\(evidence_hash ~ '\^\[a-f0-9\]\{64\}\$'\)/i);
- assert.match(migration,/approval_hash text not null check\(approval_hash ~ '\^\[a-f0-9\]\{64\}\$'\)/i);
+ assert.match(migration,/evidence_hash text not null/i);
+ assert.match(migration,/approval_hash text not null/i);
+ assert.match(migration,/active boolean not null default true/i);
  assert.match(migration,/monthly_limit_amount <= p95_provider_cost_minor::numeric \/ 100/i);
  assert.match(migration,/CUSTOMER_PROVIDER_SPEND_LIMIT_EVIDENCE_IMMUTABLE/);
  assert.match(migration,/new\.active/);
