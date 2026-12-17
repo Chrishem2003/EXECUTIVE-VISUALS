@@ -1,5 +1,34 @@
 -- Batch 268 and 358 integration test. Run only against disposable billing PostgreSQL.
 begin;
+-- Legacy self-service fixtures can predate complete period evidence. They remain in
+-- the authoritative Supabase ledger but must not be guessed into the Neon wallet.
+do $batch358_legacy_evidence$
+begin
+ if not exists(
+  select 1
+  from executive_visuals.payment_transactions p
+  join executive_visuals.credit_ledger l
+    on l.payment_transaction_id=p.id and l.owner_id=p.owner_id
+  where p.tx_ref in ('EVS-SQL-INITIAL-01','EVS-SQL-REFERRAL-01','EVR-SQL-RENEWAL-01')
+    and l.entry_type='purchase_grant'
+    and (nullif(l.metadata->>'period_start','') is null
+      or nullif(l.metadata->>'period_end','') is null)
+ ) then
+  raise exception 'Expected incomplete legacy subscription-period fixture was not present';
+ end if;
+ if exists(
+  select 1
+  from executive_visuals.payment_transactions p
+  join executive_visuals.generation_credit_grant_outbox o
+    on o.payment_transaction_id=p.id and o.owner_id=p.owner_id
+  where p.tx_ref in ('EVS-SQL-INITIAL-01','EVS-SQL-REFERRAL-01','EVR-SQL-RENEWAL-01')
+    and o.idempotency_key like 'subscription-neon-wallet:%'
+ ) then
+  raise exception 'Incomplete legacy subscription evidence was incorrectly mirrored to Neon';
+ end if;
+end;
+$batch358_legacy_evidence$;
+
 insert into auth.users(id,email)
 values('62626868-6262-4262-8626-626268682680','batch268-credit-sync@example.test')
 on conflict(id) do nothing;
