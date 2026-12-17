@@ -48,6 +48,8 @@ export function deriveInvoiceBackedCreditCostEvidence({
   reservationsByJob.get(jobId).push(reservation);
  }
  let totalCost=0n,totalCredits=0n,sampleJobs=0,excludedJobs=0;
+ const accountCosts=new Map();
+ let accountEvidenceComplete=true;
  const evidenceRows=[];
  for(const [jobId,jobEvents] of byJob){
   if(jobEvents.some(event=>event.status!=="succeeded"||event.period_month!==periodMonth)){excludedJobs++;continue;}
@@ -58,6 +60,9 @@ export function deriveInvoiceBackedCreditCostEvidence({
   if(reservation.state!=="settled"||!Number.isSafeInteger(credits)||credits<=0){excludedJobs++;continue;}
   let jobCost=0n,valid=true;
   const jobEvidence=[];
+  const owners=new Set(jobEvents.map(event=>String(event.owner_id||"").toLowerCase()));
+  const ownerId=owners.size===1?[...owners][0]:"";
+  if(!ownerId||!UUID.test(ownerId))accountEvidenceComplete=false;
   for(const event of jobEvents){
    const links=linksByEvent.get(String(event.id))||[];
    if(links.length!==1){valid=false;break;}
@@ -71,28 +76,38 @@ export function deriveInvoiceBackedCreditCostEvidence({
   }
   if(!valid){excludedJobs++;continue;}
   totalCost+=jobCost;totalCredits+=BigInt(credits);sampleJobs++;
-  evidenceRows.push({jobId,actualCredits:credits,usageEvents:jobEvidence});
+  if(ownerId&&UUID.test(ownerId))accountCosts.set(ownerId,(accountCosts.get(ownerId)||0n)+jobCost);
+  evidenceRows.push({jobId,ownerId:ownerId||null,actualCredits:credits,usageEvents:jobEvidence});
  }
  const safeCost=totalCost<=BigInt(MAX_MINOR)&&totalCredits<=BigInt(Number.MAX_SAFE_INTEGER);
  const enough=sampleJobs>=MIN_SAMPLE_JOBS&&totalCost>0n&&totalCredits>0n&&safeCost;
  const perCredit=enough?Number((totalCost+totalCredits-1n)/totalCredits):null;
  const sampleCredits=sampleJobs&&safeCost?Number(totalCredits):null;
  const totalProviderCostMinor=sampleJobs&&safeCost?Number(totalCost):null;
+ const accountRows=[...accountCosts.entries()].map(([ownerId,costMinor])=>({ownerId,costMinor:String(costMinor)})).sort((a,b)=>a.ownerId.localeCompare(b.ownerId));
+ const accountEvidenceReady=accountEvidenceComplete&&accountRows.length>=5&&accountRows.every(row=>BigInt(row.costMinor)>0n&&BigInt(row.costMinor)<=BigInt(MAX_MINOR));
+ const p95Index=accountEvidenceReady?Math.ceil(accountRows.length*0.95)-1:-1;
+ const p95ProviderCostPerActiveAccountMinor=accountEvidenceReady?Number([...accountRows].sort((a,b)=>BigInt(a.costMinor)<BigInt(b.costMinor)?-1:BigInt(a.costMinor)>BigInt(b.costMinor)?1:0)[p95Index].costMinor):null;
  const evidenceDigest=enough?createHash("sha256").update(JSON.stringify(
   evidenceRows.sort((a,b)=>a.jobId.localeCompare(b.jobId)).map(row=>({
    ...row,usageEvents:row.usageEvents.sort((a,b)=>a.usageEventId.localeCompare(b.usageEventId))
-  }))
+  })).concat(accountEvidenceReady?accountRows:[])
  )).digest("hex"):null;
  const evidence=enough?Object.freeze({
   status:"verified_measured",approved:false,
   source:"immutable invoice attribution links + settled job credit reservations",
   rateCardVersion:"invoice-attribution-derived-v1",
-  sampleJobs,sampleCredits,totalProviderCostMinor,evidenceDigest,periodStart,periodEnd
+  sampleJobs,sampleCredits,totalProviderCostMinor,evidenceDigest,periodStart,periodEnd,
+  sampleActiveAccounts:accountEvidenceReady?accountRows.length:null,
+  p95ProviderCostPerActiveAccountMinor:accountEvidenceReady?p95ProviderCostPerActiveAccountMinor:null
  }):null;
  return Object.freeze({
   status:!byJob.size?"no_usage_jobs":!sampleJobs?"no_verified_jobs":!safeCost?"sample_out_of_range":sampleJobs<MIN_SAMPLE_JOBS?"insufficient_sample":!totalCost?"zero_invoice_cost":"verified_measured",
   periodMonth,periodStart,periodEnd,sampleJobs,sampleCredits,totalProviderCostMinor,
   providerCostPerCustomerCreditMinor:enough?perCredit:null,excludedJobs,
-  minimumSampleJobs:MIN_SAMPLE_JOBS,evidence
+  minimumSampleJobs:MIN_SAMPLE_JOBS,
+  sampleActiveAccounts:accountEvidenceReady?accountRows.length:null,
+  p95ProviderCostPerActiveAccountMinor:accountEvidenceReady?p95ProviderCostPerActiveAccountMinor:null,
+  evidence
  });
 }
