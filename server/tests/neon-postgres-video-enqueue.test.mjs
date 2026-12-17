@@ -47,7 +47,7 @@ test("atomic enqueue migration keeps the job and financial reservation in one tr
 test("video enqueue passes a server-resolved concurrency ceiling separately from immutable job input",async()=>{
  let call;
  const adapter=createNeonVideoEnqueue({pool:{query:async(sql,values)=>{call={sql,values};return{rows:[receipt({idempotent_replay:true})]};}}});
- const base={ownerId:owner,idempotencyKey:"request-limit-01",input,approvalId,reservedAmount:1,reservedCredits:10};
+ const base={ownerId:owner,idempotencyKey:"request-limit-01",input,approvalId:approval,reservedAmount:1,reservedCredits:10};
  await assert.rejects(()=>adapter.enqueueVideoGenerationJob({...base,maxConcurrentJobs:0}),/maxConcurrentJobs/);
  const result=await adapter.enqueueVideoGenerationJob(base);
  assert.equal(result.idempotentReplay,true);
