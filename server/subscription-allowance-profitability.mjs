@@ -119,7 +119,7 @@ export function simulateSubscriptionAllowances({
   const accountProviderSpendCapMinor=costPerCredit===null||evidence?.p95ProviderCostPerActiveAccountMinor==null?null:
    Math.min(providerCostBudgetMinor,evidence.p95ProviderCostPerActiveAccountMinor);
   const estimatedIncludedCredits=accountProviderSpendCapMinor===null?null:Number(BigInt(accountProviderSpendCapMinor)/BigInt(costPerCredit));
-  const approvalPacket=estimatedIncludedCredits>0&&evidence?.p95ProviderCostPerActiveAccountMinor!==null
+  const approvalPacket=estimatedIncludedCredits>0&&evidence?.p95ProviderCostPerActiveAccountMinor!=null
    ?createSubscriptionAllowanceApprovalPacket({
      plan,planVersion:1,allowanceCredits:estimatedIncludedCredits,
      providerCostPerCustomerCreditMinor:costPerCredit,costEvidence:evidence,
