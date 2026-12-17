@@ -131,3 +131,43 @@ test("outbox RPC malformed JSON is normalized without leaking response or creden
   return true;
  });
 });
+
+test("verified subscription-period grant is mirrored into Neon with a separate idempotency namespace",async()=>{
+ const calls=[],grants=[];
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",
+  workerId:worker,neonFinancials:{grantCredits:async value=>{grants.push(value);return{ledgerId:ledger,balance:12900,replayed:false};}},
+  fetchImpl:async(url,options)=>{calls.push({url,body:JSON.parse(options.body)});return response(
+   url.endsWith("claim_generation_credit_grants_v1")?[{
+    id:outbox,owner_id:owner,payment_transaction_id:payment,credit_units:"12000",
+    idempotency_key:"subscription-neon-wallet:"+payment,lease_token:lease
+   }]:{completed:true}
+  );}
+ });
+ assert.deepEqual(await relay.drain(),{claimed:1,delivered:1,retried:0,failed:0});
+ assert.equal(grants[0].amount,12000);
+ assert.equal(grants[0].idempotencyKey,"subscription-neon-wallet:"+payment);
+ assert.equal(grants[0].evidence.source,"verified_subscription_payment");
+ assert.equal(grants[0].evidence.paymentTransactionId,payment);
+ assert.equal(calls[1].body.p_neon_ledger_id,ledger);
+});
+
+test("subscription grant migration keeps credit-pack grants and backfills verified subscription periods",async()=>{
+ const {readFile}=await import("node:fs/promises");
+ const sql=await readFile(new URL("../../supabase/migrations/20261217160000_subscription_credit_neon_wallet_outbox_batch358.sql",import.meta.url),"utf8");
+ assert.match(sql,/credit_pack_purchase/);
+ assert.match(sql,/subscription_purchase/);
+ assert.match(sql,/subscription_renewal/);
+ assert.match(sql,/flutterwave.*paddle.*pesapal/s);
+ assert.match(sql,/expected_credits<>new\.credit_delta/);
+ assert.match(sql,/subscription-neon-wallet:/);
+ assert.match(sql,/credit-pack-neon-wallet:/);
+ assert.match(sql,/period_start/);
+ assert.match(sql,/period_end/);
+ assert.match(sql,/try_parse_subscription_period_v1/);
+ assert.match(sql,/exception when others then/);
+ assert.match(sql,/s\.provider=p\.provider/);
+ assert.match(sql,/s\.included_credits=l\.credit_delta/);
+ assert.match(sql,/SUBSCRIPTION_NEON_GRANT_EVIDENCE_INVALID/);
+ assert.match(sql,/on conflict\(payment_transaction_id\) do nothing/);
+});
