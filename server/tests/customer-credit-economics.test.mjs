@@ -65,7 +65,7 @@ test("rejects impossible margin, malformed money and unsafe quantities",()=>{
 });
 
 test("subscription entitlement checks are server-snapshot based and fail closed",()=>{
- const subscription={status:"active",plan_code:"studio",plan_version:1,entitlements_snapshot:{ai_generation:true,max_video_seconds:30,allowed_resolutions:["720p"]}};
+ const subscription={status:"active",plan_code:"studio",plan_version:1,current_period_end:"2027-01-01T00:00:00.000Z",entitlements_snapshot:{ai_generation:true,max_video_seconds:30,allowed_resolutions:["720p"]}};
  assert.equal(evaluateProductionEntitlement({subscription,request:{durationSeconds:20,resolution:"720p"},creditBalance:100}).allowed,true);
  assert.equal(evaluateProductionEntitlement({subscription:{...subscription,status:"past_due"},request:{durationSeconds:5}}).code,"SUBSCRIPTION_REQUIRED");
  assert.equal(evaluateProductionEntitlement({subscription:{...subscription,entitlements_snapshot:{ai_generation:false}},request:{durationSeconds:5}}).code,"AI_GENERATION_NOT_INCLUDED");
@@ -134,4 +134,25 @@ test("defaults absent payment-fee VAT to zero and rejects out-of-range VAT",()=>
   CUSTOMER_CREDIT_RETRY_RESERVE_BPS:"500",CUSTOMER_CREDIT_INFRA_RESERVE_BPS:"300",
   CUSTOMER_CREDIT_FIXED_PAYMENT_FEE_MINOR:"30",CUSTOMER_CREDIT_PRICING_VERSION:"v1"
  }).policy.paymentFeeVatBps,0);
+});
+
+test("expired or unverifiable active and trial subscriptions cannot start paid production",()=>{
+ const now=()=>new Date("2026-12-17T12:00:00.000Z");
+ const valid={status:"active",plan_code:"studio",plan_version:1,current_period_end:"2027-01-01T00:00:00.000Z",
+  entitlements_snapshot:{ai_generation:true}};
+ const request={durationSeconds:5,resolution:"720p"};
+ assert.equal(evaluateProductionEntitlement({subscription:valid,request,now}).allowed,true);
+ assert.equal(evaluateProductionEntitlement({subscription:{...valid,current_period_end:"2026-12-17T11:59:59.000Z"},request,now}).code,"SUBSCRIPTION_EXPIRED");
+ assert.equal(evaluateProductionEntitlement({subscription:{...valid,current_period_end:null},request,now}).code,"SUBSCRIPTION_EXPIRED");
+ assert.equal(evaluateProductionEntitlement({subscription:{...valid,status:"trialing",current_period_end:"2026-12-17T11:00:00.000Z"},request,now}).code,"SUBSCRIPTION_EXPIRED");
+ assert.equal(evaluateProductionEntitlement({subscription:{...valid,plan_version:0},request,now}).code,"SUBSCRIPTION_IDENTITY_INVALID");
+ assert.equal(evaluateProductionEntitlement({subscription:{...valid,plan_code:"../../invalid"},request,now}).code,"SUBSCRIPTION_IDENTITY_INVALID");
+});
+
+test("paid production entitlement response returns the verified subscription expiry",()=>{
+ const subscription={status:"trialing",plan_code:"starter",plan_version:2,current_period_end:"2027-01-01T00:00:00.000Z",
+  entitlements_snapshot:{ai_generation:true}};
+ const result=evaluateProductionEntitlement({subscription,request:{durationSeconds:5},now:()=>new Date("2026-12-17T12:00:00.000Z")});
+ assert.equal(result.allowed,true);
+ assert.equal(result.expiresAt,"2027-01-01T00:00:00.000Z");
 });
