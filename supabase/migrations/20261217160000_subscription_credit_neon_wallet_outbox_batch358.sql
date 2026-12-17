@@ -13,6 +13,7 @@ declare
  subscription_id uuid;
  period_start timestamptz;
  period_end timestamptz;
+ expected_credits bigint;
 begin
  if new.entry_type<>'purchase_grant' or new.payment_transaction_id is null then return new; end if;
 
@@ -35,16 +36,16 @@ begin
   exception when others then
    raise exception 'SUBSCRIPTION_NEON_GRANT_PERIOD_INVALID';
   end;
+  select s.included_credits into expected_credits
+   from executive_visuals.customer_subscriptions s
+   where s.id=subscription_id and s.owner_id=new.owner_id
+     and s.plan_code=new.metadata->>'plan_code';
   if subscription_id is null
      or subscription_id::text is distinct from payment_row.metadata->>'subscription_id'
      or nullif(new.metadata->>'plan_code','') is null
      or new.metadata->>'plan_code' is distinct from payment_row.metadata->>'plan_code'
      or period_start is null or period_end is null or period_end<=period_start
-     or not exists(
-      select 1 from executive_visuals.customer_subscriptions s
-      where s.id=subscription_id and s.owner_id=new.owner_id
-        and s.plan_code=new.metadata->>'plan_code'
-     ) then
+     or expected_credits is null or expected_credits<>new.credit_delta then
    raise exception 'SUBSCRIPTION_NEON_GRANT_EVIDENCE_INVALID';
   end if;
   outbox_key:='subscription-neon-wallet:'||payment_row.id::text;
