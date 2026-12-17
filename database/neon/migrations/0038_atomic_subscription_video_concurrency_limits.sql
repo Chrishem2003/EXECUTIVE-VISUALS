@@ -30,6 +30,10 @@ declare
  reserved record;
  credit_key text;
  active_video_jobs bigint;
+ job_row executive_visuals.jobs;
+ budget_row executive_visuals.video_generation_budget_reservations;
+ credit_row executive_visuals.billing_credit_reservations;
+ lifecycle_valid boolean:=false;
 begin
  if p_owner_id is null or p_budget_approval_id is null
   or p_idempotency_key is null or char_length(p_idempotency_key) not between 1 and 200
@@ -78,6 +82,55 @@ begin
  );
  if reserved.budget_reservation_id is null or reserved.credit_reservation_id is null then
   raise exception 'VIDEO_ENQUEUE_FINANCIAL_RESERVATION_FAILED';
+ end if;
+
+ -- Preserve the lifecycle guard from migration 0014 on every idempotent
+ -- replay, including calls through the legacy 8-argument overload.
+ if coalesce(queued.replayed,false) then
+  select * into job_row from executive_visuals.jobs
+   where id=queued.job_id and owner_id=p_owner_id and job_type='video.generate'
+   for update;
+  select * into budget_row from executive_visuals.video_generation_budget_reservations
+   where job_id=queued.job_id for update;
+  select * into credit_row from executive_visuals.billing_credit_reservations
+   where job_id=queued.job_id for update;
+
+  if job_row.id is null or budget_row.id is null or credit_row.id is null
+   or budget_row.owner_id is distinct from p_owner_id
+   or credit_row.owner_id is distinct from p_owner_id
+   or budget_row.approval_id is distinct from p_budget_approval_id
+   or budget_row.reserved_amount is distinct from p_reserved_amount
+   or credit_row.reserved_credits is distinct from p_reserved_credits then
+   raise exception 'VIDEO_FINANCIAL_REPLAY_RESERVATION_CONFLICT';
+  end if;
+
+  if job_row.status in ('queued','processing','reviewing','blocked','needs_input') then
+   lifecycle_valid:=budget_row.state='reserved'
+    and credit_row.state in ('reserved','settled');
+   if credit_row.state='settled' then
+    lifecycle_valid:=lifecycle_valid
+     and credit_row.actual_credits is not null
+     and jsonb_typeof(credit_row.evidence)='object'
+     and coalesce(credit_row.evidence->>'provider','')=budget_row.provider
+     and coalesce(credit_row.evidence->>'evidenceId','')<>''
+     and coalesce(credit_row.evidence->>'evidenceReference','')<>'';
+   end if;
+  elsif job_row.status in ('succeeded','partial') then
+   lifecycle_valid:=budget_row.state='settled'
+    and credit_row.state='settled'
+    and budget_row.actual_amount is not null
+    and credit_row.actual_credits is not null;
+  elsif job_row.status in ('failed','cancelled') then
+   lifecycle_valid:=budget_row.state='released'
+    and credit_row.state='released'
+    and credit_row.actual_credits=0
+    and coalesce(credit_row.evidence->>'evidenceType','') in
+      ('verified_no_charge_cancellation','verified_no_submission');
+  end if;
+
+  if not lifecycle_valid then
+   raise exception 'VIDEO_FINANCIAL_REPLAY_LIFECYCLE_CONFLICT';
+  end if;
  end if;
 
  return query select queued.job_id,queued.status,queued.replayed,
