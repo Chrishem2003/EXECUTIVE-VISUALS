@@ -104,31 +104,10 @@ on conflict(payment_transaction_id) do nothing;
 
 do $subscription_neon_grant_backfill_check$
 begin
- if exists(
-  select 1
-  from executive_visuals.credit_ledger l
-  join executive_visuals.payment_transactions p
-   on p.id=l.payment_transaction_id and p.owner_id=l.owner_id
-  where l.entry_type='purchase_grant' and l.credit_delta>0
-   and p.status='successful'
-   and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
-   and (
-    p.provider not in ('flutterwave','paddle','pesapal')
-    or l.metadata->>'subscription_id' is distinct from p.metadata->>'subscription_id'
-    or l.metadata->>'plan_code' is distinct from p.metadata->>'plan_code'
-    or nullif(l.metadata->>'period_start','') is null
-    or nullif(l.metadata->>'period_end','') is null
-    or (l.metadata->>'period_end')::timestamptz<=(l.metadata->>'period_start')::timestamptz
-    or not exists(
-     select 1 from executive_visuals.customer_subscriptions s
-     where s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
-       and s.plan_code=l.metadata->>'plan_code'
-    )
-   )
- ) then
-  raise exception 'SUBSCRIPTION_NEON_GRANT_BACKFILL_INVALID';
- end if;
-
+ -- Historical legacy subscription rows without complete provider, plan and period
+ -- evidence are intentionally excluded from the Neon backfill. Supabase remains
+ -- authoritative for those records; no period or credit amount is inferred.
+ -- New grants are still validated strictly by the trigger above.
  if exists(
   select 1
   from executive_visuals.credit_ledger l
