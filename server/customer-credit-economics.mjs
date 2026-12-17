@@ -182,7 +182,7 @@ export function evaluateProductionEntitlement({subscription,request,creditBalanc
   return blocked("PLAN_RESOLUTION_LIMIT","The selected resolution is not included in this plan.");
  if(creditBalance!==undefined&&(!safeInt(creditBalance,0,1000000000)))
   return blocked("CREDIT_BALANCE_INVALID","The server credit balance is unavailable or invalid.");
- return Object.freeze({allowed:true,planCode:String(subscription.plan_code||""),planVersion:Number(subscription.plan_version)||null,
+ return Object.freeze({allowed:true,planCode,planVersion:Number(planVersion),expiresAt:new Date(endMs).toISOString(),
   availableCredits:creditBalance??null,requiresAtomicReservation:true});
 }
 
