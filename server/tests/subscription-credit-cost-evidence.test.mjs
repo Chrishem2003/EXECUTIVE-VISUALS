@@ -115,7 +115,7 @@ test("withholds p95 account evidence when fewer than five distinct active accoun
  for(const event of data.usageEvents)event.owner_id=uuid(501);
  const result=deriveInvoiceBackedCreditCostEvidence(data);
  assert.equal(result.status,"verified_measured");
- assert.equal(result.sampleActiveAccounts,1);
+ assert.equal(result.sampleActiveAccounts,null);
  assert.equal(result.p95ProviderCostPerActiveAccountMinor,null);
  assert.equal(result.evidence.p95ProviderCostPerActiveAccountMinor,null);
 });
