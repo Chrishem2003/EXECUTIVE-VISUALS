@@ -10,7 +10,7 @@ const evidence={
  status:"verified_measured",approved:false,source:"immutable posted invoice attribution",
  rateCardVersion:"invoice-attribution-derived-v1",sampleJobs:8,sampleCredits:8000,totalProviderCostMinor:16000,evidenceDigest:"a".repeat(64),
  periodStart:"2026-10-01T00:00:00.000Z",periodEnd:"2026-11-01T00:00:00.000Z",
- sampleActiveAccounts:8,p95ProviderCostPerActiveAccountMinor:3000
+ sampleActiveAccounts:20,p95ProviderCostPerActiveAccountMinor:3000
 };
 const base={
  plan:{planCode:"starter_creator",name:"Starter Creator",currency:"USD",monthlyPriceMinor:900},
@@ -29,7 +29,7 @@ test("creates a deterministic, exact-plan approval packet without publishing or 
  assert.equal(first.status,"awaiting_dual_approval");
  assert.equal(first.publishable,false);
  assert.equal(first.proposal.includedCredits,80);
- assert.equal(first.proposal.costEvidence.sampleActiveAccounts,8);
+ assert.equal(first.proposal.costEvidence.sampleActiveAccounts,20);
  assert.equal(first.proposal.costEvidence.p95ProviderCostPerActiveAccountMinor,3000);
  assert.deepEqual(first.requiredApprovals.map(x=>[x.stage,x.role]),[
   ["finance","billing_admin"],["product","platform_admin"]
@@ -138,9 +138,9 @@ test("rejects malformed plan, financial assumptions and allowance inputs",()=>{
 });
 
 
-test("requires p95 spend evidence from at least five distinct active accounts before dual approval",()=>{
+test("requires p95 spend evidence from at least twenty distinct active accounts before dual approval",()=>{
  for(const costEvidence of [
-  {...evidence,sampleActiveAccounts:4},
+  {...evidence,sampleActiveAccounts:19},
   {...evidence,p95ProviderCostPerActiveAccountMinor:0},
   {...evidence,p95ProviderCostPerActiveAccountMinor:16001},
   (({sampleActiveAccounts,p95ProviderCostPerActiveAccountMinor,...rest})=>rest)(evidence)
