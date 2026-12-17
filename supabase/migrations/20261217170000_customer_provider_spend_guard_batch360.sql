@@ -224,8 +224,13 @@ declare
  v_limit executive_visuals.customer_provider_spend_limits%rowtype;
  v_reserved numeric(14,6);
  v_settled numeric(14,6);
+ v_guard_enabled boolean;
 begin
  if p_owner_id is null then raise exception 'CUSTOMER_PROVIDER_SPEND_OWNER_REQUIRED'; end if;
+ select enabled into v_guard_enabled from executive_visuals.customer_provider_spend_guard_config where singleton=true;
+ if not coalesce(v_guard_enabled,false) then
+  return jsonb_build_object('available',false,'reason','guard_disabled');
+ end if;
  select count(*),min(current_period_start),max(current_period_end)
   into v_count,v_period_start,v_period_end
  from executive_visuals.customer_subscriptions
