@@ -152,11 +152,22 @@ export function quoteCustomerCredits(providerQuote,rawPolicy){
  * A missing or stale entitlement is fail-closed; this function does not grant
  * credits or infer permissions from a client-supplied plan name.
  */
-export function evaluateProductionEntitlement({subscription,request,creditBalance}={}){
+export function evaluateProductionEntitlement({subscription,request,creditBalance,now=()=>new Date()}={}){
  const blocked=(code,reason)=>Object.freeze({allowed:false,code,reason});
  if(!subscription||!["active","trialing"].includes(subscription.status))
   return blocked("SUBSCRIPTION_REQUIRED","An active subscription or explicitly enabled trial is required for paid production.");
- const snapshot=subscription.entitlements_snapshot;
+ const planCode=String(subscription.plan_code||subscription.planCode||"").trim().toLowerCase();
+ const planVersion=subscription.plan_version??subscription.planVersion;
+ if(!/^[a-z][a-z0-9_-]{1,63}$/.test(planCode)||!Number.isSafeInteger(Number(planVersion))||Number(planVersion)<1)
+  return blocked("SUBSCRIPTION_IDENTITY_INVALID","The subscription plan identity or version cannot be verified.");
+ const periodEnd=subscription.current_period_end??subscription.currentPeriodEnd;
+ const endMs=typeof periodEnd==="string"||periodEnd instanceof Date?Date.parse(periodEnd):NaN;
+ let clockValue;
+ try{clockValue=now();}catch{return blocked("SUBSCRIPTION_PERIOD_UNVERIFIED","The subscription validity clock could not be verified.");}
+ const nowMs=clockValue instanceof Date?clockValue.getTime():typeof clockValue==="string"?Date.parse(clockValue):NaN;
+ if(!Number.isFinite(endMs)||!Number.isFinite(nowMs)||endMs<=nowMs)
+  return blocked("SUBSCRIPTION_EXPIRED","The subscription or trial period has expired or cannot be verified.");
+ const snapshot=subscription.entitlements_snapshot??subscription.entitlementsSnapshot;
  if(!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot))
   return blocked("ENTITLEMENT_SNAPSHOT_MISSING","The server subscription has no valid entitlement snapshot.");
  if(snapshot.ai_generation!==true)
