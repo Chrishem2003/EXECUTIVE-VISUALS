@@ -13,7 +13,7 @@ function supabaseOrigin(value){
 }
 
 /**
- * Mirrors verified Supabase credit-pack grants into the isolated Neon execution
+ * Mirrors verified Supabase credit-pack and subscription-period grants into the isolated Neon execution
  * wallet. Supabase's transactional outbox is authoritative; Neon grants use the
  * same immutable idempotency key, so a lost acknowledgement is safe to retry.
  */
@@ -59,9 +59,10 @@ export function createGenerationCreditGrantOutboxRelay({
     for(const row of claimed){
       const id=String(row?.id||""),ownerId=String(row?.owner_id||""),paymentId=String(row?.payment_transaction_id||"");
       const units=Number(row?.credit_units),key=String(row?.idempotency_key||""),lease=String(row?.lease_token||"");
+      const grantSource=key==="credit-pack-neon-wallet:"+paymentId?"verified_pesapal_credit_pack":
+        key==="subscription-neon-wallet:"+paymentId?"verified_subscription_payment":null;
       if(!UUID.test(id)||!UUID.test(ownerId)||!UUID.test(paymentId)||!UUID.test(lease)||
-         !Number.isSafeInteger(units)||units<1||units>1_000_000_000||
-         key!=="credit-pack-neon-wallet:"+paymentId){
+         !Number.isSafeInteger(units)||units<1||units>1_000_000_000||!grantSource){
         if(UUID.test(id)&&UUID.test(lease)){
           try{
             const retried=await rpc("retry_generation_credit_grant_v1",{
@@ -75,7 +76,7 @@ export function createGenerationCreditGrantOutboxRelay({
       try{
         const grant=await neonFinancials.grantCredits({
           ownerId,amount:units,idempotencyKey:key,
-          evidence:{source:"verified_pesapal_credit_pack",paymentTransactionId:paymentId,outboxId:id}
+          evidence:{source:grantSource,paymentTransactionId:paymentId,outboxId:id}
         });
         if(!grant||!UUID.test(String(grant.ledgerId||""))||!Number.isSafeInteger(Number(grant.balance))||Number(grant.balance)<0)
           throw fail("Neon credit grant returned an invalid receipt.","CREDIT_GRANT_NEON_RECEIPT_INVALID");
