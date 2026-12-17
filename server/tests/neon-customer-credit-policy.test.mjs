@@ -60,6 +60,7 @@ test("requires an explicit target margin and validates optional payment/reserve 
   }
   for (const [key, value] of [
     ["NEON_CUSTOMER_PAYMENT_FEE_BPS", "2001"],
+    ["NEON_CUSTOMER_PAYMENT_FEE_VAT_BPS", "5001"],
     ["NEON_CUSTOMER_SUPPORT_RESERVE_BPS", "5001"],
     ["NEON_CUSTOMER_FIXED_PAYMENT_FEE_MICROS", "-1"]
   ]) {
