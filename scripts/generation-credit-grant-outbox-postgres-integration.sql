@@ -79,12 +79,12 @@ begin
 
  insert into executive_visuals.payment_transactions(
   owner_id,provider,provider_transaction_id,tx_ref,amount_minor,currency,status,
-  payment_method,customer_email,description,metadata
+  payment_method,customer_email,description,metadata,paid_at,verified_at
  ) values(
   v_owner_id,'paddle','txn_aaaaaaaaaaaaaaaaaaaaaaaaaa','EVS-BATCH358-INITIAL',25000,'UGX','successful',
-  'card','batch268-credit-sync@example.test','Verified initial subscription payment',
+  'hosted_checkout','batch268-credit-sync@example.test','Verified initial subscription payment',
   jsonb_build_object('payment_purpose','subscription_purchase','subscription_id',v_subscription_id,
-    'plan_code','batch358-monthly','provider','paddle')
+    'plan_code','batch358-monthly','provider','paddle'),now(),now()
  ) returning id into v_subscription_payment_id;
 
  insert into executive_visuals.credit_ledger(
@@ -99,12 +99,12 @@ begin
 
  insert into executive_visuals.payment_transactions(
   owner_id,provider,provider_transaction_id,tx_ref,amount_minor,currency,status,
-  payment_method,customer_email,description,metadata
+  payment_method,customer_email,description,metadata,paid_at,verified_at
  ) values(
   v_owner_id,'paddle','txn_bbbbbbbbbbbbbbbbbbbbbbbbbb','EVS-BATCH358-RENEWAL',25000,'UGX','successful',
-  'card','batch268-credit-sync@example.test','Verified subscription renewal payment',
+  'hosted_checkout','batch268-credit-sync@example.test','Verified subscription renewal payment',
   jsonb_build_object('payment_purpose','subscription_renewal','subscription_id',v_subscription_id,
-    'plan_code','batch358-monthly','provider','paddle','provider_subscription_id','sub_aaaaaaaaaaaaaaaaaaaaaaaaaa')
+    'plan_code','batch358-monthly','provider','paddle','provider_subscription_id','sub_aaaaaaaaaaaaaaaaaaaaaaaaaa'),now(),now()
  ) returning id into v_renewal_payment_id;
 
  insert into executive_visuals.credit_ledger(
