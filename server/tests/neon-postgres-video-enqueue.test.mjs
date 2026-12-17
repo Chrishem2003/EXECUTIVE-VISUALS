@@ -232,4 +232,5 @@ test("Neon atomic video enqueue serializes owner jobs and enforces plan concurre
  assert.ok(sql.indexOf("active_video_jobs>p_max_concurrent_jobs")<sql.indexOf("reserve_video_generation_financials_v1"));
  assert.match(sql,/create or replace function executive_visuals\.enqueue_video_generation_job_v1\([\s\S]*?p_max_concurrent_jobs integer/);
  assert.match(sql,/p_max_attempts,null::integer/);
+ assert.match(sql,/grant execute on function executive_visuals\.enqueue_video_generation_job_v1/);
 });
