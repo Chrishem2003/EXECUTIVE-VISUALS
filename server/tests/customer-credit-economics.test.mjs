@@ -117,7 +117,8 @@ test("includes VAT on percentage and fixed payment fees in the general customer-
  assert.equal(quote.effectivePaymentFeeBps,354);
  assert.equal(quote.fixedPaymentFeeMinor,30);
  assert.equal(quote.fixedPaymentFeeWithVatMinor,36);
- assert.ok(quote.estimatedPaymentFeeMinor>=36);
+ const expectedFee=Math.ceil(quote.customerPriceMinor*354/10000)+36;
+ assert.equal(quote.estimatedPaymentFeeMinor,expectedFee);
  assert.ok(quote.estimatedMarginBps>=policy.targetMarginBps);
 });
 
@@ -125,6 +126,8 @@ test("defaults absent payment-fee VAT to zero and rejects out-of-range VAT",()=>
  const {paymentFeeVatBps,...legacyPolicy}=policy;
  assert.equal(quoteCustomerCredits(providerQuote,legacyPolicy).paymentFeeVatBps,0);
  assert.equal(quoteCustomerCredits(providerQuote,{...policy,paymentFeeVatBps:5001}).available,false);
+ assert.equal(quoteCustomerCredits(providerQuote,{...policy,targetMarginBps:9200,paymentFeeVatBps:1800}).available,false,
+  "VAT-inclusive payment fees that breach the margin ceiling must fail closed");
  assert.equal(resolveCustomerCreditPolicy({
   CUSTOMER_CREDIT_CURRENCY:"USD",CUSTOMER_CREDIT_VALUE_MINOR:"1",CUSTOMER_CREDIT_MINOR_UNITS_PER_MAJOR:"100",
   CUSTOMER_CREDIT_TARGET_MARGIN_BPS:"6000",CUSTOMER_CREDIT_PAYMENT_FEE_BPS:"300",
