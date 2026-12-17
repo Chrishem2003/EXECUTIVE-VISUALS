@@ -15,7 +15,7 @@ const local={
   request_hash:"a".repeat(64),snapshot_json:JSON.stringify(snapshot),currency:"USD",
   quoted_amount_micros:2000000,budget_ceiling_micros:2500000,status:"approved_pending_submission"
 };
-function fixture({status=local.status,allowed=true,registerError=null,jobs=null,authorizeSubscription=async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5","model-router"]}}),cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
+function fixture({status=local.status,allowed=true,registerError=null,enqueueError=null,jobs=null,authorizeSubscription=async()=>({active:true,entitlements:{features:{videoGeneration:true},limits:{maxConcurrentJobs:3},providers:["runway"],models:["gen4.5","model-router"]}}),cancelReceipt={cancelled:true,status:"cancelled",balance:900,creditAdjustment:100,replayed:false,reason:"cancelled_before_submission"},jobStatus="queued"}={}){
   const calls=[];
   const row={...local,status};
   const db={prepare(sql){return{
@@ -37,7 +37,7 @@ function fixture({status=local.status,allowed=true,registerError=null,jobs=null,
       currency:input.currency,quotedAmountMicros:input.quotedAmountMicros,
       budgetCeilingMicros:input.budgetCeilingMicros,status:"approved_pending_submission"
     };},
-    async enqueue(id,ownerId){calls.push(["enqueue",id,ownerId]);return receipts;},
+    async enqueue(id,ownerId,policy){calls.push(["enqueue",id,ownerId,policy]);if(enqueueError)throw enqueueError;return receipts;},
     async enqueueWorkflowNode(input){calls.push(["enqueueWorkflowNode",input]);return{
       backend:"neon-postgres",approvalId:input.quoteId,jobId:job,status:"queued",idempotentReplay:false,providerRequestsSubmitted:false
     };}
@@ -225,4 +225,13 @@ test("workflow-node dispatch carries the server-resolved concurrency limit into 
  assert.equal(result.status,202);
  const call=f.calls.find(item=>item[0]==="enqueueWorkflowNode");
  assert.equal(call[1].maxConcurrentJobs,3);
+});
+
+test("atomic database concurrency denial is returned as a plan-limit conflict without consuming approval",async()=>{
+ const f=fixture({enqueueError:Object.assign(new Error("SUBSCRIPTION_LIMIT_EXCEEDED"),{code:"42501"})});
+ const result=await f.dispatch.submit({approvalId:approval,ownerId:owner});
+ assert.equal(result.status,403);
+ assert.equal(result.body.error.code,"SUBSCRIPTION_LIMIT_EXCEEDED");
+ assert.equal(f.row.status,"approved_pending_submission");
+ assert.equal(f.calls.some(call=>call[0]==="audit"),false);
 });
