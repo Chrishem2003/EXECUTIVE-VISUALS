@@ -8,7 +8,7 @@ function fixture(count=5){
  const usageEvents=[],invoiceAttributions=[],creditReservations=[];
  for(let i=1;i<=count;i++){
   const jobId=uuid(100+i),usageId=uuid(200+i);
-  usageEvents.push({id:usageId,job_id:jobId,status:"succeeded",period_month:periodMonth});
+  usageEvents.push({id:usageId,job_id:jobId,owner_id:uuid(500+i),status:"succeeded",period_month:periodMonth});
   invoiceAttributions.push({usage_event_id:usageId,amount_minor:100,currency:"USD",invoice_import_id:uuid(300+i),invoice_line_id:uuid(400+i)});
   creditReservations.push({job_id:jobId,actual_credits:1000,state:"settled"});
  }
@@ -24,6 +24,10 @@ test("derives a conservative blended USD-cent cost per platform credit from five
  assert.equal(result.providerCostPerCustomerCreditMinor,1);
  assert.equal(result.evidence.status,"verified_measured");
  assert.equal(result.evidence.approved,false);
+ assert.equal(result.sampleActiveAccounts,5);
+ assert.equal(result.p95ProviderCostPerActiveAccountMinor,100);
+ assert.equal(result.evidence.sampleActiveAccounts,5);
+ assert.equal(result.evidence.p95ProviderCostPerActiveAccountMinor,100);
  assert.equal(result.evidence.rateCardVersion,"invoice-attribution-derived-v1");
  assert.equal(result.evidence.sampleCredits,5000);
  assert.equal(result.evidence.totalProviderCostMinor,500);
@@ -103,4 +107,28 @@ test("excludes jobs whose usage events cross the selected reporting month",()=>{
  assert.equal(result.sampleJobs,4);
  assert.equal(result.excludedJobs,1);
  assert.equal(result.status,"insufficient_sample");
+});
+
+
+test("withholds p95 account evidence when fewer than five distinct active accounts are represented",()=>{
+ const data=fixture(5);
+ for(const event of data.usageEvents)event.owner_id=uuid(501);
+ const result=deriveInvoiceBackedCreditCostEvidence(data);
+ assert.equal(result.status,"verified_measured");
+ assert.equal(result.sampleActiveAccounts,1);
+ assert.equal(result.p95ProviderCostPerActiveAccountMinor,null);
+ assert.equal(result.evidence.p95ProviderCostPerActiveAccountMinor,null);
+});
+
+test("does not issue p95 evidence when an account identity is missing or inconsistent within a job",()=>{
+ const missing=fixture(5);
+ delete missing.usageEvents[0].owner_id;
+ const result=deriveInvoiceBackedCreditCostEvidence(missing);
+ assert.equal(result.providerCostPerCustomerCreditMinor,1);
+ assert.equal(result.p95ProviderCostPerActiveAccountMinor,null);
+ const inconsistent=fixture(5);
+ inconsistent.usageEvents.push({...inconsistent.usageEvents[0],id:uuid(999),owner_id:uuid(999)});
+ inconsistent.invoiceAttributions.push({usage_event_id:uuid(999),amount_minor:100,currency:"USD",invoice_import_id:uuid(399),invoice_line_id:uuid(499)});
+ const rejected=deriveInvoiceBackedCreditCostEvidence(inconsistent);
+ assert.equal(rejected.p95ProviderCostPerActiveAccountMinor,null);
 });
