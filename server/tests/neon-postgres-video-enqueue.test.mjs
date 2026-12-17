@@ -44,7 +44,7 @@ test("atomic enqueue migration keeps the job and financial reservation in one tr
  assert.doesNotMatch(sql,/drop table|truncate|delete from/i);
 });
 
-test("video enqueue requires a server-resolved bounded concurrency limit",async()=>{
+test("video enqueue rejects malformed server-resolved concurrency limits but permits idempotent replay without one",async()=>{
  const queue=createNeonPostgresQueue({pool:{query:async()=>({rows:[]})}});
  const base={ownerId:id,projectId:id,idempotencyKey:"request-limit-01",approvalId:id,reservedAmount:1,reservedCredits:10,
   input:{provider:"runway",model:"gen4.5",requestHash:"a".repeat(64)}};
