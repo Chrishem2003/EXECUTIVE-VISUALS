@@ -29,6 +29,7 @@ const policy={
  CUSTOMER_CREDIT_MINOR_UNITS_PER_MAJOR:"100",
  CUSTOMER_CREDIT_TARGET_MARGIN_BPS:"6000",
  CUSTOMER_CREDIT_PAYMENT_FEE_BPS:"300",
+ CUSTOMER_CREDIT_PAYMENT_FEE_VAT_BPS:"1800",
  CUSTOMER_CREDIT_RETRY_RESERVE_BPS:"500",
  CUSTOMER_CREDIT_INFRA_RESERVE_BPS:"300",
  CUSTOMER_CREDIT_FIXED_PAYMENT_FEE_MINOR:"30",
@@ -81,6 +82,10 @@ test("single-generation estimate returns provider cost and margin-protected cust
  assert.equal(body.customerCreditQuote.authorizationRequired,true);
  assert.ok(body.customerCreditQuote.customerCredits>255);
  assert.ok(body.customerCreditQuote.estimatedMarginBps>=6000);
+ assert.equal(body.customerCreditQuote.paymentFeeBps,300);
+ assert.equal(body.customerCreditQuote.paymentFeeVatBps,1800);
+ assert.equal(body.customerCreditQuote.effectivePaymentFeeBps,354);
+ assert.equal(body.customerCreditQuote.fixedPaymentFeeWithVatMinor,36);
  assert.equal(body.customerCreditQuote.pricingVersion,"test-v1");
  assert.equal("jobId" in body,false);
 });
