@@ -103,7 +103,7 @@ test("ceil-rounds payment and refund reserves and never returns a negative provi
 });
 
 
-test("does not calculate or approve included credits without five-account p95 cost evidence",()=>{
+test("does not calculate or approve included credits without twenty-account p95 cost evidence",()=>{
  const withoutP95={...evidence};
  delete withoutP95.sampleActiveAccounts;
  delete withoutP95.p95ProviderCostPerActiveAccountMinor;
