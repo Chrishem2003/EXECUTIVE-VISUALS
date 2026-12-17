@@ -40,6 +40,8 @@ test("invoice-backed allowance endpoint derives cost only from complete invoice-
  assert.equal(result.body.costEvidenceSummary.sampleCredits,5000);
  assert.equal(result.body.costEvidenceSummary.totalProviderCostMinor,500);
  assert.equal(result.body.costEvidenceSummary.providerCostPerCustomerCreditMinor,1);
+ assert.deepEqual(result.body.assumptions,{periodMonth,targetGrossMarginBps:7000,paymentFeeBps:350,paymentFeeVatBps:1800,
+  fixedPaymentFeeMinor:30,refundReserveBps:200,supportReserveMinor:20,infrastructureReserveMinor:30});
  assert.equal(result.body.simulation.creditAllowanceCalculated,true);
  assert.ok(result.body.simulation.plans.every(plan=>plan.publishable===false));
  assert.ok(result.body.simulation.plans.every(plan=>Number.isSafeInteger(plan.estimatedIncludedCredits)));
