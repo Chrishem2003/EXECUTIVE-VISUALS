@@ -96,3 +96,29 @@ test("rejects provider prices that reference plans absent from the trusted catal
   code:"SUBSCRIPTION_CATALOGUE_REFERENCE_INVALID"
  });
 });
+
+test("supports one Paddle price per supported currency without duplicating checkout providers",()=>{
+ const multiCurrency=[
+  ...prices,
+  {plan_id:"plan-professional-v2",provider:"paddle",provider_price_id:"pri_02ProfessionalEUR",amount_minor:2700,currency:"EUR",active:true},
+  {plan_id:"plan-professional-v2",provider:"paddle",provider_price_id:"pri_03ProfessionalGBP",amount_minor:2300,currency:"GBP",active:true}
+ ];
+ const [result]=build([plan()],multiCurrency);
+ assert.deepEqual(result.prices.map(price=>price.currency),["USD","UGX","EUR","GBP"]);
+ assert.deepEqual(result.checkoutProviders,["paddle","pesapal"]);
+});
+
+test("rejects duplicate provider price identifiers across different plans",()=>{
+ const otherPlan=plan({id:"plan-studio-v1",plan_code:"studio",name:"Studio",version:1});
+ const duplicateId=[
+  prices[0],
+  {...prices[0],plan_id:"plan-studio-v1"}
+ ];
+ assert.throws(()=>build([plan(),otherPlan],duplicateId),{code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"});
+});
+
+test("rejects duplicate provider prices for the same plan and currency",()=>{
+ assert.throws(()=>build([plan()],[...prices,{...prices[0],amount_minor:3000}]),{
+  code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"
+ });
+});
