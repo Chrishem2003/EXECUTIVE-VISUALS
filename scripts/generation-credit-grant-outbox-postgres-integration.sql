@@ -20,16 +20,37 @@ begin
  if exists(
   select 1
   from executive_visuals.payment_transactions p
-  join executive_visuals.credit_ledger l
-    on l.payment_transaction_id=p.id and l.owner_id=p.owner_id
-  join executive_visuals.generation_credit_grant_outbox o
-    on o.payment_transaction_id=p.id and o.owner_id=p.owner_id
   where p.tx_ref in ('EVS-SQL-INITIAL-01','EVS-SQL-REFERRAL-01','EVR-SQL-RENEWAL-01')
-    and l.entry_type='purchase_grant'
-    and (p.provider not in ('flutterwave','paddle','pesapal')
-      or nullif(l.metadata->>'period_start','') is null
-      or nullif(l.metadata->>'period_end','') is null)
-    and o.idempotency_key like 'subscription-neon-wallet:%'
+   and exists(
+    select 1 from executive_visuals.credit_ledger l
+    where l.payment_transaction_id=p.id and l.owner_id=p.owner_id
+      and l.entry_type='purchase_grant'
+      and (p.provider not in ('flutterwave','paddle','pesapal')
+        or nullif(l.metadata->>'period_start','') is null
+        or nullif(l.metadata->>'period_end','') is null)
+   )
+   and not exists(
+    select 1
+    from executive_visuals.credit_ledger l
+    join executive_visuals.customer_subscriptions s
+      on s.id::text=l.metadata->>'subscription_id' and s.owner_id=l.owner_id
+      and s.plan_code=l.metadata->>'plan_code'
+    where l.payment_transaction_id=p.id and l.owner_id=p.owner_id
+      and l.entry_type='purchase_grant' and l.credit_delta>0
+      and p.status='successful'
+      and p.provider in ('flutterwave','paddle','pesapal')
+      and p.metadata->>'payment_purpose' in ('subscription_purchase','subscription_renewal')
+      and l.metadata->>'subscription_id'=p.metadata->>'subscription_id'
+      and l.metadata->>'plan_code'=p.metadata->>'plan_code'
+      and nullif(l.metadata->>'period_start','') is not null
+      and nullif(l.metadata->>'period_end','') is not null
+      and (l.metadata->>'period_end')::timestamptz>(l.metadata->>'period_start')::timestamptz
+   )
+   and exists(
+    select 1 from executive_visuals.generation_credit_grant_outbox o
+    where o.payment_transaction_id=p.id and o.owner_id=p.owner_id
+      and o.idempotency_key like 'subscription-neon-wallet:%'
+   )
  ) then
   raise exception 'Incomplete legacy subscription evidence was incorrectly mirrored to Neon';
  end if;
