@@ -496,7 +496,7 @@ export function createFinancialIntelligenceApi({
         const result=await rpc("get_customer_provider_spend_summary_v1",{p_owner_id:ownerId});
         const summary=Array.isArray(result)?result[0]:result;
         if(summary?.available!==true){
-          const reason=["subscription_period_unavailable","spend_limit_not_configured"].includes(String(summary?.reason))
+          const reason=["subscription_period_unavailable","spend_limit_not_configured","guard_disabled"].includes(String(summary?.reason))
             ?String(summary.reason):"spend_limit_unavailable";
           return response(200,{spend:{available:false,reason}});
         }
