@@ -94,22 +94,8 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
     const snapshot=approval.snapshot_json;
     if(shots.length!==snapshot.shots?.length)throw fail("Neon approval shot ledger is incomplete.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
     const pendingShotCount=shots.filter(row=>!row.job_id).length;
-    if(pendingShotCount>0){
-     if(!Number.isSafeInteger(maxConcurrentJobs)||maxConcurrentJobs<1||maxConcurrentJobs>10000)
-      throw fail("The active subscription does not contain a valid maxConcurrentJobs limit.","SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
-     // Every billable video enqueue takes this same owner-scoped transaction lock.
-     // The count and all shot inserts therefore serialize across approval and workflow paths.
-     await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))",["video-generation-owner:"+ownerId]);
-     const activeResult=await client.query(
-      "select count(*)::bigint as active_count from executive_visuals.jobs where owner_id=$1::uuid and job_type='video.generate' and status in ('queued','processing')",
-      [ownerId]
-     );
-     const activeCount=Number(activeResult.rows?.[0]?.active_count);
-     if(!Number.isSafeInteger(activeCount)||activeCount<0)
-      throw fail("Active video-job usage could not be verified.","SUBSCRIPTION_LIMIT_USAGE_UNAVAILABLE");
-     if(activeCount+pendingShotCount>maxConcurrentJobs)
-      throw fail("The production would exceed the active plan's concurrent video-job limit.","SUBSCRIPTION_LIMIT_EXCEEDED");
-    }
+    if(pendingShotCount>0&&(!Number.isSafeInteger(maxConcurrentJobs)||maxConcurrentJobs<1||maxConcurrentJobs>10000))
+     throw fail("The active subscription does not contain a valid maxConcurrentJobs limit.","SUBSCRIPTION_LIMIT_NOT_CONFIGURED");
     const receipts=[];
     for(const row of shots){
      const shot=snapshot.shots[Number(row.shot_index)];
@@ -130,7 +116,7 @@ export function createNeonVideoGenerationRepositories({pool,videoEnqueue,quoteCu
       ]);
      }else if(!UUID.test(String(budgetApprovalId||"")))throw fail("Persisted per-shot budget approval is invalid.","VIDEO_APPROVAL_SNAPSHOT_INVALID");
      const idempotencyKey="video-shot:"+id+":"+row.shot_index;
-     const input={...shot,provider:row.provider,model:row.model,requestHash:row.request_hash,approvalId:id,approvalRequestHash:approval.request_hash,shotIndex:Number(row.shot_index),estimated_cost:{amount:amountFromMicros(row.estimated_cost_micros),currency:approval.currency}};
+     const input={...shot,provider:row.provider,model:row.model,requestHash:row.request_hash,approvalId:id,approvalRequestHash:approval.request_hash,shotIndex:Number(row.shot_index),maxConcurrentJobs,estimated_cost:{amount:amountFromMicros(row.estimated_cost_micros),currency:approval.currency}};
      const enqueued=await client.query("select * from executive_visuals.enqueue_video_generation_job_v1($1::uuid,$2::uuid,$3,$4::jsonb,$5::uuid,$6::numeric,$7::bigint,$8)",[
       ownerId,approval.project_id,idempotencyKey,JSON.stringify(input),budgetApprovalId,amountFromMicros(approvedMaxAmountMicros),reservedCredits,2
      ]);
