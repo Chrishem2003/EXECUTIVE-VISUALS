@@ -50,6 +50,7 @@ test("provider settlement and cancellation release the corresponding monthly com
 
 test("spend summary exposes reserved, settled and remaining amounts without revealing raw evidence",()=>{
  assert.match(migration,/get_customer_provider_spend_summary_v1/);
+ assert.match(migration,/v_guard_enabled boolean[\\s\\S]*?if not coalesce\(v_guard_enabled,false\)/i);
  assert.match(migration,/'reservedAmount',v_reserved/);
  assert.match(migration,/'settledAmount',v_settled/);
  assert.match(migration,/'remainingAmount',greatest/);
@@ -125,4 +126,15 @@ test("provider spend endpoint rejects inconsistent totals, invalid p95 sample an
   const result=await api.handle({method:"GET",path:"/api/billing/provider-spend",ownerId:testOwner});
   assert.notEqual(result.status,200);
  }
+});
+
+
+test("provider spend endpoint reports the guard disabled rather than claiming an unenforced ceiling",async()=>{
+ const api=financeApi(async url=>{
+  if(String(url).endsWith("/rpc/get_customer_provider_spend_summary_v1"))
+   return json({available:false,reason:"guard_disabled"});
+  throw new Error("Unexpected request: "+String(url));
+ });
+ const result=await api.handle({method:"GET",path:"/api/billing/provider-spend",ownerId:testOwner});
+ assert.deepEqual(result.body.spend,{available:false,reason:"guard_disabled"});
 });
