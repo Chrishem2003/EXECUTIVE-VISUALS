@@ -26,9 +26,11 @@ create table if not exists executive_visuals.customer_provider_spend_limits (
   approved_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default clock_timestamp(),
   check(period_end>period_start),
-  check(monthly_limit_amount <= p95_provider_cost_minor::numeric / 100),
-  unique(owner_id,period_start,period_end)
+  check(monthly_limit_amount <= p95_provider_cost_minor::numeric / 100)
 );
+create unique index if not exists ev_customer_provider_spend_active_limit_scope
+ on executive_visuals.customer_provider_spend_limits(owner_id,period_start,period_end)
+ where active=true;
 
 create or replace function executive_visuals.protect_customer_provider_spend_limit_evidence_v1()
 returns trigger language plpgsql set search_path=pg_catalog
