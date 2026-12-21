@@ -45,3 +45,14 @@ create table if not exists executive_visuals.subscription_plan_provider_prices(
  currency text not null,
  active boolean not null default false
 );
+
+-- Minimal subscription-period fixture required by customer spend-cap migrations.
+create table if not exists executive_visuals.customer_subscriptions(
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users(id) on delete restrict,
+ status text not null check(status in('active','trialing','past_due','cancelled','expired')),
+ current_period_start timestamptz not null,
+ current_period_end timestamptz not null,
+ created_at timestamptz not null default now(),
+ check(current_period_end>current_period_start)
+);
