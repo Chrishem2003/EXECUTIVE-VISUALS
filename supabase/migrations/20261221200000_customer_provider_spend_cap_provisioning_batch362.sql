@@ -103,7 +103,7 @@ begin
  v_p95:=nullif(v_evidence->>'p95ProviderCostPerActiveAccountMinor','')::bigint;
  v_sample:=nullif(v_evidence->>'sampleActiveAccounts','')::integer;
  v_evidence_hash:=v_evidence->>'evidenceDigest';
- if v_p95 is null or v_p95<=0 or v_sample is null or v_sample<20 or v_evidence_hash is null or v_evidence_hash !~ '^[a-f0-9]{64}
+ if v_p95 is null or v_p95<=0 or v_sample is null or v_sample<20 or v_evidence_hash is null or v_evidence_hash !~ '^[a-f0-9]{64}$' then
   raise exception 'CUSTOMER_PROVIDER_SPEND_P95_EVIDENCE_REQUIRED';
  end if;
  v_price:=v_proposal_row.monthly_price_minor;
