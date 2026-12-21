@@ -14,10 +14,12 @@ test("caps can only be provisioned from an already dual-approved allowance propo
  assert.match(migration,/get_subscription_allowance_approval_status\(p_proposal_id\)/);
  assert.match(migration,/v_approval_status->>'status' is distinct from 'approved'/);
  assert.match(migration,/eligibleToPublish/);
+ assert.match(migration,/subscription_allowance_publications[\\s\\S]*?proposal_hash=v_proposal_row\.proposal_hash/);
  assert.match(migration,/evidenceDigest/);
  assert.match(migration,/p95ProviderCostPerActiveAccountMinor/);
  assert.match(migration,/sampleActiveAccounts/);
  assert.match(migration,/subscription_allowance_approvals/);
+ assert.match(migration,/approval_hash/);
 });
 
 test("cap amount is bounded by both the p95 account cost and the approved plan margin budget",()=>{
