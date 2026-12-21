@@ -42,7 +42,7 @@ create or replace function executive_visuals.provision_customer_spend_caps_from_
 ) returns jsonb
 language plpgsql security definer
 set search_path=pg_catalog,executive_visuals,public
-as $provision_customer_spend_caps_from_approved_allowance_v1$
+as $provision_customer_spend_caps$
 declare
  v_proposal_row executive_visuals.subscription_allowance_proposals%rowtype;
  v_approval_status jsonb;
@@ -183,7 +183,7 @@ begin
   'p95ProviderCostMinor',v_p95,'sampleActiveAccounts',v_sample,
   'evidenceHash',v_evidence_hash,'approvalHash',v_approval_hash);
 end;
-$provision_customer_spend_caps_from_approved_allowance_v1$;
+$provision_customer_spend_caps$;
 
 revoke all on function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(uuid,uuid)
  from public,anon,authenticated;
@@ -271,7 +271,7 @@ commit;
   'p95ProviderCostMinor',v_p95,'sampleActiveAccounts',v_sample,
   'evidenceHash',v_evidence_hash,'approvalHash',v_approval_hash);
 end;
-$provision_customer_spend_caps_from_approved_allowance_v1$;
+$provision_customer_spend_caps$;
 
 revoke all on function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(uuid,uuid)
  from public,anon,authenticated;
