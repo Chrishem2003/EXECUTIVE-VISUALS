@@ -38,7 +38,7 @@ test("concurrent reservations count outstanding approvals and settled actual pro
  assert.match(migration,/state='settled' then actual_amount/i);
  assert.match(migration,/v_committed\+new\.reserved_amount>v_limit\.monthly_limit_amount/i);
  assert.match(migration,/unique\(quote_id\)/i);
- assert.match(migration,/unique\(job_id\)/i);
+ assert.match(migration,/job_id uuid not null unique references executive_visuals\.jobs\(id\)/i);
 });
 
 test("provider settlement and cancellation release the corresponding monthly commitment",()=>{
