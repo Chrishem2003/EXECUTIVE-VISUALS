@@ -71,7 +71,7 @@ test("provisioning passes only the authenticated actor and exact approved propos
  const service=api(async(url,options={})=>{
   const target=String(url);
   if(target.includes("/platform_admins?"))return json([{role:"platform_admin"}]);
-  if(target.endsWith("/rpc/provision_customer_provider_spend_caps_from_approved_allowance_v1")){
+  if(target.endsWith("/rpc/provision_customer_spend_caps_from_approved_allowance_v1")){
    rpcBody=JSON.parse(options.body);
    return json({proposalId,subscriptionCount:24,createdCount:24,existingCount:0,monthlyCapMinor:12000,p95ProviderCostMinor:18000,sampleActiveAccounts:25});
   }
