@@ -37,12 +37,12 @@ create trigger ev_customer_provider_spend_cap_provision_run_immutable
  before update or delete on executive_visuals.customer_provider_spend_cap_provision_runs
  for each row execute function executive_visuals.protect_customer_provider_spend_cap_provision_run_v1();
 
-create or replace function executive_visuals.provision_customer_provider_spend_caps_from_approved_allowance_v1(
+create or replace function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(
  p_actor_id uuid,p_proposal_id uuid
 ) returns jsonb
 language plpgsql security definer
 set search_path=pg_catalog,executive_visuals,public
-as $provision_customer_provider_spend_caps_from_approved_allowance_v1$
+as $provision_customer_spend_caps_from_approved_allowance_v1$
 declare
  v_proposal_row executive_visuals.subscription_allowance_proposals%rowtype;
  v_approval_status jsonb;
@@ -183,11 +183,11 @@ begin
   'p95ProviderCostMinor',v_p95,'sampleActiveAccounts',v_sample,
   'evidenceHash',v_evidence_hash,'approvalHash',v_approval_hash);
 end;
-$provision_customer_provider_spend_caps_from_approved_allowance_v1$;
+$provision_customer_spend_caps_from_approved_allowance_v1$;
 
-revoke all on function executive_visuals.provision_customer_provider_spend_caps_from_approved_allowance_v1(uuid,uuid)
+revoke all on function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(uuid,uuid)
  from public,anon,authenticated;
-grant execute on function executive_visuals.provision_customer_provider_spend_caps_from_approved_allowance_v1(uuid,uuid)
+grant execute on function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(uuid,uuid)
  to service_role;
 
 commit;
@@ -271,11 +271,11 @@ commit;
   'p95ProviderCostMinor',v_p95,'sampleActiveAccounts',v_sample,
   'evidenceHash',v_evidence_hash,'approvalHash',v_approval_hash);
 end;
-$provision_customer_provider_spend_caps_from_approved_allowance_v1$;
+$provision_customer_spend_caps_from_approved_allowance_v1$;
 
-revoke all on function executive_visuals.provision_customer_provider_spend_caps_from_approved_allowance_v1(uuid,uuid)
+revoke all on function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(uuid,uuid)
  from public,anon,authenticated;
-grant execute on function executive_visuals.provision_customer_provider_spend_caps_from_approved_allowance_v1(uuid,uuid)
+grant execute on function executive_visuals.provision_customer_spend_caps_from_approved_allowance_v1(uuid,uuid)
  to service_role;
 
 commit;
