@@ -765,11 +765,12 @@ export function createFinancialIntelligenceApi({
       }
       if(path==="/api/admin/finance/provider-spend/caps"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
-        const [caps,runs]=await Promise.all([
+        const [caps,runs,publishedProposals]=await Promise.all([
           dbRequest("customer_provider_spend_limits?select=id,owner_id,period_start,period_end,currency,monthly_limit_amount,p95_provider_cost_minor,sample_active_accounts,evidence_hash,approval_hash,approved_by,created_at&active=eq.true&order=period_start.desc&limit=200"),
-          dbRequest("customer_provider_spend_cap_provision_runs?select=id,proposal_id,actor_id,subscription_count,created_count,existing_count,monthly_cap_minor,p95_provider_cost_minor,sample_active_accounts,evidence_hash,approval_hash,created_at&order=created_at.desc&limit=20")
+          dbRequest("customer_provider_spend_cap_provision_runs?select=id,proposal_id,actor_id,subscription_count,created_count,existing_count,monthly_cap_minor,p95_provider_cost_minor,sample_active_accounts,evidence_hash,approval_hash,created_at&order=created_at.desc&limit=20"),
+          dbRequest("subscription_allowance_publications?select=id,proposal_id,proposal_hash,plan_code,source_plan_version,published_plan_version,published_by,created_at&order=created_at.desc&limit=50")
         ]);
-        return response(200,{caps:Array.isArray(caps.data)?caps.data:[],provisionRuns:Array.isArray(runs.data)?runs.data:[]});
+        return response(200,{caps:Array.isArray(caps.data)?caps.data:[],provisionRuns:Array.isArray(runs.data)?runs.data:[],publishedProposals:Array.isArray(publishedProposals.data)?publishedProposals.data:[]});
       }
       if(path==="/api/admin/finance/provider-spend/caps/provision"&&method==="POST"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
