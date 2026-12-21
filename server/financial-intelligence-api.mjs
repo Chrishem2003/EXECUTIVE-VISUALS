@@ -320,8 +320,15 @@ export function createFinancialIntelligenceApi({
   async function requireAdmin(ownerId){
     return ["owner","platform_admin","billing_admin"].includes(await getAdminRole(ownerId));
   }
+  function hasRecentAal2(user,{now=Date.now(),maxAgeSeconds=600,clockSkewSeconds=30}={}){
+    if(user?.assuranceLevel!=="aal2")return false;
+    const authTime=Number(user?.authTime);
+    if(!Number.isFinite(authTime)||authTime<=0)return false;
+    const ageSeconds=now/1000-authTime;
+    return ageSeconds>=-clockSkewSeconds&&ageSeconds<=maxAgeSeconds;
+  }
 
-  async function handle({method,path,ownerId,body={},query={},idempotencyKey=""}={}){
+  async function handle({method,path,ownerId,body={},query={},idempotencyKey="",user=null}={}){
     const customerSuccessRoute=String(path||"").startsWith("/api/customer-success/")||String(path||"").startsWith("/api/admin/customer-success/");
     const customerReadOnlyUsageRoute=method==="GET"&&(path==="/api/billing/credits/usage"||path==="/api/billing/provider-spend");
     if(!billingEnabled&&!customerSuccessRoute&&!customerReadOnlyUsageRoute)return error(503,"BILLING_DISABLED","Financial intelligence APIs are disabled until staging verification is complete.");
@@ -755,6 +762,33 @@ export function createFinancialIntelligenceApi({
         const offset=Math.max(0,Math.min(10000,Number(query.offset)||0));
         const result=await dbRequest("payment_refunds?select=id,payment_transaction_id,amount_minor,currency,status,reason,requested_at,completed_at&owner_id=eq."+encodeURIComponent(ownerId)+"&order=requested_at.desc&limit="+limit+"&offset="+offset);
         return response(200,{refunds:Array.isArray(result.data)?result.data:[],limit,offset});
+      }
+      if(path==="/api/admin/finance/provider-spend/guard"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        const [config,approvals]=await Promise.all([
+          dbRequest("customer_provider_spend_guard_config?select=enabled,updated_at&singleton=eq.true&limit=1"),
+          dbRequest("customer_provider_spend_guard_approvals?select=id,requested_by,approved_by,status,reason,covered_subscription_count,coverage_fingerprint,created_at,decided_at&order=created_at.desc&limit=20")
+        ]);
+        const row=Array.isArray(config.data)?config.data[0]:null;
+        return response(200,{guard:{enabled:row?.enabled===true,updatedAt:row?.updated_at||null},
+          approvals:Array.isArray(approvals.data)?approvals.data:[]});
+      }
+      if(path==="/api/admin/finance/provider-spend/activation/request"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!hasRecentAal2(user))return error(403,"RECENT_AAL2_REQUIRED","A recent multi-factor authenticated administrator session is required.");
+        const reason=String(body.reason||"").trim();
+        if(reason.length<3||reason.length>500)return error(400,"SPEND_GUARD_ACTIVATION_REASON_INVALID","Provide a 3–500 character activation reason.");
+        const approval=await rpc("request_customer_provider_spend_guard_activation_v1",{p_actor_id:ownerId,p_reason:reason});
+        if(!UUID.test(String(approval?.approvalId||"")))throw Object.assign(new Error("Activation request returned an invalid approval ID."),{code:"SPEND_GUARD_APPROVAL_INVALID_RESULT"});
+        return response(201,{approval});
+      }
+      if(path==="/api/admin/finance/provider-spend/activation/approve"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!hasRecentAal2(user))return error(403,"RECENT_AAL2_REQUIRED","A recent multi-factor authenticated administrator session is required.");
+        const approvalId=String(body.approvalId||"");
+        if(!UUID.test(approvalId))return error(400,"SPEND_GUARD_APPROVAL_ID_INVALID","Provide a valid activation approval ID.");
+        const approval=await rpc("approve_customer_provider_spend_guard_activation_v1",{p_actor_id:ownerId,p_approval_id:approvalId});
+        return response(200,{approval});
       }
       if(path==="/api/admin/billing/provider-readiness"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A billing administrator role is required.");
