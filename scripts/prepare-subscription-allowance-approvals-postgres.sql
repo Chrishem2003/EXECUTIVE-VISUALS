@@ -56,3 +56,13 @@ create table if not exists executive_visuals.customer_subscriptions(
  created_at timestamptz not null default now(),
  check(current_period_end>current_period_start)
 );
+
+-- Minimal quoted-workflow fixture referenced by the provider-spend reservation trigger.
+create table if not exists executive_visuals.video_workflow_quotes(
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users(id) on delete restrict,
+ project_id uuid not null,
+ currency text not null default 'USD',
+ state text not null default 'quoted',
+ expires_at timestamptz not null default (now()+interval '1 day')
+);
