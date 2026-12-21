@@ -329,6 +329,10 @@ jobs:
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217170000_customer_provider_spend_guard_batch360.sql
       - name: Verify Batch 360 account monthly provider spend guard
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/customer-provider-spend-guard-postgres-integration.sql
+      - name: Apply Batch 361 dual-control provider spend guard activation
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261221180000_customer_provider_spend_guard_dual_approval_batch361.sql
+      - name: Verify Batch 361 dual-control activation governance
+        run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/customer-provider-spend-guard-governance-postgres-integration.sql
       - name: Verify direct Runway workflow quote and approval SQL contract
         run: psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/direct-runway-workflow-postgres-integration.sql
       - name: Verify Kling Flash durable enqueue SQL contract
