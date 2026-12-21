@@ -778,7 +778,7 @@ export function createFinancialIntelligenceApi({
         if(!hasRecentAal2(user))return error(403,"RECENT_AAL2_REQUIRED","A recent multi-factor authenticated administrator session is required.");
         const proposalId=String(body.proposalId||"");
         if(!UUID.test(proposalId))return error(400,"SPEND_CAP_PROPOSAL_ID_INVALID","Provide a valid dual-approved subscription allowance proposal ID.");
-        const result=await rpc("provision_customer_provider_spend_caps_from_approved_allowance_v1",{p_actor_id:ownerId,p_proposal_id:proposalId});
+        const result=await rpc("provision_customer_spend_caps_from_approved_allowance_v1",{p_actor_id:ownerId,p_proposal_id:proposalId});
         if(!result||!Number.isSafeInteger(Number(result.subscriptionCount))||Number(result.subscriptionCount)<1||
           !Number.isSafeInteger(Number(result.createdCount))||!Number.isSafeInteger(Number(result.existingCount))||
           Number(result.createdCount)+Number(result.existingCount)!==Number(result.subscriptionCount))
