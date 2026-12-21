@@ -83,6 +83,11 @@ begin
  select * into v_proposal_row from executive_visuals.subscription_allowance_proposals
   where id=p_proposal_id for share;
  if not found then raise exception 'CUSTOMER_PROVIDER_SPEND_APPROVED_PROPOSAL_NOT_FOUND'; end if;
+ if not exists(select 1 from executive_visuals.subscription_allowance_publications
+   where proposal_id=p_proposal_id and proposal_hash=v_proposal_row.proposal_hash
+    and source_plan_version=v_proposal_row.plan_version) then
+  raise exception 'CUSTOMER_PROVIDER_SPEND_ALLOWANCE_NOT_PUBLISHED';
+ end if;
  v_approval_status:=executive_visuals.get_subscription_allowance_approval_status(p_proposal_id);
  if v_approval_status->>'status' is distinct from 'approved'
     or coalesce((v_approval_status->>'eligibleToPublish')::boolean,false) is not true then
