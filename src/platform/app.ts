@@ -1308,6 +1308,11 @@ async function submitCoreCampaignForm(form:HTMLFormElement):Promise<boolean>{
    if(durations.length)axes.durationsSec=durations;if(ratios.length)axes.aspectRatios=ratios;
    const result=await post<{workspaceRevision:number;variants:Array<unknown>}> (path+"/"+encodeURIComponent(campaignId)+"/variants",{axes});
    coreCampaignPanel.revision=result.workspaceRevision;coreCampaignPanel.message="Persisted "+result.variants.length+" variant specifications. No generation or credits were triggered.";
+  }else if(form.hasAttribute("data-core-campaign-experiment")){
+   const campaignId=String(data.get("campaignId")||""),variantIds=data.getAll("variantIds").map(value=>String(value));
+   if(variantIds.length<2||variantIds.length>8)throw new Error("Select between two and eight approved variants.");
+   const result=await post<{workspaceRevision:number;experiment:CoreCampaignExperiment}>(path+"/"+encodeURIComponent(campaignId)+"/experiments",{hypothesis:String(data.get("hypothesis")||""),variantIds,primaryMetric:String(data.get("primaryMetric")||""),guardrailMetric:String(data.get("guardrailMetric")||""),minimumImpressionsPerVariant:Number(data.get("minimumImpressionsPerVariant")),minimumClicksPerVariant:Number(data.get("minimumClicksPerVariant")),durationDays:Number(data.get("durationDays")),budgetCapUsd:String(data.get("budgetCapUsd")||"")?Number(data.get("budgetCapUsd")):null});
+   coreCampaignPanel.revision=result.workspaceRevision;coreCampaignPanel.message="Experiment plan saved. No campaign launch, provider call, credit charge or advertising spend was started.";
   }else if(form.id==="core-postgres-campaign-performance"){
    const campaignId=String(data.get("campaignId")||"");
    const result=await post<{workspaceRevision:number;report:{rowCount:number};insights:Array<unknown>}> (path+"/"+encodeURIComponent(campaignId)+"/performance/import",{csv:String(data.get("csv")||""),sourceName:String(data.get("sourceName")||"CSV import")});
