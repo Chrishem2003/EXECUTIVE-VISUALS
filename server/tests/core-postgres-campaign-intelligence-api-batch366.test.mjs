@@ -305,7 +305,7 @@ test("asset rights passports validate scope, evidence, expiry and reviewer separ
  const pendingRelease=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...basePayload,modelReleaseStatus:"pending"}));
  assert.equal(pendingRelease.status,201);
  const reviewer=harness({role:"reviewer",actor:"reviewer-2",document:h.doc,revision:h.rev});
- const denied=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved"},"reviewer-2"));
+ const denied=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved",note:"Reviewed the talent release record."},"reviewer-2"));
  assert.equal(denied.status,409);assert.equal(denied.body.error.code,"ASSET_RIGHTS_RELEASE_PENDING");
  const noNote=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"rejected"},"reviewer-2"));
  assert.equal(noNote.status,400);assert.equal(noNote.body.error.code,"ASSET_RIGHTS_REVIEW_NOTE_REQUIRED");
