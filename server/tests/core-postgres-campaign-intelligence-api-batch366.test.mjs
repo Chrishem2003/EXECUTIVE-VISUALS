@@ -281,11 +281,11 @@ test("asset rights passports require independent review and constrain channel an
  const reviewed=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+created.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved",note:"Reviewed licence evidence and release scope."},"reviewer-1"));
  assert.equal(reviewed.status,200);assert.equal(reviewed.body.passport.status,"approved");
  const editor=harness({role:"editor",actor:"editor-1",document:reviewer.doc,revision:reviewer.rev});
- const assurance=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:editor.rev,assetId:"asset-1",rightsConfirmed:true,channel:"meta",territory:"UG"},"editor-1"));
+ const assurance=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:editor.rev,assetId:"asset-1",rightsConfirmed:true,channel:"meta",territory:"UG",headline:"A better way to create.",bodyCopy:"Create and publish faster with Northstar.",cta:"Get started",claims:["Save 20% on production costs"],claimsVerified:true,aspectRatio:"9:16",durationSec:15,width:1080,height:1920},"editor-1"));
  assert.equal(assurance.status,201);assert.equal(assurance.body.report.status,"ready_for_human_approval");
  assert.equal(assurance.body.report.rightsPassportId,created.body.passport.id);
  assert.equal(assurance.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_PASSPORT").severity,"pass");
- const outside=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:assurance.body.workspaceRevision,assetId:"asset-1",rightsConfirmed:true,channel:"tiktok",territory:"UG"},"editor-1"));
+ const outside=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:assurance.body.workspaceRevision,assetId:"asset-1",rightsConfirmed:true,channel:"tiktok",territory:"UG",headline:"A better way to create.",bodyCopy:"Create and publish faster with Northstar.",cta:"Get started",claims:["Save 20% on production costs"],claimsVerified:true,aspectRatio:"9:16",durationSec:15,width:1080,height:1920},"editor-1"));
  assert.equal(outside.status,201);assert.equal(outside.body.report.status,"blocked");
  assert.equal(outside.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_CHANNEL_SCOPE").severity,"block");
  assert.equal(outside.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_TERRITORY_SCOPE").severity,"pass");
