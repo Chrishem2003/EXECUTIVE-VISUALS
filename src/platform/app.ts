@@ -1247,9 +1247,9 @@ type CoreCampaignAssuranceReport={id:string;campaignId:string;variantId:string|n
 let coreCampaignPanel:{projectId:string;loading:boolean;revision:number;dnaVersions:CoreCampaignDNA[];campaigns:CoreCampaignRecord[];insights:CoreCampaignInsight[];assuranceReports:CoreCampaignAssuranceReport[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string;creativeElements?:Record<string,unknown>;caveat?:string}>;message:string;loaded:boolean}={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],assuranceReports:[],approvedLearnings:[],message:"",loaded:false};
 async function loadCoreCampaignPanel(force=false):Promise<void>{
  const projectId=state.corePostgresPilotSelectedId;
- if(!state.corePostgresPilotEnabled||!projectId){coreCampaignPanel={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],approvedLearnings:[],message:"Select an isolated PostgreSQL project to use persistent campaign intelligence.",loaded:false};return;}
+ if(!state.corePostgresPilotEnabled||!projectId){coreCampaignPanel={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],assuranceReports:[],approvedLearnings:[],message:"Select an isolated PostgreSQL project to use persistent campaign intelligence.",loaded:false};return;}
  if(coreCampaignPanel.loading||(!force&&coreCampaignPanel.projectId===projectId&&coreCampaignPanel.loaded))return;
- if(coreCampaignPanel.projectId!==projectId){coreCampaignPanel.revision=0;coreCampaignPanel.dnaVersions=[];coreCampaignPanel.campaigns=[];coreCampaignPanel.insights=[];coreCampaignPanel.approvedLearnings=[];coreCampaignPanel.loaded=false;}
+ if(coreCampaignPanel.projectId!==projectId){coreCampaignPanel.revision=0;coreCampaignPanel.dnaVersions=[];coreCampaignPanel.campaigns=[];coreCampaignPanel.insights=[];coreCampaignPanel.assuranceReports=[];coreCampaignPanel.approvedLearnings=[];coreCampaignPanel.loaded=false;}
  coreCampaignPanel.loading=true;coreCampaignPanel.projectId=projectId;coreCampaignPanel.message="Loading approved brand versions and campaign records…";
  try{
   const [dna,campaigns]=await Promise.all([
