@@ -68,7 +68,7 @@ function metricSummary(rows){
   ctr:impressions?clicks/impressions:null,cpc:clicks?spend/clicks:null,cpm:impressions?spend/impressions*1000:null,
   conversionRate:clicks?conversions/clicks:null,cpa:conversions?spend/conversions:null,roas:spend?revenue/spend:null};
 }
-function creativeFatigueAnalysis(campaign,reports){
+function creativeFatigueAnalysis(campaign,reports,generatedAt){
  const groups=new Map(),excluded=[];
  for(const report of reports.filter(item=>item.campaignId===campaign.id)){
   for(const row of report.rows||[]){
@@ -108,7 +108,7 @@ function creativeFatigueAnalysis(campaign,reports){
  }
  const order={high:0,watch:1,stable:2};
  signals.sort((a,b)=>order[a.status]-order[b.status]||b.periodCount-a.periodCount);
- return {campaignId:campaign.id,objective:campaign.objective,signals,summary:{high:signals.filter(item=>item.status==="high").length,watch:signals.filter(item=>item.status==="watch").length,stable:signals.filter(item=>item.status==="stable").length,excluded:excluded.length},excluded,generatedAt:new Date().toISOString(),limitations:["Directional comparisons only; no statistical significance or causal inference is calculated.","Four non-overlapping, equal-length periods and at least 1,000 impressions in each comparison window are required.","The first two periods are compared with the latest two; changes in audience, placement, budget, attribution or seasonality can explain movement.","A fatigue signal is a review prompt, not permission to change budgets, regenerate assets, publish or spend."]};
+ return {campaignId:campaign.id,objective:campaign.objective,signals,summary:{high:signals.filter(item=>item.status==="high").length,watch:signals.filter(item=>item.status==="watch").length,stable:signals.filter(item=>item.status==="stable").length,excluded:excluded.length},excluded,generatedAt,limitations:["Directional comparisons only; no statistical significance or causal inference is calculated.","Four non-overlapping, equal-length periods and at least 1,000 impressions in each comparison window are required.","The first two periods are compared with the latest two; changes in audience, placement, budget, attribution or seasonality can explain movement.","A fatigue signal is a review prompt, not permission to change budgets, regenerate assets, publish or spend."]};
 }
 function evidenceConfidence(metrics,objective){
  if(["sales","leads","app_installs"].includes(objective)){
@@ -139,7 +139,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date()}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance)(?:\/([^/]+)\/approve)?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue)(?:\/([^/]+)\/approve)?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -186,7 +186,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
    if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
-   if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports),workspaceRevision:current});
+   if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports,clock().toISOString()),workspaceRevision:current});
    if(method==="GET"&&action==="export"){const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};const brand=(dna.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);if(!brand)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_MISSING","Pinned Creative DNA snapshot is unavailable; export is blocked.");return response(200,{exportPack:{schemaVersion:1,campaign:{...campaign,reviewEvents:campaign.reviewEvents||[]},brand:{version:brand.version,digest:brand.digest,profile:brand.profile},variants:campaign.variants||[],performanceReports:state.reports.filter(item=>item.campaignId===campaignId),insights:state.insights.filter(item=>item.campaignId===campaignId),assuranceReports:state.assuranceReports.filter(item=>item.campaignId===campaignId),generatedAt:clock().toISOString(),publication:"not_published"},workspaceRevision:current});}
    if(method==="POST"&&action==="variants"){
     if(approval)return errorResponse(404,"CAMPAIGN_ROUTE_NOT_FOUND","Campaign route not found.");
