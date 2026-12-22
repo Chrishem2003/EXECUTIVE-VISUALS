@@ -29,7 +29,7 @@ async function seeded(){
 const axes={hooks:["Save time","Launch faster"],offers:["Starter","Studio"],ctas:["Start now"],locales:["en-UG"],durationsSec:[15,30],aspectRatios:["9:16","1:1"]};
 const csvFor=(campaignId,variantId)=>[
  "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
- `meta,${campaignId},${variantId},2026-12-01,2026-12-07,7,1000,50,25.00,3,300.00`
+ `meta,${campaignId},${variantId},2026-12-01,2026-12-07,7,1000,50,25.00,12,300.00`
 ].join("\n");
 
 test("campaign creation requires an approved pinned Creative DNA version and preserves workspace data",async()=>{
@@ -99,11 +99,11 @@ test("CSV performance import validates schema and identities, calculates denomin
  assert.equal(imported.body.report.metrics.ctr,0.05);
  assert.equal(imported.body.report.metrics.cpc,0.5);
  assert.equal(imported.body.report.metrics.cpm,25);
- assert.equal(imported.body.report.metrics.conversionRate,0.06);
- assert.equal(imported.body.report.metrics.cpa,25/3);
+ assert.equal(imported.body.report.metrics.conversionRate,0.24);
+ assert.equal(imported.body.report.metrics.cpa,25/12);
  assert.equal(imported.body.report.metrics.roas,12);
  assert.equal(imported.body.insights[0].confidence,"medium");
- assert.equal(imported.body.insights[0].status,"pending_approval");
+ assert.equal(imported.body.insights[0].status,"pending_approval");\n assert.deepEqual(imported.body.insights[0].creativeElements.hooks,["Hook A"]);
  assert.match(imported.body.insights[0].caveat,/not proof of causality/);
 });
 
@@ -132,7 +132,7 @@ test("only owners can approve reusable learnings and approved evidence is carrie
  const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:imported.body.workspaceRevision}));
  assert.equal(approved.status,200);
  const next=await h.api.handle(req("POST",base,{expectedWorkspaceRevision:approved.body.workspaceRevision,title:"Next campaign",objective:"sales",brandVersion:1}));
- assert.equal(next.body.campaign.inheritedLearningIds.length,1);
+ assert.equal(next.body.campaign.inheritedLearningIds.length,1);\n assert.equal(next.body.campaign.inheritedLearnings[0].creativeElements.hooks[0],"Hook A");
 });
 
 test("export pack includes pinned brand snapshot, review lineage and evidence without publishing",async()=>{
