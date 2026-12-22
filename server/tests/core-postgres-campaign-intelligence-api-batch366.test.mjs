@@ -32,7 +32,7 @@ const csvFor=(campaignId,variantId)=>[
  `meta,${campaignId},${variantId},2026-12-01,2026-12-07,7,1000,50,25.00,12,300.00`
 ].join("\n");
 function csvForPeriod(campaignId,variantId,start,end,impressions,clicks,spend,conversions,revenue){
- return ["platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",`meta,${campaignId},${variantId},${start},${end},7,${impressions},${clicks},${spend},${conversions},${revenue}`].join("\\n");
+ return ["platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",`meta,${campaignId},${variantId},${start},${end},7,${impressions},${clicks},${spend},${conversions},${revenue}`].join("\n");
 }
 
 
