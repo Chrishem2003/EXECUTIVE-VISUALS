@@ -84,7 +84,9 @@ function createInsights(campaign,report,variants,idFactory){
   const metrics=metricSummary(rows),confidence=evidenceConfidence(metrics,campaign.objective);
   const metric=campaign.objective==="awareness"||campaign.objective==="engagement"?"ctr":campaign.objective==="traffic"?"cpc":"cpa";
   const value=metrics[metric];
-  return {id:idFactory(),campaignId:campaign.id,reportId:report.id,variantId,metric,value,
+  const variant=(variants||[]).find(item=>item.id===variantId);
+  const creativeElements=variant?Object.fromEntries(["hooks","offers","ctas","locales","durationsSec","aspectRatios"].filter(key=>variant.spec?.[key]!==undefined).map(key=>[key,variant.spec[key]])):{};
+  return {id:idFactory(),campaignId:campaign.id,reportId:report.id,variantId,metric,value,creativeElements,
    confidence,metrics,evidenceRows:rows.length,
    status:confidence==="low"?"insufficient_evidence":"pending_approval",
    caveat:"Observational evidence only. This is not proof of causality or statistical significance.",
