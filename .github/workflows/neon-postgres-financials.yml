@@ -65,6 +65,10 @@ on:
       - "supabase/migrations/20261221180000_customer_provider_spend_guard_dual_approval_batch361.sql"
       - "supabase/migrations/20261221200000_customer_provider_spend_cap_provisioning_batch362.sql"
       - "supabase/migrations/20261222210000_plan_aware_customer_provider_spend_caps_batch363.sql"
+      - "supabase/migrations/20261222220000_customer_provider_spend_health_batch365.sql"
+      - "scripts/customer-provider-spend-health-postgres-integration.sql"
+      - "server/tests/customer-provider-spend-health-batch365.test.mjs"
+      - "server/financial-intelligence-api.mjs"
       - "scripts/customer-provider-spend-plan-coverage-postgres-integration.sql"
       - "server/tests/customer-provider-spend-plan-coverage-batch363.test.mjs"
       - "scripts/customer-provider-spend-guard-postgres-integration.sql"
@@ -152,6 +156,10 @@ on:
       - "supabase/migrations/20261221180000_customer_provider_spend_guard_dual_approval_batch361.sql"
       - "supabase/migrations/20261221200000_customer_provider_spend_cap_provisioning_batch362.sql"
       - "supabase/migrations/20261222210000_plan_aware_customer_provider_spend_caps_batch363.sql"
+      - "supabase/migrations/20261222220000_customer_provider_spend_health_batch365.sql"
+      - "scripts/customer-provider-spend-health-postgres-integration.sql"
+      - "server/tests/customer-provider-spend-health-batch365.test.mjs"
+      - "server/financial-intelligence-api.mjs"
       - "scripts/customer-provider-spend-plan-coverage-postgres-integration.sql"
       - "server/tests/customer-provider-spend-plan-coverage-batch363.test.mjs"
       - "scripts/customer-provider-spend-guard-postgres-integration.sql"
@@ -281,6 +289,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/customer-provider-spend-cap-provisioning-postgres-integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222210000_plan_aware_customer_provider_spend_caps_batch363.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/customer-provider-spend-plan-coverage-postgres-integration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222220000_customer_provider_spend_health_batch365.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/customer-provider-spend-health-postgres-integration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-subscription-allowance-approvals-postgres.sql
       - name: Verify PostgreSQL reservation, settlement, verified release and lease-fenced safe retry
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-neon-financials-postgres.sql
