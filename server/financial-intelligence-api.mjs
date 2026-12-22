@@ -499,6 +499,59 @@ export function createFinancialIntelligenceApi({
           accountingBasis:"settled_actual_plus_active_reservations"
         }});
       }
+      if(path==="/api/billing/provider-spend/health"&&method==="GET"){
+        const result=await rpc("get_customer_provider_spend_health_v1",{p_owner_id:ownerId});
+        const health=Array.isArray(result)?result[0]:result;
+        if(health?.available!==true){
+          const reason=["subscription_period_unavailable","spend_limit_not_configured","guard_disabled"].includes(String(health?.reason))
+            ?String(health.reason):"spend_limit_unavailable";
+          return response(200,{health:{available:false,reason,alerts:[]}});
+        }
+        const summary=health.spend;
+        const forecast=health.forecast;
+        const periodStart=String(summary?.periodStart||""),periodEnd=String(summary?.periodEnd||"");
+        const limit=Number(summary?.monthlyLimitAmount),reserved=Number(summary?.reservedAmount);
+        const settled=Number(summary?.settledAmount),committed=Number(summary?.committedAmount);
+        const remaining=Number(summary?.remainingAmount),utilization=Number(summary?.utilizationPercent);
+        const projected=Number(forecast?.projectedPeriodEndAmount);
+        const elapsed=Number(forecast?.elapsedPercent);
+        const sample=Number(summary?.sampleActiveAccounts);
+        if(!Number.isFinite(Date.parse(periodStart))||!Number.isFinite(Date.parse(periodEnd))||
+          Date.parse(periodEnd)<=Date.parse(periodStart)||summary?.currency!=="USD"||
+          !Number.isFinite(limit)||limit<=0||!Number.isFinite(reserved)||reserved<0||
+          !Number.isFinite(settled)||settled<0||!Number.isFinite(committed)||
+          Math.abs(committed-reserved-settled)>0.000001||!Number.isFinite(remaining)||
+          remaining<0||remaining>limit||Math.abs(remaining-Math.max(limit-committed,0))>0.000001||
+          !Number.isFinite(utilization)||utilization<0||utilization>100||
+          Math.abs(utilization-Math.min(100,Number(((committed/limit)*100).toFixed(2))))>0.02||
+          !Number.isSafeInteger(sample)||sample<20||!Number.isFinite(projected)||projected<0||
+          !Number.isFinite(elapsed)||elapsed<0||elapsed>100||
+          !["low","medium","high"].includes(String(forecast?.confidence))||
+          typeof forecast?.projectedOverBudget!=="boolean"||
+          !["healthy","warning","critical"].includes(String(forecast?.actualBudgetStatus))||
+          !Array.isArray(health.alerts))
+          throw Object.assign(new Error("Customer provider-spend health returned invalid accounting data."),{code:"CUSTOMER_PROVIDER_SPEND_HEALTH_INVALID"});
+        const alerts=health.alerts.map(item=>{
+          const threshold=Number(item?.thresholdPercent),amount=Number(item?.committedAmount),cap=Number(item?.limitAmount);
+          if(![50,80,100].includes(threshold)||!["notice","warning","critical"].includes(String(item?.severity))||
+            !Number.isFinite(amount)||amount<0||!Number.isFinite(cap)||cap<=0||
+            !Number.isFinite(Date.parse(String(item?.createdAt||""))))
+            throw Object.assign(new Error("Customer provider-spend health alert is invalid."),{code:"CUSTOMER_PROVIDER_SPEND_ALERT_INVALID"});
+          return {thresholdPercent:threshold,severity:String(item.severity),committedAmount:amount,limitAmount:cap,createdAt:String(item.createdAt)};
+        });
+        return response(200,{health:{
+          available:true,
+          spend:{currency:"USD",periodStart,periodEnd,planCode:summary.planCode||null,
+            planVersion:Number.isSafeInteger(Number(summary.planVersion))?Number(summary.planVersion):null,
+            monthlyLimitAmount:limit,reservedAmount:reserved,settledAmount:settled,
+            committedAmount:committed,remainingAmount:remaining,utilizationPercent:utilization,
+            sampleActiveAccounts:sample,accountingBasis:"settled_actual_plus_active_reservations"},
+          forecast:{projectedPeriodEndAmount:projected,confidence:String(forecast.confidence),
+            elapsedPercent:elapsed,projectedOverBudget:forecast.projectedOverBudget,
+            actualBudgetStatus:String(forecast.actualBudgetStatus)},
+          alerts
+        }});
+      }
       if(path==="/api/billing/provider-spend"&&method==="GET"){
         const result=await rpc("get_customer_provider_spend_summary_v1",{p_owner_id:ownerId});
         const summary=Array.isArray(result)?result[0]:result;
