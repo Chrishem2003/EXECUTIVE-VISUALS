@@ -45,3 +45,26 @@ create table if not exists executive_visuals.subscription_plan_provider_prices(
  currency text not null,
  active boolean not null default false
 );
+
+-- Minimal subscription-period fixture required by customer spend-cap migrations.
+create table if not exists executive_visuals.customer_subscriptions(
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users(id) on delete restrict,
+ status text not null check(status in('active','trialing','past_due','cancelled','expired')),
+ current_period_start timestamptz not null,
+ current_period_end timestamptz not null,
+ plan_code text,
+ plan_version integer,
+ created_at timestamptz not null default now(),
+ check(current_period_end>current_period_start)
+);
+
+-- Minimal quoted-workflow fixture referenced by the provider-spend reservation trigger.
+create table if not exists executive_visuals.video_workflow_quotes(
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users(id) on delete restrict,
+ project_id uuid not null,
+ currency text not null default 'USD',
+ state text not null default 'quoted',
+ expires_at timestamptz not null default (now()+interval '1 day')
+);

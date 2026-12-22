@@ -763,6 +763,28 @@ export function createFinancialIntelligenceApi({
         const result=await dbRequest("payment_refunds?select=id,payment_transaction_id,amount_minor,currency,status,reason,requested_at,completed_at&owner_id=eq."+encodeURIComponent(ownerId)+"&order=requested_at.desc&limit="+limit+"&offset="+offset);
         return response(200,{refunds:Array.isArray(result.data)?result.data:[],limit,offset});
       }
+      if(path==="/api/admin/finance/provider-spend/caps"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        const [caps,runs,publishedProposals]=await Promise.all([
+          dbRequest("customer_provider_spend_limits?select=id,owner_id,period_start,period_end,currency,monthly_limit_amount,p95_provider_cost_minor,sample_active_accounts,evidence_hash,approval_hash,approved_by,created_at&active=eq.true&order=period_start.desc&limit=200"),
+          dbRequest("customer_provider_spend_cap_provision_runs?select=id,proposal_id,actor_id,subscription_count,created_count,existing_count,monthly_cap_minor,p95_provider_cost_minor,sample_active_accounts,evidence_hash,approval_hash,created_at&order=created_at.desc&limit=20"),
+          dbRequest("subscription_allowance_publications?select=id,proposal_id,proposal_hash,plan_code,source_plan_version,published_plan_version,published_by,created_at&order=created_at.desc&limit=50")
+        ]);
+        return response(200,{caps:Array.isArray(caps.data)?caps.data:[],provisionRuns:Array.isArray(runs.data)?runs.data:[],publishedProposals:Array.isArray(publishedProposals.data)?publishedProposals.data:[]});
+      }
+      if(path==="/api/admin/finance/provider-spend/caps/provision"&&method==="POST"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
+        if(!["owner","platform_admin"].includes(await getAdminRole(ownerId)))return error(403,"SPEND_CAP_PROVISIONER_REQUIRED","Only a platform owner or platform administrator may provision customer caps.");
+        if(!hasRecentAal2(user))return error(403,"RECENT_AAL2_REQUIRED","A recent multi-factor authenticated administrator session is required.");
+        const proposalId=String(body.proposalId||"");
+        if(!UUID.test(proposalId))return error(400,"SPEND_CAP_PROPOSAL_ID_INVALID","Provide a valid dual-approved subscription allowance proposal ID.");
+        const result=await rpc("provision_customer_spend_caps_from_approved_allowance_v1",{p_actor_id:ownerId,p_proposal_id:proposalId});
+        if(!result||!Number.isSafeInteger(Number(result.subscriptionCount))||Number(result.subscriptionCount)<1||
+          !Number.isSafeInteger(Number(result.createdCount))||!Number.isSafeInteger(Number(result.existingCount))||
+          Number(result.createdCount)+Number(result.existingCount)!==Number(result.subscriptionCount))
+          throw Object.assign(new Error("Spend-cap provisioning returned an invalid result."),{code:"SPEND_CAP_PROVISION_RESULT_INVALID"});
+        return response(201,{provisioning:result});
+      }
       if(path==="/api/admin/finance/provider-spend/guard"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCE_ADMIN_REQUIRED","A finance administrator role is required.");
         const [config,approvals]=await Promise.all([
