@@ -54,7 +54,7 @@ declare
  v_now timestamptz:=clock_timestamp();
  v_elapsed_ratio numeric;
  v_elapsed_percent numeric;
- v_projected numeric(14,6);
+ v_projected numeric;
  v_confidence text;
  v_alerts jsonb;
 begin
