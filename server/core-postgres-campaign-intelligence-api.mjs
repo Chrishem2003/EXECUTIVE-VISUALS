@@ -213,7 +213,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(body.expiresAt!==undefined&&body.expiresAt!==null&&body.expiresAt!==""&&!expiresAt)return errorResponse(400,"ASSET_RIGHTS_EXPIRY_INVALID","Expiry must be a valid ISO date-time or left blank for no stated expiry.");
     if(expiresAt&&Date.parse(expiresAt)<=clock().getTime())return errorResponse(400,"ASSET_RIGHTS_ALREADY_EXPIRED","A new rights passport cannot already be expired.");
     if(!["not_required","pending","verified"].includes(releaseStatus))return errorResponse(400,"ASSET_RIGHTS_RELEASE_STATUS_INVALID","Model or talent release status must be not_required, pending or verified.");
-    const passportInput={campaignId,assetId,rightsHolder:holder,licenseType,evidenceReference,channels,territories,expiresAt,modelReleaseStatus:releaseStatus,restrictions:clean(body.restrictions,2000)||"",sourceDigest:digest({campaignId,assetId,brandDigest:campaign.brandDigest,holder,licenseType,evidenceReference,channels,territories,expiresAt,releaseStatus,restrictions:clean(body.restrictions,2000)||""})};
+    const passportInput={campaignId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,assetId,rightsHolder:holder,licenseType,evidenceReference,channels,territories,expiresAt,modelReleaseStatus:releaseStatus,restrictions:clean(body.restrictions,2000)||"",sourceDigest:digest({campaignId,assetId,brandDigest:campaign.brandDigest,holder,licenseType,evidenceReference,channels,territories,expiresAt,releaseStatus,restrictions:clean(body.restrictions,2000)||""})};
     const duplicate=state.rightsPassports.find(item=>item.sourceDigest===passportInput.sourceDigest);
     if(duplicate)return response(200,{passport:duplicate,unchanged:true,workspaceRevision:current});
     if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before creating a different rights passport.",{currentRevision:current});
@@ -229,7 +229,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const decision=String(body.decision||"");
     if(!["approved","rejected"].includes(decision))return errorResponse(400,"ASSET_RIGHTS_REVIEW_DECISION_INVALID","Choose approved or rejected.");
     const note=clean(body.note,1000);
-    if(decision==="rejected"&&!note)return errorResponse(400,"ASSET_RIGHTS_REJECTION_NOTE_REQUIRED","A rejection note is required.");
+    if(!note||note.length<8)return errorResponse(400,"ASSET_RIGHTS_REVIEW_NOTE_REQUIRED","Provide a review note of at least 8 characters for either decision.");
     if(decision==="approved"&&passport.expiresAt&&Date.parse(passport.expiresAt)<=clock().getTime())return errorResponse(409,"ASSET_RIGHTS_EXPIRED_BEFORE_REVIEW","This passport expired before review and cannot be approved.");
     if(decision==="approved"&&passport.modelReleaseStatus==="pending")return errorResponse(409,"ASSET_RIGHTS_RELEASE_PENDING","A pending model or talent release must be resolved before approval.");
     const reviewed={...passport,status:decision,review:{decision,note:note||"",reviewedBy:user.id,reviewedAt:clock().toISOString()}};
