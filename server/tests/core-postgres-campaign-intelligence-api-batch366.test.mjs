@@ -12,7 +12,7 @@ function harness({role="owner",actor=owner,exists=true,revision=4,document={crea
  const repository={
   async getProject(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return exists?{id:project}:null;},
   async getProjectAccessRole(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return role;},
-  async readWorkspaceDocument(userId,projectId){assert.equal(userId,owner);assert.equal(projectId,project);return {projectId,revision:rev,document:structuredClone(doc)};},
+  async readWorkspaceDocument(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return {projectId,revision:rev,document:structuredClone(doc)};},
   async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==rev)throw new WorkspaceRevisionConflictError(expected,rev);doc=structuredClone(next);rev++;saves++;return{projectId,revision:rev,document:structuredClone(doc)};}
  };
  return {api:createCorePostgresCampaignIntelligenceApi({repository,idFactory:()=> "id-"+(++ids),clock:()=>new Date("2026-12-22T00:00:00.000Z")}),get doc(){return doc;},get rev(){return rev;},get saves(){return saves;}};
