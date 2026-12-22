@@ -106,3 +106,35 @@ test("cancellation interrupts a streaming checksum before native parsing",async(
   assert.equal((await stat(outputPath)).size,6);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("rejects incomplete AI disclosure before signing and leaves the derivative untouched",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"ev-c2pa-ai-disclosure-invalid-"));
+ try{
+  const sourcePath=join(dir,"source.png"),outputPath=join(dir,"output.png");
+  await writeFile(sourcePath,"signed source bytes");await writeFile(outputPath,"original output bytes");
+  const before=await readFile(outputPath);
+  const preserve=createC2paTransformationPreserver({sdkLoader:async()=>fakeSdk()});
+  await assert.rejects(preserve({
+   sourcePath,sourceMimeType:"image/png",outputPath,outputMimeType:"image/png",
+   signer:{async sign(){return Buffer.from("signature");}},
+   aiDisclosure:{modelName:" "},operation:"test:invalid-ai-disclosure"
+  }),error=>error.code==="C2PA_AI_DISCLOSURE_INVALID");
+  assert.deepEqual(await readFile(outputPath),before);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test("fails closed when the installed CAI Builder cannot add the requested AI disclosure",async()=>{
+ const dir=await mkdtemp(join(tmpdir(),"ev-c2pa-ai-disclosure-sdk-"));
+ try{
+  const sourcePath=join(dir,"source.png"),outputPath=join(dir,"output.png");
+  await writeFile(sourcePath,"signed source bytes");await writeFile(outputPath,"original output bytes");
+  const before=await readFile(outputPath);
+  const preserve=createC2paTransformationPreserver({sdkLoader:async()=>fakeSdk()});
+  await assert.rejects(preserve({
+   sourcePath,sourceMimeType:"image/png",outputPath,outputMimeType:"image/png",
+   signer:{async sign(){return Buffer.from("signature");}},
+   aiDisclosure:{modelName:"Model from execution record"},operation:"test:unsupported-ai-disclosure"
+  }),error=>error.code==="C2PA_AI_DISCLOSURE_UNSUPPORTED"&&error.status===503);
+  assert.deepEqual(await readFile(outputPath),before);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

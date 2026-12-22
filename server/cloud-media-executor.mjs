@@ -165,8 +165,8 @@ export function buildCloudMediaOutputPlan(jobType, input, source, sourcePath, ou
  * Timeline rendering remains deliberately separate until its timeline document
  * and asset references are migrated to the cloud repository.
  */
-async function preserveC2paOutput({c2paPreserver,c2paSigner,c2paSignerMode,sourcePath,outputPath,sourceMimeType,outputMimeType,expectedSourceSha256,operation,signal}){
-  return c2paPreserver({sourcePath,outputPath,sourceMimeType,outputMimeType,expectedSourceSha256,signer:c2paSigner,signerMode:c2paSignerMode,operation,signal});
+async function preserveC2paOutput({c2paPreserver,c2paSigner,c2paSignerMode,sourcePath,outputPath,sourceMimeType,outputMimeType,expectedSourceSha256,operation,aiDisclosure=null,signal}){
+  return c2paPreserver({sourcePath,outputPath,sourceMimeType,outputMimeType,expectedSourceSha256,signer:c2paSigner,signerMode:c2paSignerMode,operation,aiDisclosure,signal});
 }
 export function createCloudMediaExecutor({ mediaIO, tempRoot, ffmpeg = process.env.FFMPEG_PATH || "ffmpeg", ffprobe = process.env.FFPROBE_PATH || "ffprobe", timeoutMs = 30 * 60 * 1000, c2paPreserver = createC2paTransformationPreserver(), c2paSigner = null, c2paSignerMode = "local", videoAiUpscaleProcessor = null, videoAiUpscaleEnabled = process.env.AI_VIDEO_UPSCALE_ENABLED === "true", videoAiUpscaleWorkerSelfTestPassed = process.env.AI_VIDEO_UPSCALE_WORKER_SELF_TEST_PASSED === "true" } = {}) {
   if (!mediaIO || typeof mediaIO.materialize !== "function" || typeof mediaIO.publish !== "function") throw new Error("Cloud media executor requires cloud media IO.");
@@ -257,7 +257,7 @@ export function createCloudMediaExecutor({ mediaIO, tempRoot, ffmpeg = process.e
         const processing = { engine: result.engine, method: result.method, model: result.model, scale: result.scale, tile: Number(input.tile ?? 0), sourceWidth, sourceHeight, outputWidth: expectedWidth, outputHeight: expectedHeight, dimensionsVerified: true };
         if (signal?.aborted) throw Object.assign(new Error("Media job was cancelled."), { code: "JOB_CANCELLED" });
         await assertLease();
-      const c2paPreservation=await preserveC2paOutput({c2paPreserver,c2paSigner,c2paSignerMode,sourcePath,outputPath,sourceMimeType:materialized.asset.mediaType,outputMimeType:mediaType,expectedSourceSha256:materialized.asset.sha256,operation:job.job_type,signal});
+      const c2paPreservation=await preserveC2paOutput({c2paPreserver,c2paSigner,c2paSignerMode,sourcePath,outputPath,sourceMimeType:materialized.asset.mediaType,outputMimeType:mediaType,expectedSourceSha256:materialized.asset.sha256,operation:job.job_type,aiDisclosure:result.model?{modelName:String(result.model)}:null,signal});
         const info=await stat(outputPath);
         const digest=await checksum(outputPath);
        const asset = await mediaIO.publish({
@@ -297,7 +297,7 @@ export function createCloudMediaExecutor({ mediaIO, tempRoot, ffmpeg = process.e
         const c2paPreservation = await preserveC2paOutput({
           c2paPreserver, c2paSigner, c2paSignerMode, sourcePath, outputPath,
           sourceMimeType: materialized.asset.mediaType, outputMimeType: mediaType,
-          expectedSourceSha256: materialized.asset.sha256, operation: job.job_type, signal
+          expectedSourceSha256: materialized.asset.sha256, operation: job.job_type, aiDisclosure: result.model ? { modelName: String(result.model) } : null, signal
         });
         const info = await stat(outputPath);
         if (!info.isFile() || info.size < 1) throw Object.assign(new Error("AI video upscaler produced an empty output."), { code: "VIDEO_AI_UPSCALE_OUTPUT_INVALID" });

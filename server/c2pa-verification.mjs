@@ -42,6 +42,34 @@ function statusItems(store){
  }
  return values.slice(0,MAX_VALIDATION_ITEMS).map(safeStatus).filter(Boolean);
 }
+function summarizeAiDisclosure(manifest){
+ const assertions=manifest?.assertions;
+ const candidates=[];
+ if(Array.isArray(assertions)){
+  for(const item of assertions){
+   const label=String(item?.label||item?.assertion_label||"");
+   if(label==="c2pa.ai-disclosure"||label.startsWith("c2pa.ai-disclosure."))candidates.push(item?.data??item?.value??item);
+  }
+ }else if(assertions&&typeof assertions==="object"){
+  for(const [label,item] of Object.entries(assertions)){
+   if(label==="c2pa.ai-disclosure"||label.startsWith("c2pa.ai-disclosure."))candidates.push(item?.data??item?.value??item);
+  }
+ }
+ const value=candidates.find(item=>item&&typeof item==="object"&&!Array.isArray(item));
+ if(!value)return null;
+ const profile=value.contentProfile&&typeof value.contentProfile==="object"?value.contentProfile:{};
+ const result={
+  modelType:safeText(value.modelType,160),
+  modelName:safeText(value.modelName,256)
+ };
+ const modelIdentifier=safeText(value.modelIdentifier,512);
+ const humanOversightLevel=safeText(profile.humanOversightLevel,40);
+ const scientificDomain=safeText(value.scientificDomain,80);
+ if(modelIdentifier)result.modelIdentifier=modelIdentifier;
+ if(["fully_autonomous","prompt_guided","human_validated"].includes(humanOversightLevel))result.humanOversightLevel=humanOversightLevel;
+ if(scientificDomain)result.scientificDomain=scientificDomain;
+ return result.modelType&&result.modelName?result:null;
+}
 function summarizeManifest(store,activeManifest){
  const label=store.active_manifest;
  const manifest=activeManifest;
@@ -56,6 +84,7 @@ function summarizeManifest(store,activeManifest){
    name:safeText(item?.name,128),version:safeText(item?.version,64),icon:safeText(item?.icon,256)
   })):[],
   ingredientCount:ingredients.length,
+  aiDisclosure:summarizeAiDisclosure(manifest),
   ingredients:ingredients.slice(0,50).map(item=>({
    title:safeText(item?.title,256),format:safeText(item?.format,128),
    relationship:safeText(item?.relationship,64),instanceId:safeText(item?.instance_id,256),

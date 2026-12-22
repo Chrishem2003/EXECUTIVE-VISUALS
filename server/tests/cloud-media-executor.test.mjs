@@ -563,9 +563,10 @@ test("cloud AI upscale publishes a separate image derivative with engine provena
   process.env.AI_UPSCALE_ENABLED = "true";
   process.env.FFMPEG_PATH = await executable(directory, "ffmpeg", "exit 0");
   process.env.FFPROBE_PATH = await executable(directory, "ffprobe", "for last do :; done\ncase \"$last\" in *source.png) echo '{\"streams\":[{\"width\":10,\"height\":10}]}' ;; *) echo '{\"streams\":[{\"width\":40,\"height\":40}]}' ;; esac");
-  let published;
+  let published,c2paInput;
+  const c2paPreserver=async args=>{c2paInput=args;return{status:"not_present",preserved:false,credentialSourceCount:0};};
   try {
-    const execute = createCloudMediaExecutor({ c2paPreserver: noC2paPreservation,
+    const execute = createCloudMediaExecutor({ c2paPreserver,
       tempRoot: directory,
       mediaIO: {
         async materialize() {
@@ -589,6 +590,7 @@ test("cloud AI upscale publishes a separate image derivative with engine provena
     assert.equal(result.processing.dimensionsVerified, true);
     assert.equal(result.processing.outputWidth, 40);
     assert.equal(result.processing.outputHeight, 40);
+    assert.deepEqual(c2paInput.aiDisclosure,{modelName:model},"the cloud executor must disclose the model returned by the actual upscale adapter");
     assert.equal(published.derivativeOf, "image-source");
     assert.equal(published.mediaType, "image/png");
     assert.equal(published.metadata.processing.method, "ai-super-resolution");

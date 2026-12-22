@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { Builder, Context, LocalSigner, Reader } from "@contentauth/c2pa-node";
 import { openDatabase } from "../db.mjs";
 import { executeMediaJob } from "../media.mjs";
+import { createC2paVerifier } from "../c2pa-verification.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const fixtureRoot=join(here,"fixtures","c2pa");
@@ -63,6 +64,11 @@ test("local SQLite AI-upscale executor preserves a signed image through derivati
   const store=reader.json(),manifest=store.manifests[store.active_manifest];
   assert.ok(["Valid","Trusted"].includes(store.validation_state),JSON.stringify(store.validation_status));
   assert.ok(manifest.ingredients.some(item=>Boolean(item.manifest_data)),"the signed source image must remain embedded as an ingredient");
+  const verified=await createC2paVerifier({sdkLoader:async()=>({Reader,Context}),maxBytes:10*1024*1024,trustAnchorsPath:null})({
+   filePath:publishedPath,mediaType:"image/png",expectedSha256:row.sha256,expectedSize:Number(row.byte_size)
+  });
+  assert.equal(verified.status,"valid_untrusted");
+  assert.deepEqual(verified.manifest.aiDisclosure,{modelType:"c2pa.types.model",modelName:"test-only-fixture"});
   const metadata=JSON.parse(row.metadata_json);
   assert.equal(metadata.c2paPreservation.status,"preserved");
   assert.equal(metadata.processing.engine,"test-only-upscaler");
