@@ -1260,11 +1260,8 @@ async function loadCoreCampaignPanel(force=false):Promise<void>{
   coreCampaignPanel.approvedLearnings=campaigns.approvedLearnings||[];
   coreCampaignPanel.revision=campaigns.workspaceRevision;
   coreCampaignPanel.message=coreCampaignPanel.dnaVersions.length?"Persistent campaign workspace ready. Brand versions are pinned; generation and publishing remain separate approvals.":"Approve a Creative DNA version in the project workspace before creating campaigns.";
-  const selected=coreCampaignPanel.campaigns[0];
-  if(selected){
-   const insights=await apiRequest<{insights:CoreCampaignInsight[]}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(selected.id)+"/insights");
-   coreCampaignPanel.insights=insights.insights||[];
-  }else coreCampaignPanel.insights=[];
+  const insightResults=await Promise.all(coreCampaignPanel.campaigns.map(item=>apiRequest<{insights:CoreCampaignInsight[]}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(item.id)+"/insights")));
+  coreCampaignPanel.insights=insightResults.flatMap(item=>item.insights||[]);
  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Campaign intelligence could not be loaded.";}
  finally{coreCampaignPanel.loading=false;if(state.tab==="campaigns"&&state.corePostgresPilotSelectedId===projectId)render();}
 }
@@ -1279,7 +1276,7 @@ function renderCorePostgresCampaignIntelligencePanel():string{
  return '<section class="panel core-campaign-intelligence"><div class="section-title"><div><div class="eyebrow">PERSISTENT CAMPAIGN INTELLIGENCE · BATCH 366</div><h3>Campaign operating system</h3><p class="muted">Project-scoped records, immutable brand pins, review lineage and evidence-backed performance learning.</p></div><button type="button" class="secondary" data-core-campaign-refresh '+(coreCampaignPanel.loading?'disabled':'')+'>Refresh</button></div><div class="notice">'+esc(coreCampaignPanel.message)+'</div>'+
  '<div class="campaign-performance-grid"><article class="campaign-performance-metric"><small>Approved brand versions</small><strong>'+approved.length+'</strong><span>Eligible for pinned campaign briefs</span></article><article class="campaign-performance-metric"><small>Persistent campaigns</small><strong>'+campaigns.length+'</strong><span>Stored in the selected project</span></article><article class="campaign-performance-metric"><small>Approved learnings</small><strong>'+coreCampaignPanel.approvedLearnings.length+'</strong><span>Owner-approved evidence only</span></article></div>'+
  '<form id="core-postgres-campaign-create" class="form-grid"><label>Campaign name<input name="title" required maxlength="160" placeholder="e.g. Q1 product launch"></label><label>Objective<select name="objective"><option value="sales">Sales</option><option value="leads">Lead generation</option><option value="traffic">Traffic</option><option value="awareness">Awareness</option><option value="engagement">Engagement</option><option value="app_installs">App installs</option></select></label><label>Approved Creative DNA version<select name="brandVersion" required '+(approved.length?'':'disabled')+'>'+approved.map(item=>'<option value="'+item.version+'" '+(item.version===1?'selected':'')+'>v'+item.version+' · '+esc(item.profile?.brandName||"Brand")+'</option>').join("")+'</select></label><label>Audience<input name="audience" maxlength="500" placeholder="Audience and need"></label><label>Product / service<input name="productOrService" maxlength="300" placeholder="What is being promoted?"></label><label>Offer<input name="offer" maxlength="300" placeholder="Approved offer"></label><label>Primary CTA<input name="primaryCta" maxlength="120" placeholder="Book a demo"></label><button class="primary" type="submit" '+(approved.length?'':'disabled')+'>Create persistent campaign</button></form>'+
- (campaigns.length?'<div class="section-title"><div><b>Campaigns</b><p class="muted">Each campaign remains pinned to its approved brand version.</p></div></div><div class="task-list">'+campaigns.map(item=>'<article class="task"><div><b>'+esc(item.title)+'</b><small>'+esc(item.objective)+' · Creative DNA v'+item.brandVersion+' · '+item.variants.length+' variants · '+item.status+'</small></div><span class="status">'+item.variants.length+' variants</span></article>').join("")+'</div>':'<div class="empty">No persistent campaigns yet. Create one using an approved Creative DNA version.</div>')+
+ (campaigns.length?'<div class="section-title"><div><b>Campaigns</b><p class="muted">Each campaign remains pinned to its approved brand version.</p></div></div><div class="task-list">'+campaigns.map(item=>'<article class="task"><div><b>'+esc(item.title)+'</b><small>'+esc(item.objective)+' · Creative DNA v'+item.brandVersion+' · '+item.variants.length+' variants · '+item.status+'</small></div><div class="action-row"><span class="status">'+item.variants.length+' variants</span><button type="button" class="quiet" data-core-campaign-export="'+esc(item.id)+'">Export pack</button></div></article>').join("")+'</div>':'<div class="empty">No persistent campaigns yet. Create one using an approved Creative DNA version.</div>')+
  '<form id="core-postgres-campaign-variants" class="form-grid"><label>Campaign<select name="campaignId" required '+(campaigns.length?'':'disabled')+'>'+campaignOptions+'</select></label><label>Hooks · one per line<textarea name="hooks" rows="3" placeholder="Problem-led hook&#10;Outcome-led hook"></textarea></label><label>Offers · one per line<textarea name="offers" rows="2" placeholder="Starter offer"></textarea></label><label>Calls to action · one per line<textarea name="ctas" rows="2" placeholder="Get started"></textarea></label><label>Locales · one per line<textarea name="locales" rows="2" placeholder="en-UG"></textarea></label><label>Durations in seconds<input name="durationsSec" value="15,30" placeholder="15,30"></label><label>Aspect ratios<input name="aspectRatios" value="9:16,1:1,16:9" placeholder="9:16,1:1,16:9"></label><button class="secondary" type="submit" '+(campaigns.length?'':'disabled')+'>Build persistent variant matrix</button></form>'+
  '<form id="core-postgres-campaign-performance" class="form-grid"><label>Campaign<select name="campaignId" required '+(campaigns.length?'':'disabled')+'>'+campaignOptions+'</select></label><label>Platform performance CSV<textarea name="csv" rows="6" required placeholder="platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd"></textarea></label><label>Report name<input name="sourceName" maxlength="160" placeholder="Meta Ads export"></label><button class="secondary" type="submit" '+(campaigns.length?'':'disabled')+'>Import and analyze evidence</button></form>'+
  (insights.length?'<div class="section-title"><b>Performance learning review</b></div><div class="task-list">'+insights.map(item=>'<article class="task"><div><b>'+esc(item.metric.toUpperCase())+' · '+esc(item.confidence)+' confidence</b><small>'+esc(item.caveat)+'</small></div>'+(item.status==="pending_approval"?'<button type="button" class="secondary" data-core-campaign-approve-insight="'+esc(item.id)+'" data-core-campaign-insight-campaign="'+esc(item.campaignId)+'">Approve learning</button>':'<span class="status">More evidence needed</span>')+'</article>').join("")+'</div>':'')+
@@ -3259,6 +3256,39 @@ document.addEventListener("change",async event=>{
  form.querySelectorAll<HTMLInputElement>('input[name="formats"]').forEach(input=>{
   input.checked=recommended.includes(input.value as "vertical_short"|"portrait_feed"|"landscape"|"square");
  });
+});
+document.addEventListener("submit",event=>{
+ const form=event.target as HTMLFormElement;
+ if(!["core-postgres-campaign-create","core-postgres-campaign-variants","core-postgres-campaign-performance"].includes(form.id))return;
+ event.preventDefault();if(!form.reportValidity())return;void submitCoreCampaignForm(form);
+});
+document.addEventListener("click",async event=>{
+ const target=(event.target as HTMLElement).closest<HTMLElement>("[data-core-campaign-refresh],[data-core-campaign-approve-insight],[data-core-campaign-export]");
+ if(!target)return;
+ const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
+ if(target.hasAttribute("data-core-campaign-refresh")){void loadCoreCampaignPanel(true);return;}
+ if(target.hasAttribute("data-core-campaign-approve-insight")){
+  const insightId=target.getAttribute("data-core-campaign-approve-insight")||"",campaignId=target.getAttribute("data-core-campaign-insight-campaign")||"";
+  if(!insightId||!campaignId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const result=await apiRequest<{workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/insights/"+encodeURIComponent(insightId)+"/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision})});
+   coreCampaignPanel.revision=result.workspaceRevision;coreCampaignPanel.message="Evidence-qualified learning approved for future campaign briefs.";
+   await loadCoreCampaignPanel(true);
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Learning approval failed.";render();}
+  return;
+ }
+ if(target.hasAttribute("data-core-campaign-export")){
+  const campaignId=target.getAttribute("data-core-campaign-export")||"";if(!campaignId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const result=await apiRequest<{exportPack:unknown}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/export");
+   const blob=new Blob([JSON.stringify(result.exportPack,null,2)],{type:"application/json"});
+   const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="executive-visuals-campaign-"+campaignId+".json";link.click();URL.revokeObjectURL(url);
+   coreCampaignPanel.message="Versioned campaign export pack prepared. No campaign was published.";render();
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Campaign export failed.";render();}
+  finally{(target as HTMLButtonElement).disabled=false;}
+ }
 });
 document.addEventListener("submit",event=>{
  const form=event.target as HTMLFormElement;
