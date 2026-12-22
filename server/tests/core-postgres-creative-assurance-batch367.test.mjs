@@ -84,6 +84,9 @@ test("assurance writes enforce workspace revisions and project reads retain repo
  assert.equal(listed.status,200);
  assert.equal(listed.body.reports.length,1);
  assert.equal(listed.body.reports[0].id,saved.body.report.id);
+ assert.match(saved.body.report.inputDigest,/^[a-f0-9]{64}$/);
+ const exported=await h.api.handle(req("GET",base+"/"+campaign.id+"/export"));
+ assert.equal(exported.body.exportPack.assuranceReports[0].inputDigest,saved.body.report.inputDigest);
  const overview=await h.api.handle(req("GET",base));
  assert.equal(overview.body.assuranceReports.length,1);
 });
