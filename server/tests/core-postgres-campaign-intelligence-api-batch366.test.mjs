@@ -204,6 +204,10 @@ test("creative fatigue radar excludes insufficient, duplicate and incomparable r
  assert.equal(analysis.body.analysis.signals.length,0);
  assert.equal(analysis.body.analysis.summary.excluded,1);
  assert.equal(analysis.body.analysis.excluded[0].reason,"four_comparable_periods_required");
+ const duplicateImport=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:imported.body.workspaceRevision,csv:csvForPeriod(campaign.id,variant.id,"2026-11-01","2026-11-07",1000,40,30,5,100)}));
+ assert.equal(duplicateImport.status,201);
+ const duplicateAnalysis=await h.api.handle(req("GET",base+"/"+campaign.id+"/fatigue"));
+ assert.equal(duplicateAnalysis.body.analysis.excluded[0].reason,"duplicate_period");
  const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:imported.body.workspaceRevision});
  const readOnly=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/fatigue",undefined,"viewer-1"));
  assert.equal(readOnly.status,200);
