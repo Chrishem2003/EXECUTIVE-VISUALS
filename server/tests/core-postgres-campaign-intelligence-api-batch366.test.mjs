@@ -4,7 +4,7 @@ import {createCorePostgresCampaignIntelligenceApi} from "../core-postgres-campai
 import {WorkspaceRevisionConflictError} from "../core-postgres-project-repository.mjs";
 
 const owner="owner-1",project="project-1",base="/api/core-postgres/projects/"+project+"/campaigns";
-const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}]};
+const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}],assetReferences:[{assetId:"asset-1",kind:"logo",label:"Approved logo"}]};
 const dna={versions:[{id:"brand-v1",version:1,status:"approved",digest:"a".repeat(64),profile}],activeVersion:1};
 let ids=0;
 function harness({role="owner",actor=owner,exists=true,revision=4,document={creativeDNA:dna,projectNotes:{keep:true}}}={}){
@@ -59,6 +59,9 @@ test("variant matrix is bounded, deterministic, brand-pinned and never calls pro
  const result=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes,sourceAssetIds:["asset-1"]}));
  assert.equal(result.status,201);
  assert.equal(result.body.variants.length,16);
+ const unapproved=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:result.body.workspaceRevision,axes:{hooks:["External asset test"]},sourceAssetIds:["asset-not-in-brand-kit"]}));
+ assert.equal(unapproved.status,400);
+ assert.equal(unapproved.body.error.code,"CAMPAIGN_SOURCE_ASSET_NOT_BRAND_APPROVED");
  assert.equal(result.body.variants[0].spec.brandVersion,1);
  assert.equal(result.body.variants[0].lineage.parentCampaignId,campaign.id);
  assert.equal(result.body.variants[0].status,"draft");
