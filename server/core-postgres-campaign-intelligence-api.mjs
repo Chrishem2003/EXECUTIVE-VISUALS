@@ -192,7 +192,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="rights")return response(200,{campaignId,passports:state.rightsPassports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports,clock().toISOString()),workspaceRevision:current});
-   if(method==="POST"&&action==="rights"){
+   if(method==="POST"&&action==="rights"&&!rightsReview){
     if(state.rightsPassports.length>=2000)return errorResponse(409,"ASSET_RIGHTS_PROJECT_LIMIT_REACHED","A project is limited to 2,000 asset rights passports.");
     const assetId=clean(body.assetId,256),holder=clean(body.rightsHolder,240),evidenceReference=clean(body.evidenceReference,500);
     const licenseTypes=new Set(["owned","licensed","commissioned","public_domain","cc0","cc_by","cc_by_sa","other"]);
