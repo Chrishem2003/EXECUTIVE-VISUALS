@@ -275,6 +275,7 @@ test("asset rights passports require independent review and constrain channel an
  const payload={expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:media-license-2026-17",channels:["meta","youtube"],territories:["UG","KE"],expiresAt:"2027-12-31T23:59:59.000Z",modelReleaseStatus:"verified",restrictions:"Paid social and owned web only."};
  const created=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",payload));
  assert.equal(created.status,201);assert.equal(created.body.passport.status,"pending_review");
+ assert.equal(created.body.passport.brandVersion,campaign.brandVersion);assert.equal(created.body.passport.brandDigest,campaign.brandDigest);
  const retry=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...payload,expectedWorkspaceRevision:revision}));
  assert.equal(retry.status,200);assert.equal(retry.body.unchanged,true);assert.equal(retry.body.passport.id,created.body.passport.id);
  const selfReview=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+created.body.passport.id+"/review",{expectedWorkspaceRevision:created.body.workspaceRevision,decision:"approved"}));
@@ -307,7 +308,7 @@ test("asset rights passports validate scope, evidence, expiry and reviewer separ
  const denied=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved"},"reviewer-2"));
  assert.equal(denied.status,409);assert.equal(denied.body.error.code,"ASSET_RIGHTS_RELEASE_PENDING");
  const noNote=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"rejected"},"reviewer-2"));
- assert.equal(noNote.status,400);assert.equal(noNote.body.error.code,"ASSET_RIGHTS_REJECTION_NOTE_REQUIRED");
+ assert.equal(noNote.status,400);assert.equal(noNote.body.error.code,"ASSET_RIGHTS_REVIEW_NOTE_REQUIRED");
  const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:h.rev});
  const writeDenied=await viewer.api.handle(req("POST",base+"/"+campaign.id+"/rights",basePayload,"viewer-1"));
  assert.equal(writeDenied.status,403);
