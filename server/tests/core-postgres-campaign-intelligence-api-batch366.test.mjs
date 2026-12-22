@@ -227,7 +227,7 @@ test("creative fatigue radar excludes insufficient, duplicate and incomparable r
 
 test("governed experiment planner requires approved variants and persists an idempotent, margin-capped plan",async()=>{
  const {h,campaign,revision}=await seeded();
- const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A","Hook B"]}}));
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A","Hook B","Hook C"]}}));
  const variantIds=matrix.body.variants.map(item=>item.id);
  const draft=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{expectedWorkspaceRevision:matrix.body.workspaceRevision,hypothesis:"A clearer value proposition will improve qualified purchase efficiency.",variantIds,primaryMetric:"roas",guardrailMetric:"cpa"}));
  assert.equal(draft.status,409);
@@ -244,11 +244,12 @@ test("governed experiment planner requires approved variants and persists an ide
  assert.equal(created.body.experiment.executionStatus,"not_started");
  assert.equal(created.body.experiment.publication,"not_published");
  assert.equal(created.body.experiment.brandDigest,campaign.brandDigest);
- assert.deepEqual(created.body.experiment.allocation.map(item=>item.allocationPercent),[50,50]);
+ assert.deepEqual(created.body.experiment.allocation.map(item=>item.allocationPercent),[34,33,33]);
+ assert.equal(created.body.experiment.allocation.reduce((sum,item)=>sum+item.allocationPercent,0),100);
  assert.equal(created.body.experiment.budgetCapUsd,125);
  assert.equal(created.body.providerCalls,0);assert.equal(created.body.creditsCharged,0);
- const repeated=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...payload,expectedWorkspaceRevision:created.body.workspaceRevision}));
- assert.equal(repeated.status,200);assert.equal(repeated.body.unchanged,true);assert.equal(h.saves,5);
+ const repeated=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",payload));
+ assert.equal(repeated.status,200);assert.equal(repeated.body.unchanged,true);assert.equal(h.saves,6);
  const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:h.rev});
  const read=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/experiments",undefined,"viewer-1"));
  assert.equal(read.status,200);assert.equal(read.body.experiments.length,1);
