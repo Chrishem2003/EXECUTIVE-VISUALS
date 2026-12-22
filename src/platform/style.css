@@ -492,6 +492,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .c2pa-inspection-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .c2pa-inspection-heading>b,.c2pa-ingredients>b,.c2pa-findings>b{font-size:10px;letter-spacing:.04em}
 .c2pa-manifest-summary,.c2pa-ingredients,.c2pa-findings,.c2pa-validation{display:grid;gap:5px;padding:8px;border-radius:6px;background:#0b111a}
+.c2pa-ai-disclosure{display:grid;gap:4px;padding:9px;border:1px solid #36516a;border-radius:6px;background:#101e2b}
+.c2pa-ai-disclosure>b{font-size:10px;letter-spacing:.04em;color:#b7d7ef}
+.c2pa-ai-disclosure>span{font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.c2pa-ai-disclosure>small{font-size:8px;line-height:1.5;color:var(--muted,#9aa8b8);overflow-wrap:anywhere}
 .c2pa-manifest-summary>b{font-size:10px;overflow-wrap:anywhere}
 .c2pa-manifest-summary small,.c2pa-ingredients small,.c2pa-validation small,.c2pa-trust-note{font-size:8px;line-height:1.5;color:var(--muted,#667085);overflow-wrap:anywhere}
 .c2pa-ingredients>div,.c2pa-validation>div{display:grid;gap:2px;padding-top:5px;border-top:1px solid var(--line,#d8dce5)}
