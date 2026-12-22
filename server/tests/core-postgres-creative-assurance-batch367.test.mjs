@@ -33,7 +33,7 @@ async function approveRightsPassport(h,campaign,revision){
  h.replaceSnapshot(reviewer.doc,reviewer.revision);
  return h.revision;
 }
-const validInput={expectedWorkspaceRevision:11,headline:"Northstar launches faster",bodyCopy:"Discover the studio for your next campaign.",disclaimer:"Terms apply",cta:"Get started",assetId:"approved-logo",aspectRatio:"9:16",durationSec:15,width:1080,height:1920,claims:["Supports campaign production"],claimsVerified:true,rightsConfirmed:true};
+const validInput={expectedWorkspaceRevision:11,headline:"Northstar launches faster",bodyCopy:"Discover the studio for your next campaign.",disclaimer:"Terms apply",cta:"Get started",assetId:"approved-logo",aspectRatio:"9:16",durationSec:15,width:1080,height:1920,claims:["Supports campaign production"],claimsVerified:true,rightsConfirmed:true,channel:"meta",territory:"UG"};
 
 test("assurance report passes rule checks but remains explicitly human-approval-only",async()=>{
  const{h,campaign,revision}=await seeded();
