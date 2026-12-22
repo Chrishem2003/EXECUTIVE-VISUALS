@@ -139,6 +139,7 @@ test("only owners can approve reusable learnings and approved evidence is carrie
  assert.equal(denied.status,403);
  const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:imported.body.workspaceRevision}));
  assert.equal(approved.status,200);
+ assert.equal(h.doc.campaignIntelligence.campaigns[0].approvedLearningIds.length,1);
  const next=await h.api.handle(req("POST",base,{expectedWorkspaceRevision:approved.body.workspaceRevision,title:"Next campaign",objective:"sales",brandVersion:1}));
  assert.equal(next.body.campaign.inheritedLearningIds.length,1); 
  assert.equal(next.body.campaign.inheritedLearnings[0].creativeElements.hooks[0],"Hook A");
