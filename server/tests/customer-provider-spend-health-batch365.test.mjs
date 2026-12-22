@@ -74,5 +74,5 @@ test("forecast is based on settled actuals plus active reservations and reports 
  assert.match(migration,/when v_elapsed_ratio>=0\.75 then 'high'/);
  assert.match(migration,/when v_elapsed_ratio>=0\.40 then 'medium' else 'low'/);
  assert.match(migration,/projectedOverBudget/);
- assert.match(migration,/revoke all on function executive_visuals\.get_customer_provider_spend_health_v1\(uuid\) from public,anon,authenticated/);
+ assert.match(migration,/revoke all on function executive_visuals\.get_customer_provider_spend_health_v1\(uuid\)\s+from public,anon,authenticated/);
 });
