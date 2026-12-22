@@ -113,7 +113,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
     return response(200,{projectId,campaigns:state.state.campaigns.map(c=>({...c,variants:undefined})),workspaceRevision:workspace?.revision??0});
    }
-   if(!canEdit&&method!=="GET")return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required.");
+   if(method!=="GET"&&!canEdit&&!(action==="reviews"&&role==="reviewer"))return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(approval&&role!=="owner")return errorResponse(403,"CAMPAIGN_LEARNING_OWNER_APPROVAL_REQUIRED","Only the project owner can approve a reusable performance learning.");
    const body=method==="GET"?{}:await readJson();
    if(method!=="GET"&&(!isObject(body)||!Number.isSafeInteger(body.expectedWorkspaceRevision)||body.expectedWorkspaceRevision<0))return errorResponse(400,"WORKSPACE_REVISION_REQUIRED","Provide the workspace revision you last read.");
@@ -130,6 +130,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!title||!objectives.has(objective)||!Number.isSafeInteger(brandVersion)||brandVersion<1)return errorResponse(400,"CAMPAIGN_BRIEF_INVALID","Provide a title, supported objective and pinned approved Creative DNA version.");
     const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};
     const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(v=>v.version===brandVersion&&v.status==="approved");
+    if(state.campaigns.length>=200)return errorResponse(409,"CAMPAIGN_LIMIT_REACHED","A project is limited to 200 persistent campaigns.");
     if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED","Campaigns must pin an existing approved Creative DNA version.");
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
     const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
@@ -159,6 +160,9 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(normalized.aspectRatios?.some(value=>!aspects.has(value)))return errorResponse(400,"CAMPAIGN_ASPECT_RATIO_INVALID","Aspect ratios must be 9:16, 1:1 or 16:9.");
     const sourceAssetIds=body.sourceAssetIds===undefined?[]:body.sourceAssetIds;
     if(!Array.isArray(sourceAssetIds)||sourceAssetIds.length>30||sourceAssetIds.some(v=>typeof v!=="string"||!v.trim()||v.length>256))return errorResponse(400,"CAMPAIGN_SOURCE_ASSETS_INVALID","Source asset IDs must be a list of at most 30 non-empty IDs.");
+    const pinnedDNA=(snapshot.document.creativeDNA?.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);
+    const approvedAssetIds=new Set((pinnedDNA?.profile?.assetReferences||[]).map(item=>item?.assetId).filter(value=>typeof value==="string"));
+    if(sourceAssetIds.some(value=>!approvedAssetIds.has(value.trim())))return errorResponse(400,"CAMPAIGN_SOURCE_ASSET_NOT_BRAND_APPROVED","Source assets must be referenced by the campaign's pinned approved Creative DNA version.");
     const matrix=combinations(normalized);
     const existing=campaign.variants||[];
     if(existing.length+matrix.length>500)return errorResponse(409,"CAMPAIGN_VARIANT_LIMIT_REACHED","A campaign is limited to 500 persisted variant specifications.");
