@@ -101,6 +101,7 @@ function creativeFatigueAnalysis(campaign,reports,generatedAt){
    const deterioration=lowerIsWorse.has(metric)?-deltaPercent:deltaPercent;
    return [{metric,baseline:Number(before.toFixed(6)),recent:Number(after.toFixed(6)),changePercent:Number(deltaPercent.toFixed(2)),deteriorationPercent:Number(deterioration.toFixed(2)),thresholdPercent:thresholds[metric],triggered:deterioration>=thresholds[metric]}];
   });
+  if(!changes.length){excluded.push({platform:group.platform,variantId:group.variantId,reason:"objective_metrics_unavailable"});continue;}
   const triggered=changes.filter(item=>item.triggered);
   const worst=triggered.reduce((max,item)=>Math.max(max,item.deteriorationPercent),0);
   const status=triggered.length>=2||worst>=35?"high":triggered.length===1?"watch":"stable";
