@@ -76,7 +76,7 @@ function creativeFatigueAnalysis(campaign,reports,generatedAt){
    const period=[row.reportStart,row.reportEnd].join("|");
    const group=groups.get(key)||{platform:row.platform,variantId:row.variantId,attributionWindowDays:row.attributionWindowDays,periods:new Map()};
    const prior=group.periods.get(period);
-   if(prior){prior.duplicate=true;}else group.periods.set(period,{start:row.reportStart,end:row.reportEnd,rows:[row],duplicate:false});
+   if(prior){if(prior.reportId===report.id)prior.rows.push(row);else prior.duplicate=true;}else group.periods.set(period,{start:row.reportStart,end:row.reportEnd,rows:[row],reportId:report.id,duplicate:false});
    groups.set(key,group);
   }
  }
