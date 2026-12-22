@@ -12,7 +12,7 @@ const platforms=new Set(["meta","instagram","facebook","tiktok","youtube","googl
 const header=["platform","campaign_id","variant_id","report_start","report_end","attribution_window_days","impressions","clicks","spend_usd","conversions","revenue_usd"];
 
 function csvRows(source){
- if(typeof source!=="string"||Buffer.byteLength(source,"utf8")>512*1024)throw Object.assign(new TypeError("CSV must be text no larger than 2 MB."),{code:"PERFORMANCE_CSV_SIZE_INVALID"});
+ if(typeof source!=="string"||Buffer.byteLength(source,"utf8")>512*1024)throw Object.assign(new TypeError("CSV must be text no larger than 512 KB."),{code:"PERFORMANCE_CSV_SIZE_INVALID"});
  const rows=[];let row=[],cell="",quoted=false;
  for(let i=0;i<source.length;i++){
   const ch=source[i];
