@@ -22,20 +22,10 @@ update executive_visuals.customer_subscriptions s
  where (to_jsonb(s)->>'plan_id'=p.id::text or s.plan_code=p.plan_code)
    and (s.plan_code is null or s.plan_code='' or s.plan_version is null);
 
--- Backfill pre-existing limits only when exactly one subscription matches the
--- account and billing period. Ambiguous or missing matches remain null and block
--- guard activation until explicitly reconciled.
-update executive_visuals.customer_provider_spend_limits l
- set plan_code=s.plan_code,plan_version=s.plan_version
- from executive_visuals.customer_subscriptions s
- where s.owner_id=l.owner_id and s.current_period_start=l.period_start
-   and s.current_period_end=l.period_end and s.plan_code is not null
-   and s.plan_version is not null
-   and (select count(*) from executive_visuals.customer_subscriptions sx
-        where sx.owner_id=l.owner_id
-          and sx.current_period_start=l.period_start
-          and sx.current_period_end=l.period_end)=1
-   and (l.plan_code is null or l.plan_version is null);
+-- Never backfill plan identity onto Batch 362 limits: those caps were
+-- calculated from one proposal across all plans and therefore have no trustworthy
+-- plan-specific provenance. Legacy caps remain unbound and fail closed until
+-- reconciled and replaced by the exact approved plan/version provisioner.
 
 create index if not exists ev_customer_provider_spend_subscription_plan_period
  on executive_visuals.customer_subscriptions(plan_code,plan_version,status,current_period_start,current_period_end);
@@ -211,6 +201,16 @@ begin
   select * into v_existing from executive_visuals.customer_provider_spend_limits
    where owner_id=v_sub.owner_id and period_start=v_sub.current_period_start
     and period_end=v_sub.current_period_end and active=true for update;
+  if v_existing.id is not null
+     and (v_existing.plan_code is null or v_existing.plan_version is null) then
+   if exists(select 1 from executive_visuals.customer_provider_spend_reservations
+      where spend_limit_id=v_existing.id) then
+    raise exception 'CUSTOMER_PROVIDER_SPEND_LEGACY_CAP_RECONCILIATION_REQUIRED';
+   end if;
+   update executive_visuals.customer_provider_spend_limits set active=false
+    where id=v_existing.id;
+   v_existing.id:=null;
+  end if;
   if v_existing.id is not null then
    if v_existing.currency<>'USD' or v_existing.monthly_limit_amount<>v_cap_minor::numeric/100
       or v_existing.p95_provider_cost_minor<>v_p95 or v_existing.sample_active_accounts<>v_sample
