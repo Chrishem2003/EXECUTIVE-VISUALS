@@ -269,3 +269,65 @@ test("governed experiment planner rejects unsupported metrics, weak samples, inv
  const stale=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...basePayload,expectedWorkspaceRevision:approved.revision-1}));
  assert.equal(stale.status,409);assert.equal(h.saves,4);
 });
+
+test("asset rights passports require independent review and constrain channel and territory in assurance",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const payload={expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:media-license-2026-17",channels:["meta","youtube"],territories:["UG","KE"],expiresAt:"2027-12-31T23:59:59.000Z",modelReleaseStatus:"verified",restrictions:"Paid social and owned web only."};
+ const created=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",payload));
+ assert.equal(created.status,201);assert.equal(created.body.passport.status,"pending_review");
+ assert.equal(created.body.passport.brandVersion,campaign.brandVersion);assert.equal(created.body.passport.brandDigest,campaign.brandDigest);
+ const retry=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...payload,expectedWorkspaceRevision:revision}));
+ assert.equal(retry.status,200);assert.equal(retry.body.unchanged,true);assert.equal(retry.body.passport.id,created.body.passport.id);
+ const selfReview=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+created.body.passport.id+"/review",{expectedWorkspaceRevision:created.body.workspaceRevision,decision:"approved"}));
+ assert.equal(selfReview.status,409);assert.equal(selfReview.body.error.code,"ASSET_RIGHTS_SELF_REVIEW_BLOCKED");
+ const reviewer=harness({role:"reviewer",actor:"reviewer-1",document:h.doc,revision:h.rev});
+ const reviewed=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+created.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved",note:"Reviewed licence evidence and release scope."},"reviewer-1"));
+ assert.equal(reviewed.status,200);assert.equal(reviewed.body.passport.status,"approved");
+ const editor=harness({role:"editor",actor:"editor-1",document:reviewer.doc,revision:reviewer.rev});
+ const assurance=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:editor.rev,assetId:"asset-1",rightsConfirmed:true,channel:"meta",territory:"UG",headline:"A better way to create.",bodyCopy:"Create and publish faster with Northstar.",cta:"Get started",claims:["Save 20% on production costs"],claimsVerified:true,aspectRatio:"9:16",durationSec:15,width:1080,height:1920},"editor-1"));
+ assert.equal(assurance.status,201);assert.equal(assurance.body.report.status,"ready_for_human_approval");
+ assert.equal(assurance.body.report.rightsPassportId,created.body.passport.id);
+ assert.equal(assurance.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_PASSPORT").severity,"pass");
+ const outside=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:assurance.body.workspaceRevision,assetId:"asset-1",rightsConfirmed:true,channel:"tiktok",territory:"UG",headline:"A better way to create.",bodyCopy:"Create and publish faster with Northstar.",cta:"Get started",claims:["Save 20% on production costs"],claimsVerified:true,aspectRatio:"9:16",durationSec:15,width:1080,height:1920},"editor-1"));
+ assert.equal(outside.status,201);assert.equal(outside.body.report.status,"blocked");
+ assert.equal(outside.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_CHANNEL_SCOPE").severity,"block");
+ assert.equal(outside.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_TERRITORY_SCOPE").severity,"pass");
+ const pack=await editor.api.handle(req("GET",base+"/"+campaign.id+"/export",undefined,"editor-1"));
+ assert.equal(pack.status,200);assert.equal(pack.body.exportPack.rightsPassports.length,1);assert.equal(pack.body.exportPack.rightsPassports[0].review.decision,"approved");
+});
+test("asset rights passports validate scope, evidence, expiry and reviewer separation",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const basePayload={expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:media-license-2026-17",channels:["meta"],territories:["UG"]};
+ const invalid=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...basePayload,channels:["meta","meta"]}));
+ assert.equal(invalid.status,400);assert.equal(invalid.body.error.code,"ASSET_RIGHTS_CHANNEL_SCOPE_INVALID");
+ const expired=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...basePayload,expiresAt:"2026-12-01T00:00:00.000Z"}));
+ assert.equal(expired.status,400);assert.equal(expired.body.error.code,"ASSET_RIGHTS_ALREADY_EXPIRED");
+ const pendingRelease=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...basePayload,modelReleaseStatus:"pending"}));
+ assert.equal(pendingRelease.status,201);
+ const reviewer=harness({role:"reviewer",actor:"reviewer-2",document:h.doc,revision:h.rev});
+ const denied=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved",note:"Reviewed the talent release record."},"reviewer-2"));
+ assert.equal(denied.status,409);assert.equal(denied.body.error.code,"ASSET_RIGHTS_RELEASE_PENDING");
+ const noNote=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+pendingRelease.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"rejected"},"reviewer-2"));
+ assert.equal(noNote.status,400);assert.equal(noNote.body.error.code,"ASSET_RIGHTS_REVIEW_NOTE_REQUIRED");
+ const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:h.rev});
+ const writeDenied=await viewer.api.handle(req("POST",base+"/"+campaign.id+"/rights",basePayload,"viewer-1"));
+ assert.equal(writeDenied.status,403);
+ const read=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/rights",undefined,"viewer-1"));
+ assert.equal(read.status,200);assert.equal(read.body.passports.length,1);
+});
+
+test("a newer pending rights passport supersedes an older approved passport",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:original-license-2026",channels:["meta"],territories:["UG"],modelReleaseStatus:"verified"}));
+ assert.equal(approved.status,201);
+ const reviewer=harness({role:"reviewer",actor:"reviewer-latest",document:h.doc,revision:h.rev});
+ const reviewed=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+approved.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved",note:"Original licence evidence reviewed."},"reviewer-latest"));
+ assert.equal(reviewed.status,200);
+ const editor=harness({role:"editor",actor:"editor-latest",document:reviewer.doc,revision:reviewer.rev});
+ const pending=await editor.api.handle(req("POST",base+"/"+campaign.id+"/rights",{expectedWorkspaceRevision:editor.rev,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:renewal-pending-2027",channels:["meta"],territories:["UG"],modelReleaseStatus:"verified"},"editor-latest"));
+ assert.equal(pending.status,201);assert.equal(pending.body.passport.status,"pending_review");
+ const assurance=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:pending.body.workspaceRevision,assetId:"asset-1",rightsConfirmed:true,channel:"meta",territory:"UG"},"editor-latest"));
+ assert.equal(assurance.status,201);assert.equal(assurance.body.report.status,"blocked");
+ assert.equal(assurance.body.report.rightsPassportId,pending.body.passport.id);
+ assert.equal(assurance.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_PASSPORT").severity,"block");
+});
