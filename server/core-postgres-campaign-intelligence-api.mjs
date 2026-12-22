@@ -202,8 +202,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     });
     const seen=new Set();
     for(const row of normalizedRows){const key=[row.platform,row.variantId,row.reportStart,row.reportEnd,row.attributionWindowDays].join("|");if(seen.has(key))return errorResponse(409,"PERFORMANCE_REPORT_DUPLICATE_ROWS","CSV contains duplicate platform, variant, period and attribution rows.");seen.add(key);}
+    const reportDigest=digest({campaignId,rows:normalizedRows});
+    const existingReport=state.reports.find(item=>item.digest===reportDigest);
+    if(existingReport)return response(200,{report:{...existingReport,rows:undefined},insights:state.insights.filter(item=>item.reportId===existingReport.id),workspaceRevision:current,unchanged:true});
     if(state.reports.length>=25)return errorResponse(409,"PERFORMANCE_REPORT_LIMIT_REACHED","A project is limited to 25 persisted performance reports.");
-    const report={id:idFactory(),campaignId,sourceName:clean(body.sourceName,160)||"CSV import",importedBy:user.id,importedAt:clock().toISOString(),rowCount:normalizedRows.length,rows:normalizedRows,metrics:metricSummary(normalizedRows)};
+    const report={id:idFactory(),campaignId,digest:reportDigest,sourceName:clean(body.sourceName,160)||"CSV import",importedBy:user.id,importedAt:clock().toISOString(),rowCount:normalizedRows.length,rows:normalizedRows,metrics:metricSummary(normalizedRows)};
     const insights=createInsights(campaign,report,campaign.variants||[],idFactory);
     if(state.insights.length+insights.length>2500)return errorResponse(409,"CAMPAIGN_INSIGHT_LIMIT_REACHED","The project has reached its 2,500 persisted-insight limit.");
     const saved=await save({...state,reports:[...state.reports,report],insights:[...state.insights,...insights],campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,performanceReportIds:[...(item.performanceReportIds||[]),report.id]}:item)});
