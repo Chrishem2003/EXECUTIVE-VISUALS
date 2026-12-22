@@ -53,6 +53,8 @@ create table if not exists executive_visuals.customer_subscriptions(
  status text not null check(status in('active','trialing','past_due','cancelled','expired')),
  current_period_start timestamptz not null,
  current_period_end timestamptz not null,
+ plan_code text,
+ plan_version integer,
  created_at timestamptz not null default now(),
  check(current_period_end>current_period_start)
 );
