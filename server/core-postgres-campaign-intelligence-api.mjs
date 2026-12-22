@@ -114,7 +114,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variants:(c.variants||[]).map(({id,sequence,status,spec})=>({id,sequence,status,spec}))}));
     return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),workspaceRevision:workspace?.revision??0});
    }
-   if(method!=="GET"&&!canEdit&&!(action==="reviews"&&role==="reviewer"))return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
+   if(method!=="GET"&&!canEdit)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(approval&&role!=="owner")return errorResponse(403,"CAMPAIGN_LEARNING_OWNER_APPROVAL_REQUIRED","Only the project owner can approve a reusable performance learning.");
    const body=method==="GET"?{}:await readJson();
    if(method!=="GET"&&(!isObject(body)||!Number.isSafeInteger(body.expectedWorkspaceRevision)||body.expectedWorkspaceRevision<0))return errorResponse(400,"WORKSPACE_REVISION_REQUIRED","Provide the workspace revision you last read.");
