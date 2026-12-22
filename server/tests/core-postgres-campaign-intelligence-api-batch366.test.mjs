@@ -275,6 +275,8 @@ test("asset rights passports require independent review and constrain channel an
  const payload={expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:media-license-2026-17",channels:["meta","youtube"],territories:["UG","KE"],expiresAt:"2027-12-31T23:59:59.000Z",modelReleaseStatus:"verified",restrictions:"Paid social and owned web only."};
  const created=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",payload));
  assert.equal(created.status,201);assert.equal(created.body.passport.status,"pending_review");
+ const retry=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{...payload,expectedWorkspaceRevision:revision}));
+ assert.equal(retry.status,200);assert.equal(retry.body.unchanged,true);assert.equal(retry.body.passport.id,created.body.passport.id);
  const selfReview=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+created.body.passport.id+"/review",{expectedWorkspaceRevision:created.body.workspaceRevision,decision:"approved"}));
  assert.equal(selfReview.status,409);assert.equal(selfReview.body.error.code,"ASSET_RIGHTS_SELF_REVIEW_BLOCKED");
  const reviewer=harness({role:"reviewer",actor:"reviewer-1",document:h.doc,revision:h.rev});
@@ -289,6 +291,8 @@ test("asset rights passports require independent review and constrain channel an
  assert.equal(outside.status,201);assert.equal(outside.body.report.status,"blocked");
  assert.equal(outside.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_CHANNEL_SCOPE").severity,"block");
  assert.equal(outside.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_TERRITORY_SCOPE").severity,"pass");
+ const pack=await editor.api.handle(req("GET",base+"/"+campaign.id+"/export",undefined,"editor-1"));
+ assert.equal(pack.status,200);assert.equal(pack.body.exportPack.rightsPassports.length,1);assert.equal(pack.body.exportPack.rightsPassports[0].review.decision,"approved");
 });
 test("asset rights passports validate scope, evidence, expiry and reviewer separation",async()=>{
  const {h,campaign,revision}=await seeded();
