@@ -239,3 +239,37 @@ test("preserves every credential-bearing source in a multi-source transformation
   assert.equal(manifest.ingredients.filter(item=>Boolean(item.manifest_data)).length,2);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+test("official CAI SDK signs, validates and exposes the standard AI disclosure assertion",async()=>{
+ const cert=await readFile(join(fixtureRoot,"test-signing-chain.pem"));
+ const key=await readFile(join(fixtureRoot,"test-signing-key.pem"));
+ const signer=LocalSigner.newSigner(cert,key,"es256");
+ const builder=await Builder.newAsync();
+ builder.setIntent({create:"http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"});
+ await builder.addAssertion("c2pa.ai-disclosure",{
+  modelType:"c2pa.types.model",modelName:"Executive Visuals integration fixture",
+  modelIdentifier:"urn:executive-visuals:test-model:1",
+  contentProfile:{humanOversightLevel:"prompt_guided"}
+ });
+ const output={buffer:null};
+ builder.sign(signer,{buffer:onePixelPng(12,34,56),mimeType:"image/png"},output);
+ assert.ok(Buffer.isBuffer(output.buffer));
+ const reader=await Reader.fromAsset({buffer:output.buffer,mimeType:"image/png"},new Context({
+  verify:{verifyAfterReading:true,verifyTrust:true,verifyTimestampTrust:true,ocspFetch:false,remoteManifestFetch:false}
+ }));
+ assert.equal(reader.isEmbedded(),true);
+ assert.ok(["Valid","Trusted"].includes(reader.json().validation_state));
+ const dir=await mkdtemp(join(tmpdir(),"ev-c2pa-ai-disclosure-")),filePath=join(dir,"ai-disclosed.png");
+ try{
+  await writeFile(filePath,output.buffer);
+  const sha256=createHash("sha256").update(output.buffer).digest("hex");
+  const verification=await createC2paVerifier({sdkLoader:async()=>({Reader,Context}),maxBytes:1024*1024,trustAnchorsPath:null})({
+   filePath,mediaType:"image/png",expectedSha256:sha256,expectedSize:output.buffer.length
+  });
+  assert.equal(verification.status,"valid_untrusted");
+  assert.deepEqual(verification.manifest.aiDisclosure,{
+   modelType:"c2pa.types.model",modelName:"Executive Visuals integration fixture",
+   modelIdentifier:"urn:executive-visuals:test-model:1",humanOversightLevel:"prompt_guided"
+  });
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
