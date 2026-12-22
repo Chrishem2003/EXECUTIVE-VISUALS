@@ -27,7 +27,7 @@ test("plan identity is immutable after binding and legacy identity is never gues
  assert.match(migration,/CUSTOMER_PROVIDER_SPEND_PLAN_IDENTITY_INVALID/);
  assert.match(migration,/before update on executive_visuals\.customer_subscriptions/);
  assert.match(migration,/before update on executive_visuals\.customer_provider_spend_limits/);
- assert.match(migration,/exactly one subscription matches/);
+ assert.match(migration,/Never backfill plan identity onto Batch 362 limits/);\n assert.match(migration,/CUSTOMER_PROVIDER_SPEND_LEGACY_CAP_RECONCILIATION_REQUIRED/);\n assert.doesNotMatch(migration,/update executive_visuals\\.customer_provider_spend_limits l\\s+set plan_code=s\\.plan_code/);
  assert.doesNotMatch(migration,/monthly_price_minor[^;]*customer_subscriptions/i);
 });
 
