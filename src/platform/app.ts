@@ -1254,7 +1254,7 @@ async function loadCoreCampaignPanel(force=false):Promise<void>{
  try{
   const [dna,campaigns]=await Promise.all([
    apiRequest<{creativeDNA:{versions:CoreCampaignDNA[]};workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/creative-dna"),
-   apiRequest<{campaigns:CoreCampaignRecord[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string;creativeElements?:Record<string,unknown>;caveat?:string}>;insights:CoreCampaignInsight[];workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns")
+   apiRequest<{campaigns:CoreCampaignRecord[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string;creativeElements?:Record<string,unknown>;caveat?:string}>;insights:CoreCampaignInsight[];assuranceReports:CoreCampaignAssuranceReport[];workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns")
   ]);
   if(state.corePostgresPilotSelectedId!==projectId)return;
   coreCampaignPanel.dnaVersions=(dna.creativeDNA?.versions||[]).filter(item=>item.status==="approved");
