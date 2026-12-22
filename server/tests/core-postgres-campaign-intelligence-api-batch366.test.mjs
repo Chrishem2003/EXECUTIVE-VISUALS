@@ -148,10 +148,13 @@ test("only owners can approve reusable learnings and approved evidence is carrie
 test("export pack includes pinned brand snapshot, review lineage and evidence without publishing",async()=>{
  const {h,campaign,revision}=await seeded();
  const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:csvFor(campaign.id,variant.id)}));
  const result=await h.api.handle(req("GET",base+"/"+campaign.id+"/export"));
  assert.equal(result.status,200);
  assert.equal(result.body.exportPack.brand.digest,dna.versions[0].digest);
  assert.equal(result.body.exportPack.variants.length,1);
+ assert.equal(result.body.exportPack.performanceReports[0].rows.length,1);
  assert.equal(result.body.exportPack.publication,"not_published");
 });
 
