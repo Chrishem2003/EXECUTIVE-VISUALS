@@ -168,7 +168,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const workspace=await repository.readWorkspaceDocument(user.id,projectId),current=workspace?.revision??0;
    const snapshot=currentState(workspace?.document);
    const state=snapshot.state;
-   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&action==="experiments"))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
+   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&(action==="experiments"||action==="rights")&&!rightsReview))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
    const save=async(next)=>repository.saveWorkspaceDocument(user.id,projectId,{...snapshot.document,campaignIntelligence:next},current);
    if(campaignId===null){
     if(method==="GET")return response(200,{projectId,campaigns:state.campaigns,workspaceRevision:current});
@@ -213,9 +213,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(body.expiresAt!==undefined&&body.expiresAt!==null&&body.expiresAt!==""&&!expiresAt)return errorResponse(400,"ASSET_RIGHTS_EXPIRY_INVALID","Expiry must be a valid ISO date-time or left blank for no stated expiry.");
     if(expiresAt&&Date.parse(expiresAt)<=clock().getTime())return errorResponse(400,"ASSET_RIGHTS_ALREADY_EXPIRED","A new rights passport cannot already be expired.");
     if(!["not_required","pending","verified"].includes(releaseStatus))return errorResponse(400,"ASSET_RIGHTS_RELEASE_STATUS_INVALID","Model or talent release status must be not_required, pending or verified.");
-    const passportInput={campaignId,assetId,rightsHolder:holder,licenseType,evidenceReference,channels,territories,expiresAt,modelReleaseStatus:releaseStatus,restrictions:clean(body.restrictions,2000)||"",sourceDigest:digest({campaignId,assetId,brandDigest:campaign.brandDigest,holder,licenseType,evidenceReference,channels,territories,expiresAt,releaseStatus})};
+    const passportInput={campaignId,assetId,rightsHolder:holder,licenseType,evidenceReference,channels,territories,expiresAt,modelReleaseStatus:releaseStatus,restrictions:clean(body.restrictions,2000)||"",sourceDigest:digest({campaignId,assetId,brandDigest:campaign.brandDigest,holder,licenseType,evidenceReference,channels,territories,expiresAt,releaseStatus,restrictions:clean(body.restrictions,2000)||""})};
     const duplicate=state.rightsPassports.find(item=>item.sourceDigest===passportInput.sourceDigest);
     if(duplicate)return response(200,{passport:duplicate,unchanged:true,workspaceRevision:current});
+    if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before creating a different rights passport.",{currentRevision:current});
     const passport={id:idFactory(),...passportInput,status:"pending_review",createdBy:user.id,createdAt:clock().toISOString(),review:null};
     const saved=await save({...state,rightsPassports:[...state.rightsPassports,passport]});
     return response(201,{passport,workspaceRevision:saved.revision,providerCalls:0,published:false});
@@ -265,7 +266,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const saved=await save({...state,experiments:[...state.experiments,experiment]});
     return response(201,{experiment,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,published:false});
    }
-   if(method==="GET"&&action==="export"){const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};const brand=(dna.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);if(!brand)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_MISSING","Pinned Creative DNA snapshot is unavailable; export is blocked.");return response(200,{exportPack:{schemaVersion:1,campaign:{...campaign,reviewEvents:campaign.reviewEvents||[]},brand:{version:brand.version,digest:brand.digest,profile:brand.profile},variants:campaign.variants||[],performanceReports:state.reports.filter(item=>item.campaignId===campaignId),insights:state.insights.filter(item=>item.campaignId===campaignId),assuranceReports:state.assuranceReports.filter(item=>item.campaignId===campaignId),experiments:state.experiments.filter(item=>item.campaignId===campaignId),generatedAt:clock().toISOString(),publication:"not_published"},workspaceRevision:current});}
+   if(method==="GET"&&action==="export"){const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};const brand=(dna.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);if(!brand)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_MISSING","Pinned Creative DNA snapshot is unavailable; export is blocked.");return response(200,{exportPack:{schemaVersion:1,campaign:{...campaign,reviewEvents:campaign.reviewEvents||[]},brand:{version:brand.version,digest:brand.digest,profile:brand.profile},variants:campaign.variants||[],performanceReports:state.reports.filter(item=>item.campaignId===campaignId),insights:state.insights.filter(item=>item.campaignId===campaignId),assuranceReports:state.assuranceReports.filter(item=>item.campaignId===campaignId),experiments:state.experiments.filter(item=>item.campaignId===campaignId),rightsPassports:state.rightsPassports.filter(item=>item.campaignId===campaignId),generatedAt:clock().toISOString(),publication:"not_published"},workspaceRevision:current});}
    if(method==="POST"&&action==="variants"){
     if(approval)return errorResponse(404,"CAMPAIGN_ROUTE_NOT_FOUND","Campaign route not found.");
     const axisInput=isObject(body.axes)?body.axes:{};
