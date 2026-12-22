@@ -7,10 +7,10 @@ const owner="owner-1",project="project-1",base="/api/core-postgres/projects/"+pr
 const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}]};
 const dna={versions:[{id:"brand-v1",version:1,status:"approved",digest:"a".repeat(64),profile}],activeVersion:1};
 let ids=0;
-function harness({role="owner",exists=true,revision=4,document={creativeDNA:dna,projectNotes:{keep:true}}}={}){
+function harness({role="owner",actor=owner,exists=true,revision=4,document={creativeDNA:dna,projectNotes:{keep:true}}}={}){
  let doc=structuredClone(document),rev=revision,saves=0;
  const repository={
-  async getProject(userId,projectId){assert.equal(userId,owner);assert.equal(projectId,project);return exists?{id:project}:null;},
+  async getProject(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return exists?{id:project}:null;},
   async getProjectAccessRole(userId,projectId){assert.equal(userId,owner);assert.equal(projectId,project);return role;},
   async readWorkspaceDocument(userId,projectId){assert.equal(userId,owner);assert.equal(projectId,project);return {projectId,revision:rev,document:structuredClone(doc)};},
   async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==rev)throw new WorkspaceRevisionConflictError(expected,rev);doc=structuredClone(next);rev++;saves++;return{projectId,revision:rev,document:structuredClone(doc)};}
@@ -70,7 +70,7 @@ test("variant matrix is bounded, deterministic, brand-pinned and never calls pro
 
 test("variant matrix rejects unsafe sizes, invalid aspect ratios and empty axes",async()=>{
  const {h,campaign,revision}=await seeded();
- const tooLarge=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:Array.from({length:10},(_,i)=>"h"+i),offers:Array.from({length:10},(_,i)=>"o"+i)}}));
+ const tooLarge=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:Array.from({length:10},(_,i)=>"h"+i),offers:Array.from({length:10},(_,i)=>"o"+i),locales:["en","fr"]}}));
  assert.equal(tooLarge.status,400);
  const bad=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{aspectRatios:["4:3"]}}));
  assert.equal(bad.status,400);
@@ -126,7 +126,7 @@ test("only owners can approve reusable learnings and approved evidence is carrie
  const variant=matrix.body.variants[0];
  const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:csvFor(campaign.id,variant.id)}));
  const insight=imported.body.insights[0];
- const editor=harness({role:"editor",document:h.doc,revision:imported.body.workspaceRevision});
+ const editor=harness({role:"editor",actor:"editor-1",document:h.doc,revision:imported.body.workspaceRevision});
  const denied=await editor.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:editor.rev}, "editor-1"));
  assert.equal(denied.status,403);
  const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:imported.body.workspaceRevision}));
