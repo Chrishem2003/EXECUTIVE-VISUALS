@@ -34,6 +34,9 @@ test("plan identity is immutable after binding and legacy identity is never gues
 test("the customer spend summary returns the approved cap plan identity",()=>{
  assert.match(migration,/'planCode',v_limit\.plan_code/);
  assert.match(migration,/'planVersion',v_limit\.plan_version/);
+ assert.match(migration,/'committedAmount',v_reserved\+v_settled/);
+ assert.match(migration,/'remainingAmount',greatest\(v_limit\.monthly_limit_amount-v_reserved-v_settled,0\)/);
+ assert.match(migration,/'utilizationPercent'/);
 });
 
 test("the migration keeps the RPC server-only and does not enable the global guard",()=>{
