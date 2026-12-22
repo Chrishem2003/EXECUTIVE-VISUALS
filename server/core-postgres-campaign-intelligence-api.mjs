@@ -46,7 +46,8 @@ function currentState(document){
   reports:Array.isArray(raw.reports)?raw.reports:[],
   insights:Array.isArray(raw.insights)?raw.insights:[],
   approvedLearnings:Array.isArray(raw.approvedLearnings)?raw.approvedLearnings:[],
-  assuranceReports:Array.isArray(raw.assuranceReports)?raw.assuranceReports:[]
+  assuranceReports:Array.isArray(raw.assuranceReports)?raw.assuranceReports:[],
+  experiments:Array.isArray(raw.experiments)?raw.experiments:[]
  }};
 }
 function combinations(axes){
@@ -140,7 +141,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date()}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue)(?:\/([^/]+)\/approve)?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments)(?:\/([^/]+)\/approve)?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -156,7 +157,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&campaignId===null){
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
     const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variantCount:(c.variants||[]).length,variants:(c.variants||[]).slice(-100).map(({id,sequence,status,spec})=>({id,sequence,status,spec})),reviewEvents:(c.reviewEvents||[]).slice(-100)}));
-    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),workspaceRevision:workspace?.revision??0});
+    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),experiments:state.state.experiments.slice(-500),workspaceRevision:workspace?.revision??0});
    }
    if(method!=="GET"&&!canEdit)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(approval&&role!=="owner")return errorResponse(403,"CAMPAIGN_LEARNING_OWNER_APPROVAL_REQUIRED","Only the project owner can approve a reusable performance learning.");
@@ -188,6 +189,32 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports,clock().toISOString()),workspaceRevision:current});
+   if(method==="GET"&&action==="experiments")return response(200,{campaignId,experiments:state.experiments.filter(item=>item.campaignId===campaignId).slice(-50),workspaceRevision:current});
+   if(method==="POST"&&action==="experiments"){
+    const hypothesis=clean(body.hypothesis,1000),rawIds=body.variantIds;
+    if(!hypothesis||hypothesis.length<20)return errorResponse(400,"CAMPAIGN_EXPERIMENT_HYPOTHESIS_INVALID","Provide a testable hypothesis of at least 20 characters.");
+    if(!Array.isArray(rawIds)||rawIds.length<2||rawIds.length>8||rawIds.some(id=>typeof id!=="string"||!id.trim())||new Set(rawIds).size!==rawIds.length)return errorResponse(400,"CAMPAIGN_EXPERIMENT_VARIANTS_INVALID","Select between 2 and 8 distinct approved variants.");
+    const variants=campaign.variants||[],selected=rawIds.map(id=>variants.find(item=>item.id===id));
+    if(selected.some(item=>!item))return errorResponse(404,"CAMPAIGN_EXPERIMENT_VARIANT_NOT_FOUND","One or more selected variants do not belong to this campaign.");
+    if(selected.some(item=>item.status!=="approved_for_production"))return errorResponse(409,"CAMPAIGN_EXPERIMENT_APPROVAL_REQUIRED","Every experiment variant must first be approved for production by a project reviewer.");
+    const metricSets={awareness:["ctr","cpm"],engagement:["ctr","cpm"],traffic:["ctr","cpc"],sales:["cpa","roas","conversionRate"],leads:["cpa","roas","conversionRate"],app_installs:["cpa","roas","conversionRate"]};
+    const metrics=metricSets[campaign.objective]||[],primaryMetric=String(body.primaryMetric||""),guardrailMetric=String(body.guardrailMetric||"");
+    if(!metrics.includes(primaryMetric)||!metrics.includes(guardrailMetric)||primaryMetric===guardrailMetric)return errorResponse(400,"CAMPAIGN_EXPERIMENT_METRIC_INVALID","Choose two distinct metrics supported by the campaign objective.",{allowedMetrics:metrics});
+    const minimumImpressionsPerVariant=body.minimumImpressionsPerVariant===undefined?1000:numberCell({value:body.minimumImpressionsPerVariant},"value",{integer:true,min:1000,max:10000000});
+    const minimumClicksPerVariant=body.minimumClicksPerVariant===undefined?30:numberCell({value:body.minimumClicksPerVariant},"value",{integer:true,min:0,max:1000000});
+    const durationDays=body.durationDays===undefined?14:numberCell({value:body.durationDays},"value",{integer:true,min:3,max:60});
+    const budgetCapUsd=body.budgetCapUsd===undefined||body.budgetCapUsd===null||body.budgetCapUsd===""?null:numberCell({value:body.budgetCapUsd},"value",{min:0.01,max:1000000});
+    if(minimumImpressionsPerVariant===null||minimumClicksPerVariant===null||durationDays===null||(budgetCapUsd===null&&body.budgetCapUsd!==undefined&&body.budgetCapUsd!==null&&body.budgetCapUsd!==""))return errorResponse(400,"CAMPAIGN_EXPERIMENT_GUARDRAIL_INVALID","Use at least 1,000 impressions, 0–1,000,000 clicks, 3–60 days and an optional positive USD budget cap up to 1,000,000.");
+    if(state.experiments.length>=500)return errorResponse(409,"CAMPAIGN_EXPERIMENT_PROJECT_LIMIT_REACHED","A project is limited to 500 persisted experiment plans.");
+    if(state.experiments.filter(item=>item.campaignId===campaignId).length>=50)return errorResponse(409,"CAMPAIGN_EXPERIMENT_LIMIT_REACHED","A campaign is limited to 50 persisted experiment plans.");
+    const allocation=selected.map((variant,index)=>({variantId:variant.id,sequence:variant.sequence,allocationPercent:Math.floor(100/selected.length)+(index<100%selected.length?1:0),variantSpec:variant.spec,approvalEventId:variant.lastReviewEventId||null}));
+    const planInput={campaignId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,hypothesis,variantIds:rawIds,primaryMetric,guardrailMetric,minimumImpressionsPerVariant,minimumClicksPerVariant,durationDays,budgetCapUsd,allocation};
+    const planDigest=digest(planInput),existing=state.experiments.find(item=>item.planDigest===planDigest);
+    if(existing)return response(200,{experiment:existing,workspaceRevision:current,unchanged:true,executionStarted:false,providerCalls:0,creditsCharged:0});
+    const experiment={id:idFactory(),...planInput,planDigest,status:"draft",executionStatus:"not_started",publication:"not_published",approvalRequired:true,decisionRule:"Do not declare a winner until every variant meets the minimum evidence thresholds and the primary metric improves without breaching the guardrail. This plan does not calculate statistical significance.",createdBy:user.id,createdAt:clock().toISOString()};
+    const saved=await save({...state,experiments:[...state.experiments,experiment]});
+    return response(201,{experiment,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,published:false});
+   }
    if(method==="GET"&&action==="export"){const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};const brand=(dna.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);if(!brand)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_MISSING","Pinned Creative DNA snapshot is unavailable; export is blocked.");return response(200,{exportPack:{schemaVersion:1,campaign:{...campaign,reviewEvents:campaign.reviewEvents||[]},brand:{version:brand.version,digest:brand.digest,profile:brand.profile},variants:campaign.variants||[],performanceReports:state.reports.filter(item=>item.campaignId===campaignId),insights:state.insights.filter(item=>item.campaignId===campaignId),assuranceReports:state.assuranceReports.filter(item=>item.campaignId===campaignId),generatedAt:clock().toISOString(),publication:"not_published"},workspaceRevision:current});}
    if(method==="POST"&&action==="variants"){
     if(approval)return errorResponse(404,"CAMPAIGN_ROUTE_NOT_FOUND","Campaign route not found.");
