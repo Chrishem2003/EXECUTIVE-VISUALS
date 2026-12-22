@@ -89,7 +89,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date()}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights)(?:\/([^/]+)\/approve)?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export)(?:\/([^/]+)\/approve)?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -183,7 +183,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      const attribution=numberCell(row,"attribution_window_days",{integer:true,min:1,max:365});
      const impressions=numberCell(row,"impressions",{integer:true}),clicks=numberCell(row,"clicks",{integer:true});
      const spend=numberCell(row,"spend_usd"),conversions=numberCell(row,"conversions"),revenue=numberCell(row,"revenue_usd");
-     if(!platforms.has(platform)||row.campaign_id!==campaignId||!variant||!start||!end||end<start||!attribution||impressions===null||clicks===null||clicks>impressions||spend===null||conversions===null||revenue===null||conversions>clicks)
+     if(!platforms.has(platform)||row.campaign_id!==campaignId||!variant||!start||!end||end<start||!attribution||impressions===null||clicks===null||clicks>impressions||spend===null||conversions===null||revenue===null)
       throw Object.assign(new TypeError("Performance CSV row "+(index+2)+" has invalid identity, date, attribution or metric values."),{code:"PERFORMANCE_CSV_ROW_INVALID"});
      return {platform,campaignId,variantId:variant.id,reportStart:start,reportEnd:end,attributionWindowDays:attribution,impressions,clicks,spendUsd:spend,conversions,revenueUsd:revenue};
     });
