@@ -67,7 +67,12 @@ function metricSummary(rows){
   ctr:impressions?clicks/impressions:null,cpc:clicks?spend/clicks:null,cpm:impressions?spend/impressions*1000:null,
   conversionRate:clicks?conversions/clicks:null,cpa:conversions?spend/conversions:null,roas:spend?revenue/spend:null};
 }
-function evidenceConfidence(metrics){
+function evidenceConfidence(metrics,objective){
+ if(["sales","leads","app_installs"].includes(objective)){
+  if(metrics.impressions>=10000&&metrics.clicks>=100&&metrics.conversions>=30)return "high";
+  if(metrics.impressions>=1000&&metrics.clicks>=30&&metrics.conversions>=5)return "medium";
+  return "low";
+ }
  if(metrics.impressions>=10000&&metrics.clicks>=100)return "high";
  if(metrics.impressions>=1000&&metrics.clicks>=30)return "medium";
  return "low";
@@ -76,7 +81,7 @@ function createInsights(campaign,report,variants,idFactory){
  const byVariant=new Map();
  for(const row of report.rows){const list=byVariant.get(row.variantId)||[];list.push(row);byVariant.set(row.variantId,list);}
  return [...byVariant.entries()].map(([variantId,rows])=>{
-  const metrics=metricSummary(rows),confidence=evidenceConfidence(metrics);
+  const metrics=metricSummary(rows),confidence=evidenceConfidence(metrics,campaign.objective);
   const metric=campaign.objective==="awareness"||campaign.objective==="engagement"?"ctr":campaign.objective==="traffic"?"cpc":"cpa";
   const value=metrics[metric];
   return {id:idFactory(),campaignId:campaign.id,reportId:report.id,variantId,metric,value,
