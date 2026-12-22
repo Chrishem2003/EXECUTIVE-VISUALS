@@ -11,7 +11,7 @@ function harness({role="owner",actor=owner,exists=true,revision=4,document={crea
  let doc=structuredClone(document),rev=revision,saves=0;
  const repository={
   async getProject(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return exists?{id:project}:null;},
-  async getProjectAccessRole(userId,projectId){assert.equal(userId,owner);assert.equal(projectId,project);return role;},
+  async getProjectAccessRole(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return role;},
   async readWorkspaceDocument(userId,projectId){assert.equal(userId,owner);assert.equal(projectId,project);return {projectId,revision:rev,document:structuredClone(doc)};},
   async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==rev)throw new WorkspaceRevisionConflictError(expected,rev);doc=structuredClone(next);rev++;saves++;return{projectId,revision:rev,document:structuredClone(doc)};}
  };
