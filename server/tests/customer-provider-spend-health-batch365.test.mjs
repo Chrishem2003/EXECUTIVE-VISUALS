@@ -53,7 +53,7 @@ test("provider spend health rejects inconsistent accounting and malformed alert 
   throw new Error("Unexpected request: "+String(url));
  });
  const result=await service.handle({method:"GET",path:"/api/billing/provider-spend/health",ownerId:owner});
- assert.equal(result.status,500);
+ assert.equal(result.status,502);
  assert.equal(result.body.error.code,"CUSTOMER_PROVIDER_SPEND_HEALTH_INVALID");
 });
 
