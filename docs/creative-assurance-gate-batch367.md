@@ -11,7 +11,7 @@ All routes are scoped to an authenticated project:
 - `GET /api/core-postgres/projects/:projectId/campaigns/:campaignId/assurance` — read the campaign's recent reports.
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/assurance` — evaluate supplied copy and placement metadata, then persist a report.
 
-Writes require owner/editor access and the last observed `expectedWorkspaceRevision`. A stale revision returns HTTP 409. Reports are bounded to 100 per campaign and 1,000 per project.
+Writes require owner/editor access and the last observed `expectedWorkspaceRevision`. A stale revision returns HTTP 409. Reports are bounded to 100 per campaign, 1,000 per project and 1 MB total persisted report data. Each report includes a SHA-256 fingerprint of the submitted copy and metadata; raw headline, body, disclaimer and CTA text are not retained.
 
 ## Inputs
 
@@ -25,12 +25,12 @@ Optional delivery metadata includes `aspectRatio` (9:16, 1:1, 16:9), `durationSe
 - `mustAvoid` phrases block when found.
 - Configured disclaimers block when missing.
 - Campaign primary CTA alignment is checked.
-- Declared claims block until the user confirms human verification.
+- Declared claims block until the user confirms human verification. Free-text claim extraction is not performed; users must enumerate claims for review.
 - Usage rights block until the user confirms rights have been checked.
 - Placement dimensions, duration and variant-spec mismatches produce warnings.
 - An unapproved source asset or foreign variant is rejected before evaluation.
 
-Outcomes are `blocked`, `review_required`, or `ready_for_human_approval`. The 0–100 score is a deterministic triage score based on check severities, not a probability, quality certification or legal/compliance rating.
+Outcomes are `blocked`, `review_required`, or `ready_for_human_approval`. The 0–100 score is a deterministic triage score based on check severities, not a probability, quality certification or legal/compliance rating. Assurance history and fingerprints are included in campaign export packs.
 
 ## Explicit limitations and safety
 
