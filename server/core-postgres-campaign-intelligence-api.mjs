@@ -12,7 +12,7 @@ const platforms=new Set(["meta","instagram","facebook","tiktok","youtube","googl
 const header=["platform","campaign_id","variant_id","report_start","report_end","attribution_window_days","impressions","clicks","spend_usd","conversions","revenue_usd"];
 
 function csvRows(source){
- if(typeof source!=="string"||Buffer.byteLength(source,"utf8")>2*1024*1024)throw Object.assign(new TypeError("CSV must be text no larger than 2 MB."),{code:"PERFORMANCE_CSV_SIZE_INVALID"});
+ if(typeof source!=="string"||Buffer.byteLength(source,"utf8")>512*1024)throw Object.assign(new TypeError("CSV must be text no larger than 2 MB."),{code:"PERFORMANCE_CSV_SIZE_INVALID"});
  const rows=[];let row=[],cell="",quoted=false;
  for(let i=0;i<source.length;i++){
   const ch=source[i];
@@ -24,7 +24,7 @@ function csvRows(source){
  }
  if(quoted)throw Object.assign(new TypeError("CSV contains an unclosed quoted field."),{code:"PERFORMANCE_CSV_INVALID"});
  row.push(cell);if(row.some(value=>value.trim()!==""))rows.push(row);
- if(rows.length<2||rows.length>5001)throw Object.assign(new TypeError("CSV must contain a header and between 1 and 5,000 data rows."),{code:"PERFORMANCE_CSV_ROWS_INVALID"});
+ if(rows.length<2||rows.length>501)throw Object.assign(new TypeError("CSV must contain a header and between 1 and 500 data rows."),{code:"PERFORMANCE_CSV_ROWS_INVALID"});
  const actual=rows[0].map(value=>value.trim().toLowerCase());
  if(actual.length!==header.length||actual.some((value,index)=>value!==header[index]))throw Object.assign(new TypeError("CSV headers must exactly match the documented performance import schema."),{code:"PERFORMANCE_CSV_HEADERS_INVALID",requiredHeaders:header});
  return rows.slice(1).map((values,index)=>{
@@ -202,8 +202,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     });
     const seen=new Set();
     for(const row of normalizedRows){const key=[row.platform,row.variantId,row.reportStart,row.reportEnd,row.attributionWindowDays].join("|");if(seen.has(key))return errorResponse(409,"PERFORMANCE_REPORT_DUPLICATE_ROWS","CSV contains duplicate platform, variant, period and attribution rows.");seen.add(key);}
+    if(state.reports.length>=25)return errorResponse(409,"PERFORMANCE_REPORT_LIMIT_REACHED","A project is limited to 25 persisted performance reports.");
     const report={id:idFactory(),campaignId,sourceName:clean(body.sourceName,160)||"CSV import",importedBy:user.id,importedAt:clock().toISOString(),rowCount:normalizedRows.length,rows:normalizedRows,metrics:metricSummary(normalizedRows)};
     const insights=createInsights(campaign,report,campaign.variants||[],idFactory);
+    if(state.insights.length+insights.length>2500)return errorResponse(409,"CAMPAIGN_INSIGHT_LIMIT_REACHED","The project has reached its 2,500 persisted-insight limit.");
     const saved=await save({...state,reports:[...state.reports,report],insights:[...state.insights,...insights],campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,performanceReportIds:[...(item.performanceReportIds||[]),report.id]}:item)});
     return response(201,{report:{...report,rows:undefined},insights,workspaceRevision:saved.revision});
    }
@@ -212,6 +214,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!insight)return errorResponse(404,"CAMPAIGN_INSIGHT_NOT_FOUND","Campaign learning not found.");
     if(insight.status==="approved")return response(200,{insight,unchanged:true,workspaceRevision:current});
     if(insight.status!=="pending_approval")return errorResponse(409,"CAMPAIGN_INSIGHT_NOT_APPROVABLE","Only evidence-qualified pending learnings can be approved.");
+    if(state.approvedLearnings.length>=500)return errorResponse(409,"CAMPAIGN_LEARNING_LIMIT_REACHED","The project has reached its 500 reusable-learning limit.");
     const approved={...insight,status:"approved",approvedBy:user.id,approvedAt:clock().toISOString()};
     const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),approvedLearnings:[...state.approvedLearnings,{id:idFactory(),campaignId,insightId:childId,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,creativeElements:insight.creativeElements||{},approvedBy:user.id,approvedAt:approved.approvedAt,caveat:insight.caveat}]});
     return response(200,{insight:approved,workspaceRevision:saved.revision});
