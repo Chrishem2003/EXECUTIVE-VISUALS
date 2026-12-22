@@ -11,7 +11,7 @@ Batch 366 adds a persistent campaign operating layer to the isolated PostgreSQL 
 - A campaign must pin an already approved Creative DNA version by version number and digest.
 - Variant source asset IDs must exist in the pinned Creative DNA profile's approved asset references.
 - Variant creation is specification-only. It does not call a provider, reserve credits, generate media, change spend caps, or publish ads.
-- The campaign export endpoint produces a JSON handoff pack marked `not_published`.
+- The campaign export endpoint produces a JSON handoff pack with the pinned brand snapshot, variant/review lineage, normalized source performance rows and insights; it is marked `not_published`.
 
 ## Routes
 
