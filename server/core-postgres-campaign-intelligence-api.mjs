@@ -132,7 +132,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(v=>v.version===brandVersion&&v.status==="approved");
     if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED","Campaigns must pin an existing approved Creative DNA version.");
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
-    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),
+    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
      status:"draft",createdBy:user.id,createdAt:clock().toISOString(),variants:[],reviewEvents:[],performanceReportIds:[],approvedLearningIds:[]};
     const saved=await save({...state,campaigns:[...state.campaigns,campaign]});
     return response(201,{campaign,workspaceRevision:saved.revision});
@@ -208,7 +208,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(insight.status==="approved")return response(200,{insight,unchanged:true,workspaceRevision:current});
     if(insight.status!=="pending_approval")return errorResponse(409,"CAMPAIGN_INSIGHT_NOT_APPROVABLE","Only evidence-qualified pending learnings can be approved.");
     const approved={...insight,status:"approved",approvedBy:user.id,approvedAt:clock().toISOString()};
-    const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),approvedLearnings:[...state.approvedLearnings,{id:idFactory(),campaignId,insightId:childId,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,approvedBy:user.id,approvedAt:approved.approvedAt,caveat:insight.caveat}]});
+    const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),approvedLearnings:[...state.approvedLearnings,{id:idFactory(),campaignId,insightId:childId,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,creativeElements:insight.creativeElements||{},approvedBy:user.id,approvedAt:approved.approvedAt,caveat:insight.caveat}]});
     return response(200,{insight:approved,workspaceRevision:saved.revision});
    }
    return errorResponse(405,"METHOD_NOT_ALLOWED","Campaign route does not support this method or action.");
