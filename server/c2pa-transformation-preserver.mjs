@@ -33,7 +33,7 @@ function normalizeAiDisclosure(value){
  if(!value||typeof value!=="object"||Array.isArray(value))throw failure("C2PA_AI_DISCLOSURE_INVALID","AI disclosure must be a structured object.");
  const modelName=typeof value.modelName==="string"?value.modelName.trim().slice(0,256):"";
  if(!modelName)throw failure("C2PA_AI_DISCLOSURE_INVALID","AI disclosure requires the actual model name recorded by the processing job.");
- const modelType=typeof value.modelType==="string"&&/^c2pa\\.types\\.model(?:\\.[a-z0-9.]+)?$/.test(value.modelType)?value.modelType:"c2pa.types.model";
+ const modelType=typeof value.modelType==="string"&&/^c2pa\.types\.model(?:\.[a-z0-9.]+)?$/.test(value.modelType)?value.modelType:"c2pa.types.model";
  const disclosure={modelType,modelName};
  if(typeof value.modelIdentifier==="string"&&value.modelIdentifier.trim())disclosure.modelIdentifier=value.modelIdentifier.trim().slice(0,512);
  if(value.humanOversightLevel!==undefined){
