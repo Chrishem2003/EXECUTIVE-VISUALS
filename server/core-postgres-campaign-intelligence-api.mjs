@@ -166,7 +166,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const workspace=await repository.readWorkspaceDocument(user.id,projectId),current=workspace?.revision??0;
    const snapshot=currentState(workspace?.document);
    const state=snapshot.state;
-   if(method!=="GET"&&body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
+   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&action==="experiments"))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
    const save=async(next)=>repository.saveWorkspaceDocument(user.id,projectId,{...snapshot.document,campaignIntelligence:next},current);
    if(campaignId===null){
     if(method==="GET")return response(200,{projectId,campaigns:state.campaigns,workspaceRevision:current});
@@ -214,6 +214,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const planInput={campaignId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,hypothesis,variantIds:normalizedIds,primaryMetric,guardrailMetric,metricDirections:{primary:higherIsBetter.has(primaryMetric)?"higher":"lower",guardrail:higherIsBetter.has(guardrailMetric)?"higher":"lower"},minimumImpressionsPerVariant,minimumClicksPerVariant,durationDays,budgetCapUsd,budgetCapSemantics:"planning_ceiling_only_not_reserved",allocation};
     const planDigest=digest(planInput),existing=state.experiments.find(item=>item.planDigest===planDigest);
     if(existing)return response(200,{experiment:existing,workspaceRevision:current,unchanged:true,executionStarted:false,providerCalls:0,creditsCharged:0});
+    if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before creating a different experiment plan.",{currentRevision:current});
     const experiment={id:idFactory(),...planInput,planDigest,status:"draft",executionStatus:"not_started",publication:"not_published",approvalRequired:true,decisionRule:"Do not declare a winner until every variant meets the minimum evidence thresholds and the primary metric improves without breaching the guardrail. This plan does not calculate statistical significance.",createdBy:user.id,createdAt:clock().toISOString()};
     const saved=await save({...state,experiments:[...state.experiments,experiment]});
     return response(201,{experiment,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,published:false});
