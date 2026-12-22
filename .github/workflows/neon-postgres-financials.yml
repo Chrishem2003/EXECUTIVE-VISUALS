@@ -36,7 +36,7 @@ on:
       - "server/tests/neon-queued-cancellation.test.mjs"
       - "server/index.mjs"
       - "server/core-postgres-campaign-intelligence-api.mjs"
-      - "server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs"
+      - "server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs server/tests/core-postgres-creative-assurance-batch367.test.mjs"
       - "server/cloud-timeline-api.mjs"
       - "server/workflow-cloud-video-bridge.mjs"
       - "server/tests/cloud-timeline-api.test.mjs"
