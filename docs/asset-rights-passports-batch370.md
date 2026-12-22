@@ -19,7 +19,7 @@ Batch 370 adds a campaign-scoped rights register for approved Creative DNA sourc
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/rights`
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/rights/:passportId/review`
 
-Rights records are persisted in the existing isolated PostgreSQL project workspace document. No new database service or migration is introduced.
+Rights records are persisted in the existing isolated PostgreSQL project workspace document. Each passport pins the campaign's Creative DNA version and digest. No new database service or migration is introduced.
 
 ## Data and validation
 
@@ -28,7 +28,7 @@ Rights records are persisted in the existing isolated PostgreSQL project workspa
 - Territory scope uses unique two-letter country codes.
 - Optional expiry must be a valid future date-time at submission and review.
 - Evidence references must be at least eight characters. A reference is metadata only: the application does not fetch, inspect or authenticate the referenced contract or release.
-- A reviewer approval is an accountable human review decision, not a legal certification or automated verification of the evidence.
+- A reviewer approval requires a separate reviewer and an 8-character rationale. It is an accountable human review decision, not a legal certification or automated verification of the evidence. Each passport pins the campaign's Creative DNA version and digest.
 - Duplicate submissions are idempotent, including retries after a lost response and a newer workspace revision. New writes still require the current revision.
 
 ## Safety boundaries
