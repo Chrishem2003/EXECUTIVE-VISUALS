@@ -31,6 +31,10 @@ const csvFor=(campaignId,variantId)=>[
  "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
  `meta,${campaignId},${variantId},2026-12-01,2026-12-07,7,1000,50,25.00,12,300.00`
 ].join("\n");
+function csvForPeriod(campaignId,variantId,start,end,impressions,clicks,spend,conversions,revenue){
+ return ["platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",`meta,${campaignId},${variantId},${start},${end},7,${impressions},${clicks},${spend},${conversions},${revenue}`].join("\n");
+}
+
 
 test("campaign creation requires an approved pinned Creative DNA version and preserves workspace data",async()=>{
  const h=harness();
@@ -164,4 +168,47 @@ test("project campaign reads are actor-scoped and expose approved reusable learn
  assert.equal(result.status,200);
  assert.equal(result.body.campaigns.length,1);
  assert.deepEqual(result.body.approvedLearnings,[]);
+});
+
+test("creative fatigue radar detects directional deterioration from four comparable non-overlapping periods",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const periods=[
+  ["2026-11-01","2026-11-07",1000,100,20,10,200],
+  ["2026-11-08","2026-11-14",1000,100,20,10,200],
+  ["2026-11-15","2026-11-21",1000,40,20,3,60],
+  ["2026-11-22","2026-11-28",1000,40,20,3,60]
+ ];
+ let revisionNow=matrix.body.workspaceRevision;
+ for(const [start,end,impressions,clicks,spend,conversions,revenue] of periods){
+  const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:revisionNow,csv:csvForPeriod(campaign.id,variant.id,start,end,impressions,clicks,spend,conversions,revenue)}));
+  assert.equal(imported.status,201);
+  revisionNow=imported.body.workspaceRevision;
+ }
+ const analysis=await h.api.handle(req("GET",base+"/"+campaign.id+"/fatigue"));
+ assert.equal(analysis.status,200);
+ assert.equal(analysis.body.analysis.summary.high,1);
+ assert.equal(analysis.body.analysis.signals[0].status,"high");
+ assert.ok(analysis.body.analysis.signals[0].changes.some(item=>item.metric==="cpa"&&item.triggered));
+ assert.ok(analysis.body.analysis.signals[0].changes.some(item=>item.metric==="roas"&&item.triggered));
+ assert.equal(h.saves,6);
+});
+test("creative fatigue radar excludes insufficient, duplicate and incomparable reporting windows",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:csvForPeriod(campaign.id,variant.id,"2026-11-01","2026-11-07",1000,50,25,12,300)}));
+ const analysis=await h.api.handle(req("GET",base+"/"+campaign.id+"/fatigue"));
+ assert.equal(analysis.status,200);
+ assert.equal(analysis.body.analysis.signals.length,0);
+ assert.equal(analysis.body.analysis.summary.excluded,1);
+ assert.equal(analysis.body.analysis.excluded[0].reason,"four_comparable_periods_required");
+ const duplicateImport=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:imported.body.workspaceRevision,csv:csvForPeriod(campaign.id,variant.id,"2026-11-01","2026-11-07",1000,40,30,5,100)}));
+ assert.equal(duplicateImport.status,201);
+ const duplicateAnalysis=await h.api.handle(req("GET",base+"/"+campaign.id+"/fatigue"));
+ assert.equal(duplicateAnalysis.body.analysis.excluded[0].reason,"duplicate_period");
+ const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:imported.body.workspaceRevision});
+ const readOnly=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/fatigue",undefined,"viewer-1"));
+ assert.equal(readOnly.status,200);
 });
