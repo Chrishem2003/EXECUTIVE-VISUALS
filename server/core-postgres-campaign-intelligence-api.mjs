@@ -72,14 +72,14 @@ function evidenceConfidence(metrics){
  if(metrics.impressions>=1000&&metrics.clicks>=30)return "medium";
  return "low";
 }
-function createInsights(campaign,report,variants){
+function createInsights(campaign,report,variants,idFactory){
  const byVariant=new Map();
  for(const row of report.rows){const list=byVariant.get(row.variantId)||[];list.push(row);byVariant.set(row.variantId,list);}
  return [...byVariant.entries()].map(([variantId,rows])=>{
   const metrics=metricSummary(rows),confidence=evidenceConfidence(metrics);
   const metric=campaign.objective==="awareness"||campaign.objective==="engagement"?"ctr":campaign.objective==="traffic"?"cpc":"cpa";
   const value=metrics[metric];
-  return {id:randomUUID(),campaignId:campaign.id,reportId:report.id,variantId,metric,value,
+  return {id:idFactory(),campaignId:campaign.id,reportId:report.id,variantId,metric,value,
    confidence,metrics,evidenceRows:rows.length,
    status:confidence==="low"?"insufficient_evidence":"pending_approval",
    caveat:"Observational evidence only. This is not proof of causality or statistical significance.",
@@ -102,7 +102,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(!await repository.getProject(user.id,projectId))return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
    const role=await repository.getProjectAccessRole(user.id,projectId);
    const canEdit=["owner","editor"].includes(role);
-   if(method==="GET"&&action!=="insights"&&campaignId===null){
+   if(method==="GET"&&campaignId===null){
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
     return response(200,{projectId,campaigns:state.state.campaigns.map(c=>({...c,variants:undefined})),workspaceRevision:workspace?.revision??0});
    }
@@ -125,14 +125,14 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(v=>v.version===brandVersion&&v.status==="approved");
     if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED","Campaigns must pin an existing approved Creative DNA version.");
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
-    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,
+    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),
      status:"draft",createdBy:user.id,createdAt:clock().toISOString(),variants:[],reviewEvents:[],performanceReportIds:[],approvedLearningIds:[]};
     const saved=await save({...state,campaigns:[...state.campaigns,campaign]});
     return response(201,{campaign,workspaceRevision:saved.revision});
    }
    const campaign=state.campaigns.find(item=>item.id===campaignId);
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
-   if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
+   if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});\n   if(method==="GET"&&action==="export"){const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};const brand=(dna.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);if(!brand)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_MISSING","Pinned Creative DNA snapshot is unavailable; export is blocked.");return response(200,{exportPack:{schemaVersion:1,campaign:{...campaign,reviewEvents:campaign.reviewEvents||[]},brand:{version:brand.version,digest:brand.digest,profile:brand.profile},variants:campaign.variants||[],performanceReports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),insights:state.insights.filter(item=>item.campaignId===campaignId),generatedAt:clock().toISOString(),publication:"not_published"},workspaceRevision:current});}
    if(method==="POST"&&action==="variants"){
     if(approval)return errorResponse(404,"CAMPAIGN_ROUTE_NOT_FOUND","Campaign route not found.");
     const axisInput=isObject(body.axes)?body.axes:{};
@@ -173,7 +173,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
     return response(200,{campaignId,variant:updated.variants.find(item=>item.id===variantId),reviewEvent:event,workspaceRevision:saved.revision,providerCalls:0,published:false});
    }
-   if(method==="POST"&&action==="performance"&&path.endsWith("/performance/import")){
+   if(method==="POST"&&action==="performance/import"){
     const csv=typeof body.csv==="string"?body.csv:null;
     if(!csv)return errorResponse(400,"PERFORMANCE_CSV_REQUIRED","Provide the CSV contents to import.");
     const rows=csvRows(csv),variants=new Map((campaign.variants||[]).map(item=>[item.id,item]));
@@ -190,7 +190,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const seen=new Set();
     for(const row of normalizedRows){const key=[row.platform,row.variantId,row.reportStart,row.reportEnd,row.attributionWindowDays].join("|");if(seen.has(key))return errorResponse(409,"PERFORMANCE_REPORT_DUPLICATE_ROWS","CSV contains duplicate platform, variant, period and attribution rows.");seen.add(key);}
     const report={id:idFactory(),campaignId,sourceName:clean(body.sourceName,160)||"CSV import",importedBy:user.id,importedAt:clock().toISOString(),rowCount:normalizedRows.length,rows:normalizedRows,metrics:metricSummary(normalizedRows)};
-    const insights=createInsights(campaign,report,campaign.variants||[]);
+    const insights=createInsights(campaign,report,campaign.variants||[],idFactory);
     const saved=await save({...state,reports:[...state.reports,report],insights:[...state.insights,...insights],campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,performanceReportIds:[...(item.performanceReportIds||[]),report.id]}:item)});
     return response(201,{report:{...report,rows:undefined},insights,workspaceRevision:saved.revision});
    }
