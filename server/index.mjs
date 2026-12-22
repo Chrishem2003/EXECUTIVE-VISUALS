@@ -4,6 +4,7 @@ import { createCorePostgresProjectRepository } from "./core-postgres-project-rep
 import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-repository.mjs";
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresCreativeDnaApi } from "./core-postgres-creative-dna-api.mjs";
+import { createCorePostgresCampaignIntelligenceApi } from "./core-postgres-campaign-intelligence-api.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
 import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
 import { createCorePostgresTimelineApi } from "./core-postgres-timeline-api.mjs";
@@ -156,6 +157,7 @@ const corePostgresOtioEnabled = corePostgresProjectsEnabled && process.env.CORE_
 let corePostgresPool = null;
 let corePostgresProjectApi = null;
 let corePostgresCreativeDnaApi = null;
+let corePostgresCampaignIntelligenceApi = null;
 let corePostgresRuntimeApi = null;
 let corePostgresSeriesProductionApi = null;
 let corePostgresTimelineApi = null;
@@ -228,6 +230,7 @@ if (corePostgresProjectsEnabled) {
   });
   corePostgresProjectApi = createCorePostgresProjectApi({ repository: projectRepository });
   corePostgresCreativeDnaApi = createCorePostgresCreativeDnaApi({ repository: projectRepository });
+  corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({ repository: projectRepository });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
   corePostgresRuntimeApi = createCorePostgresRuntimeApi({ repository: runtimeRepository, workflowExecutionEnabled: false });
 }
@@ -1069,7 +1072,7 @@ export function createAppServer() {
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
       if (corePostgresProjectApi && path.startsWith("/api/core-postgres/")) {
         const apiRequest = { method: req.method, path, user, readJson: () => readJson(req) };
-        const result = await corePostgresCreativeDnaApi.handle(apiRequest) ?? await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest) ?? await corePostgresSeriesProductionApi.handle(apiRequest) ?? await corePostgresTimelineApi.handle(apiRequest) ?? await corePostgresSeasonOtioExecutionApi.handle(apiRequest) ?? await corePostgresSeasonOtioApprovalApi.handle(apiRequest);
+        const result = await corePostgresCampaignIntelligenceApi.handle(apiRequest) ?? await corePostgresCreativeDnaApi.handle(apiRequest) ?? await corePostgresProjectApi.handle(apiRequest) ?? await corePostgresRuntimeApi.handle(apiRequest) ?? await corePostgresSeriesProductionApi.handle(apiRequest) ?? await corePostgresTimelineApi.handle(apiRequest) ?? await corePostgresSeasonOtioExecutionApi.handle(apiRequest) ?? await corePostgresSeasonOtioApprovalApi.handle(apiRequest);
         if (result) { send(res, result.status, result.body, cors); return; }
       }
       if(path==="/api/integrations/google-drive/status"&&req.method==="GET"){
