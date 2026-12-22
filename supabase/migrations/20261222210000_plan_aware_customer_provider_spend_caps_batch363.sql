@@ -323,14 +323,20 @@ begin
  if v_limit.id is null then
   return jsonb_build_object('available',false,'reason','spend_limit_not_configured');
  end if;
+ select coalesce(sum(reserved_amount) filter(where state='reserved'),0),
+        coalesce(sum(actual_amount) filter(where state='settled'),0)
+  into v_reserved,v_settled
+ from executive_visuals.customer_provider_spend_reservations
+ where spend_limit_id=v_limit.id;
  return jsonb_build_object(
   'available',true,'currency','USD','periodStart',v_period_start,'periodEnd',v_period_end,
   'planCode',v_limit.plan_code,'planVersion',v_limit.plan_version,
   'monthlyLimitAmount',v_limit.monthly_limit_amount,
-  'reservedAmount',coalesce((select sum(reserved_amount) from executive_visuals.customer_provider_spend_reservations
-    where spend_limit_id=v_limit.id and state='reserved'),0),
-  'settledAmount',coalesce((select sum(actual_amount) from executive_visuals.customer_provider_spend_reservations
-    where spend_limit_id=v_limit.id and state='settled'),0),
+  'reservedAmount',v_reserved,'settledAmount',v_settled,
+  'committedAmount',v_reserved+v_settled,
+  'remainingAmount',greatest(v_limit.monthly_limit_amount-v_reserved-v_settled,0),
+  'utilizationPercent',case when v_limit.monthly_limit_amount>0
+    then least(100,round(((v_reserved+v_settled)/v_limit.monthly_limit_amount)*100,2)) else 0 end,
   'sampleActiveAccounts',v_limit.sample_active_accounts,
   'evidenceHash',v_limit.evidence_hash,'approvalHash',v_limit.approval_hash
  );
