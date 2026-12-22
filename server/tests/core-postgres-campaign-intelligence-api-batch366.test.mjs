@@ -103,7 +103,8 @@ test("CSV performance import validates schema and identities, calculates denomin
  assert.equal(imported.body.report.metrics.cpa,25/12);
  assert.equal(imported.body.report.metrics.roas,12);
  assert.equal(imported.body.insights[0].confidence,"medium");
- assert.equal(imported.body.insights[0].status,"pending_approval");\n assert.deepEqual(imported.body.insights[0].creativeElements.hooks,["Hook A"]);
+ assert.equal(imported.body.insights[0].status,"pending_approval"); 
+ assert.deepEqual(imported.body.insights[0].creativeElements.hooks,["Hook A"]);
  assert.match(imported.body.insights[0].caveat,/not proof of causality/);
 });
 
@@ -132,7 +133,8 @@ test("only owners can approve reusable learnings and approved evidence is carrie
  const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:imported.body.workspaceRevision}));
  assert.equal(approved.status,200);
  const next=await h.api.handle(req("POST",base,{expectedWorkspaceRevision:approved.body.workspaceRevision,title:"Next campaign",objective:"sales",brandVersion:1}));
- assert.equal(next.body.campaign.inheritedLearningIds.length,1);\n assert.equal(next.body.campaign.inheritedLearnings[0].creativeElements.hooks[0],"Hook A");
+ assert.equal(next.body.campaign.inheritedLearningIds.length,1); 
+ assert.equal(next.body.campaign.inheritedLearnings[0].creativeElements.hooks[0],"Hook A");
 });
 
 test("export pack includes pinned brand snapshot, review lineage and evidence without publishing",async()=>{
