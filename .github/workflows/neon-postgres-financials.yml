@@ -35,6 +35,8 @@ on:
       - "server/tests/neon-staging-application-dispatch.test.mjs"
       - "server/tests/neon-queued-cancellation.test.mjs"
       - "server/index.mjs"
+      - "server/core-postgres-campaign-intelligence-api.mjs"
+      - "server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs"
       - "server/cloud-timeline-api.mjs"
       - "server/workflow-cloud-video-bridge.mjs"
       - "server/tests/cloud-timeline-api.test.mjs"
@@ -126,6 +128,8 @@ on:
       - "server/tests/neon-staging-application-dispatch.test.mjs"
       - "server/tests/neon-queued-cancellation.test.mjs"
       - "server/index.mjs"
+      - "server/core-postgres-campaign-intelligence-api.mjs"
+      - "server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs"
       - "server/cloud-timeline-api.mjs"
       - "server/workflow-cloud-video-bridge.mjs"
       - "server/tests/cloud-timeline-api.test.mjs"
@@ -312,3 +316,5 @@ jobs:
         run: |
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
+      - name: Verify Batch 366 persistent campaign intelligence API
+        run: node --test server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs

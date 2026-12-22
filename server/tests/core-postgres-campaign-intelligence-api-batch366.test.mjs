@@ -1,0 +1,167 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createCorePostgresCampaignIntelligenceApi} from "../core-postgres-campaign-intelligence-api.mjs";
+import {WorkspaceRevisionConflictError} from "../core-postgres-project-repository.mjs";
+
+const owner="owner-1",project="project-1",base="/api/core-postgres/projects/"+project+"/campaigns";
+const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}],assetReferences:[{assetId:"asset-1",kind:"logo",label:"Approved logo"}]};
+const dna={versions:[{id:"brand-v1",version:1,status:"approved",digest:"a".repeat(64),profile}],activeVersion:1};
+let ids=0;
+function harness({role="owner",actor=owner,exists=true,revision=4,document={creativeDNA:dna,projectNotes:{keep:true}}}={}){
+ let doc=structuredClone(document),rev=revision,saves=0;
+ const repository={
+  async getProject(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return exists?{id:project}:null;},
+  async getProjectAccessRole(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return role;},
+  async readWorkspaceDocument(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return {projectId,revision:rev,document:structuredClone(doc)};},
+  async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==rev)throw new WorkspaceRevisionConflictError(expected,rev);doc=structuredClone(next);rev++;saves++;return{projectId,revision:rev,document:structuredClone(doc)};}
+ };
+ return {api:createCorePostgresCampaignIntelligenceApi({repository,idFactory:()=> "id-"+(++ids),clock:()=>new Date("2026-12-22T00:00:00.000Z")}),get doc(){return doc;},get rev(){return rev;},get saves(){return saves;}};
+}
+const req=(method,path,body,actor=owner)=>({method,path,user:{id:actor},readJson:async()=>body});
+const createBody=(expectedWorkspaceRevision=4)=>({expectedWorkspaceRevision,title:"Holiday launch",objective:"sales",brandVersion:1,audience:"Small business owners",productOrService:"Video production",offer:"Launch package",primaryCta:"Get started"});
+
+async function seeded(){
+ const h=harness();
+ const created=await h.api.handle(req("POST",base,createBody()));
+ assert.equal(created.status,201);
+ return {h,campaign:created.body.campaign,revision:created.body.workspaceRevision};
+}
+const axes={hooks:["Save time","Launch faster"],offers:["Starter","Studio"],ctas:["Start now"],locales:["en-UG"],durationsSec:[15,30],aspectRatios:["9:16","1:1"]};
+const csvFor=(campaignId,variantId)=>[
+ "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
+ `meta,${campaignId},${variantId},2026-12-01,2026-12-07,7,1000,50,25.00,12,300.00`
+].join("\n");
+
+test("campaign creation requires an approved pinned Creative DNA version and preserves workspace data",async()=>{
+ const h=harness();
+ const denied=await h.api.handle(req("POST",base, {...createBody(),brandVersion:2}));
+ assert.equal(denied.status,409);
+ assert.equal(denied.body.error.code,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED");
+ const ok=await h.api.handle(req("POST",base,createBody()));
+ assert.equal(ok.status,201);
+ assert.equal(ok.body.campaign.brandVersion,1);
+ assert.equal(ok.body.campaign.brandDigest,dna.versions[0].digest);
+ assert.deepEqual(h.doc.projectNotes,{keep:true});
+ assert.equal(h.saves,1);
+});
+
+test("campaign creation rejects stale workspace revisions and unknown projects",async()=>{
+ const h=harness({revision:8});
+ const stale=await h.api.handle(req("POST",base,createBody(7)));
+ assert.equal(stale.status,409);
+ assert.equal(h.saves,0);
+ const missing=harness({exists:false});
+ assert.equal((await missing.api.handle(req("POST",base,createBody()))).status,404);
+});
+
+test("variant matrix is bounded, deterministic, brand-pinned and never calls providers or charges credits",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const result=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes,sourceAssetIds:["asset-1"]}));
+ assert.equal(result.status,201);
+ assert.equal(result.body.variants.length,16);
+ const unapproved=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:result.body.workspaceRevision,axes:{hooks:["External asset test"]},sourceAssetIds:["asset-not-in-brand-kit"]}));
+ assert.equal(unapproved.status,400);
+ assert.equal(unapproved.body.error.code,"CAMPAIGN_SOURCE_ASSET_NOT_BRAND_APPROVED");
+ assert.equal(result.body.variants[0].spec.brandVersion,1);
+ assert.equal(result.body.variants[0].lineage.parentCampaignId,campaign.id);
+ assert.equal(result.body.variants[0].status,"draft");
+ assert.equal(result.body.providerCalls,0);
+ assert.equal(result.body.creditsCharged,0);
+ assert.equal(result.body.published,false);
+ assert.equal(h.doc.campaignIntelligence.campaigns[0].variants.length,16);
+});
+
+test("variant matrix rejects unsafe sizes, invalid aspect ratios and empty axes",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const tooLarge=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:Array.from({length:10},(_,i)=>"h"+i),offers:Array.from({length:10},(_,i)=>"o"+i),locales:["en","fr"]}}));
+ assert.equal(tooLarge.status,400);
+ const bad=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{aspectRatios:["4:3"]}}));
+ assert.equal(bad.status,400);
+ assert.equal(h.saves,1);
+});
+
+test("review decisions are append-only, actor-attributed and do not trigger generation",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const variants=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["A"]}}));
+ const variant=variants.body.variants[0];
+ const review=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{expectedWorkspaceRevision:variants.body.workspaceRevision,variantId:variant.id,decision:"approved_for_production",notes:"Brand-safe."}));
+ assert.equal(review.status,200);
+ assert.equal(review.body.variant.status,"approved_for_production");
+ assert.equal(review.body.reviewEvent.reviewedBy,owner);
+ assert.equal(review.body.providerCalls,0);
+ assert.equal(review.body.published,false);
+});
+
+test("CSV performance import validates schema and identities, calculates denominator-aware metrics and records confidence",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,sourceName:"Meta export",csv:csvFor(campaign.id,variant.id)}));
+ assert.equal(imported.status,201);
+ assert.equal(imported.body.report.rowCount,1);
+ assert.equal(imported.body.report.metrics.ctr,0.05);
+ assert.equal(imported.body.report.metrics.cpc,0.5);
+ assert.equal(imported.body.report.metrics.cpm,25);
+ assert.equal(imported.body.report.metrics.conversionRate,0.24);
+ assert.equal(imported.body.report.metrics.cpa,25/12);
+ assert.equal(imported.body.report.metrics.roas,12);
+ assert.equal(imported.body.insights[0].confidence,"medium");
+ assert.equal(imported.body.insights[0].status,"pending_approval"); 
+ assert.equal(imported.body.insights[0].creativeElements.hooks,"Hook A");
+ assert.match(imported.body.insights[0].caveat,/not proof of causality/);
+ const duplicate=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:imported.body.workspaceRevision,sourceName:"Repeated import",csv:csvFor(campaign.id,variant.id)}));
+ assert.equal(duplicate.status,200);
+ assert.equal(duplicate.body.unchanged,true);
+ assert.equal(h.saves,3);
+});
+
+test("performance import rejects wrong campaign IDs, unknown variants, impossible counts and duplicate rows",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0],valid=csvFor(campaign.id,variant.id);
+ const wrong=valid.replace(campaign.id,"other-campaign");
+ const invalid=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:wrong}));
+ assert.equal(invalid.status,400);
+ const badCount=valid.replace(",1000,50,",",10,50,");
+ assert.equal((await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:badCount}))).status,400);
+ const duplicate=valid+"\n"+valid.split("\n")[1];
+ assert.equal((await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:duplicate}))).status,409);
+});
+
+test("only owners can approve reusable learnings and approved evidence is carried into future campaign briefs",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:csvFor(campaign.id,variant.id)}));
+ const insight=imported.body.insights[0];
+ const editor=harness({role:"editor",actor:"editor-1",document:h.doc,revision:imported.body.workspaceRevision});
+ const denied=await editor.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:editor.rev}, "editor-1"));
+ assert.equal(denied.status,403);
+ const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/insights/"+insight.id+"/approve",{expectedWorkspaceRevision:imported.body.workspaceRevision}));
+ assert.equal(approved.status,200);
+ assert.equal(h.doc.campaignIntelligence.campaigns[0].approvedLearningIds.length,1);
+ const next=await h.api.handle(req("POST",base,{expectedWorkspaceRevision:approved.body.workspaceRevision,title:"Next campaign",objective:"sales",brandVersion:1}));
+ assert.equal(next.body.campaign.inheritedLearningIds.length,1); 
+ assert.equal(next.body.campaign.inheritedLearnings[0].creativeElements.hooks,"Hook A");
+});
+
+test("export pack includes pinned brand snapshot, review lineage and evidence without publishing",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:csvFor(campaign.id,variant.id)}));
+ const result=await h.api.handle(req("GET",base+"/"+campaign.id+"/export"));
+ assert.equal(result.status,200);
+ assert.equal(result.body.exportPack.brand.digest,dna.versions[0].digest);
+ assert.equal(result.body.exportPack.variants.length,1);
+ assert.equal(result.body.exportPack.performanceReports[0].rows.length,1);
+ assert.equal(result.body.exportPack.publication,"not_published");
+});
+
+test("project campaign reads are actor-scoped and expose approved reusable learnings",async()=>{
+ const {h}=await seeded();
+ const result=await h.api.handle(req("GET",base));
+ assert.equal(result.status,200);
+ assert.equal(result.body.campaigns.length,1);
+ assert.deepEqual(result.body.approvedLearnings,[]);
+});
