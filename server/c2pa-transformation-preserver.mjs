@@ -28,6 +28,21 @@ async function hashFile(filePath,signal){
 }
 function failure(code,message,status=422){const error=new Error(message);error.code=code;error.status=status;return error;}
 function safeIngredientTitle(value,fallback){return typeof value==="string"&&value.trim()?value.slice(0,256):String(fallback||"source-asset").slice(0,256);}
+function normalizeAiDisclosure(value){
+ if(value===undefined||value===null)return null;
+ if(!value||typeof value!=="object"||Array.isArray(value))throw failure("C2PA_AI_DISCLOSURE_INVALID","AI disclosure must be a structured object.");
+ const modelName=typeof value.modelName==="string"?value.modelName.trim().slice(0,256):"";
+ if(!modelName)throw failure("C2PA_AI_DISCLOSURE_INVALID","AI disclosure requires the actual model name recorded by the processing job.");
+ const modelType=typeof value.modelType==="string"&&/^c2pa\\.types\\.model(?:\\.[a-z0-9.]+)?$/.test(value.modelType)?value.modelType:"c2pa.types.model";
+ const disclosure={modelType,modelName};
+ if(typeof value.modelIdentifier==="string"&&value.modelIdentifier.trim())disclosure.modelIdentifier=value.modelIdentifier.trim().slice(0,512);
+ if(value.humanOversightLevel!==undefined){
+  if(!["fully_autonomous","prompt_guided","human_validated"].includes(value.humanOversightLevel))throw failure("C2PA_AI_DISCLOSURE_INVALID","AI human oversight level is not a supported C2PA value.");
+  disclosure.contentProfile={humanOversightLevel:value.humanOversightLevel};
+ }
+ if(typeof value.scientificDomain==="string"&&value.scientificDomain.trim())disclosure.scientificDomain=value.scientificDomain.trim().slice(0,80);
+ return disclosure;
+}
 
 /**
  * Creates an opt-in C2PA lineage-preserving transformation step.
@@ -40,7 +55,7 @@ export function createC2paTransformationPreserver({sdkLoader=()=>import("@conten
  return async function preserveC2paTransformation({
   sources=null,sourcePath=null,sourceMimeType=null,expectedSourceSha256=null,
   outputPath,outputMimeType,signer,signerMode="local",
-  operation="edit",softwareName="Executive Visuals",softwareVersion="0.1.0",signal
+  operation="edit",softwareName="Executive Visuals",softwareVersion="0.1.0",aiDisclosure=null,signal
  }={}){
   if(typeof outputPath!=="string"||!outputPath)throw failure("C2PA_TRANSFORM_PATH_INVALID","A distinct output file path is required.");
   if(typeof outputMimeType!=="string"||!outputMimeType.includes("/"))throw failure("C2PA_TRANSFORM_MEDIA_TYPE_INVALID","An output media type is required.");
@@ -102,6 +117,11 @@ export function createC2paTransformationPreserver({sdkLoader=()=>import("@conten
    throwIfAborted(signal);
   }
   builder.setIntent("edit");
+  const normalizedAiDisclosure=normalizeAiDisclosure(aiDisclosure);
+  if(normalizedAiDisclosure){
+   if(typeof builder.addAssertion!=="function")throw failure("C2PA_AI_DISCLOSURE_UNSUPPORTED","The installed CAI SDK cannot add the standard AI disclosure assertion.",503);
+   await builder.addAssertion("c2pa.ai-disclosure",normalizedAiDisclosure);
+  }
   builder.addAction(JSON.stringify({
    action:"c2pa.edited",softwareAgent:{name:softwareName,version:softwareVersion},
    parameters:{operation,sourceCount:prepared.length,credentialSourceCount:credentialSources.length}
