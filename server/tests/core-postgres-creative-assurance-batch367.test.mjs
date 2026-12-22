@@ -99,3 +99,10 @@ test("creative assurance writes require project editor or owner access",async()=
  assert.equal(denied.body.error.code,"PROJECT_EDIT_REQUIRED");
  assert.equal(viewer.saves,0);
 });
+
+test("prohibited brand language is checked in the structured claims inventory",async()=>{
+ const{h,campaign}=await seeded();
+ const result=await h.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{...validInput,claims:["Guaranteed profit"],expectedWorkspaceRevision:11}));
+ assert.equal(result.status,201);
+ assert.ok(result.body.report.checks.some(item=>item.code==="BRAND_PROHIBITED_PHRASE"&&item.severity==="block"));
+});
