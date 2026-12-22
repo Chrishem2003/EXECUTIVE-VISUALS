@@ -296,3 +296,34 @@ test("routes every additional official CAI SDK media format to cryptographic ver
     }
   }
 });
+
+test("returns a bounded AI disclosure summary from the active C2PA manifest",async()=>{
+ const f=await fixture();
+ try{
+  const store={
+   ...validStore,
+   manifests:{
+    ...validStore.manifests,
+    "urn:uuid:active":{
+     ...validStore.manifests["urn:uuid:active"],
+     assertions:[{label:"c2pa.ai-disclosure.v1",data:{
+      modelType:"c2pa.types.model",modelName:"Executive Visuals test model",
+      modelIdentifier:"urn:example:model:test-1",
+      contentProfile:{humanOversightLevel:"human_validated"},
+      scientificDomain:"cs.CV",metadata:{privatePrompt:"must not be exposed"}
+     }}]
+    }
+   }
+  };
+  const result=await createC2paVerifier({sdkLoader:async()=>sdkFor(store),maxBytes:1024})({
+   filePath:f.filePath,mediaType:"video/mp4",expectedSha256:f.sha256,expectedSize:f.size
+  });
+  assert.equal(result.status,"valid_untrusted");
+  assert.deepEqual(result.manifest.aiDisclosure,{
+   modelType:"c2pa.types.model",modelName:"Executive Visuals test model",
+   modelIdentifier:"urn:example:model:test-1",
+   humanOversightLevel:"human_validated",scientificDomain:"cs.CV"
+  });
+  assert.equal(JSON.stringify(result).includes("privatePrompt"),false);
+ }finally{await f.cleanup();}
+});
