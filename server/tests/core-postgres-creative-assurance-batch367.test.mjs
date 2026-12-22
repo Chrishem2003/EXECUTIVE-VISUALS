@@ -26,7 +26,7 @@ async function seeded(options={}){
 }
 async function approveRightsPassport(h,campaign,revision){
  const created=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{expectedWorkspaceRevision:revision,assetId:"approved-logo",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:northstar-license-2026",channels:["meta","youtube"],territories:["UG","KE"],expiresAt:"2027-12-31T23:59:59.000Z",modelReleaseStatus:"verified"}));
- assert.equal(created.status,201);
+ assert.equal(created.status,201);assert.equal(created.body.passport.brandDigest,campaign.brandDigest);
  const reviewer=harness({role:"reviewer",actor:"reviewer-367",document:h.doc,revision:h.revision});
  const reviewed=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+created.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.revision,decision:"approved",note:"Reviewed licence and release evidence."},"reviewer-367"));
  assert.equal(reviewed.status,200);
