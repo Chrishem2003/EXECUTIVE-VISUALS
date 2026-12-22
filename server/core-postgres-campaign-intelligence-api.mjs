@@ -229,7 +229,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(duration!==null)add("PLACEMENT_DURATION",Number.isSafeInteger(duration)&&duration>=3&&duration<=180?"pass":"warning","Placement duration",Number.isSafeInteger(duration)&&duration>=3&&duration<=180?duration+" seconds":"Duration must be between 3 and 180 seconds.");
     else add("PLACEMENT_DURATION","warning","Placement duration","Not supplied; verify platform limits.");
     if(variant?.spec?.aspectRatios?.length&&ratio&&!variant.spec.aspectRatios.includes(ratio))add("VARIANT_ASPECT_MISMATCH","warning","Variant aspect ratio","Supplied ratio differs from the selected variant specification.");
-    if(variant?.spec?.durationsSec?.length&&duration!==null&&!variant.spec.durationsSec.includes(duration))add("VARIANT_DURATION_MISMATCH","warning","Variant duration","Supplied duration differs from the selected variant specification.");
+    const variantDurations=Array.isArray(variant?.spec?.durationsSec)?variant.spec.durationsSec:Number.isSafeInteger(variant?.spec?.durationsSec)?[variant.spec.durationsSec]:[];
+    if(variantDurations.length&&duration!==null&&!variantDurations.includes(duration))add("VARIANT_DURATION_MISMATCH","warning","Variant duration","Supplied duration differs from the selected variant specification.");
     const blocked=checks.filter(item=>item.severity==="block").length,warnings=checks.filter(item=>item.severity==="warning").length;
     const deductions=checks.reduce((sum,item)=>sum+(item.severity==="block"?25:item.severity==="warning"?8:0),0);
     const score=Math.max(0,100-deductions);
