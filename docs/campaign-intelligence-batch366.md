@@ -49,6 +49,6 @@ The importer calculates CTR, CPC, CPM, conversion rate, CPA and ROAS only when t
 - 200 campaigns per project.
 - 100 variants per matrix request and 500 persisted variants per campaign.
 - 50 campaigns returned in the campaign-list view.
-- 5,000 CSV data rows and 2 MB per import.
+- 500 CSV data rows and 512 KB per import; 25 persisted reports per project.
 - 30 approved source asset references per variant request.
-- 500 recent insights and 1,000 approved learnings returned by the list view.
+- 500 recent insights and 1,000 approved learnings returned by the list view; 2,500 persisted insights and 500 approved learnings per project.
