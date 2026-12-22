@@ -1253,7 +1253,7 @@ async function loadCoreCampaignPanel(force=false):Promise<void>{
  try{
   const [dna,campaigns]=await Promise.all([
    apiRequest<{creativeDNA:{versions:CoreCampaignDNA[]};workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/creative-dna"),
-   apiRequest<{campaigns:CoreCampaignRecord[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string}>;workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns")
+   apiRequest<{campaigns:CoreCampaignRecord[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string;creativeElements?:Record<string,unknown>;caveat?:string}>;insights:CoreCampaignInsight[];workspaceRevision:number}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns")
   ]);
   if(state.corePostgresPilotSelectedId!==projectId)return;
   coreCampaignPanel.dnaVersions=(dna.creativeDNA?.versions||[]).filter(item=>item.status==="approved");
@@ -1261,8 +1261,7 @@ async function loadCoreCampaignPanel(force=false):Promise<void>{
   coreCampaignPanel.approvedLearnings=campaigns.approvedLearnings||[];
   coreCampaignPanel.revision=campaigns.workspaceRevision;
   coreCampaignPanel.message=coreCampaignPanel.dnaVersions.length?"Persistent campaign workspace ready. Brand versions are pinned; generation and publishing remain separate approvals.":"Approve a Creative DNA version in the project workspace before creating campaigns.";
-  const insightResults=await Promise.all(coreCampaignPanel.campaigns.map(item=>apiRequest<{insights:CoreCampaignInsight[]}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(item.id)+"/insights")));
-  coreCampaignPanel.insights=insightResults.flatMap(item=>item.insights||[]);
+  coreCampaignPanel.insights=campaigns.insights||[];
  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Campaign intelligence could not be loaded.";}
  finally{coreCampaignPanel.loading=false;coreCampaignPanel.loaded=true;if(state.tab==="campaigns"&&state.corePostgresPilotSelectedId===projectId)render();}
 }
