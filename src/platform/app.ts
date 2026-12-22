@@ -1243,11 +1243,12 @@ function renderCampaignDeliveryPackPanel(){
 type CoreCampaignDNA={version:number;status:string;digest:string;profile:{brandName:string}};
 type CoreCampaignRecord={id:string;title:string;objective:string;brandVersion:number;status:string;variants:Array<{id:string;sequence:number;status:string;spec:Record<string,unknown>}>;reviewEvents:Array<{id:string;variantId:string;decision:string;notes:string;reviewedBy:string;reviewedAt:string}>};
 type CoreCampaignInsight={id:string;campaignId:string;variantId:string;metric:string;value:number|null;confidence:string;status:string;caveat:string};
-let coreCampaignPanel:{projectId:string;loading:boolean;revision:number;dnaVersions:CoreCampaignDNA[];campaigns:CoreCampaignRecord[];insights:CoreCampaignInsight[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string}>;message:string}={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],approvedLearnings:[],message:""};
+let coreCampaignPanel:{projectId:string;loading:boolean;revision:number;dnaVersions:CoreCampaignDNA[];campaigns:CoreCampaignRecord[];insights:CoreCampaignInsight[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string}>;message:string;loaded:boolean}={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],approvedLearnings:[],message:"",loaded:false};
 async function loadCoreCampaignPanel(force=false):Promise<void>{
  const projectId=state.corePostgresPilotSelectedId;
- if(!state.corePostgresPilotEnabled||!projectId){coreCampaignPanel={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],approvedLearnings:[],message:"Select an isolated PostgreSQL project to use persistent campaign intelligence."};return;}
- if(coreCampaignPanel.loading||(!force&&coreCampaignPanel.projectId===projectId&&coreCampaignPanel.revision>0))return;
+ if(!state.corePostgresPilotEnabled||!projectId){coreCampaignPanel={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],approvedLearnings:[],message:"Select an isolated PostgreSQL project to use persistent campaign intelligence.",loaded:false};return;}
+ if(coreCampaignPanel.loading||(!force&&coreCampaignPanel.projectId===projectId&&coreCampaignPanel.loaded))return;
+ if(coreCampaignPanel.projectId!==projectId){coreCampaignPanel.revision=0;coreCampaignPanel.dnaVersions=[];coreCampaignPanel.campaigns=[];coreCampaignPanel.insights=[];coreCampaignPanel.approvedLearnings=[];coreCampaignPanel.loaded=false;}
  coreCampaignPanel.loading=true;coreCampaignPanel.projectId=projectId;coreCampaignPanel.message="Loading approved brand versions and campaign records…";
  try{
   const [dna,campaigns]=await Promise.all([
@@ -1263,13 +1264,13 @@ async function loadCoreCampaignPanel(force=false):Promise<void>{
   const insightResults=await Promise.all(coreCampaignPanel.campaigns.map(item=>apiRequest<{insights:CoreCampaignInsight[]}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(item.id)+"/insights")));
   coreCampaignPanel.insights=insightResults.flatMap(item=>item.insights||[]);
  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Campaign intelligence could not be loaded.";}
- finally{coreCampaignPanel.loading=false;if(state.tab==="campaigns"&&state.corePostgresPilotSelectedId===projectId)render();}
+ finally{coreCampaignPanel.loading=false;coreCampaignPanel.loaded=true;if(state.tab==="campaigns"&&state.corePostgresPilotSelectedId===projectId)render();}
 }
 function renderCorePostgresCampaignIntelligencePanel():string{
  if(!state.corePostgresPilotEnabled)return '<section class="panel"><div class="eyebrow">PERSISTENT CAMPAIGN INTELLIGENCE</div><h3>Connect the isolated PostgreSQL project workspace</h3><p class="muted">This workspace must be enabled before campaigns can be stored as tenant-scoped project records.</p></section>';
  const projectId=state.corePostgresPilotSelectedId;
  if(!projectId)return '<section class="panel"><div class="eyebrow">PERSISTENT CAMPAIGN INTELLIGENCE</div><h3>Select a PostgreSQL project</h3><p class="muted">Choose the isolated project in Project Workspace to persist campaign briefs, brand versions, variant lineage, reviews and performance evidence.</p></section>';
- if(coreCampaignPanel.projectId!==projectId||(!coreCampaignPanel.loading&&coreCampaignPanel.revision===0))void loadCoreCampaignPanel();
+ if(coreCampaignPanel.projectId!==projectId||(!coreCampaignPanel.loading&&!coreCampaignPanel.loaded))void loadCoreCampaignPanel();
  const campaigns=coreCampaignPanel.campaigns,approved=coreCampaignPanel.dnaVersions;
  const campaignOptions=campaigns.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.title)+' · '+esc(item.objective)+'</option>').join("");
  const insights=coreCampaignPanel.insights.filter(item=>item.status==="pending_approval"||item.status==="insufficient_evidence");
