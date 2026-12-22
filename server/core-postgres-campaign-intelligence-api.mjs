@@ -111,7 +111,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const canEdit=["owner","editor"].includes(role);
    if(method==="GET"&&campaignId===null){
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
-    return response(200,{projectId,campaigns:state.state.campaigns.map(c=>({...c,variants:undefined})),workspaceRevision:workspace?.revision??0});
+    const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variants:(c.variants||[]).map(({id,sequence,status,spec})=>({id,sequence,status,spec}))}));
+    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),workspaceRevision:workspace?.revision??0});
    }
    if(method!=="GET"&&!canEdit&&!(action==="reviews"&&role==="reviewer"))return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(approval&&role!=="owner")return errorResponse(403,"CAMPAIGN_LEARNING_OWNER_APPROVAL_REQUIRED","Only the project owner can approve a reusable performance learning.");
