@@ -330,7 +330,7 @@ export function createFinancialIntelligenceApi({
 
   async function handle({method,path,ownerId,body={},query={},idempotencyKey="",user=null}={}){
     const customerSuccessRoute=String(path||"").startsWith("/api/customer-success/")||String(path||"").startsWith("/api/admin/customer-success/");
-    const customerReadOnlyUsageRoute=method==="GET"&&(path==="/api/billing/credits/usage"||path==="/api/billing/provider-spend");
+    const customerReadOnlyUsageRoute=method==="GET"&&(path==="/api/billing/credits/usage"||path==="/api/billing/provider-spend"||path==="/api/billing/provider-spend/health");
     if(!billingEnabled&&!customerSuccessRoute&&!customerReadOnlyUsageRoute)return error(503,"BILLING_DISABLED","Financial intelligence APIs are disabled until staging verification is complete.");
     if(!UUID.test(String(ownerId||"")))return error(401,"AUTH_REQUIRED","A verified Supabase account is required.");
     try{
