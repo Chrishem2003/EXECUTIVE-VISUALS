@@ -109,6 +109,10 @@ test("CSV performance import validates schema and identities, calculates denomin
  assert.equal(imported.body.insights[0].status,"pending_approval"); 
  assert.deepEqual(imported.body.insights[0].creativeElements.hooks,["Hook A"]);
  assert.match(imported.body.insights[0].caveat,/not proof of causality/);
+ const duplicate=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:imported.body.workspaceRevision,sourceName:"Repeated import",csv:csvFor(campaign.id,variant.id)}));
+ assert.equal(duplicate.status,200);
+ assert.equal(duplicate.body.unchanged,true);
+ assert.equal(h.saves,3);
 });
 
 test("performance import rejects wrong campaign IDs, unknown variants, impossible counts and duplicate rows",async()=>{
