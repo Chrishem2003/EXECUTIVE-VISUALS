@@ -47,7 +47,8 @@ function currentState(document){
   insights:Array.isArray(raw.insights)?raw.insights:[],
   approvedLearnings:Array.isArray(raw.approvedLearnings)?raw.approvedLearnings:[],
   assuranceReports:Array.isArray(raw.assuranceReports)?raw.assuranceReports:[],
-  experiments:Array.isArray(raw.experiments)?raw.experiments:[]
+  experiments:Array.isArray(raw.experiments)?raw.experiments:[],
+  rightsPassports:Array.isArray(raw.rightsPassports)?raw.rightsPassports:[]
  }};
 }
 function combinations(axes){
@@ -141,7 +142,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date()}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments)(?:\/([^/]+)\/approve)?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights)(?:\/([^/]+)\/(approve|review))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -149,7 +150,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
   try{projectId=decodeURIComponent(match[1]);campaignId=match[2]?decodeURIComponent(match[2]):null;childId=match[4]?decodeURIComponent(match[4]):null;}
   catch{return errorResponse(400,"CAMPAIGN_PATH_INVALID","Campaign path identifier is invalid.");}
   if(!projectId||projectId.length>256||campaignId?.length>256||childId?.length>256)return errorResponse(400,"CAMPAIGN_PATH_INVALID","Campaign path identifier is invalid.");
-  const action=match[3]||null,approval=Boolean(childId);
+  const action=match[3]||null,subaction=match[5]||null,approval=subaction==="approve",rightsReview=action==="rights"&&subaction==="review";
   try{
    if(!await repository.getProject(user.id,projectId))return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
    const role=await repository.getProjectAccessRole(user.id,projectId);
@@ -157,9 +158,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&campaignId===null){
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
     const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variantCount:(c.variants||[]).length,variants:(c.variants||[]).slice(-100).map(({id,sequence,status,spec})=>({id,sequence,status,spec})),reviewEvents:(c.reviewEvents||[]).slice(-100)}));
-    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),experiments:state.state.experiments.slice(-500),workspaceRevision:workspace?.revision??0});
+    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),experiments:state.state.experiments.slice(-500),rightsPassports:state.state.rightsPassports.slice(-500),workspaceRevision:workspace?.revision??0});
    }
-   if(method!=="GET"&&!canEdit)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
+   if(method!=="GET"&&!canEdit&&!rightsReview)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
+   if(rightsReview&&!["owner","reviewer"].includes(role))return errorResponse(403,"RIGHTS_REVIEW_ROLE_REQUIRED","Project owner or reviewer access is required to review an asset rights passport.");
    if(approval&&role!=="owner")return errorResponse(403,"CAMPAIGN_LEARNING_OWNER_APPROVAL_REQUIRED","Only the project owner can approve a reusable performance learning.");
    const body=method==="GET"?{}:await readJson();
    if(method!=="GET"&&(!isObject(body)||!Number.isSafeInteger(body.expectedWorkspaceRevision)||body.expectedWorkspaceRevision<0))return errorResponse(400,"WORKSPACE_REVISION_REQUIRED","Provide the workspace revision you last read.");
@@ -188,7 +190,51 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
    if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
+   if(method==="GET"&&action==="rights")return response(200,{campaignId,passports:state.rightsPassports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports,clock().toISOString()),workspaceRevision:current});
+   if(method==="POST"&&action==="rights"){
+    if(state.rightsPassports.length>=2000)return errorResponse(409,"ASSET_RIGHTS_PROJECT_LIMIT_REACHED","A project is limited to 2,000 asset rights passports.");
+    const assetId=clean(body.assetId,256),holder=clean(body.rightsHolder,240),evidenceReference=clean(body.evidenceReference,500);
+    const licenseTypes=new Set(["owned","licensed","commissioned","public_domain","cc0","cc_by","cc_by_sa","other"]);
+    const licenseType=String(body.licenseType||"");
+    const channelsAllowed=new Set(["meta","tiktok","youtube","google_ads","web","email","broadcast","print","other"]);
+    const territories=Array.isArray(body.territories)?body.territories.map(value=>String(value).trim().toUpperCase()):[];
+    const channels=Array.isArray(body.channels)?body.channels.map(value=>String(value).trim().toLowerCase()):[];
+    const isoCountry=/^[A-Z]{2}$/;
+    const expiresAt=body.expiresAt===null||body.expiresAt===""||body.expiresAt===undefined?null:(typeof body.expiresAt==="string"&&Number.isFinite(Date.parse(body.expiresAt))?new Date(body.expiresAt).toISOString():null);
+    const releaseStatus=String(body.modelReleaseStatus||"not_required");
+    if(!assetId||!holder||!evidenceReference||evidenceReference.length<8||!licenseTypes.has(licenseType))return errorResponse(400,"ASSET_RIGHTS_METADATA_INVALID","Provide an approved source asset ID, rights holder, evidence reference of at least 8 characters and a supported licence type.");
+    const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};
+    const pinned=(dna.versions||[]).find(item=>item.version===campaign.brandVersion&&item.digest===campaign.brandDigest&&item.status==="approved");
+    const approvedAssets=new Set((pinned?.profile?.assetReferences||[]).map(item=>item?.assetId).filter(value=>typeof value==="string"));
+    if(!approvedAssets.has(assetId))return errorResponse(400,"ASSET_RIGHTS_ASSET_NOT_BRAND_APPROVED","The asset must exist in the campaign's pinned approved Creative DNA version.");
+    if(!Array.isArray(body.channels)||channels.length<1||channels.length>9||channels.some(value=>!channelsAllowed.has(value))||new Set(channels).size!==channels.length)return errorResponse(400,"ASSET_RIGHTS_CHANNEL_SCOPE_INVALID","Choose 1–9 unique supported distribution channels.");
+    if(!Array.isArray(body.territories)||territories.length<1||territories.length>250||territories.some(value=>!isoCountry.test(value))||new Set(territories).size!==territories.length)return errorResponse(400,"ASSET_RIGHTS_TERRITORY_SCOPE_INVALID","Use 1–250 unique ISO 3166-1 alpha-2 territory codes.");
+    if(body.expiresAt!==undefined&&body.expiresAt!==null&&body.expiresAt!==""&&!expiresAt)return errorResponse(400,"ASSET_RIGHTS_EXPIRY_INVALID","Expiry must be a valid ISO date-time or left blank for no stated expiry.");
+    if(expiresAt&&Date.parse(expiresAt)<=clock().getTime())return errorResponse(400,"ASSET_RIGHTS_ALREADY_EXPIRED","A new rights passport cannot already be expired.");
+    if(!["not_required","pending","verified"].includes(releaseStatus))return errorResponse(400,"ASSET_RIGHTS_RELEASE_STATUS_INVALID","Model or talent release status must be not_required, pending or verified.");
+    const passportInput={campaignId,assetId,rightsHolder:holder,licenseType,evidenceReference,channels,territories,expiresAt,modelReleaseStatus:releaseStatus,restrictions:clean(body.restrictions,2000)||"",sourceDigest:digest({campaignId,assetId,brandDigest:campaign.brandDigest,holder,licenseType,evidenceReference,channels,territories,expiresAt,releaseStatus})};
+    const duplicate=state.rightsPassports.find(item=>item.sourceDigest===passportInput.sourceDigest);
+    if(duplicate)return response(200,{passport:duplicate,unchanged:true,workspaceRevision:current});
+    const passport={id:idFactory(),...passportInput,status:"pending_review",createdBy:user.id,createdAt:clock().toISOString(),review:null};
+    const saved=await save({...state,rightsPassports:[...state.rightsPassports,passport]});
+    return response(201,{passport,workspaceRevision:saved.revision,providerCalls:0,published:false});
+   }
+   if(method==="POST"&&action==="rights"&&rightsReview){
+    const passport=state.rightsPassports.find(item=>item.id===childId&&item.campaignId===campaignId);
+    if(!passport)return errorResponse(404,"ASSET_RIGHTS_PASSPORT_NOT_FOUND","Asset rights passport not found for this campaign.");
+    if(passport.createdBy===user.id)return errorResponse(409,"ASSET_RIGHTS_SELF_REVIEW_BLOCKED","A rights passport must be reviewed by a different project member.");
+    if(passport.status!=="pending_review")return errorResponse(409,"ASSET_RIGHTS_ALREADY_REVIEWED","Only pending rights passports can be reviewed.");
+    const decision=String(body.decision||"");
+    if(!["approved","rejected"].includes(decision))return errorResponse(400,"ASSET_RIGHTS_REVIEW_DECISION_INVALID","Choose approved or rejected.");
+    const note=clean(body.note,1000);
+    if(decision==="rejected"&&!note)return errorResponse(400,"ASSET_RIGHTS_REJECTION_NOTE_REQUIRED","A rejection note is required.");
+    if(decision==="approved"&&passport.expiresAt&&Date.parse(passport.expiresAt)<=clock().getTime())return errorResponse(409,"ASSET_RIGHTS_EXPIRED_BEFORE_REVIEW","This passport expired before review and cannot be approved.");
+    if(decision==="approved"&&passport.modelReleaseStatus==="pending")return errorResponse(409,"ASSET_RIGHTS_RELEASE_PENDING","A pending model or talent release must be resolved before approval.");
+    const reviewed={...passport,status:decision,review:{decision,note:note||"",reviewedBy:user.id,reviewedAt:clock().toISOString()}};
+    const saved=await save({...state,rightsPassports:state.rightsPassports.map(item=>item.id===childId?reviewed:item)});
+    return response(200,{passport:reviewed,workspaceRevision:saved.revision,providerCalls:0,published:false});
+   }
    if(method==="GET"&&action==="experiments")return response(200,{campaignId,experiments:state.experiments.filter(item=>item.campaignId===campaignId).slice(-50),workspaceRevision:current});
    if(method==="POST"&&action==="experiments"){
     const hypothesis=clean(body.hypothesis,1000),rawIds=body.variantIds;
@@ -294,6 +340,19 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(claims.length)add("CLAIMS_HUMAN_VERIFICATION",body.claimsVerified===true?"pass":"block","Claims verification",body.claimsVerified===true?"User confirms claims were verified":"Claims were supplied without explicit human verification.");
     else add("CLAIMS_DISCLOSURE","warning","Claims inventory","No structured claims were submitted; factual claims in free text were not automatically detected.");
     add("RIGHTS_CONFIRMATION",body.rightsConfirmed===true?"pass":"block","Asset rights confirmation",body.rightsConfirmed===true?"User confirms usage rights":"Rights confirmation is missing; verify licences, releases and permissions.");
+    if(assetId){
+     const passports=state.rightsPassports.filter(item=>item.campaignId===campaignId&&item.assetId===assetId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+     const passport=passports[0]||null,now=clock().getTime();
+     const valid=Boolean(passport&&passport.status==="approved"&&(!passport.expiresAt||Date.parse(passport.expiresAt)>now)&&passport.modelReleaseStatus!=="pending");
+     add("ASSET_RIGHTS_PASSPORT",valid?"pass":"block","Independent asset rights review",!passport?"No rights passport exists for this source asset.":passport.status!=="approved"?"Rights passport is "+passport.status+".":passport.expiresAt&&Date.parse(passport.expiresAt)<=now?"Rights passport has expired.":passport.modelReleaseStatus==="pending"?"Required model or talent release is pending.":"A separate project reviewer approved the rights passport.");
+     const channel=String(body.channel||"").trim().toLowerCase(),territory=String(body.territory||"").trim().toUpperCase();
+     if(channel)add("ASSET_RIGHTS_CHANNEL_SCOPE",passport?.channels?.includes(channel)?"pass":"block","Asset distribution channel",passport?.channels?.includes(channel)?"Channel is covered by the approved rights passport.":"Requested channel is outside the approved rights scope.");
+     else add("ASSET_RIGHTS_CHANNEL_SCOPE","warning","Asset distribution channel","No channel supplied; verify permitted distribution before use.");
+     if(territory)add("ASSET_RIGHTS_TERRITORY_SCOPE",passport?.territories?.includes(territory)?"pass":"block","Asset territory scope",passport?.territories?.includes(territory)?"Territory is covered by the approved rights passport.":"Requested territory is outside the approved rights scope.");
+     else add("ASSET_RIGHTS_TERRITORY_SCOPE","warning","Asset territory scope","No territory supplied; verify permitted territory before use.");
+     if(passport?.expiresAt)add("ASSET_RIGHTS_EXPIRY",Date.parse(passport.expiresAt)>now?"pass":"block","Asset rights expiry",Date.parse(passport.expiresAt)>now?"Rights passport remains within its declared term.":"Rights passport has expired.");
+    }else add("ASSET_RIGHTS_PASSPORT","warning","Asset rights passport","No specific source asset was selected; this preflight cannot evaluate asset-level rights.");
+
     const ratio=typeof body.aspectRatio==="string"?body.aspectRatio.trim():"";
     if(ratio)add("PLACEMENT_ASPECT_RATIO",aspects.has(ratio)?"pass":"warning","Placement aspect ratio",aspects.has(ratio)?ratio+" is supported":"Aspect ratio is outside supported campaign presets.");
     else add("PLACEMENT_ASPECT_RATIO","warning","Placement aspect ratio","Not supplied; verify platform placement requirements.");
@@ -312,7 +371,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const deductions=checks.reduce((sum,item)=>sum+(item.severity==="block"?25:item.severity==="warning"?8:0),0);
     const score=Math.max(0,100-deductions);
     const status=blocked?"blocked":warnings?"review_required":"ready_for_human_approval";
-    const report={id:idFactory(),campaignId,variantId,assetId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,score,status,checks,counts:{passed:checks.filter(item=>item.severity==="pass").length,warnings,blocked},claims:claims.map(value=>value.trim()),claimsVerified:body.claimsVerified===true,rightsConfirmed:body.rightsConfirmed===true,createdBy:user.id,createdAt:clock().toISOString(),limitations:["Rule-based checks cover only supplied text and metadata; no image, video, audio, legal, trademark or platform-policy classifier ran.","A score is a triage aid, not certification, legal advice or a guarantee of ad approval.","Human review and technical media inspection remain mandatory; this report never authorizes publication.","Factual claims are not automatically extracted from free text; users must enumerate every claim for human substantiation."] ,inputDigest:digest({headline,bodyCopy,disclaimer,cta,claims:claims.map(value=>value.trim()),assetId,variantId,aspectRatio:ratio,durationSec:duration,width:body.width??null,height:body.height??null})};
+    const report={id:idFactory(),campaignId,variantId,assetId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,score,status,checks,counts:{passed:checks.filter(item=>item.severity==="pass").length,warnings,blocked},claims:claims.map(value=>value.trim()),claimsVerified:body.claimsVerified===true,rightsConfirmed:body.rightsConfirmed===true,rightsPassportId:assetId?(state.rightsPassports.filter(item=>item.campaignId===campaignId&&item.assetId===assetId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]?.id||null):null,createdBy:user.id,createdAt:clock().toISOString(),limitations:["Rule-based checks cover only supplied text and metadata; no image, video, audio, legal, trademark or platform-policy classifier ran.","A score is a triage aid, not certification, legal advice or a guarantee of ad approval.","Human review and technical media inspection remain mandatory; this report never authorizes publication.","Factual claims are not automatically extracted from free text; users must enumerate every claim for human substantiation."] ,inputDigest:digest({headline,bodyCopy,disclaimer,cta,claims:claims.map(value=>value.trim()),assetId,variantId,channel:body.channel??null,territory:body.territory??null,aspectRatio:ratio,durationSec:duration,width:body.width??null,height:body.height??null,rightsPassportId:assetId?(state.rightsPassports.filter(item=>item.campaignId===campaignId&&item.assetId===assetId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]?.id||null):null})};
     const campaignReports=state.assuranceReports.filter(item=>item.campaignId===campaignId);
     if(campaignReports.length>=100)return errorResponse(409,"CREATIVE_ASSURANCE_CAMPAIGN_LIMIT_REACHED","A campaign is limited to 100 persisted assurance reports.");
     if(Buffer.byteLength(JSON.stringify([...state.assuranceReports,report]),"utf8")>1024*1024)return errorResponse(409,"CREATIVE_ASSURANCE_STORAGE_LIMIT_REACHED","Persisted creative assurance reports are limited to 1 MB per project.");
