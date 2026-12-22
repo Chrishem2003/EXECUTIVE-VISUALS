@@ -37,6 +37,7 @@ on:
       - "server/index.mjs"
       - "server/core-postgres-campaign-intelligence-api.mjs"
       - "server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs"
+      - "server/tests/core-postgres-creative-assurance-batch367.test.mjs"
       - "server/cloud-timeline-api.mjs"
       - "server/workflow-cloud-video-bridge.mjs"
       - "server/tests/cloud-timeline-api.test.mjs"
@@ -130,6 +131,7 @@ on:
       - "server/index.mjs"
       - "server/core-postgres-campaign-intelligence-api.mjs"
       - "server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs"
+      - "server/tests/core-postgres-creative-assurance-batch367.test.mjs"
       - "server/cloud-timeline-api.mjs"
       - "server/workflow-cloud-video-bridge.mjs"
       - "server/tests/cloud-timeline-api.test.mjs"
@@ -317,4 +319,4 @@ jobs:
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f server/migrations/postgres/0001-core-application-schema.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-core-postgres-schema-live.sql
       - name: Verify Batch 366 persistent campaign intelligence API
-        run: node --test server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs
+        run: node --test server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs server/tests/core-postgres-creative-assurance-batch367.test.mjs
