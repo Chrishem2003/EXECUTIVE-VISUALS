@@ -26,6 +26,18 @@ async function seeded(){
  assert.equal(created.status,201);
  return {h,campaign:created.body.campaign,revision:created.body.workspaceRevision};
 }
+
+async function approvedVariants(h,campaign,revision){
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A","Hook B"]}}));
+ assert.equal(matrix.status,201);
+ let current=matrix.body.workspaceRevision;
+ for(const variant of matrix.body.variants){
+  const review=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{expectedWorkspaceRevision:current,variantId:variant.id,decision:"approved_for_production"}));
+  assert.equal(review.status,200);
+  current=review.body.workspaceRevision;
+ }
+ return {variants:matrix.body.variants,revision:current};
+}
 const axes={hooks:["Save time","Launch faster"],offers:["Starter","Studio"],ctas:["Start now"],locales:["en-UG"],durationsSec:[15,30],aspectRatios:["9:16","1:1"]};
 const csvFor=(campaignId,variantId)=>[
  "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
@@ -211,4 +223,48 @@ test("creative fatigue radar excludes insufficient, duplicate and incomparable r
  const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:imported.body.workspaceRevision});
  const readOnly=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/fatigue",undefined,"viewer-1"));
  assert.equal(readOnly.status,200);
+});
+
+test("governed experiment planner requires approved variants and persists an idempotent, margin-capped plan",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A","Hook B"]}}));
+ const variantIds=matrix.body.variants.map(item=>item.id);
+ const draft=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{expectedWorkspaceRevision:matrix.body.workspaceRevision,hypothesis:"A clearer value proposition will improve qualified purchase efficiency.",variantIds,primaryMetric:"roas",guardrailMetric:"cpa"}));
+ assert.equal(draft.status,409);
+ assert.equal(draft.body.error.code,"CAMPAIGN_EXPERIMENT_APPROVAL_REQUIRED");
+ let current=matrix.body.workspaceRevision;
+ for(const variantId of variantIds){
+  const review=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{expectedWorkspaceRevision:current,variantId,decision:"approved_for_production"}));
+  assert.equal(review.status,200);current=review.body.workspaceRevision;
+ }
+ const payload={expectedWorkspaceRevision:current,hypothesis:"A clearer value proposition will improve qualified purchase efficiency.",variantIds,primaryMetric:"roas",guardrailMetric:"cpa",minimumImpressionsPerVariant:2500,minimumClicksPerVariant:45,durationDays:14,budgetCapUsd:125};
+ const created=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",payload));
+ assert.equal(created.status,201);
+ assert.equal(created.body.experiment.status,"draft");
+ assert.equal(created.body.experiment.executionStatus,"not_started");
+ assert.equal(created.body.experiment.publication,"not_published");
+ assert.equal(created.body.experiment.brandDigest,campaign.brandDigest);
+ assert.deepEqual(created.body.experiment.allocation.map(item=>item.allocationPercent),[50,50]);
+ assert.equal(created.body.experiment.budgetCapUsd,125);
+ assert.equal(created.body.providerCalls,0);assert.equal(created.body.creditsCharged,0);
+ const repeated=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...payload,expectedWorkspaceRevision:created.body.workspaceRevision}));
+ assert.equal(repeated.status,200);assert.equal(repeated.body.unchanged,true);assert.equal(h.saves,5);
+ const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:h.rev});
+ const read=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/experiments",undefined,"viewer-1"));
+ assert.equal(read.status,200);assert.equal(read.body.experiments.length,1);
+ const denied=await viewer.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...payload,expectedWorkspaceRevision:h.rev},"viewer-1"));
+ assert.equal(denied.status,403);
+});
+test("governed experiment planner rejects unsupported metrics, weak samples, invalid budgets and stale revisions",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const approved=await approvedVariants(h,campaign,revision);
+ const basePayload={expectedWorkspaceRevision:approved.revision,hypothesis:"A more direct offer will improve purchase efficiency for this audience.",variantIds:approved.variants.map(item=>item.id),primaryMetric:"roas",guardrailMetric:"cpa"};
+ const wrongMetric=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...basePayload,primaryMetric:"ctr"}));
+ assert.equal(wrongMetric.status,400);assert.equal(wrongMetric.body.error.code,"CAMPAIGN_EXPERIMENT_METRIC_INVALID");
+ const weakSample=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...basePayload,minimumImpressionsPerVariant:999}));
+ assert.equal(weakSample.status,400);assert.equal(weakSample.body.error.code,"CAMPAIGN_EXPERIMENT_GUARDRAIL_INVALID");
+ const badBudget=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...basePayload,budgetCapUsd:-5}));
+ assert.equal(badBudget.status,400);
+ const stale=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...basePayload,expectedWorkspaceRevision:approved.revision-1}));
+ assert.equal(stale.status,409);assert.equal(h.saves,4);
 });
