@@ -111,7 +111,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const canEdit=["owner","editor"].includes(role);
    if(method==="GET"&&campaignId===null){
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
-    const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variants:(c.variants||[]).map(({id,sequence,status,spec})=>({id,sequence,status,spec}))}));
+    const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variantCount:(c.variants||[]).length,variants:(c.variants||[]).slice(-100).map(({id,sequence,status,spec})=>({id,sequence,status,spec})),reviewEvents:(c.reviewEvents||[]).slice(-100)}));
     return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),workspaceRevision:workspace?.revision??0});
    }
    if(method!=="GET"&&!canEdit)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
@@ -179,6 +179,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const variantId=clean(body.variantId,256),decision=body.decision,notes=typeof body.notes==="string"?body.notes.trim().slice(0,2000):"";
     if(!variantId||!["approved_for_production","rejected"].includes(decision))return errorResponse(400,"CAMPAIGN_REVIEW_INVALID","Provide a variant ID and approved_for_production or rejected decision.");
     const variants=campaign.variants||[],target=variants.find(item=>item.id===variantId);
+    if((campaign.reviewEvents||[]).length>=2000)return errorResponse(409,"CAMPAIGN_REVIEW_LIMIT_REACHED","A campaign is limited to 2,000 persisted review events.");
     if(!target)return errorResponse(404,"CAMPAIGN_VARIANT_NOT_FOUND","Campaign variant not found.");
     if(target.status==="generated"||target.status==="published")return errorResponse(409,"CAMPAIGN_VARIANT_IMMUTABLE","Generated or published assets cannot be re-reviewed through this endpoint.");
     const event={id:idFactory(),variantId,decision,notes,reviewedBy:user.id,reviewedAt:clock().toISOString(),brandVersion:campaign.brandVersion};
