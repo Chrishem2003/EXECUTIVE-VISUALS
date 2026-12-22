@@ -315,3 +315,19 @@ test("asset rights passports validate scope, evidence, expiry and reviewer separ
  const read=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/rights",undefined,"viewer-1"));
  assert.equal(read.status,200);assert.equal(read.body.passports.length,1);
 });
+
+test("a newer pending rights passport supersedes an older approved passport",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/rights",{expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:original-license-2026",channels:["meta"],territories:["UG"],modelReleaseStatus:"verified"}));
+ assert.equal(approved.status,201);
+ const reviewer=harness({role:"reviewer",actor:"reviewer-latest",document:h.doc,revision:h.rev});
+ const reviewed=await reviewer.api.handle(req("POST",base+"/"+campaign.id+"/rights/"+approved.body.passport.id+"/review",{expectedWorkspaceRevision:reviewer.rev,decision:"approved",note:"Original licence evidence reviewed."},"reviewer-latest"));
+ assert.equal(reviewed.status,200);
+ const editor=harness({role:"editor",actor:"editor-latest",document:reviewer.doc,revision:reviewer.rev});
+ const pending=await editor.api.handle(req("POST",base+"/"+campaign.id+"/rights",{expectedWorkspaceRevision:editor.rev,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:renewal-pending-2027",channels:["meta"],territories:["UG"],modelReleaseStatus:"verified"},"editor-latest"));
+ assert.equal(pending.status,201);assert.equal(pending.body.passport.status,"pending_review");
+ const assurance=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{expectedWorkspaceRevision:pending.body.workspaceRevision,assetId:"asset-1",rightsConfirmed:true,channel:"meta",territory:"UG"},"editor-latest"));
+ assert.equal(assurance.status,201);assert.equal(assurance.body.report.status,"blocked");
+ assert.equal(assurance.body.report.rightsPassportId,pending.body.passport.id);
+ assert.equal(assurance.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_PASSPORT").severity,"block");
+});
