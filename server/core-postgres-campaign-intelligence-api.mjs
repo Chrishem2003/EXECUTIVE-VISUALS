@@ -219,7 +219,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(insight.status!=="pending_approval")return errorResponse(409,"CAMPAIGN_INSIGHT_NOT_APPROVABLE","Only evidence-qualified pending learnings can be approved.");
     if(state.approvedLearnings.length>=500)return errorResponse(409,"CAMPAIGN_LEARNING_LIMIT_REACHED","The project has reached its 500 reusable-learning limit.");
     const approved={...insight,status:"approved",approvedBy:user.id,approvedAt:clock().toISOString()};
-    const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),approvedLearnings:[...state.approvedLearnings,{id:idFactory(),campaignId,insightId:childId,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,creativeElements:insight.creativeElements||{},approvedBy:user.id,approvedAt:approved.approvedAt,caveat:insight.caveat}]});
+    const learningId=idFactory();
+    const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,approvedLearningIds:[...(item.approvedLearningIds||[]),learningId]}:item),approvedLearnings:[...state.approvedLearnings,{id:learningId,campaignId,insightId:childId,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,creativeElements:insight.creativeElements||{},approvedBy:user.id,approvedAt:approved.approvedAt,caveat:insight.caveat}]});
     return response(200,{insight:approved,workspaceRevision:saved.revision});
    }
    return errorResponse(405,"METHOD_NOT_ALLOWED","Campaign route does not support this method or action.");
