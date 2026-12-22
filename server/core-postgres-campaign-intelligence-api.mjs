@@ -68,6 +68,48 @@ function metricSummary(rows){
   ctr:impressions?clicks/impressions:null,cpc:clicks?spend/clicks:null,cpm:impressions?spend/impressions*1000:null,
   conversionRate:clicks?conversions/clicks:null,cpa:conversions?spend/conversions:null,roas:spend?revenue/spend:null};
 }
+function creativeFatigueAnalysis(campaign,reports){
+ const groups=new Map(),excluded=[];
+ for(const report of reports.filter(item=>item.campaignId===campaign.id)){
+  for(const row of report.rows||[]){
+   const key=[row.platform,row.variantId,row.attributionWindowDays].join("|");
+   const period=[row.reportStart,row.reportEnd].join("|");
+   const group=groups.get(key)||{platform:row.platform,variantId:row.variantId,attributionWindowDays:row.attributionWindowDays,periods:new Map()};
+   const prior=group.periods.get(period);
+   if(prior){prior.duplicate=true;}else group.periods.set(period,{start:row.reportStart,end:row.reportEnd,rows:[row],duplicate:false});
+   groups.set(key,group);
+  }
+ }
+ const signals=[];
+ for(const group of groups.values()){
+  const periods=[...group.periods.values()].sort((a,b)=>a.start.localeCompare(b.start));
+  const duplicate=periods.some(item=>item.duplicate);
+  const days=periods.map(item=>(Date.parse(item.end+"T00:00:00Z")-Date.parse(item.start+"T00:00:00Z"))/86400000+1);
+  const comparable=days.every(value=>Number.isSafeInteger(value)&&value===days[0])&&periods.every((item,index)=>index===0||item.start>periods[index-1].end);
+  if(duplicate||!comparable){excluded.push({platform:group.platform,variantId:group.variantId,reason:duplicate?"duplicate_period":"overlapping_or_unequal_periods"});continue;}
+  if(periods.length<4){excluded.push({platform:group.platform,variantId:group.variantId,reason:"four_comparable_periods_required"});continue;}
+  const baselineRows=periods.slice(0,2).flatMap(item=>item.rows),recentRows=periods.slice(-2).flatMap(item=>item.rows);
+  const baseline=metricSummary(baselineRows),recent=metricSummary(recentRows);
+  if(baseline.impressions<1000||recent.impressions<1000){excluded.push({platform:group.platform,variantId:group.variantId,reason:"minimum_1000_impressions_per_comparison_window"});continue;}
+  const focus=campaign.objective==="awareness"||campaign.objective==="engagement"?["ctr","cpm"]:campaign.objective==="traffic"?["ctr","cpc"]:["cpa","roas","conversionRate"];
+  const thresholds={ctr:15,cpc:20,cpm:20,cpa:20,roas:20,conversionRate:20};
+  const lowerIsWorse=new Set(["ctr","roas","conversionRate"]);
+  const changes=focus.flatMap(metric=>{
+   const before=baseline[metric],after=recent[metric];
+   if(!Number.isFinite(before)||!Number.isFinite(after)||before<=0)return[];
+   const deltaPercent=(after-before)/before*100;
+   const deterioration=lowerIsWorse.has(metric)?-deltaPercent:deltaPercent;
+   return [{metric,baseline:Number(before.toFixed(6)),recent:Number(after.toFixed(6)),changePercent:Number(deltaPercent.toFixed(2)),deteriorationPercent:Number(deterioration.toFixed(2)),thresholdPercent:thresholds[metric],triggered:deterioration>=thresholds[metric]}];
+  });
+  const triggered=changes.filter(item=>item.triggered);
+  const worst=triggered.reduce((max,item)=>Math.max(max,item.deteriorationPercent),0);
+  const status=triggered.length>=2||worst>=35?"high":triggered.length===1?"watch":"stable";
+  signals.push({campaignId:campaign.id,variantId:group.variantId,platform:group.platform,attributionWindowDays:group.attributionWindowDays,periodCount:periods.length,baselinePeriod:{start:periods[0].start,end:periods[1].end},recentPeriod:{start:periods.at(-2).start,end:periods.at(-1).end},baseline,recent,changes,status,confidence:periods.length>=6&&baseline.impressions+recent.impressions>=10000?"strong_directional":"directional",recommendation:status==="high"?"Prioritize a controlled creative refresh and review audience, placement and offer changes before increasing spend.":status==="watch"?"Prepare a new creative hypothesis and monitor the next comparable reporting window.":"No configured fatigue threshold was crossed; continue monitoring with comparable reporting windows."});
+ }
+ const order={high:0,watch:1,stable:2};
+ signals.sort((a,b)=>order[a.status]-order[b.status]||b.periodCount-a.periodCount);
+ return {campaignId:campaign.id,objective:campaign.objective,signals,summary:{high:signals.filter(item=>item.status==="high").length,watch:signals.filter(item=>item.status==="watch").length,stable:signals.filter(item=>item.status==="stable").length,excluded:excluded.length},excluded,generatedAt:new Date().toISOString(),limitations:["Directional comparisons only; no statistical significance or causal inference is calculated.","Four non-overlapping, equal-length periods and at least 1,000 impressions in each comparison window are required.","The first two periods are compared with the latest two; changes in audience, placement, budget, attribution or seasonality can explain movement.","A fatigue signal is a review prompt, not permission to change budgets, regenerate assets, publish or spend."]};
+}
 function evidenceConfidence(metrics,objective){
  if(["sales","leads","app_installs"].includes(objective)){
   if(metrics.impressions>=10000&&metrics.clicks>=100&&metrics.conversions>=30)return "high";
@@ -144,6 +186,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
    if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
+   if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports),workspaceRevision:current});
    if(method==="GET"&&action==="export"){const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};const brand=(dna.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);if(!brand)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_MISSING","Pinned Creative DNA snapshot is unavailable; export is blocked.");return response(200,{exportPack:{schemaVersion:1,campaign:{...campaign,reviewEvents:campaign.reviewEvents||[]},brand:{version:brand.version,digest:brand.digest,profile:brand.profile},variants:campaign.variants||[],performanceReports:state.reports.filter(item=>item.campaignId===campaignId),insights:state.insights.filter(item=>item.campaignId===campaignId),assuranceReports:state.assuranceReports.filter(item=>item.campaignId===campaignId),generatedAt:clock().toISOString(),publication:"not_published"},workspaceRevision:current});}
    if(method==="POST"&&action==="variants"){
     if(approval)return errorResponse(404,"CAMPAIGN_ROUTE_NOT_FOUND","Campaign route not found.");
