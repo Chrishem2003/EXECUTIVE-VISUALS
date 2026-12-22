@@ -563,7 +563,7 @@ export async function executeMediaJob({ db, job, mediaRoot, activeProcesses = ne
       const result=await processor.process({sourcePath,outputPath,engine,model,scale,tile,expectedSourceSha256:source.sha256,signal:controller.signal,onProgress});
       if(controller.signal.aborted||cancelled())throw Object.assign(new Error("Job cancelled."),{code:"JOB_CANCELLED"});
       let c2paPreservation;
-      try{c2paPreservation=await c2paPreserver({sourcePath,outputPath,sourceMimeType:source.media_type,outputMimeType:"video/mp4",expectedSourceSha256:source.sha256,signer:c2paSigner,signerMode:c2paSignerMode,operation:job.job_type,signal:controller.signal});}
+      try{c2paPreservation=await c2paPreserver({sourcePath,outputPath,sourceMimeType:source.media_type,outputMimeType:"video/mp4",expectedSourceSha256:source.sha256,signer:c2paSigner,signerMode:c2paSignerMode,operation:job.job_type,aiDisclosure:result.model?{modelName:String(result.model)}:null,signal:controller.signal});}
       catch(error){await unlink(outputPath).catch(()=>{});throw error;}
       const fileStat=await stat(outputPath);
       const hash=createHash("sha256");
@@ -599,7 +599,7 @@ export async function executeMediaJob({ db, job, mediaRoot, activeProcesses = ne
       });
       if (controller.signal.aborted || cancelled()) throw Object.assign(new Error("Job cancelled."), { code:"JOB_CANCELLED" });
       let c2paPreservation;
-      try{c2paPreservation=await c2paPreserver({sourcePath,outputPath,sourceMimeType:source.media_type,outputMimeType:format==="jpg"?"image/jpeg":"image/"+format,expectedSourceSha256:source.sha256,signer:c2paSigner,signerMode:c2paSignerMode,operation:job.job_type,signal:controller.signal});}
+      try{c2paPreservation=await c2paPreserver({sourcePath,outputPath,sourceMimeType:source.media_type,outputMimeType:format==="jpg"?"image/jpeg":"image/"+format,expectedSourceSha256:source.sha256,signer:c2paSigner,signerMode:c2paSignerMode,operation:job.job_type,aiDisclosure:result.model?{modelName:String(result.model)}:null,signal:controller.signal});}
       catch(error){await unlink(outputPath).catch(()=>{});throw error;}
       const fileStat = await stat(outputPath);
       const hash = createHash("sha256");
