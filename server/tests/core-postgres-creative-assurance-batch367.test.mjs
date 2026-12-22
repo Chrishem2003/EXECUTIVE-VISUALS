@@ -88,9 +88,11 @@ test("assurance writes enforce workspace revisions and project reads retain repo
  assert.equal(overview.body.assuranceReports.length,1);
 });
 
-test("creative assurance remains project-scoped and requires editor access to write",async()=>{
- const{campaign}=await seeded();
- const editor=harness({role:"viewer",actor:"viewer-367"});
- const denied=await editor.api.handle(req("POST",base+"/"+campaign.id+"/assurance",{...validInput,expectedWorkspaceRevision:10},"viewer-367"));
- assert.equal(denied.status,404);
+test("creative assurance writes require project editor or owner access",async()=>{
+ const existingCampaign={id:"campaign-367",title:"Existing",objective:"sales",brandVersion:1,brandDigest:dna.versions[0].digest,primaryCta:"Get started",variants:[]};
+ const viewer=harness({role:"viewer",document:{creativeDNA:dna,campaignIntelligence:{campaigns:[existingCampaign]}}});
+ const denied=await viewer.api.handle(req("POST",base+"/campaign-367/assurance",{...validInput,expectedWorkspaceRevision:10},"owner-367"));
+ assert.equal(denied.status,403);
+ assert.equal(denied.body.error.code,"PROJECT_EDIT_REQUIRED");
+ assert.equal(viewer.saves,0);
 });
