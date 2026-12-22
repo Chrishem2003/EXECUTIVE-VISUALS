@@ -193,7 +193,7 @@
   "dependencies": {
     "@contentauth/c2pa-node": "0.12.5",
     "@noble/hashes": "2.5.1",
-    "google-auth-library": "11.4.0",
+    "google-auth-library": "11.4.1",
     "pg": "8.23.1"
   },
   "engines": {
