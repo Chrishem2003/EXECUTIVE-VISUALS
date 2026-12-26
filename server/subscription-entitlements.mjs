@@ -128,7 +128,7 @@ export function createSubscriptionEntitlementReader({
   const devLocal=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
   if((url.protocol!=="https:"&&!(url.protocol==="http:"&&devLocal))||
      url.username||url.password||url.search||url.hash||url.pathname!=="/"||
-     (url.port&&url.port!==(url.protocol==="https:"?"443":"80"))||
+     (url.port&&!devLocal&&url.port!=="443")||
      (!devLocal&&(local||isIP(host)!==0)))
    throw new Error();
   base=url.origin;
