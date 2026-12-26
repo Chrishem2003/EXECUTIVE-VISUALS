@@ -19,9 +19,9 @@ const candidate=(providerId,modelId,providerCost,customerPrice,overrides={})=>({
  constraints:{minDurationSeconds:4,maxDurationSeconds:15},
  estimate:{amount:providerCost,currency:"USD",billable:false,settlementEligible:false,pricingDate:"2026-12-20",pricingSource:"https://pricing.example.com/"+providerId},
  customerQuote:{quoteId:"quote-"+providerId,expiresAt:"2026-12-26T12:20:00.000Z",customerPriceUsd:customerPrice,paymentFeeUsd:0.2,supportReserveUsd:0.1,otherVariableCostUsd:0.1,rateCardSnapshot:rateCard(providerId,modelId)},
- qualityScore:0.9,qualityEvidence:measured,
- failureRate:0.05,reliabilityEvidence:measured,
- observedLatencyMs:4500,latencyEvidence:measured,
+ qualityScore:0.9,qualityEvidence:{...measured,qualityScore:overrides.qualityScore??0.9},
+ failureRate:overrides.failureRate??0.05,reliabilityEvidence:{...measured,failureRate:overrides.failureRate??0.05},
+ observedLatencyMs:overrides.observedLatencyMs??4500,latencyEvidence:{...measured,observedLatencyMs:overrides.observedLatencyMs??4500},
  ...overrides
 });
 
