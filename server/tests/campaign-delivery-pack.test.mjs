@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCampaignDeliveryPack, formatCampaignDeliveryPackMarkdown } from "../../src/core/campaign-delivery-pack.mjs";
+import { auditCampaignCopy } from "../../src/core/campaign-copy-compliance.ts";
 
 const campaign = {
   product: "Solar workshop service",
@@ -83,4 +84,35 @@ test("rejects source URLs with embedded credentials", () => {
     campaign, templates: [templates[0]],
     researchSource: { url: "https://user:secret@example.com/product" }
   }), /embedded credentials/);
+});
+
+
+test("carries required brand phrases into each campaign delivery pack and compliance audit",()=>{
+  const pack=buildCampaignDeliveryPack({
+    campaign,templates,
+    brandKit:{name:"Northstar",requiredTerms:["Northstar approved","Use the approved product name"]}
+  });
+  assert.deepEqual(pack.brand.requiredTerms,["Northstar approved","Use the approved product name"]);
+  const report=auditCampaignCopy(pack);
+  assert.equal(report.issues.filter(issue=>issue.code==="required_brand_term_missing").length,4);
+  assert.ok(report.issues.every(issue=>issue.code!=="required_brand_term_missing"||issue.channel==="TikTok"||issue.channel==="YouTube"));
+
+  pack.outputs.forEach(output=>{output.captionDraft+=" Northstar approved. Use the approved product name.";});
+  const corrected=auditCampaignCopy(pack);
+  assert.equal(corrected.issues.some(issue=>issue.code==="required_brand_term_missing"),false);
+});
+
+test("normalizes and bounds required brand phrases in the delivery pack",()=>{
+  const requiredTerms=["  Northstar approved  ","", "x", "  " + "A".repeat(140), ...Array.from({length:85},(_,i)=>"Phrase "+i)];
+  const pack=buildCampaignDeliveryPack({campaign,templates:[templates[0]],brandKit:{requiredTerms}});
+  assert.equal(pack.brand.requiredTerms.length,80);
+  assert.equal(pack.brand.requiredTerms[0],"Northstar approved");
+  assert.equal(pack.brand.requiredTerms[1],"A".repeat(120));
+  assert.ok(pack.brand.requiredTerms.every(term=>term.length>=2&&term.length<=120));
+});
+
+test("includes required brand phrases in the human-readable campaign handoff",()=>{
+  const pack=buildCampaignDeliveryPack({campaign,templates:[templates[0]],brandKit:{requiredTerms:["Northstar approved"]}});
+  const markdown=formatCampaignDeliveryPackMarkdown(pack);
+  assert.match(markdown,/Required brand phrases: Northstar approved/);
 });
