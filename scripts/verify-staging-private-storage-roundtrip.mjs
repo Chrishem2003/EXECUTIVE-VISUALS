@@ -99,8 +99,30 @@ export async function runPrivateStorageRoundTrip({
     });
     await expectBytes(ownerDownload,"STAGING_STORAGE_OWNER_READ_FAILED");
 
+    // Exercise the full object boundary, not only read denial. A different
+    // authenticated user must not overwrite or delete an object under the
+    // owner's UUID prefix. The service-role cleanup remains in finally.
+    const otherHeaders={apikey:config.anonKey,authorization:"Bearer "+config.otherJwt};
+    const otherWrite=await fetchImpl(objectUrl,{
+      method:"POST",headers:{...otherHeaders,"content-type":"text/plain","cache-control":"no-store","x-upsert":"true"},
+      body:Buffer.from("unauthorized overwrite attempt","utf8"),redirect:"error"
+    });
+    if(otherWrite.ok)throw safeFailure("STAGING_STORAGE_TENANT_WRITE_ISOLATION_FAILED","A different staging user could overwrite another user's private object.",500);
+    if(![401,403,404].includes(otherWrite.status))
+      throw safeFailure("STAGING_STORAGE_TENANT_WRITE_DENIAL_UNEXPECTED","Cross-user storage write denial returned an unexpected response.",otherWrite.status);
+
+    const otherDelete=await fetchImpl(objectUrl,{method:"DELETE",headers:otherHeaders,redirect:"error"});
+    if(otherDelete.ok)throw safeFailure("STAGING_STORAGE_TENANT_DELETE_ISOLATION_FAILED","A different staging user could delete another user's private object.",500);
+    if(![401,403,404].includes(otherDelete.status))
+      throw safeFailure("STAGING_STORAGE_TENANT_DELETE_DENIAL_UNEXPECTED","Cross-user storage delete denial returned an unexpected response.",otherDelete.status);
+
+    const ownerIntegrityRead=await fetchImpl(config.origin+"/storage/v1/object/authenticated/"+encodeURIComponent(config.bucket)+"/"+encodedPath,{
+      method:"GET",headers:{apikey:config.anonKey,authorization:"Bearer "+config.ownerJwt},redirect:"error"
+    });
+    await expectBytes(ownerIntegrityRead,"STAGING_STORAGE_OWNER_INTEGRITY_READ_FAILED");
+
     const otherDownload=await fetchImpl(config.origin+"/storage/v1/object/authenticated/"+encodeURIComponent(config.bucket)+"/"+encodedPath,{
-      method:"GET",headers:{apikey:config.anonKey,authorization:"Bearer "+config.otherJwt},redirect:"error"
+      method:"GET",headers:otherHeaders,redirect:"error"
     });
     if(otherDownload.ok)throw safeFailure("STAGING_STORAGE_TENANT_ISOLATION_FAILED","A different staging user could read another user's private object.",500);
     if(![401,403,404].includes(otherDownload.status))
@@ -125,7 +147,7 @@ export async function runPrivateStorageRoundTrip({
 
     return {state:"PASSED",projectRef:APPROVED_STAGING_PROJECT_REF,bucket:config.bucket,
       bucketPrivate:true,ownerIdentityVerified:true,otherIdentityVerified:true,
-      ownerRead:true,crossTenantReadDenied:true,signedRead:true,temporaryObjectDeleted:false,
+      ownerRead:true,crossTenantReadDenied:true,crossTenantWriteDenied:true,crossTenantDeleteDenied:true,ownerIntegrityPreserved:true,signedRead:true,temporaryObjectDeleted:true,
       credentialValuesExposed:false};
   } finally {
     if(uploaded){
