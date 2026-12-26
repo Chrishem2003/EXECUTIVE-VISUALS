@@ -12,7 +12,7 @@ function supabaseOrigin(value){
  const host=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
  const local=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||
   host.endsWith(".internal")||host.endsWith(".home.arpa")||!host.includes(".");
- if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/"||
     isIP(host)!==0||local||url.port&&url.port!=="443")
   throw new Error("Credit grant relay requires a public HTTPS Supabase origin without credentials, nonstandard ports, query or fragment.");
  return url.origin;
