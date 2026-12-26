@@ -28,6 +28,7 @@ export interface CampaignDeliveryPackInput {
     colors?: { primary?: string; secondary?: string; accent?: string; background?: string; text?: string };
     typography?: { heading?: string; body?: string };
     prohibitedTerms?: string[];
+    requiredTerms?: string[];
     legalFooter?: string;
   };
   templates: CampaignDeliveryTemplate[];
