@@ -80,6 +80,7 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
     source = { title: clean(researchSource.title, 180), url: url.toString(), excerpt: clean(researchSource.excerpt, 1600), status: "unverified_source_material", note: "Imported source text is a research lead, not independent substantiation. A reviewer must verify each claim." };
   }
   const prohibitedTerms = Array.isArray(brandKit.prohibitedTerms) ? brandKit.prohibitedTerms.map(x => clean(x, 120)).filter(Boolean).slice(0, 80) : [];
+  const requiredTerms = Array.isArray(brandKit.requiredTerms) ? brandKit.requiredTerms.map(x => clean(x, 120)).filter(x => x.length >= 2).slice(0, 80) : [];
   const pack = {
     schemaVersion: 1,
     packType: "executive_visuals_campaign_delivery",
@@ -90,7 +91,7 @@ export function buildCampaignDeliveryPack({ campaign, brandKit = {}, templates =
       name: clean(brandKit.name, 120), tagline: clean(brandKit.tagline, 240), voice: clean(brandKit.voice, 1200),
       visualStyle: clean(brandKit.visualStyle, 1200), colors: record(brandKit.colors) ? brandKit.colors : {},
       typography: record(brandKit.typography) ? brandKit.typography : {},
-      prohibitedTerms, legalFooter: clean(brandKit.legalFooter, 600)
+      prohibitedTerms, requiredTerms, legalFooter: clean(brandKit.legalFooter, 600)
     },
     researchSource: source,
     claimReview: [
@@ -128,6 +129,7 @@ export function formatCampaignDeliveryPackMarkdown(pack) {
     "- Brand: " + (pack.brand.name || "Not specified"),
     "- Voice: " + (pack.brand.voice || "Not specified"),
     "- Prohibited terms: " + (pack.brand.prohibitedTerms.join(", ") || "None supplied"),
+    "- Required brand phrases: " + (pack.brand.requiredTerms.join(", ") || "None supplied"),
     "- Required footer: " + (pack.brand.legalFooter || "None supplied"),
     "",
     "## Claim and source review",
