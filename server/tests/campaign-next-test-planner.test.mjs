@@ -52,6 +52,18 @@ test("ignores malformed, foreign-objective and unsupported creative fields",()=>
  assert.equal(result.withheld.length,1);
 });
 
+
+test("withholds recommendations when the second-place cohort is tied",()=>{
+ const tiedComparators=cohort({variants:[
+  ...cohort().variants,
+  {...cohort().variants[1],variantId:"v3",variantName:"Hook C",creativeElements:{hooks:["Different third hook"],ctas:["Shop now"]}}
+ ]});
+ const result=buildCampaignNextTestPlan(campaign,[tiedComparators]);
+ assert.equal(result.recommendations.length,0);
+ assert.equal(result.withheld.length,1);
+ assert.equal(result.withheld[0].reason,"unique_ranked_comparator_required");
+});
+
 test("bounds inputs and rejects missing campaign identity",()=>{
  assert.throws(()=>buildCampaignNextTestPlan({},[]),/identity/);
  assert.throws(()=>buildCampaignNextTestPlan(campaign,new Array(1001)),/1,000/);
