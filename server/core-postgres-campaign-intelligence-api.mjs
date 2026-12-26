@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
 import {CorePostgresPermissionError,WorkspaceRevisionConflictError} from "./core-postgres-project-repository.mjs";
+import {recommendCampaignCreativeRoute} from "./campaign-margin-aware-routing.mjs";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -48,7 +49,8 @@ function currentState(document){
   approvedLearnings:Array.isArray(raw.approvedLearnings)?raw.approvedLearnings:[],
   assuranceReports:Array.isArray(raw.assuranceReports)?raw.assuranceReports:[],
   experiments:Array.isArray(raw.experiments)?raw.experiments:[],
-  rightsPassports:Array.isArray(raw.rightsPassports)?raw.rightsPassports:[]
+  rightsPassports:Array.isArray(raw.rightsPassports)?raw.rightsPassports:[],
+  routingRecommendations:Array.isArray(raw.routingRecommendations)?raw.routingRecommendations:[]
  }};
 }
 function combinations(axes){
@@ -140,9 +142,9 @@ function createInsights(campaign,report,variants,idFactory){
  });
 }
 
-export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date()}={}){
+export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights)(?:\/([^/]+)\/(approve|review))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing)(?:\/([^/]+)\/(approve|review))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -188,6 +190,50 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    }
    const campaign=state.campaigns.find(item=>item.id===campaignId);
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
+   if(method==="GET"&&action==="routing")return response(200,{campaignId,recommendations:state.routingRecommendations.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
+   if(method==="POST"&&action==="routing"){
+    if(typeof resolveRoutingCandidates!=="function")return errorResponse(503,"CAMPAIGN_ROUTING_NOT_CONFIGURED","Server-side campaign quote and rate-card resolution is not configured.");
+    const variantId=clean(body.variantId,256),optimizeFor=body.optimizeFor===undefined?"cost":String(body.optimizeFor);
+    if(!variantId)return errorResponse(400,"CAMPAIGN_ROUTING_VARIANT_REQUIRED","Select a campaign variant before requesting a model recommendation.");
+    if(!["cost","latency","quality"].includes(optimizeFor))return errorResponse(400,"CAMPAIGN_ROUTING_OPTIMIZATION_INVALID","Choose cost, latency or quality optimization.");
+    const variant=(campaign.variants||[]).find(item=>item.id===variantId);
+    if(!variant)return errorResponse(404,"CAMPAIGN_VARIANT_NOT_FOUND","The selected variant does not belong to this campaign.");
+    if(variant.status!=="approved_for_production")return errorResponse(409,"CAMPAIGN_ROUTING_APPROVAL_REQUIRED","A campaign variant must be approved for production before model routing can be recommended.");
+    const requested=body.requirements===undefined?{}:body.requirements;
+    const allowedRequirements=new Set(["operation","durationSeconds","resolution","aspectRatio","audio","seed"]);
+    if(!isObject(requested)||Object.keys(requested).some(key=>!allowedRequirements.has(key)))return errorResponse(400,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID","Requirements may contain only operation, durationSeconds, resolution, aspectRatio, audio and seed.");
+    if(requested.durationSeconds!==undefined&&(!Number.isFinite(requested.durationSeconds)||requested.durationSeconds<=0||requested.durationSeconds>180))return errorResponse(400,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID","Duration must be positive and no longer than 180 seconds.");
+    if(requested.aspectRatio!==undefined&&!aspects.has(requested.aspectRatio))return errorResponse(400,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID","Aspect ratio must be 9:16, 1:1 or 16:9.");
+    if(requested.audio!==undefined&&typeof requested.audio!=="boolean")return errorResponse(400,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID","Audio requirement must be a boolean.");
+    if(requested.seed!==undefined&&typeof requested.seed!=="boolean")return errorResponse(400,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID","Seed requirement must be a boolean.");
+    if(state.routingRecommendations.length>=2000||state.routingRecommendations.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_ROUTING_LIMIT_REACHED","A project is limited to 2,000 routing recommendations and each campaign to 100.");
+    const routingNow=clock();
+    const resolved=await resolveRoutingCandidates({ownerId:user.id,projectId,campaign,variant,requirements:requested,optimizeFor,now:routingNow});
+    if(!isObject(resolved)||!Array.isArray(resolved.candidates))return errorResponse(503,"CAMPAIGN_ROUTING_RESOLUTION_INVALID","Server-side routing resolver did not return a candidate list.");
+    if(!Number.isInteger(resolved.minimumContributionMarginBps)||resolved.minimumContributionMarginBps<0||resolved.minimumContributionMarginBps>9500)return errorResponse(503,"CAMPAIGN_ROUTING_MARGIN_POLICY_MISSING","The server has not supplied an approved contribution-margin policy.");
+    const recommendation=recommendCampaignCreativeRoute({
+     candidates:resolved.candidates,requirements:requested,optimizeFor,
+     maxCostUsd:resolved.maxCostUsd,
+     minimumContributionMarginBps:resolved.minimumContributionMarginBps,
+     maxFailureRate:typeof resolved.maxFailureRate==="number"?resolved.maxFailureRate:0.2,
+     minQualityScore:typeof resolved.minQualityScore==="number"?resolved.minQualityScore:0.65,
+     allowModels:Array.isArray(resolved.allowModels)?resolved.allowModels:undefined,
+     denyModels:Array.isArray(resolved.denyModels)?resolved.denyModels:[],
+     now:()=>routingNow
+    });
+    const quoteId=recommendation.selected?.quoteId||null;
+    const existing=quoteId?state.routingRecommendations.find(item=>item.campaignId===campaignId&&item.variantId===variantId&&item.selected?.quoteId===quoteId&&item.optimizeFor===optimizeFor&&digest(item.requirements||{})===digest(requested)):null;
+    if(existing)return response(200,{recommendation:existing,unchanged:true,workspaceRevision:current,providerCalls:0,creditsReserved:0,creditsDeducted:0});
+    if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed while the recommendation was being calculated. Reload before saving.",{currentRevision:current});
+    const savedRecommendation={id:idFactory(),campaignId,variantId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,
+     requirements:requested,optimizeFor,...recommendation,decisionStatus:recommendation.status,status:"recommendation_only",createdBy:user.id,createdAt:routingNow.toISOString()};
+    const saved=await save({
+     ...state,
+     routingRecommendations:[...state.routingRecommendations,savedRecommendation],
+     campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,routingRecommendationIds:[...(item.routingRecommendationIds||[]),savedRecommendation.id]}:item)
+    });
+    return response(201,{recommendation:savedRecommendation,workspaceRevision:saved.revision,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
    if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="rights")return response(200,{campaignId,passports:state.rightsPassports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
