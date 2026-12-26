@@ -1168,6 +1168,50 @@ test("profitability overview is protected and returns evidence-backed unit econo
  assert.equal(result.body.profitability.byCurrency[0].directGrossMarginPct,95);
 });
 
+test("profitability CSV export is admin-only and uses the authoritative owner-scoped report",async()=>{
+ const denied=api(async(url)=>{
+  if(String(url).includes("/platform_admins?"))return json([]);
+  throw new Error("Denied caller must not read profitability data");
+ });
+ const deniedResult=await denied.handle({method:"GET",path:"/api/admin/finance/profitability/export.csv",ownerId:owner});
+ assert.equal(deniedResult.status,403);
+ const calls=[];
+ const allowed=api(async(url,options={})=>{
+  const target=String(url);calls.push(target);
+  if(target.includes("/platform_admins?"))return json([{role:"billing_admin"}]);
+  if(target.endsWith("/rpc/financial_profitability_overview")){
+   assert.equal(JSON.parse(options.body).p_actor_id,owner);
+   return json({
+    generatedAt:"2026-12-26T10:00:00.000Z",periodMonth:"2026-11-01",
+    byCurrency:[{currency:"UGX",mrrMinor:10000,directCostMinor:1000,grossContributionMinor:9000,directGrossMarginPct:90}],
+    customers:[{ownerId:owner,currency:"UGX",mrrMinor:10000,directCostMinor:1000,grossContributionMinor:9000,grossMarginPct:90,channel:"organic",cacMinor:null,cacPaybackMonths:null,estimatedGrossProfitLtvMinor:null,ltvCacRatio:null,ltvAvailability:"insufficient_monthly_snapshots"}],
+    sharedCosts:[{category:"hosting",currency:"UGX",amountMinor:200}],limitations:["Shared overhead is not allocated."]
+   });
+  }
+  throw new Error("Unexpected request: "+target);
+ });
+ const result=await allowed.handle({method:"GET",path:"/api/admin/finance/profitability/export.csv",ownerId:owner});
+ assert.equal(result.status,200);
+ assert.equal(result.body.export.contentType,"text/csv; charset=utf-8");
+ assert.equal(result.body.export.rowCount,3);
+ assert.match(result.body.export.csv,/currency_summary/);
+ assert.match(result.body.export.csv,/customer/);
+ assert.match(result.body.export.csv,/shared_cost/);
+ assert.equal(calls.filter(url=>url.endsWith("/rpc/financial_profitability_overview")).length,1);
+});
+
+test("profitability CSV export fails closed when the authoritative report is malformed",async()=>{
+ const allowed=api(async(url)=>{
+  const target=String(url);
+  if(target.includes("/platform_admins?"))return json([{role:"owner"}]);
+  if(target.endsWith("/rpc/financial_profitability_overview"))return json({generatedAt:"bad",customers:[],byCurrency:[],sharedCosts:[],limitations:[]});
+  throw new Error("Unexpected request: "+target);
+ });
+ const result=await allowed.handle({method:"GET",path:"/api/admin/finance/profitability/export.csv",ownerId:owner});
+ assert.equal(result.status,502);
+ assert.equal(result.body.error.code,"FINANCIAL_PROFITABILITY_EXPORT_INVALID");
+});
+
 test("service cost API validates reversals and binds immutable cost evidence to the admin",async()=>{
  let rpcBody=null;
  const service=api(async(url,options={})=>{
