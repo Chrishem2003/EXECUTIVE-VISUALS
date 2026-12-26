@@ -98,5 +98,7 @@ test("routes by measured quality or latency only when evidence is current",()=>{
 test("does not allow malformed policies or invalid customer economics",()=>{
  assert.throws(()=>recommendCampaignCreativeRoute({candidates:[],now}),error=>error.code==="CAMPAIGN_ROUTING_CANDIDATES_INVALID");
  assert.throws(()=>recommendCampaignCreativeRoute({candidates:[candidate("runway","x",1,5)],minimumContributionMarginBps:10000,now}),error=>error.code==="CAMPAIGN_ROUTING_MARGIN_POLICY_INVALID");
- assert.throws(()=>recommendCampaignCreativeRoute({candidates:[candidate("runway","x",1,5,{customerQuote:{...candidate("runway","x",1,5).customerQuote,customerPriceUsd:0}})],now}),error=>error.code==="CAMPAIGN_ROUTING_FINANCIAL_INPUT_INVALID");
+ const invalid=recommendCampaignCreativeRoute({candidates:[candidate("runway","x",1,5,{customerQuote:{...candidate("runway","x",1,5).customerQuote,customerPriceUsd:0}})],now});
+ assert.equal(invalid.status,"no_eligible_model");
+ assert.equal(invalid.excludedCandidates[0].reason,"financial_quote_invalid");
 });
