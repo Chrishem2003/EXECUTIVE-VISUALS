@@ -45,6 +45,24 @@ test("member usage is read through the owner-scoped database function",async()=>
  assert.ok(f.calls[0].url.endsWith("/rpc/list_project_credit_pool_member_usage"));
 });
 
+test("project production cost report validates its period and uses the owner-scoped RPC",async()=>{
+ const f=fixture({payload:{projectId:project,byProviderModel:[],memberUsage:[],limitations:[]}});
+ const result=await f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-12-01",periodEnd:"2026-12-27"});
+ assert.equal(result.projectId,project);
+ assert.ok(f.calls[0].url.endsWith("/rpc/get_project_production_cost_report"));
+ assert.deepEqual(JSON.parse(f.calls[0].options.body),{
+  p_owner_id:owner,p_project_id:project,p_period_start:"2026-12-01",p_period_end:"2026-12-27"
+ });
+});
+
+test("project production cost report rejects invalid and oversized periods before network access",async()=>{
+ const f=fixture();
+ await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-02-30",periodEnd:"2026-03-01"}));
+ await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-01-01",periodEnd:"2026-04-10"}));
+ await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-03-01",periodEnd:"2026-03-01"}));
+ assert.equal(f.calls.length,0);
+});
+
 test("team seat summary is read from the owner-scoped entitlement RPC",async()=>{
  const f=fixture({payload:[{seat_limit:5,used_seats:3,available_seats:2}]});
  const result=await f.api.getTeamSeatSummary({ownerId:owner,projectId:project});
