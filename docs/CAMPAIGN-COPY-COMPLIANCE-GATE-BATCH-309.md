@@ -6,6 +6,7 @@ Competitors increasingly bundle campaign creation and production. Executive Visu
 ## Implementation
 - Deterministic scan of product, promise, evidence, CTA, hooks, captions, script beats and production notes.
 - Case-insensitive whole-word matching against the active brand kit's prohibited terms.
+- Per-deliverable enforcement of configured required brand phrases, using case-insensitive whole-term matching so one channel cannot satisfy another channel's requirement.
 - Flags absolute, guarantee, safety, medical and regulated-sounding claim language for substantiation review.
 - Hard blockers for prohibited brand terms, missing evidence, missing CTA, missing promise and missing channel deliverables.
 - Advisory for unconfigured legal footer.

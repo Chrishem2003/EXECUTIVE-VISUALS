@@ -72,3 +72,37 @@ test("scans production notes for substantiation-sensitive claims",()=>{
  assert.ok(report.issues.some(issue=>issue.code==="substantiation_sensitive_claim"&&issue.location==="Production note 1"));
  assert.equal(report.status,"review_required");
 });
+
+
+test("enforces required brand language independently for every channel deliverable",()=>{
+ const report=auditCampaignCopy({...base,
+  brand:{...base.brand,requiredTerms:["Northstar approved"]},
+  outputs:[
+   {...base.outputs[0],captionDraft:"Northstar approved. Explore the bottle."},
+   {template:{name:"Short video",channel:"TikTok"},hooks:[{copy:"A practical bottle for busy commutes"}]}
+  ]
+ });
+ const missing=report.issues.filter(issue=>issue.code==="required_brand_term_missing");
+ assert.equal(missing.length,1);
+ assert.equal(missing[0].channel,"TikTok");
+ assert.equal(missing[0].term,"Northstar approved");
+ assert.equal(report.status,"blocked");
+});
+
+test("matches required brand phrases case-insensitively with whole-term boundaries",()=>{
+ const accepted=auditCampaignCopy({...base,
+  brand:{...base.brand,requiredTerms:["Northstar studio"]},
+  outputs:[{...base.outputs[0],captionDraft:"NORTHSTAR STUDIO makes everyday carry simple."}]
+ });
+ assert.equal(accepted.issues.some(issue=>issue.code==="required_brand_term_missing"),false);
+ const rejected=auditCampaignCopy({...base,
+  brand:{...base.brand,requiredTerms:["Northstar"]},
+  outputs:[{...base.outputs[0],captionDraft:"Northstarish designs for commuters."}]
+ });
+ assert.ok(rejected.issues.some(issue=>issue.code==="required_brand_term_missing"));
+});
+
+test("does not create required-language blockers when the brand kit has no required terms",()=>{
+ const report=auditCampaignCopy({...base,brand:{...base.brand,requiredTerms:[]}});
+ assert.equal(report.issues.some(issue=>issue.code==="required_brand_term_missing"),false);
+});
