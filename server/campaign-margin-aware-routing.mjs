@@ -110,6 +110,8 @@ export function recommendCampaignCreativeRoute({
    if(candidate.estimate.pricingDate!==snapshot.sourceCheckedAt.slice(0,10)||
      candidate.estimate.pricingSource!==snapshot.sourceUrl&&snapshot.sourceType==="provider_pricing")
     fail("CAMPAIGN_ROUTING_RATE_CARD_MISMATCH","Provider estimate does not match its immutable rate-card evidence.");
+   if(quote.providerCostUsd!==providerCost||quote.rateCardVersion!==snapshot.version||String(quote.rateCardFingerprint||"").toLowerCase()!==String(snapshot.sourceFingerprint).toLowerCase()||typeof quote.pricingPolicyVersion!=="string"||!quote.pricingPolicyVersion.trim())
+    fail("CAMPAIGN_ROUTING_RATE_CARD_MISMATCH","Customer quote must be bound to the exact provider cost, immutable rate-card version/fingerprint and pricing-policy version.");
    const customerPrice=positive(quote.customerPriceUsd,"Customer quote price");
    const paymentFee=positive(quote.paymentFeeUsd??0,"Payment fee",{zero:true});
    const supportReserve=positive(quote.supportReserveUsd??0,"Support reserve",{zero:true});
