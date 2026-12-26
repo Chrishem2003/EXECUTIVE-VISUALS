@@ -212,3 +212,49 @@ test("cloud worker process wires durable liveness heartbeats into lifecycle", as
   assert.match(source, /heartbeatState\.status="stopping"/);
   assert.match(source, /clearInterval\(heartbeatTimer\)/);
 });
+
+
+test("worker supervisor prevents overlapping expired-job recovery and drains recovery before shutdown",async()=>{
+ const scheduled=[],cleared=[],calls=[];
+ let releaseRecovery;
+ const recoveryGate=new Promise(resolve=>{releaseRecovery=resolve;});
+ const timers={
+  setInterval(callback,delay){const timer={callback,delay};scheduled.push(timer);return timer;},
+  clearInterval(timer){cleared.push(timer);}
+ };
+ const workers=[{
+  async recoverExpired(limit){
+   calls.push(limit);
+   if(calls.length===1)return 0;
+   return recoveryGate;
+  },
+  async runCycle(){return{claimed:false};}
+ }];
+ const supervisor=createCloudWorkerSupervisor({
+  workers,leaseSeconds:60,heartbeatIntervalMs:10000,pollMs:1000,recoveryIntervalMs:10000,
+  setIntervalImpl:timers.setInterval,clearIntervalImpl:timers.clearInterval
+ });
+ await supervisor.start();
+ const recoveryTimer=scheduled.find(timer=>timer.delay===10000);
+ assert.ok(recoveryTimer,"recovery timer is registered");
+ recoveryTimer.callback();
+ await Promise.resolve();
+ recoveryTimer.callback();
+ await Promise.resolve();
+ assert.equal(calls.length,2,"a second timer tick must not start a concurrent recovery");
+ let stopped=false;
+ const stopping=supervisor.stop().then(()=>{stopped=true;});
+ await Promise.resolve();
+ assert.equal(stopped,false,"shutdown must wait for the active recovery sweep");
+ releaseRecovery(3);
+ await stopping;
+ assert.equal(stopped,true);
+ assert.equal(calls.length,2);
+ assert.ok(cleared.includes(recoveryTimer));
+});
+
+test("worker supervisor rejects invalid timer adapters",()=>{
+ const workers=[{async recoverExpired(){return 0;},async runCycle(){return{claimed:false};}}];
+ assert.throws(()=>createCloudWorkerSupervisor({workers,setIntervalImpl:null}),/timer adapters/);
+ assert.throws(()=>createCloudWorkerSupervisor({workers,clearIntervalImpl:null}),/timer adapters/);
+});
