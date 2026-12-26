@@ -95,6 +95,7 @@ export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],mainten
  if(!Number.isInteger(recoveryIntervalMs)||recoveryIntervalMs<10000||recoveryIntervalMs>300000)throw new Error("Cloud worker recovery interval is invalid.");
  if(!Array.isArray(maintenanceTasks)||maintenanceTasks.some(task=>typeof task!=="function"))throw new Error("Cloud worker maintenance tasks must be functions.");
  if(!Number.isInteger(maintenanceIntervalMs)||maintenanceIntervalMs<60000||maintenanceIntervalMs>3600000)throw new Error("Cloud worker maintenance interval is invalid.");
+ if(typeof setIntervalImpl!=="function"||typeof clearIntervalImpl!=="function")throw new Error("Worker supervisor timer adapters are invalid.");
  if(workers.length===0&&maintenanceTasks.length===0)throw new Error("Cloud worker supervisor requires at least one worker family or maintenance task.");
  let stopped=true,timer=null,recoveryTimer=null,maintenanceTimer=null,active=null,activeMaintenance=null,activeRecovery=null,busy=false,maintenanceBusy=false,recoveryBusy=false;
  async function cycle(){
