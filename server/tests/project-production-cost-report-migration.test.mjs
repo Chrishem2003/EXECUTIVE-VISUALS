@@ -13,8 +13,8 @@ test("project production cost report is read-only, owner-scoped and period-bound
  assert.match(sql,/e\.occurred_at>=p_period_start::timestamptz/);
  assert.match(sql,/e\.occurred_at<p_period_end::timestamptz/);
  assert.match(sql,/from project_credit_pool_reservations r\s+where r\.project_id=p_project_id/);
- assert.match(sql,/from video_generation_cost_ledger v\\s+where v\\.project_id=p_project_id/);
- assert.match(sql,/sum\\(actual_amount\\)/);
+ assert.match(sql,/from video_generation_cost_ledger v\s+where v\.project_id=p_project_id/);
+ assert.match(sql,/sum\(actual_amount\)/);
  assert.match(sql,/Settled video-generation ledger actual amounts are shown as a separate evidence source/);
  assert.match(sql,/group by provider,requested_model,operation,currency,cost_basis/);
  assert.match(sql,/group by currency,cost_basis/);
