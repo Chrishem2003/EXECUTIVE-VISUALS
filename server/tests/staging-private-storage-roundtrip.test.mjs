@@ -14,13 +14,15 @@ const env={
   STORAGE_TEST_OWNER_ID:owner
 };
 const body=Buffer.from("private test bytes");
-function fixture({bucketPublic=false,otherCanRead=false,ownerCanRead=true,signedHost=null,cleanupFails=false}={}){
+function fixture({bucketPublic=false,otherCanRead=false,otherCanWrite=false,otherCanDelete=false,ownerCanRead=true,signedHost=null,cleanupFails=false}={}){
   const calls=[],objects=new Map();
   const fetchImpl=async(url,options={})=>{
     const target=new URL(url);calls.push({url:target.toString(),method:options.method,headers:options.headers});
     if(target.pathname==="/auth/v1/user")return Response.json({id:options.headers.authorization.endsWith("owner-jwt-placeholder")?owner:other});
     if(target.pathname==="/storage/v1/bucket/executive-visuals-media")return Response.json({id:"executive-visuals-media",public:bucketPublic});
     if(target.pathname.startsWith("/storage/v1/object/executive-visuals-media/")&&options.method==="POST"){
+      const isOther=options.headers.authorization.endsWith("other-jwt-placeholder");
+      if(isOther&&!otherCanWrite)return new Response(null,{status:403});
       objects.set(target.pathname,Buffer.from(options.body));return new Response(null,{status:200});
     }
     if(target.pathname.startsWith("/storage/v1/object/authenticated/executive-visuals-media/")){
@@ -39,6 +41,8 @@ function fixture({bucketPublic=false,otherCanRead=false,ownerCanRead=true,signed
       return new Response(objects.values().next().value||body,{status:200});
     }
     if(target.pathname.startsWith("/storage/v1/object/executive-visuals-media/")&&options.method==="DELETE"){
+      const isOther=options.headers.authorization.endsWith("other-jwt-placeholder");
+      if(isOther&&!otherCanDelete)return new Response(null,{status:403});
       if(cleanupFails)return new Response(null,{status:500});
       objects.delete(target.pathname);return new Response(null,{status:200});
     }
@@ -53,6 +57,9 @@ test("private staging round-trip verifies private bucket, owner read, cross-tena
   assert.equal(result.state,"PASSED");
   assert.equal(result.bucketPrivate,true);
   assert.equal(result.crossTenantReadDenied,true);
+  assert.equal(result.crossTenantWriteDenied,true);
+  assert.equal(result.crossTenantDeleteDenied,true);
+  assert.equal(result.ownerIntegrityPreserved,true);
   assert.equal(result.signedRead,true);
   assert.ok(f.calls.some(x=>x.method==="DELETE"));
   assert.equal(f.objects.size,0);
@@ -69,6 +76,21 @@ test("fails when a second user can read the owner's temporary object",async()=>{
   const f=fixture({otherCanRead:true});
   await assert.rejects(()=>runPrivateStorageRoundTrip({env,fetchImpl:f.fetchImpl,createId:()=>asset}),{code:"STAGING_STORAGE_TENANT_ISOLATION_FAILED"});
   assert.ok(f.calls.some(x=>x.method==="DELETE"));
+});
+
+
+test("fails closed and cleans up when a second user can overwrite the owner's object",async()=>{
+  const f=fixture({otherCanWrite:true});
+  await assert.rejects(()=>runPrivateStorageRoundTrip({env,fetchImpl:f.fetchImpl,createId:()=>asset}),{code:"STAGING_STORAGE_TENANT_WRITE_ISOLATION_FAILED"});
+  assert.ok(f.calls.some(x=>x.method==="DELETE"&&x.headers.authorization.includes("sb_secret")));
+  assert.equal(f.objects.size,0);
+});
+
+test("fails closed and cleans up when a second user can delete the owner's object",async()=>{
+  const f=fixture({otherCanDelete:true});
+  await assert.rejects(()=>runPrivateStorageRoundTrip({env,fetchImpl:f.fetchImpl,createId:()=>asset}),{code:"STAGING_STORAGE_TENANT_DELETE_ISOLATION_FAILED"});
+  assert.ok(f.calls.some(x=>x.method==="DELETE"&&x.headers.authorization.includes("sb_secret")));
+  assert.equal(f.objects.size,0);
 });
 
 test("rejects a signed URL that escapes the approved staging project origin",async()=>{
