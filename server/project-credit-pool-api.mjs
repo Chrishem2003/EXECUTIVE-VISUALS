@@ -44,7 +44,7 @@ export function createProjectCreditPoolApi({url=process.env.SUPABASE_URL,service
   },
   async getProductionCostReport({ownerId,projectId,periodStart,periodEnd}={}){
    const validDate=(value,label)=>{
-    if(typeof value!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)||
+    if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)||
       !Number.isFinite(Date.parse(value+"T00:00:00.000Z"))||
       new Date(value+"T00:00:00.000Z").toISOString().slice(0,10)!==value)
      throw Object.assign(new Error(label+" must be a valid ISO calendar date."),{code:"PROJECT_CREDIT_POOL_ARGUMENT_INVALID",status:400});
