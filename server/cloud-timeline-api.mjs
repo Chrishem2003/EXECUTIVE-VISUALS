@@ -213,7 +213,7 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
     const projects=await service.projects.list({ownerId,limit:Number(query.limit)||50,offset:Number(query.offset)||0});
     return response(200,{projects});
    }
-       const projectProductionCostMatch=path.match(/^\\/api\\/cloud\\/projects\\/([0-9a-f-]+)\\/production-cost-report$/i);
+       const projectProductionCostMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/production-cost-report$/i);
     if(projectProductionCostMatch){
      if(method!=="GET")return response(405,{error:{code:"PROJECT_PRODUCTION_COST_METHOD_NOT_ALLOWED",message:"Use GET to read the project production cost report."}});
      if(!projectCreditPoolApi||typeof projectCreditPoolApi.getProductionCostReport!=="function")
