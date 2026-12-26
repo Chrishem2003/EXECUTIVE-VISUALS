@@ -24,8 +24,9 @@ export function buildCampaignNextTestPlan(campaign,rankings){
   const leaders=cohort.variants.filter(item=>item?.rank===1&&item.eligible===true);
   if(leaders.length!==1){withheld.push({reportId:cohort.reportId||null,platform:cohort.platform||null,reason:"unique_observed_leader_required"});continue;}
   const leader=leaders[0];
-  const comparator=cohort.variants.find(item=>item?.rank===2&&item.eligible===true);
-  if(!comparator){withheld.push({reportId:cohort.reportId||null,platform:cohort.platform||null,reason:"ranked_comparator_required"});continue;}
+  const comparators=cohort.variants.filter(item=>item?.rank===2&&item.eligible===true);
+  if(comparators.length!==1){withheld.push({reportId:cohort.reportId||null,platform:cohort.platform||null,reason:comparators.length===0?"ranked_comparator_required":"unique_ranked_comparator_required"});continue;}
+  const comparator=comparators[0];
   let differences=0;
   for(const dimension of dimensions){
    const leaderValue=leader.creativeElements?.[dimension],comparatorValue=comparator.creativeElements?.[dimension];
