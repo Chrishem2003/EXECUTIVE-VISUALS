@@ -57,9 +57,9 @@ The response includes the selected model, cost, customer price, variable cost br
 - Invalid policies and non-positive customer pricing fail closed.
 - All results explicitly report zero provider calls, reservations and deductions.
 
-## Integration still required
+## Runtime composition still required
 
-This module is not yet wired to the authenticated campaign API or customer studio UI. The next integration step must resolve quotes and rate cards server-side for the authenticated tenant, persist recommendation evidence against the campaign workspace revision, and expose an explicit customer approval action that invokes the already-existing quote/reservation gates. Do not accept provider costs, margin inputs or rate-card snapshots supplied by the browser.
+The authenticated campaign API now exposes GET/POST `/api/core-postgres/projects/:projectId/campaigns/:campaignId/routing`, persists recommendation evidence in the existing workspace document, checks project role and workspace revision, and requires an approved variant. It accepts an injected `resolveRoutingCandidates` server callback. The current `server/index.mjs` composition has not yet supplied that callback, so the route remains safely disabled at runtime until authoritative rate-card, customer-credit quote and reliability-evidence resolution are wired. Do not enable the route with browser-supplied financial evidence or fabricate metric timestamps. The customer studio UI and explicit approval-to-reservation handoff remain follow-up work.
 
 ## Rollout
 
