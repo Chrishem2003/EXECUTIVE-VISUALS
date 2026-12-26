@@ -44,9 +44,29 @@ export function createGenerationCreditGrantOutboxRelay({
     headers:{apikey:serviceRoleKey,authorization:"Bearer "+serviceRoleKey,"content-type":"application/json",accept:"application/json"},
     body:JSON.stringify(args),signal:controller.signal,redirect:"error"
    });
-   const raw=await response.text();
-   if(typeof raw!=="string"||Buffer.byteLength(raw,"utf8")>MAX_RESPONSE_BYTES)
-    throw fail("Credit grant outbox response exceeded its size limit.","CREDIT_GRANT_OUTBOX_RESPONSE_INVALID");
+   let raw="";
+   if(response.body&&typeof response.body.getReader==="function"){
+    const reader=response.body.getReader(),chunks=[];
+    let bytes=0;
+    while(true){
+     const part=await reader.read();
+     if(part.done)break;
+     bytes+=part.value.byteLength;
+     if(bytes>MAX_RESPONSE_BYTES){
+      try{await reader.cancel();}catch{}
+      throw fail("Credit grant outbox response exceeded its size limit.","CREDIT_GRANT_OUTBOX_RESPONSE_INVALID");
+     }
+     chunks.push(part.value);
+    }
+    const joined=new Uint8Array(bytes);
+    let offset=0;
+    for(const chunk of chunks){joined.set(chunk,offset);offset+=chunk.byteLength;}
+    raw=new TextDecoder().decode(joined);
+   }else{
+    raw=await response.text();
+    if(typeof raw!=="string"||Buffer.byteLength(raw,"utf8")>MAX_RESPONSE_BYTES)
+     throw fail("Credit grant outbox response exceeded its size limit.","CREDIT_GRANT_OUTBOX_RESPONSE_INVALID");
+   }
    let payload=null;
    if(raw){try{payload=JSON.parse(raw);}catch{throw fail("Credit grant outbox returned invalid JSON.","CREDIT_GRANT_OUTBOX_RESPONSE_INVALID");}}
    if(!response.ok)throw fail("Credit grant outbox database operation failed.","CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
