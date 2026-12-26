@@ -11,4 +11,5 @@ test("Campaign Factory exposes read-only evidence-ranked variant analysis",()=>{
  assert.match(app,/Observed variant rankings/);
  assert.match(app,/These observations do not prove causal lift/);
  assert.match(app,/Not ranked/);
+ assert.match(app,/>Sample</);
 });
