@@ -6,7 +6,7 @@ Finance administrators can now export the authoritative customer profitability o
 This closes a practical operating gap: the existing profitability intelligence was available through an admin API, but finance teams lacked a safe, portable report for management review and client-account profitability analysis.
 
 ## Delivered
-- Add `GET /api/admin/finance/profitability/export.csv`.
+- Add `GET /api/admin/finance/profitability/export`.
 - Reuse the existing `financial_profitability_overview` RPC and authenticated admin gate; do not create a second financial data source.
 - Export customer rows, currency summary rows and shared-cost rows in one typed CSV.
 - Include period, generation timestamp and report limitations.
