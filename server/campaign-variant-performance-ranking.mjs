@@ -1,4 +1,5 @@
 const objectives = new Set(["awareness","traffic","leads","sales","engagement","app_installs"]);
+const platforms = new Set(["meta","instagram","facebook","tiktok","youtube","google","linkedin","snapchat","pinterest","other"]);
 const finiteNonNegative = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const validDate = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
  Number.isFinite(Date.parse(value+"T00:00:00.000Z")) &&
@@ -42,15 +43,16 @@ export function rankCampaignVariantPerformance(campaign,reports){
  const variants=new Map((Array.isArray(campaign.variants)?campaign.variants:[]).filter(item=>item&&typeof item.id==="string").map(item=>[item.id,item]));
  const cohorts=new Map();
  for(const report of reports){
-  if(!report||report.campaignId!==campaign.id||!Array.isArray(report.rows))continue;
+  if(!report||typeof report.id!=="string"||!report.id.trim()||report.campaignId!==campaign.id||!Array.isArray(report.rows))continue;
   for(const row of report.rows){
+   const platform=typeof row?.platform==="string"?row.platform.trim().toLowerCase():"";
    if(!row||typeof row.variantId!=="string"||!variants.has(row.variantId)||
-      typeof row.platform!=="string"||!validDate(row.reportStart)||!validDate(row.reportEnd)||row.reportEnd<row.reportStart||
+      !platforms.has(platform)||!validDate(row.reportStart)||!validDate(row.reportEnd)||row.reportEnd<row.reportStart||
       !Number.isSafeInteger(row.attributionWindowDays)||row.attributionWindowDays<1||row.attributionWindowDays>365||
       !Number.isSafeInteger(row.impressions)||row.impressions<0||!Number.isSafeInteger(row.clicks)||row.clicks<0||row.clicks>row.impressions||
       !finiteNonNegative(row.spendUsd)||!finiteNonNegative(row.conversions)||!finiteNonNegative(row.revenueUsd))continue;
-   const key=[report.id,row.platform,row.reportStart,row.reportEnd,row.attributionWindowDays].join("|");
-   const cohort=cohorts.get(key)||{reportId:report.id,sourceName:report.sourceName||"CSV import",platform:row.platform,
+   const key=[report.id,platform,row.reportStart,row.reportEnd,row.attributionWindowDays].join("|");
+   const cohort=cohorts.get(key)||{reportId:report.id,sourceName:report.sourceName||"CSV import",platform,
     reportStart:row.reportStart,reportEnd:row.reportEnd,attributionWindowDays:row.attributionWindowDays,byVariant:new Map(),duplicate:false};
    const current=cohort.byVariant.get(row.variantId)||[];
    current.push(row);if(current.length>1)cohort.duplicate=true;
