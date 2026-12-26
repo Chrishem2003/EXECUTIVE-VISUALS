@@ -89,14 +89,14 @@ export function readCloudWorkerConfig(env=process.env){
  });
 }
 
-export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],maintenanceIntervalMs=300000,leaseSeconds=90,heartbeatIntervalMs=15000,pollMs=1000,recoveryIntervalMs=60000,onLog=()=>{},onError=()=>{}}={}){
+export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],maintenanceIntervalMs=300000,leaseSeconds=90,heartbeatIntervalMs=15000,pollMs=1000,recoveryIntervalMs=60000,setIntervalImpl=setInterval,clearIntervalImpl=clearInterval,onLog=()=>{},onError=()=>{}}={}){
  if(!Array.isArray(workers)||workers.some(worker=>typeof worker?.runCycle!=="function"||typeof worker?.recoverExpired!=="function"))throw new Error("Cloud worker supervisor requires compatible worker families.");
  if(!Number.isInteger(pollMs)||pollMs<500||pollMs>10000)throw new Error("Cloud worker poll interval is invalid.");
  if(!Number.isInteger(recoveryIntervalMs)||recoveryIntervalMs<10000||recoveryIntervalMs>300000)throw new Error("Cloud worker recovery interval is invalid.");
  if(!Array.isArray(maintenanceTasks)||maintenanceTasks.some(task=>typeof task!=="function"))throw new Error("Cloud worker maintenance tasks must be functions.");
  if(!Number.isInteger(maintenanceIntervalMs)||maintenanceIntervalMs<60000||maintenanceIntervalMs>3600000)throw new Error("Cloud worker maintenance interval is invalid.");
  if(workers.length===0&&maintenanceTasks.length===0)throw new Error("Cloud worker supervisor requires at least one worker family or maintenance task.");
- let stopped=true,timer=null,recoveryTimer=null,maintenanceTimer=null,active=null,activeMaintenance=null,busy=false,maintenanceBusy=false;
+ let stopped=true,timer=null,recoveryTimer=null,maintenanceTimer=null,active=null,activeMaintenance=null,activeRecovery=null,busy=false,maintenanceBusy=false,recoveryBusy=false;
  async function cycle(){
   if(stopped||busy)return{skipped:true};
   busy=true;
@@ -125,12 +125,17 @@ export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],mainten
   try{return await activeMaintenance;}finally{activeMaintenance=null;maintenanceBusy=false;}
  }
  async function recover(){
-  if(stopped)return;
-  const settled=await Promise.allSettled(workers.map(worker=>worker.recoverExpired(100)));
-  for(const item of settled){
-   if(item.status==="rejected")onError(item.reason);
-   else if(item.value)onLog({kind:"recovery",count:item.value});
-  }
+  if(stopped||recoveryBusy)return{skipped:true};
+  recoveryBusy=true;
+  activeRecovery=(async()=>{
+   const settled=await Promise.allSettled(workers.map(worker=>worker.recoverExpired(100)));
+   for(const item of settled){
+    if(item.status==="rejected")onError(item.reason);
+    else if(item.value)onLog({kind:"recovery",count:item.value});
+   }
+   return settled;
+  })();
+  try{return await activeRecovery;}finally{activeRecovery=null;recoveryBusy=false;}
  }
  return Object.freeze({
   async start(){
@@ -139,18 +144,19 @@ export function createCloudWorkerSupervisor({workers,maintenanceTasks=[],mainten
    await recover();
    await maintain();
    await cycle();
-   timer=setInterval(()=>{void cycle();},pollMs);timer.unref?.();
-   recoveryTimer=setInterval(()=>{void recover();},recoveryIntervalMs);recoveryTimer.unref?.();
-   if(maintenanceTasks.length){maintenanceTimer=setInterval(()=>{void maintain();},maintenanceIntervalMs);maintenanceTimer.unref?.();}
+   timer=setIntervalImpl(()=>{void cycle();},pollMs);timer?.unref?.();
+   recoveryTimer=setIntervalImpl(()=>{void recover();},recoveryIntervalMs);recoveryTimer?.unref?.();
+   if(maintenanceTasks.length){maintenanceTimer=setIntervalImpl(()=>{void maintain();},maintenanceIntervalMs);maintenanceTimer?.unref?.();}
    onLog({kind:"started",workerFamilies:workers.length,pollMs,leaseSeconds,maintenanceTasks:maintenanceTasks.length,maintenanceIntervalMs});
   },
   async stop(){
    if(stopped)return;
    stopped=true;
-   if(timer)clearInterval(timer);if(recoveryTimer)clearInterval(recoveryTimer);if(maintenanceTimer)clearInterval(maintenanceTimer);
+   if(timer!==null)clearIntervalImpl(timer);if(recoveryTimer!==null)clearIntervalImpl(recoveryTimer);if(maintenanceTimer!==null)clearIntervalImpl(maintenanceTimer);
    timer=null;recoveryTimer=null;maintenanceTimer=null;
    if(active)await active.catch(()=>{});
    if(activeMaintenance)await activeMaintenance.catch(()=>{});
+   if(activeRecovery)await activeRecovery.catch(()=>{});
    onLog({kind:"stopped"});
   },
   async runOnce(){return cycle();}
