@@ -67,7 +67,7 @@ test("next-tests endpoint derives bounded hypotheses from comparable campaign ev
   "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
   "meta,"+campaignId+","+variants[0].id+",2026-11-01,2026-11-07,7,12000,600,100,40,600",
   "meta,"+campaignId+","+variants[1].id+",2026-11-01,2026-11-07,7,12000,600,100,40,400"
- ].join("\\n");
+ ].join("\n");
  const imported=await h.api.handle(req("POST",base+"/"+campaignId+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,sourceName:"Meta report",csv}));
  assert.equal(imported.status,201);
  const revision=h.revision;
