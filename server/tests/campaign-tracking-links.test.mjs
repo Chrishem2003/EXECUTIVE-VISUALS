@@ -32,3 +32,8 @@ test("CSV export validates public destinations and duplicate identities",()=>{
   {channel:"Instagram",template:"Reel",url:"https://brand.example/b"}
  ]),/duplicate channel\/template/);
 });
+
+test("CSV export bounds channel and template metadata",()=>{
+ assert.throws(()=>formatCampaignTrackingLinksCsv([{channel:"I".repeat(101),template:"Reel",url:"https://brand.example/reel"}]),/public HTTPS/);
+ assert.throws(()=>formatCampaignTrackingLinksCsv([{channel:"Instagram",template:"R".repeat(121),url:"https://brand.example/reel"}]),/public HTTPS/);
+});
