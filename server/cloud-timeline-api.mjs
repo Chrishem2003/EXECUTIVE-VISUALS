@@ -213,6 +213,20 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
     const projects=await service.projects.list({ownerId,limit:Number(query.limit)||50,offset:Number(query.offset)||0});
     return response(200,{projects});
    }
+       const projectProductionCostMatch=path.match(/^\\/api\\/cloud\\/projects\\/([0-9a-f-]+)\\/production-cost-report$/i);
+    if(projectProductionCostMatch){
+     if(method!=="GET")return response(405,{error:{code:"PROJECT_PRODUCTION_COST_METHOD_NOT_ALLOWED",message:"Use GET to read the project production cost report."}});
+     if(!projectCreditPoolApi||typeof projectCreditPoolApi.getProductionCostReport!=="function")
+      return response(503,{error:{code:"PROJECT_PRODUCTION_COST_REPORT_DISABLED",message:"Project production cost reporting is not enabled in this runtime."}});
+     const projectId=projectProductionCostMatch[1];
+     const project=await service.projects.get({ownerId,projectId});
+     if(!project)return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
+     if(project.ownerId!==ownerId)return response(403,{error:{code:"PROJECT_PRODUCTION_COST_OWNER_REQUIRED",message:"Only the project owner can view project-level production cost intelligence."}});
+     const report=await projectCreditPoolApi.getProductionCostReport({
+      ownerId,projectId,periodStart:query.periodStart,periodEnd:query.periodEnd
+     });
+     return response(200,{report});
+    }
        const projectMembersMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
     if(projectMembersMatch){
      const projectId=projectMembersMatch[1],memberId=projectMembersMatch[2]||null;
