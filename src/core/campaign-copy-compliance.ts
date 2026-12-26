@@ -55,6 +55,7 @@ export function auditCampaignCopy(pack:CopyPack):CampaignCopyAudit{
   (Array.isArray(output.hooks)?output.hooks:[]).forEach((hook,i)=>scan(text(hook?.copy),{...meta,location:"Hook "+(i+1)}));
   scan(text(output.captionDraft),{...meta,location:"Caption"});
   (Array.isArray(output.scriptBeats)?output.scriptBeats:[]).forEach((beat,i)=>scan(text(beat?.direction),{...meta,location:"Script beat "+(i+1)}));
+  (Array.isArray(output.productionNotes)?output.productionNotes:[]).forEach((note,i)=>scan(text(note),{...meta,location:"Production note "+(i+1)}));
  });
  if(!text(campaign.promise))add({code:"missing_core_promise",severity:"blocker",title:"Core promise missing",detail:"Define the customer outcome before approving campaign copy."});
  if(!text(campaign.callToAction))add({code:"missing_call_to_action",severity:"blocker",title:"Call to action missing",detail:"Add one clear, measurable audience action."});
