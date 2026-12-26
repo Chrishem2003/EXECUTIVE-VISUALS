@@ -27,15 +27,22 @@ export function buildCampaignNextTestPlan(campaign,rankings){
   const comparators=cohort.variants.filter(item=>item?.rank===2&&item.eligible===true);
   if(comparators.length!==1){withheld.push({reportId:cohort.reportId||null,platform:cohort.platform||null,reason:comparators.length===0?"ranked_comparator_required":"unique_ranked_comparator_required"});continue;}
   const comparator=comparators[0];
+  const primary=cohort.primaryMetric;
+  if(!record(primary)||typeof primary.key!=="string"||!primary.key.trim()||!["higher","lower"].includes(primary.direction)){
+   withheld.push({reportId:cohort.reportId||null,platform:cohort.platform||null,reason:"primary_metric_direction_unsupported"});continue;
+  }
+  const leaderMetric=leader.metrics?.[primary.key],comparatorMetric=comparator.metrics?.[primary.key];
+  if(typeof leaderMetric!=="number"||!Number.isFinite(leaderMetric)||leaderMetric<0||
+     typeof comparatorMetric!=="number"||!Number.isFinite(comparatorMetric)||comparatorMetric<0){
+   withheld.push({reportId:cohort.reportId||null,platform:cohort.platform||null,reason:"primary_metric_unavailable"});continue;
+  }
   let differences=0;
   for(const dimension of dimensions){
    const leaderValue=leader.creativeElements?.[dimension],comparatorValue=comparator.creativeElements?.[dimension];
    if(leaderValue===undefined||comparatorValue===undefined||signature(leaderValue)===signature(comparatorValue))continue;
    differences++;
-   const primary=cohort.primaryMetric?.key;
-   const leaderMetric=leader.metrics?.[primary],comparatorMetric=comparator.metrics?.[primary];
-   const relativeChange=typeof leaderMetric==="number"&&typeof comparatorMetric==="number"&&comparatorMetric!==0
-    ?(leaderMetric-comparatorMetric)/Math.abs(comparatorMetric)*100:null;
+   const relativeChange=comparatorMetric>0
+    ?(primary.direction==="higher"?leaderMetric-comparatorMetric:comparatorMetric-leaderMetric)/Math.abs(comparatorMetric)*100:null;
    recommendations.push({
     id:[cohort.reportId,cohort.platform,dimension,leader.variantId,comparator.variantId].map(value=>String(value||"")).join(":").slice(0,240),
     reportId:cohort.reportId,sourceName:cohort.sourceName,platform:cohort.platform,
@@ -63,6 +70,6 @@ export function buildCampaignNextTestPlan(campaign,rankings){
   recommendations:recommendations.slice(0,20),withheld:withheld.slice(0,100),
   summary:{recommendations:Math.min(recommendations.length,20),withheld:withheld.length,dimensions:dimensions},
   execution:"read_only",providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false,
-  limitations:["Only same-report, same-platform, same-period and same-attribution-window ranked cohorts are eligible.","A unique observed leader and a second eligible comparator are required.","Only hooks, offers, calls to action, locales, durations and aspect ratios are considered.","Each hypothesis changes one creative dimension; audience, budget, placement and attribution must be controlled by the human experiment owner.","No statistical significance, causal attribution, budget recommendation or automatic experiment creation is performed."]
+  limitations:["Only same-report, same-platform, same-period and same-attribution-window ranked cohorts are eligible.","A unique observed leader and a unique second-place eligible comparator are required.","The primary metric must have a supported higher-is-better or lower-is-better direction and finite non-negative values for both variants.","Percentage improvement is direction-adjusted so positive values always indicate better performance; it is omitted when the comparator baseline is zero.","Only hooks, offers, calls to action, locales, durations and aspect ratios are considered.","Each hypothesis changes one creative dimension; audience, budget, placement and attribution must be controlled by the human experiment owner.","No statistical significance, causal attribution, budget recommendation or automatic experiment creation is performed."]
  };
 }
