@@ -55,3 +55,29 @@ test("ranking is read-only and does not create reports, change revisions or trig
  assert.equal(h.revision,revision);
  assert.equal(h.doc.campaignIntelligence.reports.length,0);
 });
+
+
+test("next-tests endpoint derives bounded hypotheses from comparable campaign evidence without writes",async()=>{
+ const h=harness();
+ const created=await h.api.handle(req("POST",base,{expectedWorkspaceRevision:h.revision,title:"Holiday launch",objective:"sales",brandVersion:1}));
+ const campaignId=created.body.campaign.id;
+ const matrix=await h.api.handle(req("POST",base+"/"+campaignId+"/variants",{expectedWorkspaceRevision:created.body.workspaceRevision,axes:{hooks:["Fast setup","Save time"],ctas:["Buy now","Learn more"]}}));
+ const variants=matrix.body.variants;
+ const csv=[
+  "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
+  "meta,"+campaignId+","+variants[0].id+",2026-11-01,2026-11-07,7,12000,600,100,40,600",
+  "meta,"+campaignId+","+variants[1].id+",2026-11-01,2026-11-07,7,12000,600,100,40,400"
+ ].join("\\n");
+ const imported=await h.api.handle(req("POST",base+"/"+campaignId+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,sourceName:"Meta report",csv}));
+ assert.equal(imported.status,201);
+ const revision=h.revision;
+ const plan=await h.api.handle(req("GET",base+"/"+campaignId+"/next-tests"));
+ assert.equal(plan.status,200);
+ assert.equal(plan.body.plan.status,"recommendations_available");
+ assert.ok(plan.body.plan.recommendations.length>0);
+ assert.ok(plan.body.plan.recommendations.every(item=>item.decision==="human_review_required"&&item.execution==="not_created"));
+ assert.equal(plan.body.plan.providerCalls,0);
+ assert.equal(plan.body.plan.creditsReserved,0);
+ assert.equal(plan.body.plan.published,false);
+ assert.equal(h.revision,revision,"read-only recommendations must not change the workspace revision");
+});
