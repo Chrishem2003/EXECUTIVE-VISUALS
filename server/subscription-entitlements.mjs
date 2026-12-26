@@ -1,3 +1,5 @@
+import {isIP} from "node:net";
+
 const fail=(code,message,status=403)=>Object.assign(new Error(message),{code,status});
 const FORBIDDEN_SEGMENTS=new Set(["__proto__","prototype","constructor"]);
 const PLAN_CODE=/^[a-z][a-z0-9_-]{1,63}$/;
@@ -113,12 +115,24 @@ const OWNER_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 export function createSubscriptionEntitlementReader({
  supabaseUrl,serviceRoleKey,fetchImpl=globalThis.fetch,now=()=>new Date(),timeoutMs=10000
 }={}){
- if(!supabaseUrl||!serviceRoleKey||typeof fetchImpl!=="function"||
-    !Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)
-  throw new Error("Subscription entitlement reader requires server credentials, fetch and a bounded timeout.");
+ if(typeof supabaseUrl!=="string"||typeof serviceRoleKey!=="string"||
+    serviceRoleKey.length<16||serviceRoleKey.length>4096||/[\\r\\n]/.test(serviceRoleKey)||
+    typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)
+  throw new Error("Subscription entitlement reader requires bounded server credentials, fetch and timeout.");
  let base;
- try{const url=new URL(supabaseUrl);if(url.protocol!=="https:"&&!["localhost","127.0.0.1","[::1]"].includes(url.hostname))throw new Error();base=url.origin;}
- catch{throw new Error("Subscription entitlement reader requires an HTTPS Supabase URL.");}
+ try{
+  const url=new URL(supabaseUrl);
+  const host=url.hostname.toLowerCase().replace(/^\\[|\\]$/g,"");
+  const local=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||
+   host.endsWith(".internal")||host.endsWith(".home.arpa")||!host.includes(".");
+  const devLocal=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
+  if((url.protocol!=="https:"&&!(url.protocol==="http:"&&devLocal))||
+     url.username||url.password||url.search||url.hash||url.pathname!=="/"||
+     (url.port&&url.port!==(url.protocol==="https:"?"443":"80"))||
+     (!devLocal&&(local||isIP(host)!==0)))
+   throw new Error();
+  base=url.origin;
+ }catch{throw new Error("Subscription entitlement reader requires a public HTTPS Supabase origin (localhost is allowed for local development).");}
  return async function readOwnerSubscriptionEntitlements({ownerId}={}){
   if(typeof ownerId!=="string"||!OWNER_UUID.test(ownerId))
    throw fail("SUBSCRIPTION_OWNER_INVALID","A verified account ID is required.",400);
@@ -132,9 +146,29 @@ export function createSubscriptionEntitlementReader({
      "accept-profile":"executive_visuals","content-profile":"executive_visuals"},
     signal:controller.signal,redirect:"error"
    });
-   const raw=await response.text();
-   if(Buffer.byteLength(raw,"utf8")>1024*1024)
-    throw fail("SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","Subscription lookup response exceeded the size limit.",503);
+   let raw="";
+   if(response.body&&typeof response.body.getReader==="function"){
+    const reader=response.body.getReader(),chunks=[];
+    let bytes=0;
+    while(true){
+     const part=await reader.read();
+     if(part.done)break;
+     bytes+=part.value.byteLength;
+     if(bytes>128*1024){
+      try{await reader.cancel();}catch{}
+      throw fail("SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","Subscription lookup response exceeded the size limit.",503);
+     }
+     chunks.push(part.value);
+    }
+    const joined=new Uint8Array(bytes);
+    let offset=0;
+    for(const chunk of chunks){joined.set(chunk,offset);offset+=chunk.byteLength;}
+    raw=new TextDecoder().decode(joined);
+   }else{
+    raw=await response.text();
+    if(typeof raw!=="string"||Buffer.byteLength(raw,"utf8")>128*1024)
+     throw fail("SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","Subscription lookup response exceeded the size limit.",503);
+   }
    let rows;
    try{rows=raw?JSON.parse(raw):[];}catch{throw fail("SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","Subscription lookup returned invalid data.",503);}
    if(!response.ok)throw fail("SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE","Subscription access could not be verified.",503);
