@@ -1400,7 +1400,7 @@ export function createFinancialIntelligenceApi({
         const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
         return response(200,{profitability:result||{byCurrency:[],customers:[],sharedCosts:[],limitations:[]}});
       }
-      if(path==="/api/admin/finance/profitability/export.csv"&&method==="GET"){
+      if(path==="/api/admin/finance/profitability/export"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
         try{
