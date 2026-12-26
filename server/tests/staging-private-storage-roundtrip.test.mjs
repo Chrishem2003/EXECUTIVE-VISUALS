@@ -18,10 +18,10 @@ function fixture({bucketPublic=false,otherCanRead=false,otherCanWrite=false,othe
   const calls=[],objects=new Map();
   const fetchImpl=async(url,options={})=>{
     const target=new URL(url);calls.push({url:target.toString(),method:options.method,headers:options.headers});
-    if(target.pathname==="/auth/v1/user")return Response.json({id:options.headers.authorization.endsWith("owner-jwt-placeholder")?owner:other});
+    if(target.pathname==="/auth/v1/user")return Response.json({id:String(options.headers.authorization||options.headers.Authorization||"").endsWith("owner-jwt-placeholder")?owner:other});
     if(target.pathname==="/storage/v1/bucket/executive-visuals-media")return Response.json({id:"executive-visuals-media",public:bucketPublic});
     if(target.pathname.startsWith("/storage/v1/object/executive-visuals-media/")&&options.method==="POST"){
-      const isOther=options.headers.authorization.endsWith("other-jwt-placeholder");
+      const isOther=String(options.headers.authorization||options.headers.Authorization||"").endsWith("other-jwt-placeholder");
       if(isOther&&!otherCanWrite)return new Response(null,{status:403});
       objects.set(target.pathname,Buffer.from(options.body));return new Response(null,{status:200});
     }
@@ -83,7 +83,7 @@ test("fails when a second user can read the owner's temporary object",async()=>{
 test("fails closed and cleans up when a second user can overwrite the owner's object",async()=>{
   const f=fixture({otherCanWrite:true});
   await assert.rejects(()=>runPrivateStorageRoundTrip({env,fetchImpl:f.fetchImpl,createId:()=>asset}),{code:"STAGING_STORAGE_TENANT_WRITE_ISOLATION_FAILED"});
-  assert.ok(f.calls.some(x=>x.method==="DELETE"&&x.headers.authorization.includes("sb_secret")));
+  assert.ok(f.calls.some(x=>x.method==="DELETE"&&String(x.headers.authorization||x.headers.Authorization||"").includes("sb_secret")));
   assert.equal(f.objects.size,0);
 });
 
