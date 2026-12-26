@@ -85,7 +85,7 @@ export function rankCampaignVariantPerformance(campaign,reports){
     if(last===null||Math.abs(value-last)>1e-9)rank++;
     item.rank=rank;item.observation=rank===1?"observed_leader":"observed_comparator";last=value;
    }
-   rows.sort((a,b)=>a.rank===null?1:b.rank===null?-1:a.rank-b.rank||a.variantName.localeCompare(b.variantName));
+   rows.sort((a,b)=>a.rank===null&&b.rank===null?a.variantName.localeCompare(b.variantName):a.rank===null?1:b.rank===null?-1:a.rank-b.rank||a.variantName.localeCompare(b.variantName));
   }
   results.push({reportId:cohort.reportId,sourceName:cohort.sourceName,platform:cohort.platform,
    reportStart:cohort.reportStart,reportEnd:cohort.reportEnd,attributionWindowDays:cohort.attributionWindowDays,
