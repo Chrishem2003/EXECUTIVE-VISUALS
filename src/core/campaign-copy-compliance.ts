@@ -11,7 +11,7 @@ export interface CampaignCopyAudit {
 }
 type CopyPack={
  campaign?:{product?:string;promise?:string;proof?:string;callToAction?:string};
- brand?:{name?:string;prohibitedTerms?:unknown[];legalFooter?:string};
+ brand?:{name?:string;prohibitedTerms?:unknown[];requiredTerms?:unknown[];legalFooter?:string};
  outputs?:Array<{template?:{name?:string;channel?:string};hooks?:Array<{copy?:string}>;captionDraft?:string;scriptBeats?:Array<{direction?:string}>;productionNotes?:string[]}>;
 };
 const record=(v:unknown):v is Record<string,unknown>=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -32,7 +32,7 @@ export function auditCampaignCopy(pack:CopyPack):CampaignCopyAudit{
  const campaign=record(pack.campaign)?pack.campaign:{};
  const brand=record(pack.brand)?pack.brand:{};
  const outputs=Array.isArray(pack.outputs)?pack.outputs:[];
- const prohibited=Array.isArray(brand.prohibitedTerms)?brand.prohibitedTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];
+ const prohibited=Array.isArray(brand.prohibitedTerms)?brand.prohibitedTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];\n const required=Array.isArray(brand.requiredTerms)?brand.requiredTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];
  let scannedTextCount=0;
  const scan=(value:string,meta:{channel?:string;template?:string;location:string})=>{
   if(!value)return;
@@ -56,6 +56,26 @@ export function auditCampaignCopy(pack:CopyPack):CampaignCopyAudit{
   scan(text(output.captionDraft),{...meta,location:"Caption"});
   (Array.isArray(output.scriptBeats)?output.scriptBeats:[]).forEach((beat,i)=>scan(text(beat?.direction),{...meta,location:"Script beat "+(i+1)}));
   (Array.isArray(output.productionNotes)?output.productionNotes:[]).forEach((note,i)=>scan(text(note),{...meta,location:"Production note "+(i+1)}));
+
+  // Required brand language is evaluated per deliverable so a phrase in one
+  // channel cannot silently satisfy a different channel's brand requirement.
+  const deliverableText=[
+   ...(Array.isArray(output.hooks)?output.hooks.map(hook=>text(hook?.copy)):[]),
+   text(output.captionDraft),
+   ...(Array.isArray(output.scriptBeats)?output.scriptBeats.map(beat=>text(beat?.direction)):[]),
+   ...(Array.isArray(output.productionNotes)?output.productionNotes.map(text):[])
+  ].filter(Boolean).join("\\n");
+  for(const term of required){
+   const leading=/^[\\p{L}\\p{N}]/u.test(term)?"(?<![\\\\p{L}\\\\p{N}])":"";
+   const trailing=/[\\p{L}\\p{N}]$/u.test(term)?"(?![\\\\p{L}\\\\p{N}])":"";
+   const pattern=new RegExp(leading+escapeRegExp(term)+trailing,"iu");
+   if(!pattern.test(deliverableText))add({
+    code:"required_brand_term_missing",severity:"blocker",
+    title:"Required brand language missing",
+    detail:"This channel deliverable is missing wording required by the active brand kit. Add the approved phrase or update the brand policy before review.",
+    term,...meta,location:"Required brand language"
+   });
+  }
  });
  if(!text(campaign.promise))add({code:"missing_core_promise",severity:"blocker",title:"Core promise missing",detail:"Define the customer outcome before approving campaign copy."});
  if(!text(campaign.callToAction))add({code:"missing_call_to_action",severity:"blocker",title:"Call to action missing",detail:"Add one clear, measurable audience action."});
