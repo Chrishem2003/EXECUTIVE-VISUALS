@@ -13,3 +13,13 @@ test("Campaign Factory exposes read-only evidence-ranked variant analysis",()=>{
  assert.match(app,/Not ranked/);
  assert.match(app,/>Sample</);
 });
+
+
+test("Campaign Factory exposes evidence-guided next-test hypotheses with human approval boundaries",()=>{
+ assert.match(app,/loadCoreCampaignNextTests/);
+ assert.match(app,/renderCoreCampaignNextTests/);
+ assert.match(app,/data-core-campaign-next-tests/);
+ assert.match(app,/Evidence-guided next tests/);
+ assert.match(app,/Human review required/);
+ assert.match(app,/no experiment created/);
+});
