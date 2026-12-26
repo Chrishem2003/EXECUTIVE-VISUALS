@@ -8,7 +8,7 @@ const outbox="323e4567-e89b-42d3-a456-426614174000";
 const lease="423e4567-e89b-42d3-a456-426614174000";
 const ledger="523e4567-e89b-42d3-a456-426614174000";
 const worker="credit-sync-worker-1";
-function response(value,ok=true){return{ok,status:ok?200:503,json:async()=>value};}
+function response(value,ok=true){return{ok,status:ok?200:503,text:async()=>typeof value==="string"?value:JSON.stringify(value)};}
 
 test("verified credit-pack outbox grant is mirrored to Neon and acknowledged",async()=>{
  const calls=[],grants=[];
@@ -73,4 +73,71 @@ test("a structurally malformed claimed grant is released through the bounded ret
  });
  assert.deepEqual(await relay.drain(),{claimed:1,delivered:0,retried:1,failed:0});
  assert.equal(calls[1].body.p_error_code,"CREDIT_GRANT_OUTBOX_INVALID_ROW");
+});
+
+test("rejects local, IP-literal, credentialed, queried and nonstandard-port Supabase endpoints",()=>{
+ for(const supabaseUrl of [
+  "http://example.supabase.co","https://localhost","https://db.local",
+  "https://127.0.0.1","https://[::1]","https://user:pass@example.supabase.co",
+  "https://example.supabase.co?apikey=secret","https://example.supabase.co/path",
+  "https://example.supabase.co:8443"
+ ]){
+  assert.throws(()=>createGenerationCreditGrantOutboxRelay({supabaseUrl}),/public HTTPS Supabase origin/);
+ }
+});
+
+test("rejects malformed credentials, invalid worker IDs and unsafe request timeouts",()=>{
+ const common={supabaseUrl:"https://example.supabase.co",neonFinancials:{grantCredits:async()=>({})}};
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"bad"}),/server-side Supabase credential/);
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20)+"\\n"}),/server-side Supabase credential/);
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20),workerId:"bad worker"}),/worker identity/);
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20),workerId:worker,timeoutMs:100}),/timeout/);
+});
+
+test("rejects oversized claim batches and invalid JSON responses before granting",async()=>{
+ let grants=0;
+ const oversized=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>{grants++;return{ledgerId:ledger,balance:1};}},
+  fetchImpl:async()=>response(new Array(2).fill({}),true)
+ });
+ await assert.rejects(()=>oversized.drain({limit:1}),{code:"CREDIT_GRANT_OUTBOX_INVALID_RECEIPT"});
+ const malformed=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>{grants++;return{ledgerId:ledger,balance:1};}},
+  fetchImpl:async()=>response("{not-json",true)
+ });
+ await assert.rejects(()=>malformed.drain(),{code:"CREDIT_GRANT_OUTBOX_RESPONSE_INVALID"});
+ assert.equal(grants,0);
+});
+
+test("bounds and parses RPC responses before using database receipts",async()=>{
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>{throw new Error("must not grant");}},
+  fetchImpl:async()=>response("x".repeat(256*1024+1),true)
+ });
+ await assert.rejects(()=>relay.drain(),{code:"CREDIT_GRANT_OUTBOX_RESPONSE_INVALID"});
+});
+
+test("maps transport aborts to a retryable relay timeout without exposing credentials",async()=>{
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>({})},
+  fetchImpl:async()=>{throw Object.assign(new Error("aborted"),{name:"AbortError"});}
+ });
+ await assert.rejects(()=>relay.drain(),{code:"CREDIT_GRANT_OUTBOX_TIMEOUT"});
+});
+
+test("rejects failed database responses without forwarding provider or secret details",async()=>{
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>({})},
+  fetchImpl:async()=>response("internal database detail",false)
+ });
+ await assert.rejects(()=>relay.drain(),error=>{
+  assert.equal(error.code,"CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
+  assert.equal(error.message,"Credit grant outbox database operation failed.");
+  return true;
+});
 });
