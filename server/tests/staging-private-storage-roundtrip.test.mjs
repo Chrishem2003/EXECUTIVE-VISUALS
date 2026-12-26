@@ -60,6 +60,7 @@ test("private staging round-trip verifies private bucket, owner read, cross-tena
   assert.equal(result.crossTenantWriteDenied,true);
   assert.equal(result.crossTenantDeleteDenied,true);
   assert.equal(result.ownerIntegrityPreserved,true);
+  assert.equal(result.temporaryObjectDeleted,true);
   assert.equal(result.signedRead,true);
   assert.ok(f.calls.some(x=>x.method==="DELETE"));
   assert.equal(f.objects.size,0);
