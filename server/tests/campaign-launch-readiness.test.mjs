@@ -52,9 +52,48 @@ test("reports incomplete tracking as a follow-up rather than inventing analytics
     pack: value,
     trackingLinks: [{ channel: "Instagram", template: "Instagram Reel", url: "http://brand.example" }]
   });
-  assert.equal(result.gates.find(item => item.id === "tracking").status, "not_started");
+  assert.equal(result.gates.find(item => item.id === "tracking").status, "review_required");
   assert.equal(result.canProceedToHumanReview, true);
   assert.equal(result.canPublish, false);
+});
+
+
+test("withholds tracking completion when one deliverable has conflicting destinations", () => {
+  const value = pack();
+  const [first] = value.outputs;
+  const result = buildCampaignLaunchReadiness({
+    pack: value,
+    trackingLinks: [
+      { channel: first.template.channel, template: first.template.name, url: "https://brand.example/a" },
+      { channel: first.template.channel, template: first.template.name, url: "https://brand.example/b" },
+      { channel: "YouTube", template: "YouTube Short", url: "https://brand.example/youtube" }
+    ]
+  });
+  const gate = result.gates.find(item => item.id === "tracking");
+  assert.equal(gate.status, "review_required");
+  assert.equal(gate.detail.includes("1 deliverable(s) have conflicting links"), true);
+  assert.equal(result.canPublish, false);
+});
+
+test("rejects local hosts and IP-literal destinations as tracking coverage", () => {
+  const value = pack();
+  const result = buildCampaignLaunchReadiness({
+    pack: value,
+    trackingLinks: [
+      { channel: "Instagram", template: "Instagram Reel", url: "https://localhost/reel" },
+      { channel: "YouTube", template: "YouTube Short", url: "https://192.168.1.10/short" }
+    ]
+  });
+  const gate = result.gates.find(item => item.id === "tracking");
+  assert.equal(gate.status, "review_required");
+  assert.equal(gate.detail.includes("2 supplied link(s) are invalid or local-only"), true);
+});
+
+test("bounds tracking-link input before evaluating the launch checklist", () => {
+  assert.throws(
+    () => buildCampaignLaunchReadiness({ pack: pack(), trackingLinks: new Array(201).fill(null) }),
+    /at most 200/
+  );
 });
 
 test("rejects malformed packs and tracking collections", () => {

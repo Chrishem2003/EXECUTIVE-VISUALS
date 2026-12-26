@@ -8,7 +8,12 @@ const validTrackingLink = item => {
   if (!channel || !template || typeof item.url !== "string") return false;
   try {
     const url = new URL(item.url);
-    return url.protocol === "https:" && !url.username && !url.password;
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+    const ipLiteral = hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
+    const localHost = hostname === "localhost" || hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") || hostname.endsWith(".internal");
+    return url.protocol === "https:" && !url.username && !url.password &&
+      Boolean(hostname) && !ipLiteral && !localHost;
   } catch { return false; }
 };
 const key = item => JSON.stringify([clean(item.channel).toLowerCase(), clean(item.template).toLowerCase()]);
@@ -23,15 +28,23 @@ export function buildCampaignLaunchReadiness({ pack, trackingLinks = [] } = {}) 
     throw new TypeError("A valid campaign delivery pack is required.");
   }
   if (!Array.isArray(trackingLinks)) throw new TypeError("Tracking links must be an array.");
+  if (trackingLinks.length > 200) throw new RangeError("Campaign launch readiness accepts at most 200 tracking links.");
   const outputs = pack.outputs.filter(item => record(item) && record(item.template));
   const audit = auditCampaignCopy(pack);
   const required = new Set(outputs.map(item => key({
     channel: item.template.channel, template: item.template.name
   })));
-  const supplied = new Set(trackingLinks.filter(validTrackingLink).map(key));
-  const trackedCount = [...required].filter(item => supplied.has(item)).length;
-  const trackingComplete = required.size > 0 && trackedCount === required.size;
-  const trackingStarted = supplied.size > 0;
+  const supplied = new Map();
+  for (const link of trackingLinks.filter(validTrackingLink)) {
+    const itemKey = key(link);
+    if (!supplied.has(itemKey)) supplied.set(itemKey, new Set());
+    supplied.get(itemKey).add(new URL(link.url).toString());
+  }
+  const ambiguousCount = [...required].filter(item => (supplied.get(item)?.size || 0) > 1).length;
+  const trackedCount = [...required].filter(item => supplied.get(item)?.size === 1).length;
+  const trackingComplete = required.size > 0 && trackedCount === required.size && ambiguousCount === 0;
+  const trackingStarted = trackingLinks.length > 0;
+  const invalidCount = trackingLinks.filter(link => !validTrackingLink(link)).length;
   const gates = [
     {
       id: "deliverables", label: "Channel deliverables",
@@ -47,8 +60,10 @@ export function buildCampaignLaunchReadiness({ pack, trackingLinks = [] } = {}) 
       id: "tracking", label: "Channel measurement links",
       status: trackingComplete ? "complete" : trackingStarted ? "review_required" : "not_started",
       detail: trackingComplete
-        ? trackedCount + " of " + required.size + " deliverables have HTTPS tracking links."
-        : trackedCount + " of " + required.size + " deliverables have matching HTTPS tracking links. Build links for every channel before launch."
+        ? trackedCount + " of " + required.size + " deliverables have unambiguous public HTTPS tracking links."
+        : trackedCount + " of " + required.size + " deliverables have one unambiguous public HTTPS tracking link; " +
+          ambiguousCount + " deliverable(s) have conflicting links and " + invalidCount +
+          " supplied link(s) are invalid or local-only. Resolve these before launch."
     },
     {
       id: "rights", label: "Rights, claims & platform rules",
