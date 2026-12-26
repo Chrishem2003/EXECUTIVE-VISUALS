@@ -19,7 +19,7 @@ const assertBrandKit=(value:unknown)=>{
  for(const key of ["colors","typography"])if(kit[key]!==undefined&&kit[key]!==null&&(typeof kit[key]!=="object"||Array.isArray(kit[key])))throw new TypeError("Brand "+key+" must be a structured object.");
  if(kit.prohibitedTerms!==undefined&&kit.prohibitedTerms!==null){
   if(!Array.isArray(kit.prohibitedTerms)||kit.prohibitedTerms.length>80)throw new RangeError("Brand prohibited terms must contain no more than 80 entries.");
-  kit.prohibitedTerms.forEach((term,index)=>assertText(term,"Brand prohibited term "+(index+1),120));
+  kit.prohibitedTerms.forEach((term,index)=>{if(typeof term!=="string")throw new TypeError("Brand prohibited term "+(index+1)+" must be text.");assertText(term,"Brand prohibited term "+(index+1),120);});
  }
 };
 export function buildCampaignVariantDelivery(input:CampaignVariantDeliveryInput):CampaignVariantDeliveryResult{
