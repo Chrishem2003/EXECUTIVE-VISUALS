@@ -18,6 +18,7 @@ import { calculateFinancialScenarioIntelligence } from "./financial-scenario-int
 import { calculateCreditPriceFloor, calculateSubscriptionCreditCeiling } from "./credit-unit-economics.mjs";
 import { deriveInvoiceBackedCreditCostEvidence } from "./subscription-credit-cost-evidence.mjs";
 import { simulateSubscriptionAllowances } from "./subscription-allowance-profitability.mjs";
+import { buildFinancialProfitabilityCsv } from "./financial-profitability-export.mjs";
 import { resolveSupabaseServerKey, supabaseServerAuthHeaders } from "./supabase-server-credentials.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -1398,6 +1399,17 @@ export function createFinancialIntelligenceApi({
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
         const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
         return response(200,{profitability:result||{byCurrency:[],customers:[],sharedCosts:[],limitations:[]}});
+      }
+      if(path==="/api/admin/finance/profitability/export"&&method==="GET"){
+        if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
+        const result=await rpc("financial_profitability_overview",{p_actor_id:ownerId});
+        try{
+          const report=buildFinancialProfitabilityCsv(result||{byCurrency:[],customers:[],sharedCosts:[],limitations:[]});
+          return response(200,{export:report});
+        }catch(err){
+          return error(502,err.code||"FINANCIAL_PROFITABILITY_EXPORT_INVALID",
+            "The authoritative profitability report could not be safely exported. Refresh the report or contact finance support.");
+        }
       }
       if(path==="/api/admin/finance/subscription-allowance-proposals"&&method==="GET"){
         if(!await requireAdmin(ownerId))return error(403,"FINANCIAL_ADMIN_REQUIRED","A finance administrator role is required.");
