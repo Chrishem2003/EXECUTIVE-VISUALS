@@ -163,7 +163,7 @@
     "verify:campaign-experiment-plan": "node --experimental-strip-types --test server/tests/campaign-experiment-plan.test.mjs",
     "verify:campaign-delivery-persistence": "node --test server/tests/campaign-delivery-persistence.test.mjs",
     "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs",
-    "verify:campaign-variant-performance-ranking": "node --test server/tests/campaign-variant-performance-ranking.test.mjs server/tests/campaign-variant-performance-ranking-api.test.mjs server/tests/campaign-variant-performance-ranking-ui-contract.test.mjs",
+    "verify:campaign-variant-performance-ranking": "node --test server/tests/campaign-variant-performance-ranking.test.mjs server/tests/campaign-variant-performance-ranking-api.test.mjs server/tests/campaign-variant-performance-ranking-ui-contract.test.mjs server/tests/campaign-next-test-planner.test.mjs",
     "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs",
     "verify:marketing-site": "node --test server/tests/marketing-site.test.mjs",
     "verify:credit-unit-economics": "node --test server/tests/credit-unit-economics.test.mjs server/tests/credit-unit-economics-ui-contract.test.mjs",
