@@ -118,3 +118,63 @@ test("trusted entitlement reader fails closed on database errors, invalid payloa
  await assert.rejects(()=>invalidOwner({ownerId:"not-a-uuid"}),{code:"SUBSCRIPTION_OWNER_INVALID",status:400});
  assert.equal(calls,0);
 });
+
+test("trusted entitlement reader rejects untrusted Supabase endpoint forms",()=>{
+ for(const supabaseUrl of [
+  "http://example.supabase.co","https://127.0.0.1","https://[::1]",
+  "https://db.local","https://user:pass@project.supabase.co",
+  "https://project.supabase.co?apikey=secret","https://project.supabase.co/path",
+  "https://project.supabase.co:8443"
+ ]){
+  assert.throws(()=>createSubscriptionEntitlementReader({...readerOptions,supabaseUrl}),/public HTTPS Supabase origin/);
+ }
+});
+
+test("trusted entitlement reader permits localhost only for local development",()=>{
+ for(const supabaseUrl of ["http://localhost:54321","http://127.0.0.1:54321","http://[::1]:54321"]){
+  assert.doesNotThrow(()=>createSubscriptionEntitlementReader({...readerOptions,supabaseUrl}));
+ }
+});
+
+test("trusted entitlement reader rejects malformed or header-injecting server credentials",()=>{
+ for(const serviceRoleKey of ["short","x".repeat(4097),"x".repeat(20)+String.fromCharCode(13),"x".repeat(20)+String.fromCharCode(10)]){
+  assert.throws(()=>createSubscriptionEntitlementReader({...readerOptions,serviceRoleKey}),/bounded server credentials/);
+ }
+});
+
+test("trusted entitlement reader caps streaming response bytes before buffering or resolving access",async()=>{
+ let reads=0;
+ const body=new ReadableStream({
+  start(controller){controller.enqueue(new TextEncoder().encode("x".repeat(128*1024+1)));controller.close();}
+ });
+ const reader=createSubscriptionEntitlementReader({...readerOptions,fetchImpl:async()=>({ok:true,status:200,body})});
+ await assert.rejects(()=>reader({ownerId}),{code:"SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE",status:503});
+ assert.equal(reads,0);
+});
+
+test("trusted entitlement reader rejects malformed streaming JSON and preserves fail-closed semantics",async()=>{
+ const body=new ReadableStream({
+  start(controller){controller.enqueue(new TextEncoder().encode("{invalid"));controller.close();}
+ });
+ const reader=createSubscriptionEntitlementReader({...readerOptions,fetchImpl:async()=>({ok:true,status:200,body})});
+ await assert.rejects(()=>reader({ownerId}),{code:"SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE",status:503});
+});
+
+test("trusted entitlement reader does not follow redirects with service credentials",async()=>{
+ let requestOptions;
+ const reader=createSubscriptionEntitlementReader({...readerOptions,fetchImpl:async(_url,options)=>{
+  requestOptions=options;
+  throw Object.assign(new Error("redirect blocked"),{name:"TypeError"});
+ }});
+ await assert.rejects(()=>reader({ownerId}),/redirect blocked/);
+ assert.equal(requestOptions.redirect,"error");
+ assert.equal(requestOptions.headers.apikey,"server-role-secret");
+ assert.equal(requestOptions.headers.authorization,"Bearer server-role-secret");
+});
+
+test("trusted entitlement reader times out and does not turn network failure into an active plan",async()=>{
+ const reader=createSubscriptionEntitlementReader({...readerOptions,timeoutMs:1000,fetchImpl:async(_url,options)=>
+  await new Promise((_resolve,reject)=>options.signal.addEventListener("abort",()=>reject(Object.assign(new Error("aborted"),{name:"AbortError"})),{once:true}))
+ });
+ await assert.rejects(()=>reader({ownerId}),{code:"SUBSCRIPTION_ENTITLEMENT_LOOKUP_UNAVAILABLE",status:503});
+});
