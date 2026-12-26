@@ -147,7 +147,7 @@ export async function runPrivateStorageRoundTrip({
 
     return {state:"PASSED",projectRef:APPROVED_STAGING_PROJECT_REF,bucket:config.bucket,
       bucketPrivate:true,ownerIdentityVerified:true,otherIdentityVerified:true,
-      ownerRead:true,crossTenantReadDenied:true,crossTenantWriteDenied:true,crossTenantDeleteDenied:true,ownerIntegrityPreserved:true,signedRead:true,temporaryObjectDeleted:false,
+      ownerRead:true,crossTenantReadDenied:true,crossTenantWriteDenied:true,crossTenantDeleteDenied:true,ownerIntegrityPreserved:true,signedRead:true,temporaryObjectDeleted:true,
       credentialValuesExposed:false};
   } finally {
     if(uploaded){
