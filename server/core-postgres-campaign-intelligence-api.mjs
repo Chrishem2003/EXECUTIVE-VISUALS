@@ -2,6 +2,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {CorePostgresPermissionError,WorkspaceRevisionConflictError} from "./core-postgres-project-repository.mjs";
 import {recommendCampaignCreativeRoute} from "./campaign-margin-aware-routing.mjs";
 import {rankCampaignVariantPerformance} from "./campaign-variant-performance-ranking.mjs";
+import {buildCampaignNextTestPlan} from "./campaign-next-test-planner.mjs";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -236,6 +237,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     return response(201,{recommendation:savedRecommendation,workspaceRevision:saved.revision,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(method==="GET"&&action==="ranking")return response(200,{campaignId,rankings:rankCampaignVariantPerformance(campaign,state.reports),workspaceRevision:current,execution:"read_only"});
+   if(method==="GET"&&action==="next-tests"){const rankings=rankCampaignVariantPerformance(campaign,state.reports);return response(200,{plan:buildCampaignNextTestPlan(campaign,rankings),workspaceRevision:current});}
    if(method==="GET"&&action==="insights")return response(200,{campaignId,insights:state.insights.filter(item=>item.campaignId===campaignId),rankings:rankCampaignVariantPerformance(campaign,state.reports),reports:state.reports.filter(item=>item.campaignId===campaignId).map(({rows,...report})=>report),workspaceRevision:current});
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="rights")return response(200,{campaignId,passports:state.rightsPassports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
