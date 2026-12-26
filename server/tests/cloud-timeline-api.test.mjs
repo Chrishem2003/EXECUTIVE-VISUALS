@@ -1437,6 +1437,24 @@ test("project production cost report rejects non-owners before financial RPC acc
  assert.equal(f.calls.some(call=>call[0]==="fetch"&&String(call[1]).endsWith("/rpc/get_project_production_cost_report")),false);
 });
 
+test("project production cost report returns a safe client error for invalid report dates",async()=>{
+ const f=setup({env:{PROJECT_CREDIT_POOL_API_ENABLED:"true"}});
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-02-30",periodEnd:"2026-03-01"}});
+ assert.equal(result.status,400);
+ assert.equal(result.body.error.code,"PROJECT_CREDIT_POOL_ARGUMENT_INVALID");
+ assert.match(result.body.error.message,/valid reporting period/);
+ assert.equal(f.calls.some(call=>call[0]==="fetch"&&String(call[1]).endsWith("/rpc/get_project_production_cost_report")),false);
+});
+
+test("project production cost report fails closed when the feature is disabled",async()=>{
+ const f=setup();
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-12-01",periodEnd:"2026-12-27"}});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"PROJECT_PRODUCTION_COST_REPORT_DISABLED");
+});
+
 test("project production cost report is read-only and rejects unsupported methods",async()=>{
  const f=setup({env:{PROJECT_CREDIT_POOL_API_ENABLED:"true"}});
  const result=await f.api.handle({method:"POST",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
