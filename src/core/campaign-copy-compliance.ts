@@ -64,10 +64,10 @@ export function auditCampaignCopy(pack:CopyPack):CampaignCopyAudit{
    text(output.captionDraft),
    ...(Array.isArray(output.scriptBeats)?output.scriptBeats.map(beat=>text(beat?.direction)):[]),
    ...(Array.isArray(output.productionNotes)?output.productionNotes.map(text):[])
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   for(const term of required){
-   const leading=/^[\\p{L}\\p{N}]/u.test(term)?"(?<![\\\\p{L}\\\\p{N}])":"";
-   const trailing=/[\\p{L}\\p{N}]$/u.test(term)?"(?![\\\\p{L}\\\\p{N}])":"";
+   const leading=/^[\p{L}\p{N}]/u.test(term)?"(?<![\\p{L}\\p{N}])":"";
+   const trailing=/[\p{L}\p{N}]$/u.test(term)?"(?![\\p{L}\\p{N}])":"";
    const pattern=new RegExp(leading+escapeRegExp(term)+trailing,"iu");
    if(!pattern.test(deliverableText))add({
     code:"required_brand_term_missing",severity:"blocker",
