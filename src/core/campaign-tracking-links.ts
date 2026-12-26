@@ -44,7 +44,7 @@ export function formatCampaignTrackingLinksCsv(links:CampaignTrackingLink[]):str
  if(!Array.isArray(links)||links.length<1||links.length>40)throw fail("Valid campaign tracking links are required for CSV export.");
  const seen=new Set<string>();
  for(const item of links){
-  if(!item||!clean(item.channel,100)||!clean(item.template,120)||!publicHttpsUrl(item.url))throw fail("Valid public HTTPS campaign tracking links are required for CSV export.");
+  if(!item||typeof item.channel!=="string"||item.channel.length>100||!clean(item.channel,100)||typeof item.template!=="string"||item.template.length>120||!clean(item.template,120)||!publicHttpsUrl(item.url))throw fail("Valid public HTTPS campaign tracking links are required for CSV export.");
   const key=identity(item.channel,item.template);
   if(seen.has(key))throw fail("CSV export cannot contain duplicate channel/template identities.");
   seen.add(key);
