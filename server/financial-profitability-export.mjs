@@ -29,7 +29,7 @@ function day(value){
 function safeText(value,label,max=180,{nullable=true}={}){
  if(value==null&&nullable)return "";
  const result=String(value);
- if(result.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(result))
+ if(result.length>max||/[\u0000-\u001f\u007f]/.test(result))
   fail("FINANCIAL_PROFITABILITY_EXPORT_INVALID",label+" contains unsupported text.");
  return result;
 }
@@ -41,7 +41,7 @@ function optionalNumber(value,label,{min=-1_000_000,max=1_000_000}={}){
 }
 function csvCell(value){
  let text=String(value??"");
- if(/^[\s]*[=+@]/.test(text)||/^[\s]*-/.test(text)||/^[\t\r]/.test(text))text="'"+text;
+ if(typeof value==="string"&&(/^[\s]*[=+@]/.test(text)||/^[\s]*-/.test(text)||/^[\t\r]/.test(text)))text="'"+text;
  return '"'+text.replace(/"/g,'""')+'"';
 }
 const COLUMNS=[
