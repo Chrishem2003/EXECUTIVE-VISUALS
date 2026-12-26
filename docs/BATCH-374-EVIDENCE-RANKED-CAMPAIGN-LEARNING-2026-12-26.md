@@ -37,6 +37,7 @@ These sample thresholds are screening rules, not statistical significance tests,
 ## Verification
 
 - Unit tests cover objective metric selection, comparable cohort isolation, low sample sizes, single eligible variants, duplicate rows, ties, corrupt data and unknown variants.
+- The parent Batch 373 quality workflow exposed an expired FFmpeg-Builds release asset URL (HTTP 404) before build/test execution. The pinned CI bootstrap now targets the published 24 December 2026 Linux x86_64 GPL asset and verifies its GitHub-published SHA-256 (`dbd32e923aa6ff0b811efe31cf69afbf70b17ab41cf2586a4a422059a24b566d`) before installing ffmpeg/ffprobe. No unverified binary or floating latest URL is used.
 - API tests cover persistence-backed retrieval, read-only behavior and workspace revision stability.
 - The existing import schema and campaign performance learning remain unchanged.
 
