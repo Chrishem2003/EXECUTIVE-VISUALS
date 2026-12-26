@@ -89,7 +89,7 @@ test("rejects local, IP-literal, credentialed, queried and nonstandard-port Supa
 test("rejects malformed credentials, invalid worker IDs and unsafe request timeouts",()=>{
  const common={supabaseUrl:"https://example.supabase.co",neonFinancials:{grantCredits:async()=>({})}};
  assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"bad"}),/server-side Supabase credential/);
- assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20)+"\\n"}),/server-side Supabase credential/);
+ assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20)+String.fromCharCode(10)}),/server-side Supabase credential/);
  assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20),workerId:"bad worker"}),/worker identity/);
  assert.throws(()=>createGenerationCreditGrantOutboxRelay({...common,serviceRoleKey:"x".repeat(20),workerId:worker,timeoutMs:100}),/timeout/);
 });
@@ -140,4 +140,16 @@ test("rejects failed database responses without forwarding provider or secret de
   assert.equal(error.message,"Credit grant outbox database operation failed.");
   return true;
 });
+});
+
+test("enforces the RPC response cap while streaming, before buffering an oversized body",async()=>{
+ const body=new ReadableStream({
+  start(controller){controller.enqueue(new TextEncoder().encode("x".repeat(256*1024+1)));controller.close();}
+ });
+ const relay=createGenerationCreditGrantOutboxRelay({
+  supabaseUrl:"https://example.supabase.co",serviceRoleKey:"server-only-test-secret",workerId:worker,
+  neonFinancials:{grantCredits:async()=>{throw new Error("must not grant");}},
+  fetchImpl:async()=>({ok:true,status:200,body,text:async()=>"unreachable"})
+ });
+ await assert.rejects(()=>relay.drain(),{code:"CREDIT_GRANT_OUTBOX_RESPONSE_INVALID"});
 });
