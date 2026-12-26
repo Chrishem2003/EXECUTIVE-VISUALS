@@ -56,14 +56,26 @@ const ANGLES: Array<{id:CampaignVariantAngle;label:string}> = [
   {id:"demonstration",label:"Show, don't tell"},
   {id:"objection",label:"Objection handler"}
 ];
-const clean=(value:unknown,max:number)=>typeof value==="string"?value.trim().replace(/\s+/g," ").slice(0,max):"";
+const clean=(value:unknown,field:string,max:number)=>{
+  if(value===undefined||value===null)return "";
+  if(typeof value!=="string")throw new TypeError(field+" must be text.");
+  const normalized=value.trim().replace(/\\s+/g," ");
+  if(normalized.length>max)throw new RangeError(field+" must be "+max+" characters or fewer; content is never silently truncated.");
+  return normalized;
+};
+const OBJECTIVES=new Set(["brand_awareness","product_launch","consideration","direct_response","retargeting"]);
+const RECIPES=new Set(["hero_product_demo","problem_solution","creator_walkthrough","launch_story","objection_clarity","brand_world"]);
 export function buildCampaignVariantMatrix(input:CampaignVariantMatrixInput):CampaignVariantMatrix{
-  const product=clean(input.product,160),audience=clean(input.audience,500),promise=clean(input.promise,700);
-  const proof=clean(input.proof,700),cta=clean(input.callToAction,240),tone=clean(input.tone,120)||"Clear, confident and audience-first";
+  if(!input||typeof input!=="object"||Array.isArray(input))throw new TypeError("A campaign brief object is required.");
+  const product=clean(input.product,"Product",160),audience=clean(input.audience,"Audience",500),promise=clean(input.promise,"Core promise",700);
+  const proof=clean(input.proof,"Proof",700),cta=clean(input.callToAction,"Call to action",240),tone=clean(input.tone,"Tone",120)||"Clear, confident and audience-first";
+  if(input.objective!==undefined&&!OBJECTIVES.has(input.objective))throw new RangeError("The selected campaign objective is not supported.");
+  if(input.recipeId!==undefined&&!RECIPES.has(input.recipeId))throw new RangeError("The selected creative recipe is not supported.");
   const recipe=resolveCampaignCreativeRecipe(input.recipeId);
   const strategy=resolveCampaignObjectivePlaybook(input.objective || recipe.objective);
   if(!product||!audience||!promise||!cta)throw new TypeError("Product, audience, promise and call to action are required.");
   if(!Array.isArray(input.formats)||input.formats.length===0)throw new RangeError("Choose at least one delivery format.");
+  if(input.formats.length>8)throw new RangeError("Choose no more than 8 format entries; supported formats are deduplicated before planning.");
   const formats=[...new Set(input.formats)];
   if(formats.some(format=>!Object.prototype.hasOwnProperty.call(FORMAT,format)))throw new RangeError("A selected delivery format is not supported.");
   const angleOrder=new Map(strategy.recommendedAngles.map((angle,index)=>[angle,index]));

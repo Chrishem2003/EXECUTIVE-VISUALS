@@ -22,11 +22,12 @@ test("fails closed when evidence is absent and tells the user what must be revie
  assert.ok(result.reviewNotes.some(note=>note.includes("Proof is missing")));
  assert.ok(result.variants.every(item=>item.proofDirection.includes("Do not invent")));
 });
-test("deduplicates selected formats and bounds all user-provided text",()=>{
- const result=buildCampaignVariantMatrix({...base,product:"  "+ "x".repeat(300)+"  ",formats:["square","square"]});
+test("deduplicates selected formats without silently truncating the campaign brief",()=>{
+ const result=buildCampaignVariantMatrix({...base,formats:["square","square"]});
  assert.equal(result.variants.length,4);
  assert.equal(result.variants[0].formatLabel,"Square social");
  assert.ok(result.variants[0].direction.length<1000);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,product:"x".repeat(161)}),/never silently truncated/);
 });
 test("rejects missing required fields and empty or unknown formats",()=>{
  assert.throws(()=>buildCampaignVariantMatrix({...base,product:""}),TypeError);
@@ -66,4 +67,22 @@ test("recipe defaults supply the campaign objective when the operator has not ov
  const result=buildCampaignVariantMatrix({...base,recipeId:"brand_world",formats:["landscape"]});
  assert.equal(result.objective,"brand_awareness");
  assert.equal(result.strategy.label,"Brand awareness");
+});
+
+test("rejects malformed brief objects, non-text fields and unsupported objective or recipe values",()=>{
+ assert.throws(()=>buildCampaignVariantMatrix(null),/brief object is required/);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,audience:42}),/Audience must be text/);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,objective:"unknown"}),/objective is not supported/);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,recipeId:"unknown"}),/recipe is not supported/);
+});
+
+test("bounds raw format entries before deduplication",()=>{
+ assert.throws(()=>buildCampaignVariantMatrix({...base,formats:new Array(9).fill("square")}),/no more than 8/);
+});
+
+test("rejects overlong promise, proof, call to action and tone rather than changing their meaning",()=>{
+ assert.throws(()=>buildCampaignVariantMatrix({...base,promise:"p".repeat(701)}),/Core promise must be 700/);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,proof:"p".repeat(701)}),/Proof must be 700/);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,callToAction:"c".repeat(241)}),/Call to action must be 240/);
+ assert.throws(()=>buildCampaignVariantMatrix({...base,tone:"t".repeat(121)}),/Tone must be 120/);
 });
