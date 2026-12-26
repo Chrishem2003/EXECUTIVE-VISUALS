@@ -1173,7 +1173,7 @@ test("profitability CSV export is admin-only and uses the authoritative owner-sc
   if(String(url).includes("/platform_admins?"))return json([]);
   throw new Error("Denied caller must not read profitability data");
  });
- const deniedResult=await denied.handle({method:"GET",path:"/api/admin/finance/profitability/export.csv",ownerId:owner});
+ const deniedResult=await denied.handle({method:"GET",path:"/api/admin/finance/profitability/export",ownerId:owner});
  assert.equal(deniedResult.status,403);
  const calls=[];
  const allowed=api(async(url,options={})=>{
@@ -1190,7 +1190,7 @@ test("profitability CSV export is admin-only and uses the authoritative owner-sc
   }
   throw new Error("Unexpected request: "+target);
  });
- const result=await allowed.handle({method:"GET",path:"/api/admin/finance/profitability/export.csv",ownerId:owner});
+ const result=await allowed.handle({method:"GET",path:"/api/admin/finance/profitability/export",ownerId:owner});
  assert.equal(result.status,200);
  assert.equal(result.body.export.contentType,"text/csv; charset=utf-8");
  assert.equal(result.body.export.rowCount,3);
@@ -1207,7 +1207,7 @@ test("profitability CSV export fails closed when the authoritative report is mal
   if(target.endsWith("/rpc/financial_profitability_overview"))return json({generatedAt:"bad",customers:[],byCurrency:[],sharedCosts:[],limitations:[]});
   throw new Error("Unexpected request: "+target);
  });
- const result=await allowed.handle({method:"GET",path:"/api/admin/finance/profitability/export.csv",ownerId:owner});
+ const result=await allowed.handle({method:"GET",path:"/api/admin/finance/profitability/export",ownerId:owner});
  assert.equal(result.status,502);
  assert.equal(result.body.error.code,"FINANCIAL_PROFITABILITY_EXPORT_INVALID");
 });
