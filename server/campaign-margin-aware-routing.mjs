@@ -13,13 +13,14 @@ const positive=(value,label,{zero=false,max=1_000_000}={})=>{
   fail("CAMPAIGN_ROUTING_FINANCIAL_INPUT_INVALID",label+" must be a "+(zero?"non-negative":"positive")+" finite amount within the supported range.");
  return value;
 };
-const evidence=(value,label,{minSamples=5,maxAgeDays=90,now}={})=>{
+const evidence=(value,label,{minSamples=5,maxAgeDays=90,now,metricKey,metricValue}={})=>{
  if(!object(value)||!Number.isSafeInteger(value.sampleCount)||value.sampleCount<minSamples||
    typeof value.measuredAt!=="string"||!Number.isFinite(Date.parse(value.measuredAt))||
    Date.parse(value.measuredAt)>now.getTime()||
    now.getTime()-Date.parse(value.measuredAt)>maxAgeDays*86400000||
-   typeof value.evidenceReference!=="string"||!value.evidenceReference.trim()||value.evidenceReference.length>1000)
-  fail("CAMPAIGN_ROUTING_EVIDENCE_INVALID",label+" requires recent, attributable evidence with at least "+minSamples+" observations.");
+   typeof value.evidenceReference!=="string"||!value.evidenceReference.trim()||value.evidenceReference.length>1000||
+   (metricKey!==undefined&&value[metricKey]!==metricValue))
+  fail("CAMPAIGN_ROUTING_EVIDENCE_INVALID",label+" requires recent, attributable evidence with at least "+minSamples+" observations matching the measured candidate metric.");
 };
 const validHttps=value=>{
  try{const url=new URL(value);return url.protocol==="https:"&&!url.username&&!url.password;}catch{return false;}
@@ -37,6 +38,7 @@ function validateRateCard(snapshot,{provider,model,now,maxSourceAgeDays}){
    !object(snapshot.rates)||!Object.keys(snapshot.rates).length)
   fail("CAMPAIGN_ROUTING_RATE_CARD_INVALID","Candidate must include an immutable, verified USD rate-card snapshot for its exact provider and model.");
  if(snapshot.provider!==provider||snapshot.model!==model)fail("CAMPAIGN_ROUTING_RATE_CARD_MISMATCH","Rate-card snapshot provider/model does not match the selected candidate.");
+ if(Object.entries(snapshot.rates).length>80||Object.entries(snapshot.rates).some(([key,value])=>!/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(key)||!Number.isSafeInteger(value)||value<0))fail("CAMPAIGN_ROUTING_RATE_CARD_INVALID","Rate-card snapshot contains unsupported or invalid pricing dimensions.");
  if(snapshot.sourceType==="provider_pricing"&&(!validHttps(snapshot.sourceUrl)||snapshot.verificationStatus!=="source_linked"))
   fail("CAMPAIGN_ROUTING_RATE_CARD_INVALID","Source-linked provider pricing must retain its HTTPS source URL.");
  if(snapshot.sourceType==="provider_contract"&&snapshot.verificationStatus!=="contract_attested")
@@ -117,15 +119,15 @@ export function recommendCampaignCreativeRoute({
    const marginBps=Math.floor(contribution/customerPrice*10000);
    if(!Number.isFinite(marginBps))fail("CAMPAIGN_ROUTING_FINANCIAL_INPUT_INVALID","Contribution margin calculation is not finite.");
    if(marginBps<minimumContributionMarginBps){reject("below_minimum_contribution_margin");continue;}
-   evidence(candidate.qualityEvidence,"Quality",{minSamples:minEvidenceSamples,maxAgeDays:maxMetricAgeDays,now:instant});
+   evidence(candidate.qualityEvidence,"Quality",{minSamples:minEvidenceSamples,maxAgeDays:maxMetricAgeDays,now:instant,metricKey:"qualityScore",metricValue:candidate.qualityScore});
    if(typeof candidate.qualityScore!=="number"||!Number.isFinite(candidate.qualityScore)||
      candidate.qualityScore<minQualityScore||candidate.qualityScore>1){reject("quality_below_floor");continue;}
-   evidence(candidate.reliabilityEvidence,"Reliability",{minSamples:minEvidenceSamples,maxAgeDays:maxMetricAgeDays,now:instant});
+   evidence(candidate.reliabilityEvidence,"Reliability",{minSamples:minEvidenceSamples,maxAgeDays:maxMetricAgeDays,now:instant,metricKey:"failureRate",metricValue:candidate.failureRate});
    if(typeof candidate.failureRate!=="number"||!Number.isFinite(candidate.failureRate)||
      candidate.failureRate<0||candidate.failureRate>1||candidate.failureRate>maxFailureRate){reject("failure_rate_above_ceiling");continue;}
    const latencyEvidence=candidate.latencyEvidence;
    if(candidate.observedLatencyMs!==undefined){
-    evidence(latencyEvidence,"Latency",{minSamples:minEvidenceSamples,maxAgeDays:maxMetricAgeDays,now:instant});
+    evidence(latencyEvidence,"Latency",{minSamples:minEvidenceSamples,maxAgeDays:maxMetricAgeDays,now:instant,metricKey:"observedLatencyMs",metricValue:candidate.observedLatencyMs});
    }
    eligible.push({
     ...candidate,
