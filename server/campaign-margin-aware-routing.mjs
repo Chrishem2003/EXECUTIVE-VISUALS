@@ -25,7 +25,7 @@ const validHttps=value=>{
  try{const url=new URL(value);return url.protocol==="https:"&&!url.username&&!url.password;}catch{return false;}
 };
 function validateRateCard(snapshot,{provider,model,now,maxSourceAgeDays}){
- if(!object(snapshot)||snapshot.provider!==provider||snapshot.model!==model||snapshot.currency!=="USD"||
+ if(!object(snapshot)||snapshot.currency!=="USD"||
    typeof snapshot.version!=="string"||!snapshot.version.trim()||
    !["source_linked","contract_attested","admin_attested"].includes(snapshot.verificationStatus)||
    !["provider_pricing","provider_contract","admin_verified"].includes(snapshot.sourceType)||
@@ -36,6 +36,7 @@ function validateRateCard(snapshot,{provider,model,now,maxSourceAgeDays}){
    typeof snapshot.effectiveFrom!=="string"||!Number.isFinite(Date.parse(snapshot.effectiveFrom))||
    !object(snapshot.rates)||!Object.keys(snapshot.rates).length)
   fail("CAMPAIGN_ROUTING_RATE_CARD_INVALID","Candidate must include an immutable, verified USD rate-card snapshot for its exact provider and model.");
+ if(snapshot.provider!==provider||snapshot.model!==model)fail("CAMPAIGN_ROUTING_RATE_CARD_MISMATCH","Rate-card snapshot provider/model does not match the selected candidate.");
  if(snapshot.sourceType==="provider_pricing"&&(!validHttps(snapshot.sourceUrl)||snapshot.verificationStatus!=="source_linked"))
   fail("CAMPAIGN_ROUTING_RATE_CARD_INVALID","Source-linked provider pricing must retain its HTTPS source URL.");
  if(snapshot.sourceType==="provider_contract"&&snapshot.verificationStatus!=="contract_attested")
