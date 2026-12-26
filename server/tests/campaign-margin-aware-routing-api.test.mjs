@@ -11,7 +11,7 @@ const candidate={
  capabilities:{textToVideo:true,imageToVideo:true,videoToVideo:false,videoEdit:false,videoExtend:false,videoReframe:false,nativeAudio:false,seed:true,resolutions:["720p"],aspectRatios:["9:16"]},
  constraints:{minDurationSeconds:4,maxDurationSeconds:15},
  estimate:{amount:4,currency:"USD",billable:false,settlementEligible:false,pricingDate:"2026-12-20",pricingSource:"https://pricing.example.com/runway"},
- customerQuote:{quoteId:"quote-api-1",expiresAt:"2026-12-26T12:20:00.000Z",customerPriceUsd:10,paymentFeeUsd:0.2,supportReserveUsd:0.1,otherVariableCostUsd:0.1,
+ customerQuote:{quoteId:"quote-api-1",expiresAt:"2026-12-26T12:20:00.000Z",customerPriceUsd:10,providerCostUsd:4,rateCardVersion:"2026-12-v1",rateCardFingerprint:"a".repeat(64),pricingPolicyVersion:"customer-pricing-v1",paymentFeeUsd:0.2,supportReserveUsd:0.1,otherVariableCostUsd:0.1,
   rateCardSnapshot:{provider:"runway",model:"seedance",currency:"USD",version:"2026-12-v1",billingUnit:"video_second",sourceType:"provider_pricing",verificationStatus:"source_linked",sourceReference:"official price list",sourceUrl:"https://pricing.example.com/runway",sourceCheckedAt:"2026-12-20T00:00:00.000Z",sourceFingerprint:"a".repeat(64),effectiveFrom:"2026-12-01T00:00:00.000Z",effectiveTo:null,verifiedAt:"2026-12-20T00:00:00.000Z",sourceFreshnessMaxDays:30,rates:{videoSecondMinor:10}}},
  qualityScore:0.9,qualityEvidence:{...measured,qualityScore:0.9},failureRate:0.05,reliabilityEvidence:{...measured,failureRate:0.05},
  observedLatencyMs:4500,latencyEvidence:{...measured,observedLatencyMs:4500}
