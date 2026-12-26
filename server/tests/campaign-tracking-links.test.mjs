@@ -11,3 +11,24 @@ test("rejects missing or malformed campaign deliverables",()=>{assert.throws(()=
 test("normalizes accented names and medium",()=>{const links=buildCampaignTrackingLinks({pack,destinationUrl:"https://brand.example",campaignName:"Été & Café 2026",medium:"Paid Social"});assert.equal(new URL(links[0].url).searchParams.get("utm_campaign"),"ete_cafe_2026");assert.equal(new URL(links[0].url).searchParams.get("utm_medium"),"paid_social");});
 test("exports escaped CSV and prevents spreadsheet formula injection",()=>{const csv=formatCampaignTrackingLinksCsv([{channel:"=1+1",template:'Reel, "A"',url:"https://brand.example/?utm_source=instagram"}]);assert.ok(csv.includes('"\'=1+1"'));assert.ok(csv.includes('"Reel, ""A"""'));assert.ok(csv.endsWith("\r\n"));});
 test("rejects unsafe CSV link collections",()=>{assert.throws(()=>formatCampaignTrackingLinksCsv([]),/Valid campaign tracking links/);assert.throws(()=>formatCampaignTrackingLinksCsv([{channel:"x",template:"x",url:"javascript:alert(1)"}]),/Valid campaign tracking links/);});
+test("rejects IP literals, private local suffixes and single-label tracking destinations",()=>{
+ for(const destinationUrl of ["https://127.0.0.1/reel","https://[::1]/reel","https://192.168.1.10/reel","https://studio.internal/reel","https://preview.localhost/reel","https://printer/reel"]){
+  assert.throws(()=>buildCampaignTrackingLinks({pack,destinationUrl}),/public HTTPS landing-page URL/);
+ }
+});
+
+test("rejects channel and template identities that collide after UTM normalization",()=>{
+ const duplicatePack={campaign:pack.campaign,outputs:[
+  {template:{name:"Instagram-Reel",channel:"Instagram"}},
+  {template:{name:"Instagram Reel",channel:"Instagram"}}
+ ]};
+ assert.throws(()=>buildCampaignTrackingLinks({pack:duplicatePack,destinationUrl:"https://brand.example"}),/unique after tracking normalization/);
+});
+
+test("CSV export validates public destinations and duplicate identities",()=>{
+ assert.throws(()=>formatCampaignTrackingLinksCsv([{channel:"Instagram",template:"Reel",url:"https://localhost/reel"}]),/public HTTPS/);
+ assert.throws(()=>formatCampaignTrackingLinksCsv([
+  {channel:"Instagram",template:"Reel",url:"https://brand.example/a"},
+  {channel:"Instagram",template:"Reel",url:"https://brand.example/b"}
+ ]),/duplicate channel\/template/);
+});
