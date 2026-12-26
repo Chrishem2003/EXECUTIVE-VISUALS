@@ -83,3 +83,49 @@ test("rejects malformed clock, missing references and unbounded catalogues",()=>
  assert.throws(()=>build([plan()],[{...prices[0],plan_id:""}]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
  assert.throws(()=>build(new Array(1001).fill(plan()),[]),{code:"SUBSCRIPTION_CATALOGUE_INVALID"});
 });
+
+test("rejects duplicate plan record IDs even when plan codes differ",()=>{
+ assert.throws(()=>build([
+  plan(),
+  plan({plan_code:"studio",name:"Studio",version:1})
+ ]),{code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"});
+});
+
+test("rejects overlapping effective public versions for one plan code",()=>{
+ const oldVersion=plan({
+  id:"plan-professional-v1",version:1,
+  effective_from:"2026-10-01T00:00:00.000Z",
+  effective_until:"2026-12-01T00:00:00.000Z"
+ });
+ const newVersion=plan({
+  id:"plan-professional-v3",version:3,
+  effective_from:"2026-11-15T00:00:00.000Z",
+  effective_until:null
+ });
+ assert.throws(()=>build([oldVersion,newVersion],[]),{code:"SUBSCRIPTION_CATALOGUE_AMBIGUOUS_VERSION"});
+});
+
+test("allows sequential non-overlapping plan versions and exposes only the effective version",()=>{
+ const oldVersion=plan({
+  id:"plan-professional-v1",version:1,
+  effective_from:"2026-09-01T00:00:00.000Z",
+  effective_until:"2026-11-01T00:00:00.000Z"
+ });
+ const current=plan({
+  id:"plan-professional-v2",version:2,
+  effective_from:"2026-11-01T00:00:00.000Z",
+  effective_until:null
+ });
+ const result=build([oldVersion,current],[]);
+ assert.deepEqual(result.map(row=>[row.planCode,row.version]),[["professional",2]]);
+});
+
+test("rejects orphan provider prices instead of silently dropping their checkout mapping",()=>{
+ assert.throws(()=>build([plan()],[{...prices[0],plan_id:"missing-plan"}]),{code:"SUBSCRIPTION_CATALOGUE_ORPHAN_PRICE"});
+});
+
+test("rejects one Paddle price ID mapped to multiple plans",()=>{
+ const studio=plan({id:"plan-studio-v1",plan_code:"studio",name:"Studio",version:1});
+ const duplicatePaddle=[prices[0],{...prices[0],plan_id:studio.id}];
+ assert.throws(()=>build([plan(),studio],duplicatePaddle),{code:"SUBSCRIPTION_CATALOGUE_DUPLICATE"});
+});
