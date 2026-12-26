@@ -25,6 +25,7 @@ The compiler does not treat a user-supplied promise, proof statement or imported
 - Imported research is retained as an unverified source lead with its HTTPS URL and a bounded source excerpt for human review.
 - Missing proof generates an explicit evidence gap instead of an invented testimonial, statistic or capability.
 - Prohibited brand terms and required legal footer are carried into the pack.
+- Required brand phrases configured in the project brand kit are also carried into each delivery pack and exposed to the deterministic campaign-copy preflight. Each channel is checked independently; a phrase in one channel does not satisfy another.
 
 ## Persistence and boundaries
 
@@ -50,3 +51,10 @@ SQLite runtime: a dedicated immutable table is created on application startup. I
 Supabase Postgres staging: the optional cloud repository writes to `executive_visuals.campaign_delivery_packs` through a serialized append RPC. RLS is enabled; direct access is denied to anon/authenticated and the server service role receives select/insert only. The table is protected by an immutable update/delete trigger. The staging/bootstrap SQL and disposable Postgres integration checks include this table and RPC.
 
 The existing `CREATIVE_ARTIFACTS_POSTGRES_ENABLED` feature flag controls cloud persistence. It remains off by default. The canonical staging migration is `supabase/migrations/20261204150000_campaign_delivery_pack_revisions.sql`. The new table must be applied and verified on a separately isolated staging database before enabling the flag. No production migration, environment variable, provider execution, billing, or paid infrastructure is changed by this batch.
+
+
+## Batch 378 — required brand phrase integration
+
+The Campaign Factory delivery-pack compiler now carries the brand kit's configured `requiredTerms` into the immutable campaign payload. Terms are normalized, bounded to 120 characters each, limited to 80 entries and empty/one-character values are ignored. The campaign-copy compliance audit can consume the resulting delivery pack directly, so configured phrases are enforced per channel instead of existing only as an isolated audit input.
+
+The Markdown handoff lists required phrases for human review. The compiler does not silently insert mandatory language into generated copy; missing phrases remain visible blockers for the creative team to resolve. No generation, credit reservation, approval, publication or provider call is performed.
