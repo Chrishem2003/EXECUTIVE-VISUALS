@@ -26,7 +26,7 @@ function fixture({bucketPublic=false,otherCanRead=false,otherCanWrite=false,othe
       objects.set(target.pathname,Buffer.from(options.body));return new Response(null,{status:200});
     }
     if(target.pathname.startsWith("/storage/v1/object/authenticated/executive-visuals-media/")){
-      const isOwner=options.headers.authorization.endsWith("owner-jwt-placeholder");
+      const isOwner=String(options.headers.authorization||options.headers.Authorization||"").endsWith("owner-jwt-placeholder");
       if(!isOwner&&otherCanRead)return new Response(objects.values().next().value||body,{status:200});
       if(!isOwner||!ownerCanRead)return new Response(null,{status:403});
       return new Response(objects.values().next().value||body,{status:200});
@@ -41,7 +41,7 @@ function fixture({bucketPublic=false,otherCanRead=false,otherCanWrite=false,othe
       return new Response(objects.values().next().value||body,{status:200});
     }
     if(target.pathname.startsWith("/storage/v1/object/executive-visuals-media/")&&options.method==="DELETE"){
-      const isOther=options.headers.authorization.endsWith("other-jwt-placeholder");
+      const isOther=String(options.headers.authorization||options.headers.Authorization||"").endsWith("other-jwt-placeholder");
       if(isOther&&!otherCanDelete)return new Response(null,{status:403});
       if(cleanupFails)return new Response(null,{status:500});
       objects.delete(target.pathname);return new Response(null,{status:200});
@@ -83,7 +83,7 @@ test("fails when a second user can read the owner's temporary object",async()=>{
 test("fails closed and cleans up when a second user can overwrite the owner's object",async()=>{
   const f=fixture({otherCanWrite:true});
   await assert.rejects(()=>runPrivateStorageRoundTrip({env,fetchImpl:f.fetchImpl,createId:()=>asset}),{code:"STAGING_STORAGE_TENANT_WRITE_ISOLATION_FAILED"});
-  assert.ok(f.calls.some(x=>x.method==="DELETE"&&String(x.headers.authorization||x.headers.Authorization||"").includes("sb_secret")));
+  assert.ok(f.calls.some(x=>x.method==="DELETE"&&String(x.headers.apikey||"").includes("sb_secret")));
   assert.equal(f.objects.size,0);
 });
 
