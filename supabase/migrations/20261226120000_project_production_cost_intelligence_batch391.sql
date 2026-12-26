@@ -41,6 +41,26 @@ begin
    sum(output_tokens)::bigint output_tokens
   from scoped_usage
   group by provider,requested_model,operation,currency,cost_basis
+ ), settled_video_costs as (
+  select v.id,v.job_id,v.owner_id,v.provider,v.model,v.currency,v.reserved_amount,
+   v.actual_amount,v.evidence_ref,v.created_at
+  from video_generation_cost_ledger v
+  where v.project_id=p_project_id and v.owner_id is not null
+    and v.created_at>=p_period_start::timestamptz
+    and v.created_at<p_period_end::timestamptz
+ ), video_model_totals as (
+  select provider,model,currency,count(*)::integer settlement_count,
+   sum(reserved_amount) reserved_amount,sum(actual_amount) actual_amount,
+   sum(reserved_amount-actual_amount) unused_reservation_amount
+  from settled_video_costs group by provider,model,currency
+ ), video_rows as (
+  select coalesce(jsonb_agg(jsonb_build_object(
+   'ledgerId',id,'jobId',job_id,'ownerId',owner_id,'provider',provider,'model',model,
+   'currency',currency,'reservedAmount',reserved_amount,'actualAmount',actual_amount,
+   'unusedReservation',reserved_amount-actual_amount,'evidenceReference',evidence_ref,
+   'settledAt',created_at
+  ) order by created_at desc,id desc),'[]'::jsonb) rows
+  from (select * from settled_video_costs order by created_at desc,id desc limit 5000) v
  ), member_totals as (
   select r.actor_id,
    count(*)::integer generation_count,
@@ -77,6 +97,15 @@ begin
    'videoSeconds',video_seconds,'imageCount',image_count,'inputTokens',input_tokens,
    'outputTokens',output_tokens
   ) order by currency,provider,requested_model,operation,cost_basis) from model_totals),'[]'::jsonb),
+  'settledVideoGeneration',jsonb_build_object(
+   'byProviderModel',coalesce((select jsonb_agg(jsonb_build_object(
+    'provider',provider,'model',model,'currency',currency,'settlementCount',settlement_count,
+    'reservedAmount',reserved_amount,'actualAmount',actual_amount,
+    'unusedReservationAmount',unused_reservation_amount
+   ) order by currency,provider,model) from video_model_totals),'[]'::jsonb),
+   'events',(select rows from video_rows),
+   'eventRowsTruncated',(select count(*)>5000 from settled_video_costs)
+  ),
   'byCurrencyAndEvidence',coalesce((select jsonb_agg(jsonb_build_object(
    'currency',currency,'costBasis',cost_basis,'eventCount',event_count,
    'knownCostMinor',known_cost_minor,'unpricedEvents',unpriced_events
@@ -92,6 +121,7 @@ begin
    'Provider-reported cost and catalog estimates are shown separately; they are not interchangeable.',
    'Unpriced usage is counted but never assigned an invented amount.',
    'Provider-reported cost is not invoice-confirmed unless independently reconciled against an imported invoice.',
+   'Settled video-generation ledger actual amounts are shown as a separate evidence source and are not added to AI usage totals, preventing duplicate cost aggregation.',
    'Credit settlement is reported separately from provider monetary cost; credits are not converted into currency here.',
    'Failed generations remain visible because provider charges may still apply.',
    'The report includes only usage events attributed to this project and owner-scoped project credit reservations.',
