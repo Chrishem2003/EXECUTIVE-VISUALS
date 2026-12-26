@@ -222,10 +222,18 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
      const project=await service.projects.get({ownerId,projectId});
      if(!project)return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
      if(project.ownerId!==ownerId)return response(403,{error:{code:"PROJECT_PRODUCTION_COST_OWNER_REQUIRED",message:"Only the project owner can view project-level production cost intelligence."}});
-     const report=await projectCreditPoolApi.getProductionCostReport({
-      ownerId,projectId,periodStart:query.periodStart,periodEnd:query.periodEnd
-     });
-     return response(200,{report});
+     try{
+      const report=await projectCreditPoolApi.getProductionCostReport({
+       ownerId,projectId,periodStart:query.periodStart,periodEnd:query.periodEnd
+      });
+      return response(200,{report});
+     }catch(error){
+      const status=Number(error?.status);
+      if(status===400)return response(400,{error:{code:error.code||"PROJECT_PRODUCTION_COST_PERIOD_INVALID",message:"Provide a valid reporting period between 1 and 93 days."}});
+      if(status===403)return response(403,{error:{code:error.code||"PROJECT_PRODUCTION_COST_OWNER_REQUIRED",message:"The project production cost report is not available to this account."}});
+      if(status===404)return response(404,{error:{code:error.code||"PROJECT_NOT_FOUND",message:"The requested project production cost report was not found."}});
+      return response(503,{error:{code:error.code||"PROJECT_PRODUCTION_COST_REPORT_UNAVAILABLE",message:"Project production cost intelligence is temporarily unavailable."}});
+     }
     }
        const projectMembersMatch=path.match(/^\/api\/cloud\/projects\/([0-9a-f-]+)\/members(?:\/([0-9a-f-]+))?$/i);
     if(projectMembersMatch){
