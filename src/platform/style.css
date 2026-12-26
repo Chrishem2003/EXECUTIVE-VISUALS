@@ -2329,7 +2329,7 @@ body{
 .campaign-ranking-group>h4{margin:0}
 .campaign-ranking-cohort{display:grid;gap:10px;min-width:0}
 .campaign-ranking-table{max-width:100%;overflow-x:auto;border:1px solid var(--border,#dedee5);border-radius:10px}
-.campaign-ranking-table table{width:100%;min-width:560px;border-collapse:collapse;font-size:13px}
+.campaign-ranking-table table{width:100%;min-width:680px;border-collapse:collapse;font-size:13px}
 .campaign-ranking-table th,.campaign-ranking-table td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border,#dedee5)}
 .campaign-ranking-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#666)}
 .campaign-ranking-table tr:last-child td{border-bottom:0}
