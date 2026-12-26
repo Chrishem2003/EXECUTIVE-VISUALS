@@ -225,7 +225,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(existing)return response(200,{recommendation:existing,unchanged:true,workspaceRevision:current,providerCalls:0,creditsReserved:0,creditsDeducted:0});
     if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed while the recommendation was being calculated. Reload before saving.",{currentRevision:current});
     const savedRecommendation={id:idFactory(),campaignId,variantId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,
-     requirements:requested,optimizeFor,...recommendation,status:"recommendation_only",createdBy:user.id,createdAt:routingNow.toISOString()};
+     requirements:requested,optimizeFor,...recommendation,decisionStatus:recommendation.status,status:"recommendation_only",createdBy:user.id,createdAt:routingNow.toISOString()};
     const saved=await save({
      ...state,
      routingRecommendations:[...state.routingRecommendations,savedRecommendation],
