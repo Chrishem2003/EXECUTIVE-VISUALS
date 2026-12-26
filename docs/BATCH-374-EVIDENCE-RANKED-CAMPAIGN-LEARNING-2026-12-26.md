@@ -33,7 +33,7 @@ These sample thresholds are screening rules, not statistical significance tests,
 - `GET /api/core-postgres/projects/:projectId/campaigns/:campaignId/ranking` returns derived, read-only ranking cohorts.
 - Existing `GET .../insights` also includes `rankings` so current Campaign Factory consumers can adopt the additional evidence without another data source.
 - All reports are read from the authenticated project's existing workspace document and are filtered to the requested campaign.
-- Campaign Factory now exposes a per-campaign **Rank variants** action and a responsive evidence table showing observed rank, primary metric, evidence level and exclusion reason. Refreshing the project clears cached rankings so newly imported reports cannot leave stale observations on screen.
+- Campaign Factory now exposes a per-campaign **Rank variants** action and a responsive evidence table showing observed rank, primary metric, impression/click/conversion sample sizes, evidence level and exclusion reason. Refreshing the project clears cached rankings so newly imported reports cannot leave stale observations on screen.
 
 ## Verification
 
