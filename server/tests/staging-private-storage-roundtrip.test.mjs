@@ -90,7 +90,7 @@ test("fails closed and cleans up when a second user can overwrite the owner's ob
 test("fails closed and cleans up when a second user can delete the owner's object",async()=>{
   const f=fixture({otherCanDelete:true});
   await assert.rejects(()=>runPrivateStorageRoundTrip({env,fetchImpl:f.fetchImpl,createId:()=>asset}),{code:"STAGING_STORAGE_TENANT_DELETE_ISOLATION_FAILED"});
-  assert.ok(f.calls.some(x=>x.method==="DELETE"&&x.headers.authorization.includes("sb_secret")));
+  assert.ok(f.calls.some(x=>x.method==="DELETE"&&String(x.headers.apikey||"").includes("sb_secret")));
   assert.equal(f.objects.size,0);
 });
 
