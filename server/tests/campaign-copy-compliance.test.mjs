@@ -59,3 +59,16 @@ test("product claim traceability rejects unsafe source URLs and excessive claims
  assert.throws(()=>auditProductClaimEvidence({claims:["A sufficiently long claim"],sourceText:"claim",sourceUrl:"http://example.com"}),/HTTPS/);
  assert.throws(()=>auditProductClaimEvidence({claims:Array(13).fill("A sufficiently long claim")}),/12/);
 });
+
+
+test("scans production notes for prohibited brand language",()=>{
+ const report=auditCampaignCopy({...base,outputs:[{...base.outputs[0],productionNotes:["Do not describe this as a miracle solution."]}]});
+ assert.ok(report.issues.some(issue=>issue.code==="prohibited_brand_term"&&issue.term==="miracle"&&issue.location==="Production note 1"));
+ assert.equal(report.status,"blocked");
+});
+
+test("scans production notes for substantiation-sensitive claims",()=>{
+ const report=auditCampaignCopy({...base,outputs:[{...base.outputs[0],productionNotes:["This is guaranteed to deliver instant results."]}]});
+ assert.ok(report.issues.some(issue=>issue.code==="substantiation_sensitive_claim"&&issue.location==="Production note 1"));
+ assert.equal(report.status,"review_required");
+});
