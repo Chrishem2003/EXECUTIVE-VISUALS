@@ -76,7 +76,7 @@ test("flags duplicate variant rows and keeps tied leaders at the same rank",()=>
 
 test("ignores corrupt, unknown-variant and cross-campaign rows and bounds report input",()=>{
  const result=rankCampaignVariantPerformance(campaign,[
-  report("r1",[row("unknown"),row("v1",{clicks:99999}),row("v2")]),
+  report("r1",[row("unknown"),row("v1",{clicks:99999}),row("v2"),row("v3",{platform:"untrusted-platform"})]),
   {...report("foreign",[row("v1"),row("v2")]),campaignId:"other"}
  ]);
  assert.equal(result.length,1);
