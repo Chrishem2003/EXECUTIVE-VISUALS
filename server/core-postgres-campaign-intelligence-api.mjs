@@ -210,10 +210,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const routingNow=clock();
     const resolved=await resolveRoutingCandidates({ownerId:user.id,projectId,campaign,variant,requirements:requested,optimizeFor,now:routingNow});
     if(!isObject(resolved)||!Array.isArray(resolved.candidates))return errorResponse(503,"CAMPAIGN_ROUTING_RESOLUTION_INVALID","Server-side routing resolver did not return a candidate list.");
+    if(!Number.isInteger(resolved.minimumContributionMarginBps)||resolved.minimumContributionMarginBps<0||resolved.minimumContributionMarginBps>9500)return errorResponse(503,"CAMPAIGN_ROUTING_MARGIN_POLICY_MISSING","The server has not supplied an approved contribution-margin policy.");
     const recommendation=recommendCampaignCreativeRoute({
      candidates:resolved.candidates,requirements:requested,optimizeFor,
      maxCostUsd:resolved.maxCostUsd,
-     minimumContributionMarginBps:Number.isInteger(resolved.minimumContributionMarginBps)?resolved.minimumContributionMarginBps:2500,
+     minimumContributionMarginBps:resolved.minimumContributionMarginBps,
      maxFailureRate:typeof resolved.maxFailureRate==="number"?resolved.maxFailureRate:0.2,
      minQualityScore:typeof resolved.minQualityScore==="number"?resolved.minQualityScore:0.65,
      allowModels:Array.isArray(resolved.allowModels)?resolved.allowModels:undefined,
@@ -221,7 +222,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      now:()=>routingNow
     });
     const quoteId=recommendation.selected?.quoteId||null;
-    const existing=quoteId?state.routingRecommendations.find(item=>item.campaignId===campaignId&&item.variantId===variantId&&item.selected?.quoteId===quoteId):null;
+    const existing=quoteId?state.routingRecommendations.find(item=>item.campaignId===campaignId&&item.variantId===variantId&&item.selected?.quoteId===quoteId&&item.optimizeFor===optimizeFor&&digest(item.requirements||{})===digest(requested)):null;
     if(existing)return response(200,{recommendation:existing,unchanged:true,workspaceRevision:current,providerCalls:0,creditsReserved:0,creditsDeducted:0});
     if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed while the recommendation was being calculated. Reload before saving.",{currentRevision:current});
     const savedRecommendation={id:idFactory(),campaignId,variantId,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,
