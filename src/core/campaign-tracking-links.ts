@@ -2,16 +2,16 @@ export type CampaignTrackingOutput={template:{name:string;channel:string}};
 export type CampaignTrackingPack={campaign:{product:string};outputs:CampaignTrackingOutput[];createdAt?:string};
 export type CampaignTrackingLink={channel:string;template:string;url:string};
 export type CampaignTrackingInput={pack:CampaignTrackingPack;destinationUrl:string;medium?:string;campaignName?:string;campaignId?:string};
-const slug=(value:string)=>value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,100)||"campaign";
+const slug=(value:string)=>value.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,100)||"campaign";
 const clean=(value:unknown,max=120)=>typeof value==="string"?value.trim().slice(0,max):"";
 const fail=(message:string)=>Object.assign(new Error(message),{code:"CAMPAIGN_TRACKING_INVALID"});
-const csvCell=(value:string)=>{const safe=/^[=+\\-@\\t\\r]/.test(value)?"'"+value:value;return '"'+safe.replace(/"/g,'""')+'"';};
+const csvCell=(value:string)=>{const safe=/^[=+\-@\t\r]/.test(value)?"'"+value:value;return '"'+safe.replace(/"/g,'""')+'"';};
 const publicHttpsUrl=(value:unknown):URL|null=>{
  if(typeof value!=="string"||!value.trim()||value.length>2048)return null;
  try{
   const url=new URL(value);
-  const hostname=url.hostname.toLowerCase().replace(/\\.$/,"");
-  const ipLiteral=hostname.startsWith("[")||/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(hostname);
+  const hostname=url.hostname.toLowerCase().replace(/\.$/,"");
+  const ipLiteral=hostname.startsWith("[")||/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
   const localHost=hostname==="localhost"||hostname.endsWith(".localhost")||hostname.endsWith(".local")||
    hostname.endsWith(".internal")||hostname.endsWith(".home.arpa");
   if(url.protocol!=="https:"||url.username||url.password||!hostname.includes(".")||ipLiteral||localHost)return null;
@@ -49,5 +49,5 @@ export function formatCampaignTrackingLinksCsv(links:CampaignTrackingLink[]):str
   if(seen.has(key))throw fail("CSV export cannot contain duplicate channel/template identities.");
   seen.add(key);
  }
- return ["channel,template,tracking_url",...links.map(item=>[item.channel,item.template,item.url].map(value=>csvCell(String(value))).join(","))].join("\\r\\n")+"\\r\\n";
+ return ["channel,template,tracking_url",...links.map(item=>[item.channel,item.template,item.url].map(value=>csvCell(String(value))).join(","))].join("\r\n")+"\r\n";
 }
