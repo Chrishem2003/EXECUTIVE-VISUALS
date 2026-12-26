@@ -32,7 +32,8 @@ export function auditCampaignCopy(pack:CopyPack):CampaignCopyAudit{
  const campaign=record(pack.campaign)?pack.campaign:{};
  const brand=record(pack.brand)?pack.brand:{};
  const outputs=Array.isArray(pack.outputs)?pack.outputs:[];
- const prohibited=Array.isArray(brand.prohibitedTerms)?brand.prohibitedTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];\n const required=Array.isArray(brand.requiredTerms)?brand.requiredTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];
+ const prohibited=Array.isArray(brand.prohibitedTerms)?brand.prohibitedTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];
+ const required=Array.isArray(brand.requiredTerms)?brand.requiredTerms.map(text).filter(x=>x.length>=2).slice(0,80):[];
  let scannedTextCount=0;
  const scan=(value:string,meta:{channel?:string;template?:string;location:string})=>{
   if(!value)return;
