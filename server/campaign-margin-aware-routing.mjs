@@ -1,7 +1,7 @@
 import { routeVideoModel } from "./video-model-router.mjs";
 
 const object=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
-const fail=(code,message)=>Object.assign(new Error(message),{code});
+const fail=(code,message)=>{throw Object.assign(new Error(message),{code});};
 const freeze=(value,seen=new WeakSet())=>{
  if(value===null||typeof value!=="object"||seen.has(value))return value;
  seen.add(value);
@@ -105,7 +105,7 @@ export function recommendCampaignCreativeRoute({
      !validHttps(candidate.estimate?.pricingSource))
     fail("CAMPAIGN_ROUTING_QUOTE_INVALID","Provider estimates must remain non-billable, USD-denominated and source-linked.");
    const snapshot=validateRateCard(quote.rateCardSnapshot,{
-    provider:candidate.providerId,model:candidate.modelId,now:instant,maxSourceAgeDays
+    provider:candidate.providerId,model:candidate.modelId,now:instant,maxSourceAgeDays:maxRateCardAgeDays
    });
    if(candidate.estimate.pricingDate!==snapshot.sourceCheckedAt.slice(0,10)||
      candidate.estimate.pricingSource!==snapshot.sourceUrl&&snapshot.sourceType==="provider_pricing")
