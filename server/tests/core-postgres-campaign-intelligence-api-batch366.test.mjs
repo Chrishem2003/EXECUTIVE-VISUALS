@@ -90,6 +90,23 @@ test("variant matrix is bounded, deterministic, brand-pinned and never calls pro
  assert.equal(h.doc.campaignIntelligence.campaigns[0].variants.length,16);
 });
 
+test("variant matrix persists typed provider source roles alongside the approved asset identities",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const result=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{
+  expectedWorkspaceRevision:revision,axes:{hooks:["Product close-up"]},
+  sourceAssetRoles:[{assetId:"asset-1",role:"start_frame"}]
+ }));
+ assert.equal(result.status,201);
+ assert.deepEqual(result.body.variants[0].spec.sourceAssetIds,["asset-1"]);
+ assert.deepEqual(result.body.variants[0].spec.sourceAssetRoles,[{assetId:"asset-1",role:"start_frame"}]);
+ const malformed=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{
+  expectedWorkspaceRevision:result.body.workspaceRevision,axes:{hooks:["Invalid role"]},
+  sourceAssetIds:["asset-1"],sourceAssetRoles:[{assetId:"asset-1",role:"unknown"}]
+ }));
+ assert.equal(malformed.status,400);
+ assert.equal(malformed.body.error.code,"CAMPAIGN_SOURCE_ASSET_ROLES_INVALID");
+});
+
 test("variant matrix rejects unsafe sizes, invalid aspect ratios and empty axes",async()=>{
  const {h,campaign,revision}=await seeded();
  const tooLarge=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:Array.from({length:10},(_,i)=>"h"+i),offers:Array.from({length:10},(_,i)=>"o"+i),locales:["en","fr"]}}));
@@ -379,7 +396,7 @@ test("campaign source assets block quote readiness before customer acceptance un
  assert.equal(readiness.status,200);
  const item=readiness.body.readiness.variants.find(value=>value.variantId===variant.id);
  assert.equal(item.readyForQuote,false);
- assert.ok(item.blockers.some(value=>value.code==="CAMPAIGN_SOURCE_ASSET_WORKFLOW_NOT_READY"));
+ assert.ok(item.blockers.some(value=>value.code==="CAMPAIGN_SOURCE_ASSET_ROLE_REQUIRED"));
  assert.equal(readiness.body.providerCalls,0);
  assert.equal(readiness.body.creditsReserved,0);
  assert.equal(readiness.body.creditsDeducted,0);
