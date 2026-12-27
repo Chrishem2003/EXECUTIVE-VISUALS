@@ -233,9 +233,9 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!idempotencyKey||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)||acceptedHash!==quote.quoteHash)
      return errorResponse(400,"CAMPAIGN_QUOTE_ACCEPTANCE_INVALID","Provide the exact displayed quote hash and a UUID idempotency key for this acceptance.");
     if(quote.customerId!==user.id||quote.projectId!==projectId)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
-    const replay=state.commercialQuoteAcceptances.find(item=>item.quoteId===quoteId&&(item.idempotencyKey===idempotencyKey||item.id===idempotencyKey));
+    const replay=state.commercialQuoteAcceptances.find(item=>item.quoteId===quoteId&&(item.idempotencyKey===idempotencyKey||item.id===idempotencyKey))||(quote.acceptance?.quoteId===quoteId&&quote.acceptance?.idempotencyKey===idempotencyKey?quote.acceptance:null);
     if(replay)return replay.quoteHash===acceptedHash?response(200,{acceptance:replay,workspaceRevision:current,idempotentReplay:true}):errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The replay key is already bound to a different accepted quote.");
-    const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;
+    const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;delete immutableQuote.acceptance;
     if(quoteDigest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
     if(quote.status!=="awaiting_customer_acceptance")return errorResponse(409,"CAMPAIGN_QUOTE_NOT_ACCEPTABLE","This quote has already been accepted or is no longer available.");
     if(!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=clock().getTime())return errorResponse(409,"CAMPAIGN_QUOTE_EXPIRED","This customer quote has expired. Request a fresh quote.");
@@ -252,7 +252,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The campaign workspace changed during acceptance. Retry the same idempotency key to recover the durable reservation receipt.",{currentRevision:current});
     const acceptedAt=clock().toISOString();
     const acceptance={id:idempotencyKey,idempotencyKey,quoteId,campaignId,variantId:quote.variantId,customerId:user.id,projectId,quoteHash:quote.quoteHash,acceptedAt,workflowRunId:admission.workflowRunId,jobId:admission.jobId,creditReservationId:admission.creditReservationId,reservedCredits:admission.reservedCredits,availableCredits:admission.availableCredits,providerReservationCount:admission.providerReservationCount,status:"accepted_and_reserved"};
-    const saved=await save({...state,commercialQuotes:state.commercialQuotes.map(item=>item.id===quoteId?{...item,status:"accepted_and_reserved",acceptedAt,acceptanceId:idempotencyKey}:item),commercialQuoteAcceptances:[...state.commercialQuoteAcceptances,acceptance]});
+    const saved=await save({...state,commercialQuotes:state.commercialQuotes.map(item=>item.id===quoteId?{...item,status:"accepted_and_reserved",acceptedAt,acceptanceId:idempotencyKey,acceptance}:item),commercialQuoteAcceptances:[...state.commercialQuoteAcceptances,acceptance]});
     return response(202,{acceptance,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,paymentInitiated:false,published:false});
    }
    if(method==="GET"&&action==="quotes")return response(200,{campaignId,quotes:state.commercialQuotes.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
