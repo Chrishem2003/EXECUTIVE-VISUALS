@@ -21,8 +21,9 @@ function normalizeSourceRoles(spec={}){
  const roles=spec.sourceAssetRoles??[];
  if(!Array.isArray(roles)||roles.length>10)throw fail("Campaign sourceAssetRoles must contain at most ten typed private asset roles.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
  const sourceIds=Array.isArray(spec.sourceAssetIds)?spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()):[];
+ if(sourceIds.length&&!roles.length)throw fail("Legacy untyped sourceAssetIds require explicit typed sourceAssetRoles and a fresh quote.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  if(sourceIds.length&&(sourceIds.length!==roles.length||sourceIds.some(assetId=>!roles.some(role=>role?.assetId===assetId.trim()))))
-  throw fail("Every legacy campaign source asset must have exactly one matching typed role.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
+  throw fail("Every campaign source asset must have exactly one matching typed role.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
  const seen=new Set();
  return roles.map((entry,index)=>{
   if(!object(entry)||!UUID.test(String(entry.assetId||""))||!Object.hasOwn(ROLE_MEDIA,String(entry.role||""))||
