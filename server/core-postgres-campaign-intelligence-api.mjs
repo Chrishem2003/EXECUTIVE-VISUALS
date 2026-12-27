@@ -39,6 +39,32 @@ function numberCell(row,key,{integer=false,min=0,max=Number.MAX_SAFE_INTEGER}={}
  if(row[key]===""||!Number.isFinite(value)||value<min||value>max||(integer&&!Number.isSafeInteger(value)))return null;
  return value;
 }
+function campaignVariantReadiness({campaign,variant,state,document,now}){
+ const blockers=[];
+ const add=(code,message,resourceId=null)=>blockers.push({code,message,...(resourceId?{resourceId}:{})});
+ const dna=isObject(document?.creativeDNA)?document.creativeDNA:{};
+ const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(item=>item?.version===campaign.brandVersion&&item?.digest===campaign.brandDigest&&item?.status==="approved");
+ if(!pinned)add("CAMPAIGN_BRAND_SNAPSHOT_STALE","The campaign's exact approved Creative DNA version and digest are no longer available.");
+ if(variant.status!=="approved_for_production")add("CAMPAIGN_VARIANT_NOT_APPROVED","A project reviewer must approve this exact variant before requesting a production quote.",variant.id);
+ const routing=(state.routingRecommendations||[]).filter(item=>item.campaignId===campaign.id&&item.variantId===variant.id&&item.brandVersion===campaign.brandVersion&&item.brandDigest===campaign.brandDigest).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
+ if(!routing||routing.status!=="recommendation_only"||!routing.selected?.quoteId||routing.decisionStatus!=="selected")add("CAMPAIGN_ROUTING_RECOMMENDATION_REQUIRED","Create a current server-verified model recommendation for this approved variant.",variant.id);
+ else if(!Number.isFinite(Date.parse(routing.selected.quoteExpiresAt))||Date.parse(routing.selected.quoteExpiresAt)<=now.getTime())add("CAMPAIGN_ROUTING_QUOTE_EXPIRED","The routing recommendation's provider quote has expired; calculate a fresh recommendation.",routing.id);
+ const assurance=(state.assuranceReports||[]).filter(item=>item.campaignId===campaign.id&&item.variantId===variant.id&&item.brandVersion===campaign.brandVersion&&item.brandDigest===campaign.brandDigest).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
+ if(!assurance)add("CAMPAIGN_CREATIVE_ASSURANCE_REQUIRED","Run creative assurance against this exact campaign variant and pinned brand snapshot.",variant.id);
+ else if(assurance.status!=="ready_for_human_approval"||assurance.counts?.blocked>0)add("CAMPAIGN_CREATIVE_ASSURANCE_BLOCKED","The latest creative assurance report is not clear for human production approval.",assurance.id);
+ const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
+ const rightsReady=sourceAssetIds.every(assetId=>(state.rightsPassports||[]).some(item=>item.campaignId===campaign.id&&item.assetId===assetId&&item.status==="approved"&&(!item.expiresAt||Date.parse(item.expiresAt)>now.getTime())&&item.modelReleaseStatus!=="pending"));
+ for(const assetId of sourceAssetIds){
+  const passport=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
+  if(!passport){add("CAMPAIGN_ASSET_RIGHTS_PASSPORT_REQUIRED","Every source asset requires its own reviewed rights passport.",assetId);continue;}
+  if(passport.status!=="approved")add("CAMPAIGN_ASSET_RIGHTS_NOT_APPROVED","The source asset rights passport has not been approved by an independent reviewer.",passport.id);
+  if(passport.expiresAt&&(!Number.isFinite(Date.parse(passport.expiresAt))||Date.parse(passport.expiresAt)<=now.getTime()))add("CAMPAIGN_ASSET_RIGHTS_EXPIRED","The source asset rights passport has expired.",passport.id);
+  if(passport.modelReleaseStatus==="pending")add("CAMPAIGN_ASSET_RELEASE_PENDING","A required model or talent release is still pending.",passport.id);
+ }
+ const routingReady=Boolean(routing&&routing.status==="recommendation_only"&&routing.selected?.quoteId&&routing.decisionStatus==="selected"&&Number.isFinite(Date.parse(routing.selected.quoteExpiresAt))&&Date.parse(routing.selected.quoteExpiresAt)>now.getTime());
+ const assuranceReady=Boolean(assurance&&assurance.status==="ready_for_human_approval"&&!(assurance.counts?.blocked>0));
+ return Object.freeze({campaignId:campaign.id,variantId:variant.id,readyForQuote:blockers.length===0,status:blockers.length===0?"preflight_passed":"blocked",blockers,checks:{brandSnapshot:Boolean(pinned),variantApproval:variant.status==="approved_for_production",routingRecommendation:routingReady,creativeAssurance:assuranceReady,sourceAssetRights:rightsReady},nextStep:blockers.length===0?"request_fresh_customer_quote":"resolve_blockers_and_rerun_preflight"});
+}
 function currentState(document){
  const value=isObject(document)?document:{};
  const raw=isObject(value.campaignIntelligence)?value.campaignIntelligence:{};
@@ -144,7 +170,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing)(?:\/([^/]+)\/(approve|review))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness)(?:\/([^/]+)\/(approve|review))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -191,6 +217,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const campaign=state.campaigns.find(item=>item.id===campaignId);
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
    if(method==="GET"&&action==="routing")return response(200,{campaignId,recommendations:state.routingRecommendations.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
+   if(method==="GET"&&action==="readiness"){
+    const now=clock();
+    const variants=(campaign.variants||[]).map(variant=>campaignVariantReadiness({campaign,variant,state,document:snapshot.document,now}));
+    return response(200,{campaignId,workspaceRevision:current,generatedAt:now.toISOString(),readiness:{status:variants.some(item=>item.readyForQuote)?"quote_eligible_variants_available":"blocked",variantCount:variants.length,readyForQuoteCount:variants.filter(item=>item.readyForQuote).length,blockedVariantCount:variants.filter(item=>!item.readyForQuote).length,variants},providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false,sideEffects:[]});
+   }
    if(method==="POST"&&action==="routing"){
     if(typeof resolveRoutingCandidates!=="function")return errorResponse(503,"CAMPAIGN_ROUTING_NOT_CONFIGURED","Server-side campaign quote and rate-card resolution is not configured.");
     const variantId=clean(body.variantId,256),optimizeFor=body.optimizeFor===undefined?"cost":String(body.optimizeFor);
