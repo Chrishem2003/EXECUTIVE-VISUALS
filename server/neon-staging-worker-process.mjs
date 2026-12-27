@@ -126,6 +126,9 @@ export async function startNeonStagingWorkerProcess({
     !provider.storage||typeof provider.authorizeJob!=="function")){
     throw new Error("Neon staging provider registry returned an incomplete adapter, storage or authorization contract.");
   }
+  if(transformationWorkerRequested&&(!provider?.transformation||typeof provider.authorizeSubmit!=="function")){
+    throw new Error("Neon transformation worker requires the allowlisted Runway Aleph 2.0 adapter and separate submit authorization from the canonical provider registry.");
+  }
   const authorizeProjectWrite=projectAccess
     ?async({ownerId,projectId})=>projectAccess.authorize({actorId:ownerId,projectId,action:"write"})
     :null;
