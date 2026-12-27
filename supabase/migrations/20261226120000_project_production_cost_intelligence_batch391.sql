@@ -14,7 +14,7 @@ as $$
 declare v_result jsonb;
 begin
  if p_owner_id is null or p_project_id is null or p_period_start is null or p_period_end is null
-    or p_period_end<=p_period_start or p_period_end-p_period_start>93 then
+    or p_period_end<=p_period_start or p_period_end-p_period_start>=93 then
   raise exception 'PROJECT_PRODUCTION_COST_REPORT_ARGUMENTS_INVALID' using errcode='22023';
  end if;
  if not exists(select 1 from projects where id=p_project_id and owner_id=p_owner_id and archived_at is null) then
@@ -28,7 +28,7 @@ begin
   from ai_usage_cost_events e
   where e.owner_id is not null and e.project_id=p_project_id
     and e.occurred_at>=p_period_start::timestamptz
-    and e.occurred_at<p_period_end::timestamptz
+    and e.occurred_at<(p_period_end + 1)::timestamptz
  ), model_totals as (
   select provider,requested_model,operation,currency,cost_basis,
    count(*)::integer event_count,
@@ -47,7 +47,7 @@ begin
   from video_generation_cost_ledger v
   where v.project_id=p_project_id and v.owner_id is not null
     and v.created_at>=p_period_start::timestamptz
-    and v.created_at<p_period_end::timestamptz
+    and v.created_at<(p_period_end + 1)::timestamptz
  ), video_model_totals as (
   select provider,model,currency,count(*)::integer settlement_count,
    sum(reserved_amount) reserved_amount,sum(actual_amount) actual_amount,
@@ -70,7 +70,7 @@ begin
    count(*) filter(where r.state='released')::integer released_reservations
   from project_credit_pool_reservations r
   where r.project_id=p_project_id and r.created_at>=p_period_start::timestamptz
-    and r.created_at<p_period_end::timestamptz
+    and r.created_at<(p_period_end + 1)::timestamptz
   group by r.actor_id
  ), currency_totals as (
   select currency,cost_basis,count(*)::integer event_count,
