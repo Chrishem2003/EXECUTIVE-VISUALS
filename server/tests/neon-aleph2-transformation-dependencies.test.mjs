@@ -60,6 +60,12 @@ function fixture(){
   if(binary==="ffprobe")callback(null,JSON.stringify({format:{duration:"8"},streams:[{
    codec_type:"video",width:1920,height:1080,nb_read_frames:"192",avg_frame_rate:"24/1"
   },{codec_type:"audio",sample_rate:"48000"}]}),"");
+  else if(args.some(value=>String(value).includes("blackdetect"))callback(null,"",
+   "black_start:1.0 black_end:2.2 black_duration:1.2\\n"+
+   "freeze_start:3.0 freeze_end:5.5 freeze_duration:2.5\\n"+
+   "silence_start:4.0\\nsilence_end:6.5 | silence_duration:2.5\\n"+
+   "Number of samples clipped: 2\\nPeak level dB: -0.5\\nRMS level dB: -12.0\\n"+
+   "I: -16.0 LUFS\\nTrue peak: Peak: -0.7 dBFS");
   else callback(null,"","");
  };
  return{calls,assets,runwayAdapter,sourceResolver,storage,workflowAssets,financials,provider,fetchImpl,execFileImpl};
@@ -134,9 +140,16 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
   taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha});
  assert.equal(qa.passed,true);
  assert.equal(qa.status,"review");
- assert.ok(qa.warnings.length>=6);
+ assert.ok(qa.warnings.length>=7);
+ assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="SUSTAINED_BLACK_FRAME"));
+ assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="FROZEN_VIDEO_INTERVAL"));
+ assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="SUSTAINED_SILENCE"));
+ assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="AUDIO_CLIPPING"));
+ assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("black-frame-detection"));
+ assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("audio-metrics"));
+ assert.ok(qa.evidence.qualityReport.signalAnalysis.unavailable.some(item=>item.check==="temporal-luma-analysis"));
  assert.match(qa.evidenceId,/^aleph2-qa:[a-f0-9]{64}$/);
- assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,1);
+ assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,2);
 });
 
 test("actual-cost composition maps the durable succeeded task into the API-project tagged usage contract",async()=>{
@@ -311,4 +324,26 @@ test("private output publication rejects mismatched upload receipts before readb
   assert.equal(f.calls.some(x=>x[0]==="storage.verify"),false,"unverified upload receipt must stop before readback");
   assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,"unverified upload must never register a ready asset");
  }
+});
+
+test("optional signal-analysis failure is recorded as unknown rather than a clean quality pass",async()=>{
+ const f=fixture();
+ const original=f.execFileImpl;
+ f.execFileImpl=(binary,args,options,callback)=>{
+  if(args.some(value=>String(value).includes("blackdetect"))){callback(Object.assign(new Error("filter unavailable"),{code:1}),"","filter unavailable");return;}
+  original(binary,args,options,callback);
+ };
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  sha256:sha,originalName:"generated.mp4",private:true}]};
+ const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId,
+  jobId,planId:"88888888-8888-4888-8888-888888888888",
+  taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha});
+ assert.equal(qa.passed,true);
+ assert.equal(qa.status,"review");
+ assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="SIGNAL_ANALYSIS_UNAVAILABLE"&&item.check==="black-frame-detection"));
+ assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="SIGNAL_ANALYSIS_UNAVAILABLE"&&item.check==="freeze-detection"));
 });
