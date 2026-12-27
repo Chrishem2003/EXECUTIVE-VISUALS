@@ -11,7 +11,7 @@ The previously disabled campaign routing endpoint now receives a server-side can
 The resolver:
 - Reads only providers whose server-side registry status is ready and whose model/adapter is execution-verified.
 - Requires an exact provider/model match in the current server VIDEO_MODEL_PRICING_JSON schedule.
-- Uses the existing estimator and customer credit pricing policy. It does not infer foreign-exchange rates; this first release requires USD and a 100-minor-unit scale.
+- Uses the existing estimator and customer credit pricing policy. The provider amount used for margin decisions is rounded upward to the configured minor-unit scale; the unrounded source estimate is retained separately. It does not infer foreign-exchange rates; this first release requires USD and a 100-minor-unit scale.
 - Binds each customer quote to an immutable SHA-256 fingerprint of its exact pricing record and a short-lived, maximum 15-minute approval window.
 - Requires a server-configured contribution-margin floor.
 - Requires separate, verified, source-linked quality, reliability and p95-latency evidence with sample counts, timestamps, evidence URLs and SHA-256 references.
