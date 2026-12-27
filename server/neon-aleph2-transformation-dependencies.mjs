@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
-import { parseBlackFrameEvents, parseSilenceEvents, parseFreezeEvents, parseAudioMetrics, runOptionalSignalCheck } from "./media-signal-analysis.mjs";
+import { parseBlackFrameEvents, parseSilenceEvents, parseFreezeEvents, parseAudioMetrics, parseTemporalLumaSamples, runOptionalSignalCheck } from "./media-signal-analysis.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -266,12 +266,24 @@ export async function createNeonAleph2TransformationDependencies({
      }
     }
     if(!audioStreams.length)unavailable.push({check:"audio-signal-analysis",reason:"output-has-no-audio-stream"});
-    unavailable.push(
-     {check:"temporal-luma-analysis",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
-     {check:"temporal-color-analysis",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"}
-    );
-    const signalAnalysis={method:"ffmpeg-black-freeze-silence-and-audio-metrics-v1",performed,unavailable,
-     blackFrames,silence,freezes,audioMetrics};
+    const temporalCheck=await runOptionalSignalCheck(async()=>{
+     const args=["-hide_banner","-v","info","-i",file,"-vf","fps=8,signalstats,metadata=print","-an","-f","null","-"];
+     return (await runFile(execFileImpl,ffmpegPath,args,Math.min(timeoutMs*4,120000))).stderr;
+    });
+    let temporalLumaSamples=[];
+    if(temporalCheck.status==="completed"){
+     temporalLumaSamples=parseTemporalLumaSamples(temporalCheck.result);
+     if(temporalLumaSamples.length)performed.push("temporal-signalstats-8fps");
+     else{
+      unavailable.push({check:"temporal-luma-analysis",reason:"ffmpeg-signalstats-produced-no-parseable-frame-samples"});
+      unavailable.push({check:"temporal-color-analysis",reason:"ffmpeg-signalstats-produced-no-parseable-frame-samples"});
+     }
+    }else{
+     unavailable.push({check:"temporal-luma-analysis",reason:temporalCheck.reason});
+     unavailable.push({check:"temporal-color-analysis",reason:temporalCheck.reason});
+    }
+    const signalAnalysis={method:"ffmpeg-black-freeze-silence-audio-and-temporal-signalstats-v2",performed,unavailable,
+     blackFrames,silence,freezes,audioMetrics,temporalLumaSamples};
     const qualityReport=buildMediaQualityReport({...probe,signalAnalysis},
      {requireVideo:true,requireAudio:request?.preservation?.includes("source_audio")===true});
     if(qualityReport.status==="needs-attention"||qualityReport.counts?.errors>0)
