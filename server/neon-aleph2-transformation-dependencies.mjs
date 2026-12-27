@@ -115,7 +115,7 @@ export async function createNeonAleph2TransformationDependencies({
       !Number.isFinite(prepared.sourceMetadata.frameRate)||
       prepared.sourceAsset.privateObjectVerified!==true||
       typeof prepared.sourceAsset.objectPath!=="string"||
-      !prepared.sourceAsset.objectPath.startsWith(projectId+"/"+sourceAssetId+"/")||
+      !prepared.sourceAsset.objectPath.startsWith(ownerId+"/"+projectId+"/"+sourceAssetId+"/")||
       prepared.sourceAsset.byteSize!==prepared.sourceVideo?.buffer?.byteLength)
     throw fail("Aleph 2.0 source resolver did not return checksum-bound, probed owner/project media.","VIDEO_TRANSFORM_SOURCE_INVALID");
    return prepared;

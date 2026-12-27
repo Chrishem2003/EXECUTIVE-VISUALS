@@ -37,7 +37,7 @@ function fixture(){
   };}
  };
  const sourceResolver={async prepare(input,{job}){calls.push(["source.prepare",input,job]);return{
-  sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
+  sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:ownerId+"/"+projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
  const storage={bucket:"executive-visuals-media",
@@ -101,6 +101,21 @@ test("composes source preparation, Aleph 2.0 adapter and separate owner/submit a
    sourceAsset:{id:sourceAssetId},keyframes:[]}});
  assert.equal(submitted.taskId,providerTaskId);
  assert.equal(f.calls.some(x=>x[0]==="provider.submit"),true);
+});
+
+
+test("source preparation accepts only the canonical owner/project/asset private path",async()=>{
+ const f=fixture();
+ f.sourceResolver.prepare=async(input,{job})=>({
+  sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,
+   objectPath:projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
+  sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
+ });
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ await assert.rejects(()=>deps.mediaIO.prepareInput({ownerId,projectId,sourceAssetId,keyframes:[]}),
+  error=>error?.code==="VIDEO_TRANSFORM_SOURCE_INVALID");
 });
 
 test("private output publication copies to canonical owner/project storage and registers workflow asset",async()=>{

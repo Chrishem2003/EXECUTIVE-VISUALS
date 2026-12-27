@@ -44,6 +44,10 @@ export function createNeonCampaignProviderAssetRepository({workflowAssets,provid
    return provider;
   },
   async createSignedUrl({ownerId,projectId,assetId,expiresIn=300}={}){
+   // Re-read both authorities immediately before signing. A previously
+   // validated campaign record must not remain sufficient after its ownership,
+   // readiness or private-object metadata has changed.
+   await resolve({ownerId,projectId,assetId});
    const {workflow,provider}=await resolve({ownerId,projectId,assetId});
    const signed=await providerAssets.createSignedUrl({ownerId,projectId,assetId,expiresIn});
    if(!signed?.asset||signed.asset.id!==assetId||signed.asset.ownerId!==ownerId||
