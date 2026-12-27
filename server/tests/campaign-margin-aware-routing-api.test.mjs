@@ -89,3 +89,16 @@ test("campaign routing is idempotent for the same still-current quote and reject
  assert.equal(invalid.status,400);
  assert.equal(invalid.body.error.code,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID");
 });
+
+
+test("server-side quote and evidence resolver errors fail closed without persisting a recommendation",async()=>{
+ const h=harness({resolver:async()=>{throw Object.assign(new Error("pricing evidence unavailable"),{code:"CAMPAIGN_ROUTING_EVIDENCE_NOT_CONFIGURED"});}});
+ const {campaignId,variantId,revision}=await approvedVariant(h);
+ const result=await h.api.handle(req("POST",base+"/"+campaignId+"/routing",{
+  expectedWorkspaceRevision:revision,variantId,optimizeFor:"cost",requirements:{durationSeconds:10,resolution:"720p"}
+ }));
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"CAMPAIGN_ROUTING_EVIDENCE_NOT_CONFIGURED");
+ assert.equal(h.doc.campaignIntelligence.routingRecommendations.length,0);
+ assert.equal(h.saves,3);
+});

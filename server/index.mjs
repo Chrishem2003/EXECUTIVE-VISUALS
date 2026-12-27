@@ -5,6 +5,7 @@ import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-rep
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresCreativeDnaApi } from "./core-postgres-creative-dna-api.mjs";
 import { createCorePostgresCampaignIntelligenceApi } from "./core-postgres-campaign-intelligence-api.mjs";
+import { resolveCampaignRoutingCandidates } from "./campaign-routing-candidate-resolver.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
 import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
 import { createCorePostgresTimelineApi } from "./core-postgres-timeline-api.mjs";
@@ -230,7 +231,7 @@ if (corePostgresProjectsEnabled) {
   });
   corePostgresProjectApi = createCorePostgresProjectApi({ repository: projectRepository });
   corePostgresCreativeDnaApi = createCorePostgresCreativeDnaApi({ repository: projectRepository });
-  corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({ repository: projectRepository });
+  corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({ repository: projectRepository, resolveRoutingCandidates: args => resolveCampaignRoutingCandidates({ ...args, env: process.env }) });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
   corePostgresRuntimeApi = createCorePostgresRuntimeApi({ repository: runtimeRepository, workflowExecutionEnabled: false });
 }
