@@ -52,7 +52,7 @@ export function createProjectCreditPoolApi({url=process.env.SUPABASE_URL,service
    };
    const start=validDate(periodStart,"Period start"),end=validDate(periodEnd,"Period end");
    const days=(Date.parse(end+"T00:00:00.000Z")-Date.parse(start+"T00:00:00.000Z"))/86400000;
-   if(days<1||days>93)throw Object.assign(new Error("The report period must be between 1 and 93 days."),{code:"PROJECT_CREDIT_POOL_ARGUMENT_INVALID",status:400});
+   if(days<0||days>92)throw Object.assign(new Error("The report period must include between 1 and 93 calendar days."),{code:"PROJECT_CREDIT_POOL_ARGUMENT_INVALID",status:400});
    return rpc("get_project_production_cost_report",{
     p_owner_id:validId(ownerId,"Owner ID"),p_project_id:validId(projectId,"Project ID"),
     p_period_start:start,p_period_end:end
