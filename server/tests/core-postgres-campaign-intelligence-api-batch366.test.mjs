@@ -59,14 +59,14 @@ test("campaign creation requires an approved pinned Creative DNA version and pre
  assert.equal(ok.body.campaign.brandVersion,1);
  assert.equal(ok.body.campaign.brandDigest,dna.versions[0].digest);
  assert.deepEqual(h.doc.projectNotes,{keep:true});
- assert.equal(h.saves,1);
+ assert.equal(saves,1);
 });
 
 test("campaign creation rejects stale workspace revisions and unknown projects",async()=>{
  const h=harness({revision:8});
  const stale=await h.api.handle(req("POST",base,createBody(7)));
  assert.equal(stale.status,409);
- assert.equal(h.saves,0);
+ assert.equal(saves,0);
  const missing=harness({exists:false});
  assert.equal((await missing.api.handle(req("POST",base,createBody()))).status,404);
 });
@@ -409,23 +409,21 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
   campaigns:[{id:campaignId,brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,status:"approved_for_production",spec:{}}]}],
   commercialQuotes:[quote],commercialQuoteAcceptances:[]
  }};
- let admissionCalls=0;
- const h=harness({document});
- h.api=createCorePostgresCampaignIntelligenceApi({repository:{
-  async getProject(){return{id:project};},async getProjectAccessRole(){return"owner";},
-  async readWorkspaceDocument(){return{revision:h.rev,document:structuredClone(h.doc)};},
-  async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==h.rev)throw new WorkspaceRevisionConflictError(expected,h.rev);h._doc=structuredClone(next);h._rev++;return{revision:h._rev};}
- },idFactory:()=> "new-id",clock:()=>new Date("2026-12-22T00:05:00.000Z"),
- admitCampaignQuote:async input=>{admissionCalls++;assert.equal(input.quoteHash,quoteHash);assert.equal(input.expectedCredits,100);return{accepted:true,quoteHash,workflowRunId:"123e4567-e89b-42d3-a456-426614174001",jobId:"123e4567-e89b-42d3-a456-426614174002",creditReservationId:"123e4567-e89b-42d3-a456-426614174003",reservedCredits:100,availableCredits:900,providerReservationCount:1};}});
+ let admissionCalls=0,stored=structuredClone(document),revision=4,saves=0;
+ const repository={async getProject(){return{id:project};},async getProjectAccessRole(){return"owner";},
+  async readWorkspaceDocument(){return{revision,document:structuredClone(stored)};},
+  async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==revision)throw new WorkspaceRevisionConflictError(expected,revision);stored=structuredClone(next);revision++;saves++;return{revision};}};
+ const api=createCorePostgresCampaignIntelligenceApi({repository,idFactory:()=>"new-id",clock:()=>new Date("2026-12-22T00:05:00.000Z"),
+  admitCampaignQuote:async input=>{admissionCalls++;assert.equal(input.quoteHash,quoteHash);assert.equal(input.expectedCredits,100);return{accepted:true,quoteHash,workflowRunId:"123e4567-e89b-42d3-a456-426614174001",jobId:"123e4567-e89b-42d3-a456-426614174002",creditReservationId:"123e4567-e89b-42d3-a456-426614174003",reservedCredits:100,availableCredits:900,providerReservationCount:1};}});
  const key="123e4567-e89b-42d3-a456-426614174099";
  const path=base+"/"+campaignId+"/quotes/"+quoteId+"/accept";
- const accepted=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash,idempotencyKey:key}));
+ const accepted=await api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash,idempotencyKey:key}));
  assert.equal(accepted.status,202);
  assert.equal(accepted.body.acceptance.status,"accepted_and_reserved");
  assert.equal(accepted.body.acceptance.reservedCredits,100);
  assert.equal(h.saves,1);
  assert.equal(admissionCalls,1);
- const replay=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:5,quoteHash,idempotencyKey:key}));
+ const replay=await api.handle(req("POST",path,{expectedWorkspaceRevision:5,quoteHash,idempotencyKey:key}));
  assert.equal(replay.status,200);
  assert.equal(replay.body.idempotentReplay,true);
  assert.equal(admissionCalls,1);
@@ -439,16 +437,20 @@ test("campaign quote acceptance fails closed without atomic admission and reject
   pricingPolicyVersion:"v1",createdAt:"2026-12-22T00:00:00.000Z",expiresAt:"2026-12-22T00:30:00.000Z",status:"awaiting_customer_acceptance",idempotencyKey:"quote-key"};
  const hash=createHash("sha256").update(JSON.stringify(core)).digest("hex");
  const document={creativeDNA:dna,campaignIntelligence:{campaigns:[{id:campaignId,brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,status:"approved_for_production",spec:{}}]}],commercialQuotes:[{...core,quoteHash:hash}]}};
- const h=harness({document});
+ let stored=structuredClone(document),revision=4,saves=0;
+ const repository={async getProject(){return{id:project};},async getProjectAccessRole(){return"owner";},
+  async readWorkspaceDocument(){return{revision,document:structuredClone(stored)};},
+  async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==revision)throw new WorkspaceRevisionConflictError(expected,revision);stored=structuredClone(next);revision++;saves++;return{revision};}};
+ const api=createCorePostgresCampaignIntelligenceApi({repository,clock:()=>new Date("2026-12-22T00:05:00.000Z")});
  const path=base+"/"+campaignId+"/quotes/"+quoteId+"/accept";
  const key="123e4567-e89b-42d3-a456-426614174098";
- const blocked=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash:hash,idempotencyKey:key}));
+ const blocked=await api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash:hash,idempotencyKey:key}));
  assert.equal(blocked.status,503);
  assert.equal(blocked.body.error.code,"CAMPAIGN_QUOTE_ADMISSION_NOT_CONFIGURED");
  assert.equal(h.saves,0);
- const changed=harness({document:{...document,campaignIntelligence:{...document.campaignIntelligence,commercialQuotes:[{...core,customerPriceUsd:99,quoteHash:hash}]}}});
- const invalid=await changed.api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash:hash,idempotencyKey:key}));
+ stored={...document,campaignIntelligence:{...document.campaignIntelligence,commercialQuotes:[{...core,customerPriceUsd:99,quoteHash:hash}]}};
+ const invalid=await api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash:hash,idempotencyKey:key}));
  assert.equal(invalid.status,409);
  assert.equal(invalid.body.error.code,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID");
- assert.equal(changed.saves,0);
+ assert.equal(saves,0);
 });
