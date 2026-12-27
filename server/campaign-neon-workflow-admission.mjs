@@ -40,7 +40,6 @@ function normalizeSourceRoles(spec={}){
  },[]);
 }
 function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,config,ownerId,projectId,productionSnapshot}){
- if(Array.isArray(spec.sourceAssetIds)&&spec.sourceAssetIds.length)throw fail("Legacy untyped sourceAssetIds cannot be admitted; assign explicit sourceAssetRoles and re-quote.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  if(!roles.length)return config;
  const passports=Array.isArray(productionSnapshot?.rightsPassports)?productionSnapshot.rightsPassports:[];
  const now=Date.now();
