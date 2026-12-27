@@ -143,10 +143,10 @@ export function resolveCampaignRoutingCandidates({
     capabilities:cap,constraints,
     estimate:{amount:estimate.amount,currency:"USD",billable:false,settlementEligible:false,pricingDate:record.observedAt.slice(0,10),pricingSource:record.sourceUrl},
     customerQuote:{
-     quoteId,expiresAt,customerPriceUsd:creditQuote.customerPriceMinor/minor/100,
+     quoteId,expiresAt,customerPriceUsd:creditQuote.customerPriceMinor/minor,
      providerCostUsd:estimate.amount,
-     paymentFeeUsd:creditQuote.estimatedPaymentFeeMinor/minor/100,
-     supportReserveUsd:(creditQuote.retryReserveMinor+creditQuote.infrastructureReserveMinor)/minor/100,
+     paymentFeeUsd:creditQuote.estimatedPaymentFeeMinor/minor,
+     supportReserveUsd:(creditQuote.retryReserveMinor+creditQuote.infrastructureReserveMinor)/minor,
      otherVariableCostUsd:0,rateCardVersion:rateCardSnapshot.version,rateCardFingerprint:fingerprint,
      pricingPolicyVersion:creditQuote.pricingVersion,rateCardSnapshot
     },
