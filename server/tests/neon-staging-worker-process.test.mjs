@@ -143,6 +143,7 @@ test("workflow-only worker forwards configured providers to durable workflow exe
   fetchImpl:async()=>{throw new Error("provider and project composition must not make network calls at startup");},
   createProviderAdapters(args){providerArgs=args;return provider;},
   async createRuntime(args){received=args;return{
+   workflowAssets:{get:async()=>null},
    async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,
     privateStorageReady:true,assetRegistryReady:true,dispatchReady:true,dubbingLifecycleReady:true,dubbingWebhookWorkerEnabled:true}};},
    async startWorkflowWorker(){workflowStarted++;return{started:true};},
@@ -152,6 +153,8 @@ test("workflow-only worker forwards configured providers to durable workflow exe
   };}
  });
  assert.equal(providerArgs.workflowOnly,true);
+ assert.equal(typeof providerArgs.getWorkflowAssets,"function");
+ assert.equal(providerArgs.getWorkflowAssets(),received.workflowAssets,"provider adapter must resolve the live workflow asset repository after runtime construction");
  assert.equal(received.workerAdapters,null);
  assert.deepEqual(received.workflowVideoAdapters,provider.adapters);
  assert.equal(received.storage,provider.storage);
