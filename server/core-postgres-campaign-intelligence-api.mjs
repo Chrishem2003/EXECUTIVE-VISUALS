@@ -58,9 +58,15 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
  const sourceAssetRoles=Array.isArray(variant.spec?.sourceAssetRoles)?variant.spec.sourceAssetRoles:[];
  const roleAssetIds=sourceAssetRoles.map(item=>item?.assetId).filter(value=>typeof value==="string"&&value.trim());
+ const keyframeTimes=sourceAssetRoles.filter(item=>item?.role==="keyframe").map(item=>item.at);
+ const validRoleNames=new Set(["start_frame","source_video","keyframe"]);
  const typedRolesReady=sourceAssetIds.length===0||
-  sourceAssetRoles.length===sourceAssetIds.length&&new Set(roleAssetIds).size===sourceAssetIds.length&&sourceAssetIds.every(assetId=>roleAssetIds.includes(assetId));
- if(sourceAssetIds.length&&!typedRolesReady)add("CAMPAIGN_SOURCE_ASSET_ROLE_REQUIRED","Assign each approved source asset an explicit provider input role before requesting a production quote.",variant.id);
+  sourceAssetRoles.length===sourceAssetIds.length&&new Set(roleAssetIds).size===sourceAssetIds.length&&
+  sourceAssetIds.every(assetId=>roleAssetIds.includes(assetId))&&
+  sourceAssetRoles.every(item=>isObject(item)&&validRoleNames.has(item.role)&&
+   (item.role==="keyframe"?Number.isFinite(item.at)&&item.at>=0&&item.at<=30:item.at===undefined))&&
+  new Set(keyframeTimes).size===keyframeTimes.length;
+ if(sourceAssetIds.length&&!typedRolesReady)add("CAMPAIGN_SOURCE_ASSET_ROLE_REQUIRED","Assign each approved source asset one valid provider input role and valid keyframe timestamp before requesting a production quote.",variant.id);
  const rightsReady=sourceAssetIds.every(assetId=>{const latest=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0);return Boolean(latest&&latest.status==="approved"&&(!latest.expiresAt||Number.isFinite(Date.parse(latest.expiresAt))&&Date.parse(latest.expiresAt)>now.getTime())&&latest.modelReleaseStatus!=="pending");});
  for(const assetId of sourceAssetIds){
   const passport=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
