@@ -84,7 +84,8 @@ test("rejects a tampered snapshot or provider/model drift before touching Neon",
   error=>error.code==="CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID");
  const mismatched={...productionSnapshot,routing:{...productionSnapshot.routing,selected:{...selected,modelId:"other-model"}}};
  const mismatchHash=digest(mismatched);
- await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:mismatched,productionSnapshotHash:mismatchHash}),
+ const quoteForMismatch={...quote,productionSnapshotHash:mismatchHash};
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant,quote:quoteForMismatch,quoteHash:campaignQuoteHash,productionSnapshot:mismatched,productionSnapshotHash:mismatchHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ROUTE_MISMATCH");
  assert.equal(f.calls.length,0);
 });
