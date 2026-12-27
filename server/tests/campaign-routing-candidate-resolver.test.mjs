@@ -82,9 +82,9 @@ test("server resolver derives quote and immutable pricing fingerprint without tr
  assert.equal(candidate.failureRate,0.04);
  assert.equal(candidate.observedLatencyMs,4200);
  assert.equal(candidate.evidenceProvenance.evaluationVersion,"eval-v4");
- assert.equal(candidate.evidenceProvenance.quality.sha256,"a".repeat(64));
- assert.equal(candidate.evidenceProvenance.reliability.sha256,"b".repeat(64));
- assert.equal(candidate.evidenceProvenance.latency.sha256,"c".repeat(64));
+ assert.equal(candidate.evidenceProvenance.quality.sha256,quality.digest);
+ assert.equal(candidate.evidenceProvenance.reliability.sha256,reliability.digest);
+ assert.equal(candidate.evidenceProvenance.latency.sha256,latency.digest);
  assert.equal(result.candidates[0].customerQuote.rateCardSnapshot.currency,"USD");
 });
 
