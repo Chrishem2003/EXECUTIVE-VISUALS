@@ -14,7 +14,7 @@ as $$
 declare v_result jsonb;
 begin
  if p_owner_id is null or p_project_id is null or p_period_start is null or p_period_end is null
-    or p_period_end<=p_period_start or p_period_end-p_period_start>=93 then
+    or p_period_end<p_period_start or p_period_end-p_period_start>=93 then
   raise exception 'PROJECT_PRODUCTION_COST_REPORT_ARGUMENTS_INVALID' using errcode='22023';
  end if;
  if not exists(select 1 from projects where id=p_project_id and owner_id=p_owner_id and archived_at is null) then
