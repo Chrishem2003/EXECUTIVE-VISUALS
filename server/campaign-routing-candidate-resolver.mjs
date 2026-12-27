@@ -39,7 +39,13 @@ export function parseCampaignRoutingEvidence(raw,{now=new Date(),maxAgeDays=90,m
    provider,model,verified:true,evaluationVersion:item.evaluationVersion,
    qualityScore:item.qualityScore,qualityEvidence:Object.freeze({sampleCount:item.qualitySampleCount,measuredAt:item.qualityMeasuredAt,evidenceReference:item.qualityEvidenceReference,qualityScore:item.qualityScore}),
    failureRate:item.failureRate,reliabilityEvidence:Object.freeze({sampleCount:item.reliabilitySampleCount,measuredAt:item.reliabilityMeasuredAt,evidenceReference:item.reliabilityEvidenceReference,failureRate:item.failureRate}),
-   p95LatencyMs:item.p95LatencyMs,latencyEvidence:Object.freeze({sampleCount:item.latencySampleCount,measuredAt:item.latencyMeasuredAt,evidenceReference:item.latencyEvidenceReference,observedLatencyMs:item.p95LatencyMs})
+   p95LatencyMs:item.p95LatencyMs,latencyEvidence:Object.freeze({sampleCount:item.latencySampleCount,measuredAt:item.latencyMeasuredAt,evidenceReference:item.latencyEvidenceReference,observedLatencyMs:item.p95LatencyMs}),
+   evidenceProvenance:Object.freeze({
+    evaluationVersion:item.evaluationVersion,
+    quality:Object.freeze({sha256:item.qualityEvidenceSha256,evidenceReference:item.qualityEvidenceReference,sampleCount:item.qualitySampleCount,measuredAt:item.qualityMeasuredAt}),
+    reliability:Object.freeze({sha256:item.reliabilityEvidenceSha256,evidenceReference:item.reliabilityEvidenceReference,sampleCount:item.reliabilitySampleCount,measuredAt:item.reliabilityMeasuredAt}),
+    latency:Object.freeze({sha256:item.latencyEvidenceSha256,evidenceReference:item.latencyEvidenceReference,sampleCount:item.latencySampleCount,measuredAt:item.latencyMeasuredAt})
+   })
   }));
  }
  return Object.freeze({configured:records.length>0,records:Object.freeze(records),rejectedCount});
@@ -158,7 +164,7 @@ export function resolveCampaignRoutingCandidates({
     },
     qualityScore:measured.qualityScore,qualityEvidence:measured.qualityEvidence,
     failureRate:measured.failureRate,reliabilityEvidence:measured.reliabilityEvidence,
-    observedLatencyMs:measured.p95LatencyMs,latencyEvidence:measured.latencyEvidence
+    observedLatencyMs:measured.p95LatencyMs,latencyEvidence:measured.latencyEvidence,evidenceProvenance:measured.evidenceProvenance
    });
   }
  }
