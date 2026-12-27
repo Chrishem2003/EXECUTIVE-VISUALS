@@ -331,3 +331,40 @@ test("a newer pending rights passport supersedes an older approved passport",asy
  assert.equal(assurance.body.report.rightsPassportId,pending.body.passport.id);
  assert.equal(assurance.body.report.checks.find(item=>item.code==="ASSET_RIGHTS_PASSPORT").severity,"block");
 });
+
+
+test("campaign production readiness is a read-only preflight and reports exact blockers without spending or publishing",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
+ const variant=matrix.body.variants[0];
+ const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{expectedWorkspaceRevision:matrix.body.workspaceRevision,variantId:variant.id,decision:"approved_for_production"}));
+ const beforeSaves=h.saves;
+ const result=await h.api.handle(req("GET",base+"/"+campaign.id+"/readiness"));
+ assert.equal(result.status,200);
+ assert.equal(result.body.readiness.variantCount,1);
+ assert.equal(result.body.readiness.readyForQuoteCount,0);
+ const readiness=result.body.readiness.variants[0];
+ assert.equal(readiness.readyForQuote,false);
+ assert.equal(readiness.status,"blocked");
+ assert.ok(readiness.blockers.some(item=>item.code==="CAMPAIGN_ROUTING_RECOMMENDATION_REQUIRED"));
+ assert.ok(readiness.blockers.some(item=>item.code==="CAMPAIGN_CREATIVE_ASSURANCE_REQUIRED"));
+ assert.equal(result.body.providerCalls,0);
+ assert.equal(result.body.creditsReserved,0);
+ assert.equal(result.body.creditsDeducted,0);
+ assert.equal(result.body.published,false);
+ assert.deepEqual(result.body.sideEffects,[]);
+ assert.equal(h.saves,beforeSaves);
+ assert.equal(h.rev,approved.body.workspaceRevision);
+});
+
+test("campaign production readiness is project-scoped and unknown campaigns are not exposed",async()=>{
+ const {h,campaign}=await seeded();
+ const before=structuredClone(h.doc);
+ const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:h.rev});
+ const result=await viewer.api.handle(req("GET",base+"/"+campaign.id+"/readiness",undefined,"viewer-1"));
+ assert.equal(result.status,200);
+ assert.equal(viewer.saves,0);
+ assert.deepEqual(viewer.doc,before);
+ const missing=await h.api.handle(req("GET",base+"/missing-campaign/readiness"));
+ assert.equal(missing.status,404);
+});
