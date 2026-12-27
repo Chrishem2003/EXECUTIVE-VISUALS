@@ -117,9 +117,11 @@ export async function startNeonStagingWorkerProcess({
   const projectAccess=workflowWorkerRequested?createSupabaseProjectAccessRepository({
     url:workerEnv.SUPABASE_URL,serviceRoleKey:supabaseServerKey,fetchImpl
   }):null;
+  let runtime = null;
   const providerRequested=videoWorkerRequested||workflowVideoProviderRequested||transformationWorkerRequested;
   const provider=providerRequested?createProviderAdapters({
     env:workerEnv,fetchImpl,authorizeAvatar,getGoogleAccessToken,resolveGcsOutputUrl,
+    getWorkflowAssets:()=>runtime?.workflowAssets||null,
     workflowOnly:!videoWorkerRequested
   }):null;
   if(providerRequested&&(!provider||!Array.isArray(provider.adapters)||(provider.adapters.length<1&&!provider.transformation)||
@@ -150,7 +152,6 @@ export async function startNeonStagingWorkerProcess({
       :null
   );
   const videoWorkerEnabled=videoWorkerRequested&&(provider?.adapters?.length||0)>0;
-  let runtime = null;
   let timelinePool = null;
   let resolvedTimelineWorkspaceContext = workflowTimelineWorkspaceContext;
   let closed = false;
