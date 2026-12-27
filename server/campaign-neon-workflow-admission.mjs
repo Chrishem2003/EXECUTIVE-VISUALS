@@ -20,6 +20,9 @@ const ROLE_MODELS=Object.freeze({
 function normalizeSourceRoles(spec={}){
  const roles=spec.sourceAssetRoles??[];
  if(!Array.isArray(roles)||roles.length>10)throw fail("Campaign sourceAssetRoles must contain at most ten typed private asset roles.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
+ const sourceIds=Array.isArray(spec.sourceAssetIds)?spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()):[];
+ if(sourceIds.length&&(sourceIds.length!==roles.length||sourceIds.some(assetId=>!roles.some(role=>role?.assetId===assetId.trim()))))
+  throw fail("Every legacy campaign source asset must have exactly one matching typed role.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
  const seen=new Set();
  return roles.map((entry,index)=>{
   if(!object(entry)||!UUID.test(String(entry.assetId||""))||!Object.hasOwn(ROLE_MEDIA,String(entry.role||""))||
@@ -29,7 +32,11 @@ function normalizeSourceRoles(spec={}){
    if(!Number.isFinite(entry.at)||entry.at<0||entry.at>30)throw fail("Aleph 2.0 keyframe timestamps must be between 0 and 30 seconds.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
   }else if(entry.at!==undefined)throw fail("Only keyframe asset roles may include a timestamp.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
   return Object.freeze({assetId:entry.assetId,role:entry.role,...(entry.role==="keyframe"?{at:entry.at}:{})});
- });
+ }).reduce((normalized,role)=>{
+  if(role.role==="keyframe"&&normalized.some(item=>item.role==="keyframe"&&item.at===role.at))
+   throw fail("Aleph 2.0 keyframe timestamps must be unique.","CAMPAIGN_WORKFLOW_ASSET_ROLE_INVALID");
+  normalized.push(role);return normalized;
+ },[]);
 }
 function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,config,ownerId,projectId,productionSnapshot}){
  if(Array.isArray(spec.sourceAssetIds)&&spec.sourceAssetIds.length)throw fail("Legacy untyped sourceAssetIds cannot be admitted; assign explicit sourceAssetRoles and re-quote.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
