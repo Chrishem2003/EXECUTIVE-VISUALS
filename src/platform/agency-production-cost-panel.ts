@@ -23,7 +23,7 @@ export function buildAgencyProductionCostCsv(report:Report){
   [],
   ["Evidence limitations"],...(report.limitations||[]).map(item=>[item])
  ];
- return "\\uFEFF"+rows.map(row=>row.map(csvText).join(",")).join("\\r\\n");
+ return "\uFEFF"+rows.map(row=>row.map(csvText).join(",")).join("\r\n");
 };
 const dateValue=(date:Date)=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
 export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProjectId:()=>string){
