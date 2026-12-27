@@ -208,7 +208,9 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(requested.seed!==undefined&&typeof requested.seed!=="boolean")return errorResponse(400,"CAMPAIGN_ROUTING_REQUIREMENTS_INVALID","Seed requirement must be a boolean.");
     if(state.routingRecommendations.length>=2000||state.routingRecommendations.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_ROUTING_LIMIT_REACHED","A project is limited to 2,000 routing recommendations and each campaign to 100.");
     const routingNow=clock();
-    const resolved=await resolveRoutingCandidates({ownerId:user.id,projectId,campaign,variant,requirements:requested,optimizeFor,now:routingNow});
+    let resolved;
+    try{resolved=await resolveRoutingCandidates({ownerId:user.id,projectId,campaign,variant,requirements:requested,optimizeFor,now:routingNow});}
+    catch(error){return errorResponse(503,error?.code||"CAMPAIGN_ROUTING_RESOLUTION_FAILED","Server-side pricing, margin or performance evidence is not ready for campaign routing.");}
     if(!isObject(resolved)||!Array.isArray(resolved.candidates))return errorResponse(503,"CAMPAIGN_ROUTING_RESOLUTION_INVALID","Server-side routing resolver did not return a candidate list.");
     if(!Number.isInteger(resolved.minimumContributionMarginBps)||resolved.minimumContributionMarginBps<0||resolved.minimumContributionMarginBps>9500)return errorResponse(503,"CAMPAIGN_ROUTING_MARGIN_POLICY_MISSING","The server has not supplied an approved contribution-margin policy.");
     const recommendation=recommendCampaignCreativeRoute({
