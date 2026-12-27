@@ -2,6 +2,29 @@ type ApiRequest=<T=any>(path:string,init?:RequestInit)=>Promise<T>;
 type CostRow={provider?:string;model?:string;operation?:string;currency?:string;costBasis?:string;eventCount?:number;failedCount?:number;succeededCount?:number;knownCostMinor?:number|null;unpricedEvents?:number};
 type MemberRow={memberId?:string;generationCount?:number;reservedCredits?:number;settledCredits?:number;openReservations?:number;releasedReservations?:number};
 type Report={projectId:string;periodStart:string;periodEnd:string;generatedAt:string;byProviderModel:CostRow[];byCurrencyAndEvidence:Array<{currency?:string;costBasis?:string;eventCount?:number;knownCostMinor?:number|null;unpricedEvents?:number}>;memberUsage:MemberRow[];settledVideoGeneration:{byProviderModel:Array<{provider?:string;model?:string;currency?:string;settlementCount?:number;reservedAmount?:number;actualAmount?:number;unusedReservationAmount?:number}>;eventRowsTruncated?:boolean};eventRowsTruncated?:boolean;limitations?:string[]};
+const csvText=(value:unknown)=>{let text=String(value??"");if(/^[\\s]*[=+@\\-\\t\\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
+const csvNumber=(value:unknown)=>value===null||value===undefined||value===""?"":Number.isFinite(Number(value))?String(Number(value)):"";
+export function buildAgencyProductionCostCsv(report:Report){
+ const rows:string[][]=[
+  ["Executive Visuals production cost evidence",""],
+  ["Project ID",report.projectId],["Period start",report.periodStart],["Period end",report.periodEnd],["Generated at",report.generatedAt],
+  [],
+  ["Provider/model usage"],["Provider","Model","Operation","Currency","Evidence basis","Events","Succeeded","Failed","Known cost (minor units)","Unpriced events"],
+  ...(report.byProviderModel||[]).map(row=>[row.provider||"Unknown",row.model||"Unknown",row.operation||"",row.currency||"",row.costBasis||"",csvNumber(row.eventCount),csvNumber(row.succeededCount),csvNumber(row.failedCount),csvNumber(row.knownCostMinor),csvNumber(row.unpricedEvents)]),
+  [],
+  ["Currency and evidence quality"],["Currency","Evidence basis","Events","Known cost (minor units)","Unpriced events"],
+  ...(report.byCurrencyAndEvidence||[]).map(row=>[row.currency||"",row.costBasis||"",csvNumber(row.eventCount),csvNumber(row.knownCostMinor),csvNumber(row.unpricedEvents)]),
+  [],
+  ["Settled video-generation ledger"],["Provider","Model","Currency","Settlements","Reserved amount","Actual amount","Unused reservation"],
+  ...(report.settledVideoGeneration?.byProviderModel||[]).map(row=>[row.provider||"Unknown",row.model||"Unknown",row.currency||"",csvNumber(row.settlementCount),csvNumber(row.reservedAmount),csvNumber(row.actualAmount),csvNumber(row.unusedReservationAmount)]),
+  [],
+  ["Team credit activity"],["Member ID","Generations","Reserved credits","Settled credits","Open reservations","Released reservations"],
+  ...(report.memberUsage||[]).map(row=>[row.memberId||"Unknown",csvNumber(row.generationCount),csvNumber(row.reservedCredits),csvNumber(row.settledCredits),csvNumber(row.openReservations),csvNumber(row.releasedReservations)]),
+  [],
+  ["Evidence limitations"],...(report.limitations||[]).map(item=>[item])
+ ];
+ return "\\uFEFF"+rows.map(row=>row.map(csvText).join(",")).join("\\r\\n");
+};
 const dateValue=(date:Date)=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
 export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProjectId:()=>string){
  const today=new Date(),end=dateValue(today),startDate=new Date(today);startDate.setDate(startDate.getDate()-29);
@@ -44,7 +67,7 @@ export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProject
    "Credit usage is not converted into currency or added to provider cost totals."
   ];
   return '<div data-agency-production-cost-panel><section class="panel agency-production-cost-panel"><div class="section-title"><div><div class="eyebrow">AGENCY INTELLIGENCE · VERIFIED PROJECT EVIDENCE</div><h2>Production cost intelligence</h2></div><span class="status">Owner-only report</span></div><p class="muted">Read-only usage, provider-cost evidence, settled video ledger and member credit activity for the selected project. This report does not estimate missing costs or combine unlike evidence.</p><form id="agency-production-cost-period" class="agency-cost-period"><label>From<input name="periodStart" type="date" required value="'+esc(state.start)+'"></label><label>Through<input name="periodEnd" type="date" required value="'+esc(state.end)+'"></label><button class="primary" type="submit" '+(state.loading?"disabled":"")+'>'+(state.loading?"Loading evidence…":"Load cost report")+'</button></form>'+(state.error?'<div class="notice" role="alert">'+esc(state.error)+'</div>':'')+(state.message?'<div class="notice" role="status">'+esc(state.message)+'</div>':'')+
-   (report?'<div class="agency-cost-report-meta"><span>Period <b>'+esc(report.periodStart)+' to '+esc(report.periodEnd)+'</b></span><span>Generated <b>'+esc(new Date(report.generatedAt).toLocaleString())+'</b></span><span>Usage rows capped <b>'+((report.eventRowsTruncated||report.settledVideoGeneration?.eventRowsTruncated)?"Yes · inspect full evidence in ledger":"No")+'</b></span></div><h3>Provider and model usage</h3>'+providerTable+'<h3>Currency and evidence quality</h3>'+currencyTable+'<h3>Settled video-generation ledger</h3>'+videoTable+'<h3>Team credit activity</h3>'+memberTable+'<details class="agency-cost-limitations"><summary>Evidence limitations and interpretation</summary><ul>'+limitations.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></details>':'<div class="empty">Choose a reporting period and load the owner-scoped project evidence. Reports cover up to 93 inclusive calendar days.</div>')+'</section></div>';
+   (report?'<div class="agency-cost-report-meta"><span>Period <b>'+esc(report.periodStart)+' to '+esc(report.periodEnd)+'</b></span><span>Generated <b>'+esc(new Date(report.generatedAt).toLocaleString())+'</b></span><span>Usage rows capped <b>'+((report.eventRowsTruncated||report.settledVideoGeneration?.eventRowsTruncated)?"Yes · inspect full evidence in ledger":"No")+'</b></span></div><div class="agency-cost-export-row"><button type="button" class="secondary" data-agency-cost-export>Export evidence CSV</button><span class="muted">Separate evidence sections · no blended or inferred totals</span></div><h3>Provider and model usage</h3>'+providerTable+'<h3>Currency and evidence quality</h3>'+currencyTable+'<h3>Settled video-generation ledger</h3>'+videoTable+'<h3>Team credit activity</h3>'+memberTable+'<details class="agency-cost-limitations"><summary>Evidence limitations and interpretation</summary><ul>'+limitations.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></details>':'<div class="empty">Choose a reporting period and load the owner-scoped project evidence. Reports cover up to 93 inclusive calendar days.</div>')+'</section></div>';
  }
  async function submit(event:Event){
   const form=event.target as HTMLFormElement;if(form.id!=="agency-production-cost-period")return;
@@ -56,6 +79,16 @@ export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProject
   await refresh();
  }
  function renderIntoView(){if(typeof document==="undefined")return;const host=document.querySelector<HTMLElement>("[data-agency-production-cost-panel]");if(host)host.outerHTML=render();}
- function bind(){document.addEventListener("submit",submit);}
+ function exportCsv(event:Event){
+  const target=event.target as HTMLElement|null;
+  if(!target?.closest("[data-agency-cost-export]"))return;
+  const report=state.projectId===getProjectId()?state.report:null;
+  if(!report||typeof document==="undefined"||typeof URL==="undefined"||typeof Blob==="undefined")return;
+  const blob=new Blob([buildAgencyProductionCostCsv(report)],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+  anchor.href=url;anchor.download="executive-visuals-production-cost-"+report.periodStart+"-to-"+report.periodEnd+".csv";
+  document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+ }
+ function bind(){document.addEventListener("submit",submit);document.addEventListener("click",exportCsv);}
  return{load,refresh,render:()=>render(),bind};
 }
