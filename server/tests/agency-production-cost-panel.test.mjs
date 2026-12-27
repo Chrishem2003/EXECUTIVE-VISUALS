@@ -21,6 +21,7 @@ test("agency production cost panel calls the owner-scoped project report endpoin
  assert.doesNotMatch(html,/<script>alert\(1\)<\/script>/);
  assert.match(html,/Settled video-generation ledger/);
  assert.match(html,/Team credit activity/);
+ assert.match(html,/Known cost \(minor units\)/);
 });
 
 test("agency production cost panel hides the report when no project is selected",()=>{
