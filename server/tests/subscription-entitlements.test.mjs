@@ -126,7 +126,7 @@ test("trusted entitlement reader rejects untrusted Supabase endpoint forms",()=>
   "https://project.supabase.co?apikey=secret","https://project.supabase.co/path",
   "https://project.supabase.co:8443"
  ]){
-  assert.throws(()=>createSubscriptionEntitlementReader({...readerOptions,supabaseUrl}),/public HTTPS Supabase origin/);
+  assert.throws(()=>createSubscriptionEntitlementReader({...readerOptions,supabaseUrl}),/public HTTPS Supabase origin/,`must reject ${supabaseUrl}`);
  }
 });
 
