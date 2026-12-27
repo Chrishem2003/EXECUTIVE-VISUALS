@@ -26,7 +26,7 @@ begin
    e.operation,e.status,e.currency,e.cost_minor,e.cost_basis,e.video_seconds,e.image_count,
    e.input_tokens,e.output_tokens
   from ai_usage_cost_events e
-  where e.owner_id is not null and e.project_id=p_project_id
+  where e.owner_id=p_owner_id and e.project_id=p_project_id
     and e.occurred_at>=p_period_start::timestamptz
     and e.occurred_at<(p_period_end + 1)::timestamptz
  ), model_totals as (
@@ -45,7 +45,7 @@ begin
   select v.id,v.job_id,v.owner_id,v.provider,v.model,v.currency,v.reserved_amount,
    v.actual_amount,v.evidence_ref,v.created_at
   from video_generation_cost_ledger v
-  where v.project_id=p_project_id and v.owner_id is not null
+  where v.project_id=p_project_id and v.owner_id=p_owner_id
     and v.created_at>=p_period_start::timestamptz
     and v.created_at<(p_period_end + 1)::timestamptz
  ), video_model_totals as (
@@ -79,7 +79,7 @@ begin
   from scoped_usage group by currency,cost_basis
  ), event_rows as (
   select coalesce(jsonb_agg(jsonb_build_object(
-   'eventId',id,'occurredAt',occurred_at,'actorId',owner_id,'jobId',job_id,
+   'eventId',id,'occurredAt',occurred_at,'ownerId',owner_id,'jobId',job_id,
    'provider',provider,'requestedModel',requested_model,'responseModel',response_model,
    'operation',operation,'status',status,'currency',currency,'costMinor',cost_minor,
    'costBasis',cost_basis,'videoSeconds',video_seconds,'imageCount',image_count,
