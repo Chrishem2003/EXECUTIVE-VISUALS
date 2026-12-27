@@ -43,7 +43,8 @@ export async function resolvePublicHttpsUrl(value){
  let url;try{url=new URL(String(value||""));}catch{throw Object.assign(new Error("Enter a valid HTTPS source URL."),{code:"INVALID_RESEARCH_URL",status:400});}
  if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443")throw Object.assign(new Error("Research import accepts public HTTPS URLs on the standard port only."),{code:"UNSAFE_RESEARCH_URL",status:400});
  if(!url.hostname||url.hostname==="localhost"||url.hostname.endsWith(".localhost")||url.hostname.endsWith(".local"))throw Object.assign(new Error("Local and private network addresses cannot be imported."),{code:"UNSAFE_RESEARCH_URL",status:400});
- const hostname=url.hostname.replace(/^\\[|\\]$/g,"");\n const family=isIP(hostname);
+ const hostname=url.hostname.replace(/^\[|\]$/g,"");
+ const family=isIP(hostname);
  let addresses;
  try{addresses=family?[{address:hostname,family}]:await lookup(hostname,{all:true,verbatim:true});}catch{throw Object.assign(new Error("The source host could not be resolved."),{code:"RESEARCH_HOST_UNAVAILABLE",status:422});}
  if(!addresses.length||addresses.some(item=>item.family===4?blockedV4(item.address):item.family===6?blockedV6(item.address):true))throw Object.assign(new Error("The source host resolves to a private or reserved network address."),{code:"UNSAFE_RESEARCH_URL",status:400});
@@ -52,7 +53,7 @@ export async function resolvePublicHttpsUrl(value){
 function requestPinned(url,addresses){
  return new Promise((resolve,reject)=>{
   const address=addresses[0];
-  const req=httpsRequest({protocol:"https:",hostname:url.hostname.replace(/^\\[|\\]$/g,""),port:443,path:url.pathname+url.search,method:"GET",headers:{"user-agent":"ExecutiveVisualsResearchBot/1.0 (+source extraction; respects HTTP status and size limits)","accept":"text/html,application/xhtml+xml,text/plain;q=0.9","accept-encoding":"identity"},lookup:(_host,_options,callback)=>callback(null,address.address,address.family),servername:isIP(url.hostname.replace(/^\\[|\\]$/g,""))?undefined:url.hostname,timeout:TIMEOUT_MS},res=>{
+  const req=httpsRequest({protocol:"https:",hostname:url.hostname.replace(/^\[|\]$/g,""),port:443,path:url.pathname+url.search,method:"GET",headers:{"user-agent":"ExecutiveVisualsResearchBot/1.0 (+source extraction; respects HTTP status and size limits)","accept":"text/html,application/xhtml+xml,text/plain;q=0.9","accept-encoding":"identity"},lookup:(_host,_options,callback)=>callback(null,address.address,address.family),servername:isIP(url.hostname.replace(/^\[|\]$/g,""))?undefined:url.hostname,timeout:TIMEOUT_MS},res=>{
    const status=res.statusCode||0;
    if([301,302,303,307,308].includes(status)){res.resume();if(!res.headers.location){reject(Object.assign(new Error("The source returned a redirect without a destination."),{code:"INVALID_RESEARCH_REDIRECT",status:422}));return;}resolve({redirect:res.headers.location,status});return;}
    if(status<200||status>=300){res.resume();reject(Object.assign(new Error("The source returned HTTP "+status+"."),{code:"RESEARCH_HTTP_ERROR",status:502}));return;}
