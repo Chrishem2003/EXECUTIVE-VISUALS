@@ -10,7 +10,7 @@ Agency owners need to see the actual production economics of each client project
 - Separate provider-reported cost, catalog estimates and unpriced events.
 - Show member-attributed project credit reservations, settled credits, open reservations and released reservations.
 - Include bounded event-level evidence rows for investigation.
-- Limit report windows to 93 days and event details to 5,000 rows.
+- Treat both period dates as inclusive; allow 1–93 calendar days and limit event details to 5,000 rows.
 - Require an existing, non-archived project owned by the authenticated project owner.
 - Keep project credits and provider money in separate units; do not invent an exchange rate.
 - Preserve failed generations because provider billing may still apply.
@@ -18,7 +18,7 @@ Agency owners need to see the actual production economics of each client project
 
 ## API contract
 ```http
-GET /api/cloud/projects/{projectId}/production-cost-report?periodStart=2026-12-01&periodEnd=2026-12-27
+GET /api/cloud/projects/{projectId}/production-cost-report?periodStart=2026-12-01&periodEnd=2026-12-27 (inclusive)
 ```
 
 The response contains:
