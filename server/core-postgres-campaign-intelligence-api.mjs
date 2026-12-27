@@ -170,7 +170,7 @@ function createInsights(campaign,report,variants,idFactory){
  });
 }
 
-export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,quoteCampaignCredits,admitCampaignQuote}={}){
+export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
   const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
   if(!match)return null;
@@ -269,11 +269,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const now=clock(),expiry=Math.min(Date.parse(selected.quoteExpiresAt),now.getTime()+30*60*1000);
     if(!Number.isFinite(expiry)||expiry<=now.getTime())return errorResponse(409,"CAMPAIGN_ROUTING_QUOTE_EXPIRED","The underlying provider quote has expired. Recalculate routing before quoting the customer.");
     if(state.commercialQuotes.length>=5000||state.commercialQuotes.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_QUOTE_LIMIT_REACHED","Quote history has reached its project or campaign limit.");
-    if(typeof quoteCampaignCredits!=="function")return errorResponse(503,"CAMPAIGN_CREDIT_QUOTING_NOT_CONFIGURED","A server-owned customer-credit quote policy is required before issuing a payable campaign quote.");
-    let customerCredits;
-    try{customerCredits=quoteCampaignCredits({ownerId:user.id,projectId,currency:"USD",customerPriceMicros:Math.round(selected.customerPriceUsd*1_000_000),customerPriceUsd:selected.customerPriceUsd,campaignId,variantId,provider:selected.providerId,model:selected.modelId});}
-    catch{return errorResponse(503,"CAMPAIGN_CREDIT_QUOTE_UNAVAILABLE","The server could not calculate the customer credit amount. No quote was issued.");}
-    if((customerCredits&&typeof customerCredits.then==="function")||!Number.isSafeInteger(customerCredits)||customerCredits<1||customerCredits>100000000)return errorResponse(503,"CAMPAIGN_CREDIT_QUOTE_INVALID","The server-side customer credit policy returned an invalid quote.");
+    const customerCredits=selected.customerCredits;
+    if(!Number.isSafeInteger(customerCredits)||customerCredits<1||customerCredits>100000000)return errorResponse(409,"CAMPAIGN_CREDIT_QUOTE_INVALID","The selected server-priced routing candidate has no valid customer credit amount.");
     const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),customerCredits,estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:routing.pricingPolicyVersion||null,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
     const quote={...quoteCore,quoteHash:digest(quoteCore)};
     const saved=await save({...state,commercialQuotes:[...state.commercialQuotes,quote]});
