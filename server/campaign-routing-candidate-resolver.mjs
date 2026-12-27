@@ -170,6 +170,7 @@ export function resolveCampaignRoutingCandidates({
     estimate:{amount:roundedProviderCostUsd,sourceEstimateAmountUsd:estimate.amount,currency:"USD",billable:false,settlementEligible:false,pricingDate:record.observedAt.slice(0,10),pricingSource:record.sourceUrl},
     customerQuote:{
      quoteId,expiresAt,customerPriceUsd:creditQuote.customerPriceMinor/minor,
+     customerCredits:creditQuote.customerCredits,
      providerCostUsd:roundedProviderCostUsd,
      paymentFeeUsd:creditQuote.estimatedPaymentFeeMinor/minor,
      supportReserveUsd:(creditQuote.retryReserveMinor+creditQuote.infrastructureReserveMinor)/minor,
