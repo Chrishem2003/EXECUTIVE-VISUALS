@@ -29,7 +29,7 @@ const productionSnapshot={
  rightsPassports:[]
 };
 const productionSnapshotHash=digest(productionSnapshot);
-const quote={id:quoteId,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,brandVersion:1,brandDigest:"c".repeat(64),
+const quote={id:quoteId,createdAt:"2026-12-27T00:00:00.000Z",providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,brandVersion:1,brandDigest:"c".repeat(64),
  customerCredits:240,productionSnapshotHash,productionSnapshot};
 function application({status=202,receipt={}}={}){
  const calls=[];
@@ -49,6 +49,7 @@ test("compiles a quote-bound campaign into a valid immutable single-video workfl
  assert.match(compiled.snapshot.nodes[0].config.prompt,/Ugandan small businesses/);
  assert.equal(compiled.creditReservation.kind,"campaign_customer_price");
  assert.equal(compiled.creditReservation.credits,240);
+ assert.equal(compiled.creditReservation.quotedAt,quote.createdAt);
  assert.equal(compiled.snapshotHash,digest(compiled.snapshot));
 });
 
