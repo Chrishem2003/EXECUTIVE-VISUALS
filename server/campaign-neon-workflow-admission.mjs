@@ -70,8 +70,8 @@ function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,conf
     groups.source_video.length&&groups.start_frame.length||
     groups.keyframe.length&&(!groups.source_video.length||selected.modelId!=="aleph2")||
     groups.keyframe.length>5)throw fail("Campaign source asset roles conflict with the selected generation operation.","CAMPAIGN_WORKFLOW_ASSET_ROLE_CONFLICT");
- if(groups.start_frame.length)mapped.startFrameAssetId=groups.start_frame[0].assetId;
- if(groups.source_video.length)mapped.sourceVideoAssetId=groups.source_video[0].assetId;
+ if(groups.start_frame.length){mapped.startFrameAssetId=groups.start_frame[0].assetId;mapped.operation="image-to-video";}
+ if(groups.source_video.length){mapped.sourceVideoAssetId=groups.source_video[0].assetId;mapped.operation="video-to-video";}
  if(groups.keyframe.length)mapped.keyframes=groups.keyframe.sort((a,b)=>a.at-b.at).map(({assetId,at})=>({assetId,at}));
  return mapped;
 }
@@ -181,6 +181,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
   outputs:[{id:"video",type:"asset"}]
  };
  node.config=compileSourceAssetConfig({roles:sourceRoles,resolvedSourceAssets,selected,spec,config:node.config,ownerId,projectId,productionSnapshot});
+ if(sourceRoles.length)node.config.campaignAssetRegistry="neon-workflow-v1";
  const snapshot={
   nodes:[node],
   edges:[],

@@ -13,6 +13,7 @@ import { createFalVideoProviderAdapter } from "./fal-video-provider-registration
 import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs";
 import { createRunwayModelRouterVideoAdapter } from "./runway-model-router-video-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
+import { createNeonCampaignProviderAssetRepository } from "./neon-campaign-provider-asset-repository.mjs";
 import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
 import { createRunwayEnterpriseWorkspaceUsageResolver } from "./runway-enterprise-workspace-usage-resolver.mjs";
 import { createRunwayTaskReceiptCostResolver } from "./runway-task-receipt-cost-resolver.mjs";
@@ -134,8 +135,11 @@ export function createProviderAwareCloudVideoWorkerComposition({
     maxTotalBytes
   });
   const ingestOutputs = args => outputIngestor.ingest(args);
+  const campaignProviderAssets = providerDependencies.workflowAssets
+    ? createNeonCampaignProviderAssetRepository({ workflowAssets: providerDependencies.workflowAssets, providerAssets: privateAssets.assets })
+    : privateAssets.assets;
   const sourceResolver = createRunwaySourceAssetResolver({
-    assets: privateAssets.assets, fetchImpl, supabaseUrl: url, ffprobePath,
+    assets: campaignProviderAssets, fetchImpl, supabaseUrl: url, ffprobePath,
     storageProvider: env.CLOUD_MEDIA_STORAGE_PROVIDER || "supabase",
     neonEndpoint: neon.endpoint, neonBucket: neon.bucket
   });

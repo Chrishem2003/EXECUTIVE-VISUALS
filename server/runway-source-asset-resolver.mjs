@@ -71,8 +71,10 @@ export function createRunwaySourceAssetResolver({
     if (typeof ownerId !== "string" || !ownerId || typeof assetId !== "string" || !assetId) {
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
-    const asset = await assets.get({ ownerId, assetId });
-    const expectedObjectPathPrefix = (projectId || ownerId) + "/" + assetId + "/";
+    const asset = await assets.get({ ownerId, projectId, assetId });
+    const expectedObjectPathPrefix = assets.campaignRegistryBacked === true
+       ? ownerId + "/" + projectId + "/" + assetId + "/"
+       : (projectId || ownerId) + "/" + assetId + "/";
     if (!asset || asset.id !== assetId || requireChecksum && asset.ownerId !== ownerId ||
         (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
@@ -95,7 +97,7 @@ export function createRunwaySourceAssetResolver({
          verified.sha256!==String(asset.sha256).toLowerCase()||verified.contentType!==asset.mediaType)
        throw fail("Canonical private object is not in its expected ready state.","VIDEO_INPUT_ASSET_RESOLUTION_FAILED");
     }
-    const signed = await assets.createSignedUrl({ ownerId, assetId, expiresIn: 300 });
+    const signed = await assets.createSignedUrl({ ownerId, projectId, assetId, expiresIn: 300 });
     if (!signed?.asset || signed.asset.id !== assetId || requireChecksum && signed.asset.ownerId !== ownerId ||
         (signed.asset.projectId || null) !== (asset.projectId || null) ||
         signed.asset.objectPath !== asset.objectPath ||
@@ -241,6 +243,9 @@ export function createRunwaySourceAssetResolver({
       const job = context.job || {};
       const ownerId = job.owner_id;
       const projectId = input?.projectId || job.project_id || null;
+      if(input?.campaignAssetRegistry==="neon-workflow-v1"&&assets.campaignRegistryBacked!==true){
+        throw fail("Campaign generation requires the verified Neon-to-private-provider asset bridge.","CAMPAIGN_PROVIDER_ASSET_BRIDGE_NOT_READY");
+      }
       if (input?.model === "seedance2_5" && ["text-to-video", "image-to-video"].includes(input?.operation)) {
         const imageIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const videoIds = input.referenceVideoAssetIds ?? [];
