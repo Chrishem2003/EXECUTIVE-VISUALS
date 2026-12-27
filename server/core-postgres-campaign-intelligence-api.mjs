@@ -228,6 +228,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const quoteId=childId,quote=state.commercialQuotes.find(item=>item.id===quoteId&&item.campaignId===campaignId);
     if(!quote)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
     const idempotencyKey=clean(body.idempotencyKey,180),acceptedHash=clean(body.quoteHash,64);
+    const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;
+    if(digest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
     if(!idempotencyKey||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)||acceptedHash!==quote.quoteHash)
      return errorResponse(400,"CAMPAIGN_QUOTE_ACCEPTANCE_INVALID","Provide the exact displayed quote hash and a UUID idempotency key for this acceptance.");
     const replay=state.commercialQuoteAcceptances.find(item=>item.quoteId===quoteId&&item.idempotencyKey===idempotencyKey);
