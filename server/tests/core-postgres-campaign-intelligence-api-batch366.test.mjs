@@ -107,7 +107,7 @@ test("variant matrix persists typed provider source roles alongside the approved
  assert.equal(readinessItem.blockers.some(item=>item.code==="CAMPAIGN_SOURCE_ASSET_ROLE_REQUIRED"),false);
  assert.ok(readinessItem.blockers.some(item=>item.code==="CAMPAIGN_ASSET_RIGHTS_PASSPORT_REQUIRED"));
  const malformed=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{
-  expectedWorkspaceRevision:result.body.workspaceRevision,axes:{hooks:["Invalid role"]},
+  expectedWorkspaceRevision:approved.body.workspaceRevision,axes:{hooks:["Invalid role"]},
   sourceAssetIds:["asset-1"],sourceAssetRoles:[{assetId:"asset-1",role:"unknown"}]
  }));
  assert.equal(malformed.status,400);
