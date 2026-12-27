@@ -36,7 +36,7 @@ const blockedV6=(ip)=>{
  if(value===null)return true;
  return [
   ["::",96],["::ffff:0:0",96],["64:ff9b::",96],["64:ff9b:1::",48],
-  ["100::",64],["2001::",23],["2002::",16],["fc00::",7],["fe80::",10],["ff00::",8]
+  ["100::",64],["2001::",23],["2001:db8::",32],["2002::",16],["fc00::",7],["fe80::",10],["ff00::",8]
  ].some(([network,prefix])=>inIpv6Range(value,network,prefix));
 };
 export async function resolvePublicHttpsUrl(value){
