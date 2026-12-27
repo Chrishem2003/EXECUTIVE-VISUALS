@@ -381,7 +381,7 @@ test("campaign quote issuance refuses incomplete readiness and never reserves cr
  const blocked=await h.api.handle(req("POST",base+"/"+campaign.id+"/quotes",{expectedWorkspaceRevision:matrix.body.workspaceRevision,variantId:variant.id,idempotencyKey:"quote-test-key-0001"}));
  assert.equal(blocked.status,409);
  assert.equal(blocked.body.error.code,"CAMPAIGN_QUOTE_PREFLIGHT_BLOCKED");
- assert.ok(blocked.body.error?.details?.blockers?.length>0 || blocked.body.blockers?.length>0);
+ assert.ok(blocked.body.error?.blockers?.length>0);
  assert.equal(h.saves,before);
 });
 
@@ -426,7 +426,7 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
  assert.equal(saves,1);
  assert.equal(admissionCalls,1);
  const replay=await api.handle(req("POST",path,{expectedWorkspaceRevision:5,quoteHash,idempotencyKey:key}));
- assert.equal(replay.status,200);
+ assert.equal(replay.status,200,JSON.stringify(replay.body));
  assert.equal(replay.body.idempotentReplay,true);
  assert.equal(admissionCalls,1);
 });
