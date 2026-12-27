@@ -399,7 +399,7 @@ test("campaign quote history is readable but quote creation requires a stable id
 
 test("campaign quote acceptance binds the exact quote and records the atomic admission receipt",async()=>{
  const campaignId="campaign-accept-1",variantId="variant-accept-1",quoteId="quote-accept-1";
- const productionSnapshot={schemaVersion:1,scope:{projectId,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"routing-1",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-quote-1"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
+ const productionSnapshot={schemaVersion:1,scope:{projectId:project,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"routing-1",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-quote-1"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
  const productionSnapshotHash=fingerprint(productionSnapshot);
  const quoteCore={id:quoteId,campaignId,variantId,projectId:project,customerId:owner,brandVersion:1,brandDigest:dna.versions[0].digest,productionSnapshot,productionSnapshotHash,
   routingRecommendationId:"routing-1",providerQuoteId:"provider-quote-1",provider:"runway",model:"gen4.5",
@@ -437,7 +437,7 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
 
 test("campaign quote acceptance fails closed without atomic admission and rejects changed quote fingerprints",async()=>{
  const campaignId="campaign-accept-2",variantId="variant-accept-2",quoteId="quote-accept-2";
- const productionSnapshot={schemaVersion:1,scope:{projectId,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"route",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-q"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
+ const productionSnapshot={schemaVersion:1,scope:{projectId:project,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"route",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-q"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
  const productionSnapshotHash=fingerprint(productionSnapshot);
  const core={id:quoteId,campaignId,variantId,projectId:project,customerId:owner,brandVersion:1,brandDigest:dna.versions[0].digest,productionSnapshot,productionSnapshotHash,
   routingRecommendationId:"route",providerQuoteId:"provider-q",provider:"runway",model:"gen4.5",customerPriceUsd:5,customerCredits:50,
