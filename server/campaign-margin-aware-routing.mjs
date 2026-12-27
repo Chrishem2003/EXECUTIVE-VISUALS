@@ -135,7 +135,8 @@ export function recommendCampaignCreativeRoute({
     ...candidate,
     estimate:{...candidate.estimate},
     _commercial:{quoteId:quote.quoteId,quoteExpiresAt:quote.expiresAt,customerPriceUsd:customerPrice,
-     providerCostUsd:providerCost,paymentFeeUsd:paymentFee,supportReserveUsd:supportReserve,
+     providerCostUsd:providerCost,sourceEstimateAmountUsd:Number.isFinite(candidate.estimate?.sourceEstimateAmountUsd)?candidate.estimate.sourceEstimateAmountUsd:providerCost,
+     paymentFeeUsd:paymentFee,supportReserveUsd:supportReserve,
      otherVariableCostUsd:otherVariable,contributionUsd:Number(contribution.toFixed(6)),marginBps,
      rateCardVersion:snapshot.version,rateCardFingerprint:snapshot.sourceFingerprint,
      failureRate:candidate.failureRate}
@@ -165,6 +166,7 @@ export function recommendCampaignCreativeRoute({
   selected:winner?{
    providerId:winner.providerId,modelId:winner.modelId,modelKey:winner.providerId+":"+winner.modelId,
    estimatedProviderCostUsd:winner._commercial.providerCostUsd,
+   sourceEstimateAmountUsd:winner._commercial.sourceEstimateAmountUsd,
    customerPriceUsd:winner._commercial.customerPriceUsd,
    paymentFeeUsd:winner._commercial.paymentFeeUsd,
    supportReserveUsd:winner._commercial.supportReserveUsd,
