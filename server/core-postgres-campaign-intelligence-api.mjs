@@ -56,11 +56,11 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  if(!assurance)add("CAMPAIGN_CREATIVE_ASSURANCE_REQUIRED","Run creative assurance against this exact campaign variant and pinned brand snapshot.",variant.id);
  else if(assurance.status!=="ready_for_human_approval"||assurance.counts?.blocked>0)add("CAMPAIGN_CREATIVE_ASSURANCE_BLOCKED","The latest creative assurance report is not clear for human production approval.",assurance.id);
  const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
- // Campaign admission currently compiles a single video node but does not yet
- // resolve campaign source IDs into authorized, checksum-verified private inputs.
- // Block before quote issuance rather than accepting customer money and failing
- // later during durable workflow admission.
- if(sourceAssetIds.length)add("CAMPAIGN_SOURCE_ASSET_WORKFLOW_NOT_READY","This campaign uses source assets, but durable campaign production does not yet resolve their private project scope, integrity and provider input roles.",variant.id);
+ const sourceAssetRoles=Array.isArray(variant.spec?.sourceAssetRoles)?variant.spec.sourceAssetRoles:[];
+ const roleAssetIds=sourceAssetRoles.map(item=>item?.assetId).filter(value=>typeof value==="string"&&value.trim());
+ const typedRolesReady=sourceAssetIds.length===0||
+  sourceAssetRoles.length===sourceAssetIds.length&&new Set(roleAssetIds).size===sourceAssetIds.length&&sourceAssetIds.every(assetId=>roleAssetIds.includes(assetId));
+ if(sourceAssetIds.length&&!typedRolesReady)add("CAMPAIGN_SOURCE_ASSET_ROLE_REQUIRED","Assign each approved source asset an explicit provider input role before requesting a production quote.",variant.id);
  const rightsReady=sourceAssetIds.every(assetId=>{const latest=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0);return Boolean(latest&&latest.status==="approved"&&(!latest.expiresAt||Number.isFinite(Date.parse(latest.expiresAt))&&Date.parse(latest.expiresAt)>now.getTime())&&latest.modelReleaseStatus!=="pending");});
  for(const assetId of sourceAssetIds){
   const passport=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
@@ -490,8 +490,17 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     }
     if(!Object.keys(normalized).length)return errorResponse(400,"CAMPAIGN_VARIANT_AXES_REQUIRED","Provide at least one variant axis.");
     if(normalized.aspectRatios?.some(value=>!aspects.has(value)))return errorResponse(400,"CAMPAIGN_ASPECT_RATIO_INVALID","Aspect ratios must be 9:16, 1:1 or 16:9.");
-    const sourceAssetIds=body.sourceAssetIds===undefined?[]:body.sourceAssetIds;
+    const requestedSourceRoles=body.sourceAssetRoles===undefined?[]:body.sourceAssetRoles;
+    if(!Array.isArray(requestedSourceRoles)||requestedSourceRoles.length>10)return errorResponse(400,"CAMPAIGN_SOURCE_ASSET_ROLES_INVALID","Provide at most ten typed source asset roles.");
+    const sourceAssetIds=body.sourceAssetIds===undefined?requestedSourceRoles.map(item=>item?.assetId):body.sourceAssetIds;
     if(!Array.isArray(sourceAssetIds)||sourceAssetIds.length>30||sourceAssetIds.some(v=>typeof v!=="string"||!v.trim()||v.length>256))return errorResponse(400,"CAMPAIGN_SOURCE_ASSETS_INVALID","Source asset IDs must be a list of at most 30 non-empty IDs.");
+    const roleNames=new Set(["start_frame","source_video","keyframe"]);
+    const roleIds=requestedSourceRoles.map(item=>item?.assetId);
+    if(requestedSourceRoles.some(item=>!isObject(item)||typeof item.assetId!=="string"||!item.assetId.trim()||!roleNames.has(item.role)||
+      (item.role==="keyframe"?(!Number.isFinite(item.at)||item.at<0||item.at>30):item.at!==undefined))||
+      new Set(roleIds).size!==roleIds.length||requestedSourceRoles.length>0&&
+      (requestedSourceRoles.length!==sourceAssetIds.length||sourceAssetIds.some(assetId=>!roleIds.includes(assetId.trim()))))
+     return errorResponse(400,"CAMPAIGN_SOURCE_ASSET_ROLES_INVALID","Each source asset must have exactly one supported role; Aleph keyframes require a timestamp from 0 to 30 seconds.");
     const pinnedDNA=(snapshot.document.creativeDNA?.versions||[]).find(v=>v.version===campaign.brandVersion&&v.digest===campaign.brandDigest);
     const approvedAssetIds=new Set((pinnedDNA?.profile?.assetReferences||[]).map(item=>item?.assetId).filter(value=>typeof value==="string"));
     if(sourceAssetIds.some(value=>!approvedAssetIds.has(value.trim())))return errorResponse(400,"CAMPAIGN_SOURCE_ASSET_NOT_BRAND_APPROVED","Source assets must be referenced by the campaign's pinned approved Creative DNA version.");
@@ -499,7 +508,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const existing=campaign.variants||[];
     if(existing.length+matrix.length>500)return errorResponse(409,"CAMPAIGN_VARIANT_LIMIT_REACHED","A campaign is limited to 500 persisted variant specifications.");
     const variants=matrix.map((axes,index)=>{
-     const spec={...axes,sourceAssetIds:[...new Set(sourceAssetIds.map(v=>v.trim()))],brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest};
+     const spec={...axes,sourceAssetIds:[...new Set(sourceAssetIds.map(v=>v.trim()))],sourceAssetRoles:requestedSourceRoles.map(item=>({...item,assetId:item.assetId.trim()})),brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest};
      return {id:idFactory(),campaignId,sequence:existing.length+index+1,status:"draft",spec,digest:digest(spec),provider:null,model:null,quote:null,reservationId:null,generatedAssetId:null,createdAt:clock().toISOString(),lineage:{parentCampaignId:campaignId,brandVersion:campaign.brandVersion,sourceAssetIds:spec.sourceAssetIds}};
     });
     const updated={...campaign,variants:[...existing,...variants]};
