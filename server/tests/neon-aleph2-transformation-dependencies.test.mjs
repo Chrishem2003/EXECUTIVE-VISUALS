@@ -60,12 +60,12 @@ function fixture(){
   if(binary==="ffprobe")callback(null,JSON.stringify({format:{duration:"8"},streams:[{
    codec_type:"video",width:1920,height:1080,nb_read_frames:"192",avg_frame_rate:"24/1"
   },{codec_type:"audio",sample_rate:"48000"}]}),"");
-  else if(args.some(value=>String(value).includes("blackdetect"))callback(null,"",
-   "black_start:1.0 black_end:2.2 black_duration:1.2\\n"+
-   "freeze_start:3.0 freeze_end:5.5 freeze_duration:2.5\\n"+
-   "silence_start:4.0\\nsilence_end:6.5 | silence_duration:2.5\\n"+
-   "Number of samples clipped: 2\\nPeak level dB: -0.5\\nRMS level dB: -12.0\\n"+
-   "I: -16.0 LUFS\\nTrue peak: Peak: -0.7 dBFS");
+  else if(args.some(value=>String(value).includes("blackdetect")))callback(null,"",
+   "black_start:1.0 black_end:2.2 black_duration:1.2\n"+
+   "freeze_start:3.0 freeze_end:5.5 freeze_duration:2.5\n"+
+   "silence_start:4.0\nsilence_end:6.5 | silence_duration:2.5\n"+
+   "Number of samples clipped: 2\nPeak level dB: -0.5\nRMS level dB: -12.0\n"+
+   "I: -16.0 LUFS\nTrue peak: Peak: -0.7 dBFS");
   else callback(null,"","");
  };
  return{calls,assets,runwayAdapter,sourceResolver,storage,workflowAssets,financials,provider,fetchImpl,execFileImpl};
