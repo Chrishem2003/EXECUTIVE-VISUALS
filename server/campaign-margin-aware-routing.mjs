@@ -175,7 +175,8 @@ export function recommendCampaignCreativeRoute({
    rateCardFingerprint:winner._commercial.rateCardFingerprint,
    quoteId:winner._commercial.quoteId,quoteExpiresAt:winner._commercial.quoteExpiresAt,
    observedLatencyMs:decision.selected.observedLatencyMs,
-   qualityScore:decision.selected.qualityScore,failureRate:winner._commercial.failureRate
+   qualityScore:decision.selected.qualityScore,failureRate:winner._commercial.failureRate,
+   evidenceProvenance:winner.evidenceProvenance||null
   }:null,
   eligibleModelCount:decision.eligibleModelCount,excludedCandidates:allExcluded,
   advisoryOnly:true,requiresCustomerApproval:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,
