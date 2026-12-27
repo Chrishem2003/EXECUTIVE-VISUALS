@@ -367,6 +367,27 @@ test("campaign production readiness is a read-only preflight and reports exact b
  assert.equal(h.rev,approved.body.workspaceRevision);
 });
 
+test("campaign source assets block quote readiness before customer acceptance until private input resolution is connected",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Source asset campaign"]},sourceAssetIds:["asset-1"]}));
+ assert.equal(matrix.status,201);
+ const variant=matrix.body.variants[0];
+ const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{expectedWorkspaceRevision:matrix.body.workspaceRevision,variantId:variant.id,decision:"approved_for_production"}));
+ assert.equal(approved.status,200);
+ const beforeSaves=h.saves;
+ const readiness=await h.api.handle(req("GET",base+"/"+campaign.id+"/readiness"));
+ assert.equal(readiness.status,200);
+ const item=readiness.body.readiness.variants.find(value=>value.variantId===variant.id);
+ assert.equal(item.readyForQuote,false);
+ assert.ok(item.blockers.some(value=>value.code==="CAMPAIGN_SOURCE_ASSET_WORKFLOW_NOT_READY"));
+ assert.equal(readiness.body.providerCalls,0);
+ assert.equal(readiness.body.creditsReserved,0);
+ assert.equal(readiness.body.creditsDeducted,0);
+ assert.equal(readiness.body.published,false);
+ assert.equal(h.saves,beforeSaves);
+ assert.equal(h.rev,approved.body.workspaceRevision);
+});
+
 test("campaign production readiness is project-scoped and unknown campaigns are not exposed",async()=>{
  const {h,campaign}=await seeded();
  const before=structuredClone(h.doc);
