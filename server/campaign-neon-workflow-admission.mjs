@@ -181,6 +181,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
   outputs:[{id:"video",type:"asset"}]
  };
  node.config=compileSourceAssetConfig({roles:sourceRoles,resolvedSourceAssets,selected,spec,config:node.config,ownerId,projectId,productionSnapshot});
+ if(sourceRoles.length)node.config.campaignAssetRegistry="neon-workflow-v1";
  const snapshot={
   nodes:[node],
   edges:[],
