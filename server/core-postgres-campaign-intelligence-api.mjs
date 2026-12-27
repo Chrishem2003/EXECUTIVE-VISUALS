@@ -56,6 +56,11 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  if(!assurance)add("CAMPAIGN_CREATIVE_ASSURANCE_REQUIRED","Run creative assurance against this exact campaign variant and pinned brand snapshot.",variant.id);
  else if(assurance.status!=="ready_for_human_approval"||assurance.counts?.blocked>0)add("CAMPAIGN_CREATIVE_ASSURANCE_BLOCKED","The latest creative assurance report is not clear for human production approval.",assurance.id);
  const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
+ // Campaign admission currently compiles a single video node but does not yet
+ // resolve campaign source IDs into authorized, checksum-verified private inputs.
+ // Block before quote issuance rather than accepting customer money and failing
+ // later during durable workflow admission.
+ if(sourceAssetIds.length)add("CAMPAIGN_SOURCE_ASSET_WORKFLOW_NOT_READY","This campaign uses source assets, but durable campaign production does not yet resolve their private project scope, integrity and provider input roles.",variant.id);
  const rightsReady=sourceAssetIds.every(assetId=>{const latest=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0);return Boolean(latest&&latest.status==="approved"&&(!latest.expiresAt||Number.isFinite(Date.parse(latest.expiresAt))&&Date.parse(latest.expiresAt)>now.getTime())&&latest.modelReleaseStatus!=="pending");});
  for(const assetId of sourceAssetIds){
   const passport=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
