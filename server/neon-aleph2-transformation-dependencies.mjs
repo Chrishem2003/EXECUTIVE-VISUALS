@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunwayAleph2TransformationAdapter } from "./runway-aleph2-transformation-adapter.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
+import { parseBlackFrameEvents, parseSilenceEvents, parseFreezeEvents, parseAudioMetrics, parseTemporalLumaSamples, runOptionalSignalCheck } from "./media-signal-analysis.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HASH=/^[a-f0-9]{64}$/i;
@@ -235,16 +236,56 @@ export async function createNeonAleph2TransformationDependencies({
        !Number.isSafeInteger(frameCount)||frameCount<1||!Number.isFinite(fps)||fps<=0||fps>120)
      throw fail("Aleph 2.0 output failed required video stream, duration, dimensions, frame count or frame-rate checks.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
     await runFile(execFileImpl,ffmpegPath,["-v","error","-xerror","-i",file,"-map","0","-f","null","-"],Math.min(timeoutMs*4,120000));
-    const qualityReport=buildMediaQualityReport({
-     ...probe,signalAnalysis:{unavailable:[
-      {check:"black-frame-detection",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
-      {check:"silence-detection",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
-      {check:"freeze-detection",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
-      {check:"audio-metrics",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
-      {check:"temporal-luma-analysis",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"},
-      {check:"temporal-color-analysis",reason:"not-run-by-current-Aleph-2.0-technical-QA-profile"}
-     ]}
-    },{requireVideo:true,requireAudio:request?.preservation?.includes("source_audio")===true});
+    const signalCheck=await runOptionalSignalCheck(async()=>{
+     const args=["-hide_banner","-v","info","-i",file,
+      "-vf","blackdetect=d=1:pix_th=0.10,freezedetect=n=-50dB:d=2"];
+     if(audioStreams.length)args.push("-af","silencedetect=n=-50dB:d=2,astats=metadata=1:reset=0,ebur128=peak=true");
+     args.push("-f","null","-");
+     return (await runFile(execFileImpl,ffmpegPath,args,Math.min(timeoutMs*4,120000))).stderr;
+    });
+    const unavailable=[],performed=[];
+    let blackFrames=[],freezes=[],silence=[],audioMetrics={};
+    if(signalCheck.status==="completed"){
+     const stderr=signalCheck.result;
+     blackFrames=parseBlackFrameEvents(stderr);
+     freezes=parseFreezeEvents(stderr);
+     performed.push("black-frame-detection","freeze-detection");
+     if(audioStreams.length){
+      silence=parseSilenceEvents(stderr,duration);
+      audioMetrics=parseAudioMetrics(stderr);
+      performed.push("silence-detection");
+      if(Object.values(audioMetrics).some(value=>Number.isFinite(value)))performed.push("audio-metrics");
+      else unavailable.push({check:"audio-metrics",reason:"ffmpeg-audio-metric-output-not-present"});
+     }
+    }else{
+     unavailable.push({check:"black-frame-detection",reason:signalCheck.reason});
+     unavailable.push({check:"freeze-detection",reason:signalCheck.reason});
+     if(audioStreams.length){
+      unavailable.push({check:"silence-detection",reason:signalCheck.reason});
+      unavailable.push({check:"audio-metrics",reason:signalCheck.reason});
+     }
+    }
+    if(!audioStreams.length)unavailable.push({check:"audio-signal-analysis",reason:"output-has-no-audio-stream"});
+    const temporalCheck=await runOptionalSignalCheck(async()=>{
+     const args=["-hide_banner","-v","info","-i",file,"-vf","fps=8,signalstats,metadata=print","-an","-f","null","-"];
+     return (await runFile(execFileImpl,ffmpegPath,args,Math.min(timeoutMs*4,120000))).stderr;
+    });
+    let temporalLumaSamples=[];
+    if(temporalCheck.status==="completed"){
+     temporalLumaSamples=parseTemporalLumaSamples(temporalCheck.result);
+     if(temporalLumaSamples.length)performed.push("temporal-signalstats-8fps");
+     else{
+      unavailable.push({check:"temporal-luma-analysis",reason:"ffmpeg-signalstats-produced-no-parseable-frame-samples"});
+      unavailable.push({check:"temporal-color-analysis",reason:"ffmpeg-signalstats-produced-no-parseable-frame-samples"});
+     }
+    }else{
+     unavailable.push({check:"temporal-luma-analysis",reason:temporalCheck.reason});
+     unavailable.push({check:"temporal-color-analysis",reason:temporalCheck.reason});
+    }
+    const signalAnalysis={method:"ffmpeg-black-freeze-silence-audio-and-temporal-signalstats-v2",performed,unavailable,
+     blackFrames,silence,freezes,audioMetrics,temporalLumaSamples};
+    const qualityReport=buildMediaQualityReport({...probe,signalAnalysis},
+     {requireVideo:true,requireAudio:request?.preservation?.includes("source_audio")===true});
     if(qualityReport.status==="needs-attention"||qualityReport.counts?.errors>0)
      throw fail("Aleph 2.0 output failed the existing media-quality hard-fail report.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
     const evidence={version:"aleph2-technical-media-qa-v2",ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash,sourceAssetId:source?.id||null,
