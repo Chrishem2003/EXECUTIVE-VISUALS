@@ -67,10 +67,10 @@ function fixture(){
    "Number of samples clipped: 2\nPeak level dB: -0.5\nRMS level dB: -12.0\n"+
    "I: -16.0 LUFS\nTrue peak: Peak: -0.7 dBFS");
   else if(args.some(value=>String(value).includes("signalstats")))callback(null,"",
-   "[Parsed_metadata] frame:0 pts:0 pts_time:0.000\\n[Parsed_metadata] lavfi.signalstats.YAVG=40\\n[Parsed_metadata] lavfi.signalstats.SATAVG=40\\n[Parsed_metadata] lavfi.signalstats.UAVG=128\\n[Parsed_metadata] lavfi.signalstats.VAVG=128\\n"+
-   "[Parsed_metadata] frame:1 pts:5625 pts_time:0.125\\n[Parsed_metadata] lavfi.signalstats.YAVG=100\\n[Parsed_metadata] lavfi.signalstats.SATAVG=70\\n[Parsed_metadata] lavfi.signalstats.UAVG=158\\n[Parsed_metadata] lavfi.signalstats.VAVG=128\\n"+
-   "[Parsed_metadata] frame:2 pts:11250 pts_time:0.250\\n[Parsed_metadata] lavfi.signalstats.YAVG=42\\n[Parsed_metadata] lavfi.signalstats.SATAVG=41\\n[Parsed_metadata] lavfi.signalstats.UAVG=128\\n[Parsed_metadata] lavfi.signalstats.VAVG=128\\n"+
-   "[Parsed_metadata] frame:3 pts:16875 pts_time:0.375\\n[Parsed_metadata] lavfi.signalstats.YAVG=102\\n[Parsed_metadata] lavfi.signalstats.SATAVG=72\\n[Parsed_metadata] lavfi.signalstats.UAVG=158\\n[Parsed_metadata] lavfi.signalstats.VAVG=128");
+   "[Parsed_metadata] frame:0 pts:0 pts_time:0.000\n[Parsed_metadata] lavfi.signalstats.YAVG=40\n[Parsed_metadata] lavfi.signalstats.SATAVG=40\n[Parsed_metadata] lavfi.signalstats.UAVG=128\n[Parsed_metadata] lavfi.signalstats.VAVG=128\n"+
+   "[Parsed_metadata] frame:1 pts:5625 pts_time:0.125\n[Parsed_metadata] lavfi.signalstats.YAVG=100\n[Parsed_metadata] lavfi.signalstats.SATAVG=70\n[Parsed_metadata] lavfi.signalstats.UAVG=158\n[Parsed_metadata] lavfi.signalstats.VAVG=128\n"+
+   "[Parsed_metadata] frame:2 pts:11250 pts_time:0.250\n[Parsed_metadata] lavfi.signalstats.YAVG=42\n[Parsed_metadata] lavfi.signalstats.SATAVG=41\n[Parsed_metadata] lavfi.signalstats.UAVG=128\n[Parsed_metadata] lavfi.signalstats.VAVG=128\n"+
+   "[Parsed_metadata] frame:3 pts:16875 pts_time:0.375\n[Parsed_metadata] lavfi.signalstats.YAVG=102\n[Parsed_metadata] lavfi.signalstats.SATAVG=72\n[Parsed_metadata] lavfi.signalstats.UAVG=158\n[Parsed_metadata] lavfi.signalstats.VAVG=128");
   else callback(null,"","");
  };
  return{calls,assets,runwayAdapter,sourceResolver,storage,workflowAssets,financials,provider,fetchImpl,execFileImpl};
