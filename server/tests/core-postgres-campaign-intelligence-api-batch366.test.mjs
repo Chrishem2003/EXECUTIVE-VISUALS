@@ -436,6 +436,27 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
  assert.equal(admissionCalls,1);
 });
 
+test("campaign quote acceptance rejects a provider-cost receipt even when its credit amount matches the retail quote",async()=>{
+ const campaignId="campaign-credit-kind",variantId="variant-credit-kind",quoteId="quote-credit-kind";
+ const productionSnapshot={schemaVersion:1,scope:{projectId:project,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"route",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-q"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
+ const productionSnapshotHash=fingerprint(productionSnapshot);
+ const core={id:quoteId,campaignId,variantId,projectId:project,customerId:owner,brandVersion:1,brandDigest:dna.versions[0].digest,productionSnapshot,productionSnapshotHash,
+  routingRecommendationId:"route",providerQuoteId:"provider-q",provider:"runway",model:"gen4.5",customerPriceUsd:5,customerCredits:50,
+  estimatedProviderCostUsd:1,paymentFeeUsd:0,supportReserveUsd:0,estimatedContributionUsd:4,contributionMarginBps:8000,
+  pricingPolicyVersion:"v1",createdAt:"2026-12-22T00:00:00.000Z",expiresAt:"2026-12-22T00:30:00.000Z",status:"awaiting_customer_acceptance",idempotencyKey:"quote-key"};
+ const quoteHash=fingerprint(core),document={creativeDNA:dna,campaignIntelligence:{campaigns:[{id:campaignId,brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,status:"approved_for_production",spec:{}}]}],commercialQuotes:[{...core,quoteHash}]}};
+ let stored=structuredClone(document),revision=4,saves=0;
+ const repository={async getProject(){return{id:project};},async getProjectAccessRole(){return"owner";},
+  async readWorkspaceDocument(){return{revision,document:structuredClone(stored)};},
+  async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==revision)throw new WorkspaceRevisionConflictError(expected,revision);stored=structuredClone(next);revision++;saves++;return{revision};}};
+ const api=createCorePostgresCampaignIntelligenceApi({repository,clock:()=>new Date("2026-12-22T00:05:00.000Z"),
+  admitCampaignQuote:async()=>({accepted:true,quoteHash,workflowRunId:"123e4567-e89b-42d3-a456-426614174001",jobId:"123e4567-e89b-42d3-a456-426614174002",creditReservationId:"123e4567-e89b-42d3-a456-426614174003",creditReservationKind:"provider_cost",reservedCredits:50,availableCredits:900,providerReservationCount:1})});
+ const result=await api.handle(req("POST",base+"/"+campaignId+"/quotes/"+quoteId+"/accept",{expectedWorkspaceRevision:4,quoteHash,idempotencyKey:"123e4567-e89b-42d3-a456-426614174098"}));
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"CAMPAIGN_QUOTE_ADMISSION_RECEIPT_INVALID");
+ assert.equal(saves,0,"an incorrectly classified reservation must never be recorded as accepted");
+});
+
 test("campaign quote acceptance fails closed without atomic admission and rejects changed quote fingerprints",async()=>{
  const campaignId="campaign-accept-2",variantId="variant-accept-2",quoteId="quote-accept-2";
  const productionSnapshot={schemaVersion:1,scope:{projectId:project,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"route",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-q"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
