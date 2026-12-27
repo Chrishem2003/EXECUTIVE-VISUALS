@@ -13,7 +13,7 @@ const firstAxis=value=>Array.isArray(value)?first(value[0]):"";
 function buildCampaignPrompt({campaign,variant,productionSnapshot}){
  const spec=object(variant.spec)?variant.spec:{};
  const brand=object(productionSnapshot.creativeDNA?.profile)?productionSnapshot.creativeDNA.profile:{};
- const voice=object(brand.voice)?Object.entries(brand.voice).map(([key,value])=>key+": "+text(value)).filter(([,value])=>value).map(([key,value])=>key+" "+value).join("; "):text(brand.voice);
+ const voice=object(brand.voice)?Object.entries(brand.voice).map(([key,value])=>{const normalized=text(value);return normalized?key+": "+normalized:"";}).filter(Boolean).join("; "):text(brand.voice);
  const colors=Array.isArray(brand.colors)?brand.colors.slice(0,8).map(item=>first(item?.name,item?.hex)).filter(Boolean).join(", "):"";
  const sections=[
   "Create a polished, commercially usable short-form video advertisement.",
@@ -30,7 +30,7 @@ function buildCampaignPrompt({campaign,variant,productionSnapshot}){
   "Brand voice: "+voice,
   "Brand colors: "+colors,
   "Respect the pinned brand identity, approved variant, rights-cleared source assets and all campaign assurance constraints."
- ].filter(line=>line.split(": ").slice(1).join(": ").trim());
+ ].filter(line=>!line.includes(": ")||line.split(": ").slice(1).join(": ").trim());
  const prompt=sections.join("\n");
  if(!prompt||prompt.length>12000)throw fail("The campaign brief cannot be compiled into a bounded video prompt.","CAMPAIGN_WORKFLOW_PROMPT_INVALID");
  return prompt;
@@ -73,7 +73,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
  }
  const requirements=object(productionSnapshot.routing?.requirements)?productionSnapshot.routing.requirements:{};
  const spec=object(variant.spec)?variant.spec:{};
- const durationSeconds=Number(requirements.durationSeconds??firstAxis(spec.durationsSec)??5);
+ const durationSeconds=Number(requirements.durationSeconds??(firstAxis(spec.durationsSec)||5));
  if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180){
   throw fail("The approved campaign duration is outside the supported workflow range.","CAMPAIGN_WORKFLOW_REQUIREMENTS_INVALID");
  }
