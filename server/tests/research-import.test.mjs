@@ -19,7 +19,7 @@ test("extracts plain text and decodes common HTML entities",()=>{
 });
 
 test("rejects insecure schemes, local hosts, private IPs and nonstandard ports",async()=>{
- for(const url of ["http://example.org","file:///etc/passwd","https://localhost/report","https://127.0.0.1/report","https://10.0.0.5/report","https://192.168.1.2/report","https://example.org:8443/report","https://user:pass@example.org/report"]){
+ for(const url of ["http://example.org","file:///etc/passwd","https://localhost/report","https://127.0.0.1/report","https://10.0.0.5/report","https://192.168.1.2/report","https://192.0.0.1/report","https://192.88.99.1/report","https://198.18.0.1/report","https://[::1]/report","https://[::ffff:7f00:1]/report","https://[64:ff9b::a00:1]/report","https://[100::1]/report","https://[2001:db8::1]/report","https://[2002::1]/report","https://[fc00::1]/report","https://[fe80::1]/report","https://[ff02::1]/report","https://example.org:8443/report","https://user:pass@example.org/report"]){
   await assert.rejects(resolvePublicHttpsUrl(url),error=>["INVALID_RESEARCH_URL","UNSAFE_RESEARCH_URL"].includes(error.code));
  }
 });
