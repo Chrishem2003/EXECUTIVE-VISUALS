@@ -1,4 +1,5 @@
 import test from "node:test";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {createCampaignNeonWorkflowAdmission,compileCampaignProductionWorkflow} from "../campaign-neon-workflow-admission.mjs";
 
@@ -13,8 +14,6 @@ const workflowQuoteHash="a".repeat(64);
 const campaignQuoteHash="b".repeat(64);
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
-import {createHash} from "node:crypto";
-
 const campaign={id:campaignId,title:"Arua Creator Launch",objective:"sales",audience:"Ugandan small businesses",productOrService:"Video production",offer:"Launch package",primaryCta:"Start today"};
 const variant={id:variantId,status:"approved_for_production",spec:{hooks:["Save time"],offers:["Starter"],ctas:["Start now"],locales:["en-UG"],durationsSec:[15],aspectRatios:["9:16"],sourceAssetIds:[]}};
 const selected={quoteId:"provider-quote-1",providerId:"runway",modelId:"gen4.5"};
