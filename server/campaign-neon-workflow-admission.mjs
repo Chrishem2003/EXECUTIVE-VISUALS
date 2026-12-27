@@ -9,6 +9,7 @@ const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex")
 const text=value=>typeof value==="string"?value.trim().slice(0,2000):"";
 const first=(...values)=>values.map(text).find(Boolean)||"";
 const firstAxis=value=>Array.isArray(value)?first(value[0]):"";
+const firstNumber=value=>Array.isArray(value)?value.find(item=>typeof item==="number"&&Number.isFinite(item)):undefined;
 
 function buildCampaignPrompt({campaign,variant,productionSnapshot}){
  const spec=object(variant.spec)?variant.spec:{};
@@ -76,7 +77,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
  }
  const requirements=object(productionSnapshot.routing?.requirements)?productionSnapshot.routing.requirements:{};
  const spec=object(variant.spec)?variant.spec:{};
- const durationSeconds=Number(requirements.durationSeconds??(firstAxis(spec.durationsSec)||5));
+ const durationSeconds=Number(requirements.durationSeconds??firstNumber(spec.durationsSec)??5);
  if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180){
   throw fail("The approved campaign duration is outside the supported workflow range.","CAMPAIGN_WORKFLOW_REQUIREMENTS_INVALID");
  }
