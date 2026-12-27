@@ -418,13 +418,14 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
   async readWorkspaceDocument(){return{revision,document:structuredClone(stored)};},
   async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==revision)throw new WorkspaceRevisionConflictError(expected,revision);stored=structuredClone(next);revision++;saves++;return{revision};}};
  const api=createCorePostgresCampaignIntelligenceApi({repository,idFactory:()=>"new-id",clock:()=>new Date("2026-12-22T00:05:00.000Z"),
-  admitCampaignQuote:async input=>{admissionCalls++;assert.equal(input.quoteHash,quoteHash);assert.equal(input.expectedCredits,100);assert.equal(input.productionSnapshotHash,productionSnapshotHash);assert.deepEqual(input.productionSnapshot,productionSnapshot);return{accepted:true,quoteHash,workflowRunId:"123e4567-e89b-42d3-a456-426614174001",jobId:"123e4567-e89b-42d3-a456-426614174002",creditReservationId:"123e4567-e89b-42d3-a456-426614174003",reservedCredits:100,availableCredits:900,providerReservationCount:1};}});
+  admitCampaignQuote:async input=>{admissionCalls++;assert.equal(input.quoteHash,quoteHash);assert.equal(input.expectedCredits,100);assert.equal(input.productionSnapshotHash,productionSnapshotHash);assert.deepEqual(input.productionSnapshot,productionSnapshot);return{accepted:true,quoteHash,workflowRunId:"123e4567-e89b-42d3-a456-426614174001",jobId:"123e4567-e89b-42d3-a456-426614174002",creditReservationId:"123e4567-e89b-42d3-a456-426614174003",creditReservationKind:"campaign_customer_price",reservedCredits:100,availableCredits:900,providerReservationCount:1};}});
  const key="123e4567-e89b-42d3-a456-426614174099";
  const path=base+"/"+campaignId+"/quotes/"+quoteId+"/accept";
  const accepted=await api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash,idempotencyKey:key}));
  assert.equal(accepted.status,202);
  assert.equal(accepted.body.acceptance.status,"accepted_and_reserved");
  assert.equal(accepted.body.acceptance.reservedCredits,100);
+ assert.equal(accepted.body.acceptance.creditReservationKind,"campaign_customer_price");
  assert.equal(saves,1);
  assert.equal(stored.campaignIntelligence.commercialQuotes[0].acceptance.idempotencyKey,key);
  assert.equal(stored.campaignIntelligence.commercialQuoteAcceptances.length,1);
