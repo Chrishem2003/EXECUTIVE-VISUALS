@@ -57,5 +57,5 @@ export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProject
  }
  function renderIntoView(){const host=document.querySelector<HTMLElement>("[data-agency-production-cost-panel]");if(host)host.outerHTML=render();}
  function bind(){document.addEventListener("submit",submit);}
- return{load,render:()=>render(),bind};
+ return{load,refresh,render:()=>render(),bind};
 }
