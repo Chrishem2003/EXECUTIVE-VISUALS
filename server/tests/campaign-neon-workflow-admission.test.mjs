@@ -38,7 +38,7 @@ function application({status=202,receipt={}}={}){
 }
 
 test("compiles a quote-bound campaign into a valid immutable single-video workflow and retail reservation",()=>{
- const compiled=compileCampaignProductionWorkflow({ownerId:owner,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash});
+ const compiled=compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash});
  assert.equal(compiled.runId,quoteId,"the quote ID, not a caller-supplied acceptance key, is the unique durable run key");
  assert.equal(compiled.workflowId,campaignId);
  assert.equal(compiled.snapshot.nodes[0].kind,"video.generate");
@@ -56,7 +56,7 @@ test("compiles a quote-bound campaign into a valid immutable single-video workfl
 test("campaign admission calls the existing Neon execution application with separate retail credits",async()=>{
  const f=application();
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
- const receipt=await admit({ownerId:owner,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash,acceptanceId:"823e4567-e89b-42d3-a456-426614174000"});
+ const receipt=await admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash,acceptanceId:"823e4567-e89b-42d3-a456-426614174000"});
  assert.equal(f.calls.length,1);
  assert.equal(f.calls[0].runId,quoteId);
  assert.equal(f.calls[0].creditReservation.kind,"campaign_customer_price");
@@ -71,8 +71,8 @@ test("campaign admission calls the existing Neon execution application with sepa
 test("different HTTP acceptance keys for one quote reuse the same durable run identity",async()=>{
  const f=application();
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
- const first=await admit({ownerId:owner,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash,acceptanceId:"823e4567-e89b-42d3-a456-426614174000"});
- const second=await admit({ownerId:owner,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash,acceptanceId:"923e4567-e89b-42d3-a456-426614174000"});
+ const first=await admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash,acceptanceId:"823e4567-e89b-42d3-a456-426614174000"});
+ const second=await admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash,acceptanceId:"923e4567-e89b-42d3-a456-426614174000"});
  assert.equal(first.workflowRunId,second.workflowRunId);
  assert.equal(f.calls[0].snapshotHash,f.calls[1].snapshotHash);
 });
@@ -80,22 +80,22 @@ test("different HTTP acceptance keys for one quote reuse the same durable run id
 test("rejects a tampered snapshot or provider/model drift before touching Neon",async()=>{
  const f=application();
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
- await assert.rejects(()=>admit({ownerId,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:{...productionSnapshot,campaign:{title:"tampered"}},productionSnapshotHash}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:{...productionSnapshot,campaign:{title:"tampered"}},productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID");
  const mismatched={...productionSnapshot,routing:{...productionSnapshot.routing,selected:{...selected,modelId:"other-model"}}};
  const mismatchHash=digest(mismatched);
- await assert.rejects(()=>admit({ownerId,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:mismatched,productionSnapshotHash:mismatchHash}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:mismatched,productionSnapshotHash:mismatchHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ROUTE_MISMATCH");
  assert.equal(f.calls.length,0);
 });
 
 test("fails closed when Neon is unavailable or returns an incomplete reservation receipt",async()=>{
  const unavailable=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>null});
- await assert.rejects(()=>unavailable({ownerId,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ await assert.rejects(()=>unavailable({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ADMISSION_NOT_READY");
  const f=application({receipt:{creditReservationKind:"provider_cost"}});
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
- await assert.rejects(()=>admit({ownerId,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ADMISSION_RECEIPT_INVALID");
 });
 
@@ -106,16 +106,16 @@ test("does not silently discard campaign source assets before typed private-asse
  const snapshotWithAssets={...productionSnapshot,variant:{...productionSnapshot.variant,spec:withAssets.spec}};
  const hashWithAssets=digest(snapshotWithAssets);
  const quoteWithAssets={...quote,productionSnapshotHash:hashWithAssets};
- await assert.rejects(()=>admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  assert.equal(f.calls.length,0);
 });
 
 test("rejects live campaign or variant edits that diverge from the immutable customer quote",()=>{
  const changedCampaign={...campaign,title:"Changed after quote"};
- assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId,campaign:changedCampaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign:changedCampaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_CAMPAIGN_SNAPSHOT_MISMATCH");
  const changedVariant={...variant,spec:{...variant.spec,hooks:["Changed after quote"]}};
- assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId,campaign,variant:changedVariant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign,variant:changedVariant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_VARIANT_SNAPSHOT_MISMATCH");
 });
