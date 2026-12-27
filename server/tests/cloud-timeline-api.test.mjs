@@ -26,7 +26,7 @@ function setup({canWrite=true,projectOwnerId=owner,projectId=project,existing=[]
   async list(input){calls.push(["timeline-list",input]);return[{...timeline}];},
   async update(input){calls.push(["update",input]);return{...timeline,revision:input.expectedRevision+1,timeline:input.timeline};}
  };
- const fetchImpl=async(url,options)=>{calls.push(["fetch",url,options]);if(url.endsWith("/rpc/list_project_members"))return{ok:true,status:200,async text(){return JSON.stringify([{member_id:editor,email:"editor@example.test",role:"editor",created_at:"2026-11-01T00:00:00Z"}]);}};if(url.endsWith("/rpc/get_project_team_seat_summary"))return{ok:seatSummaryStatus>=200&&seatSummaryStatus<300,status:seatSummaryStatus,async text(){return seatSummaryStatus>=200&&seatSummaryStatus<300?JSON.stringify([{seat_limit:5,used_seats:2,available_seats:3}]):JSON.stringify({code:"42501",message:"SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"});}};if(url.endsWith("/rpc/add_project_member"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,memberId:editor,email:"editor@example.test",role:"editor"});}};if(url.endsWith("/rpc/remove_project_member"))return{ok:true,status:200,async text(){return"true";}};if(url.endsWith("/rpc/configure_project_credit_pool"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,status:"active",monthlySpendLimitCredits:500});}};if(url.endsWith("/rpc/fund_project_credit_pool"))return{ok:true,status:200,async text(){return JSON.stringify([{pool_balance:1000,personal_balance:900,replayed:false}]);}};if(url.endsWith("/rpc/list_project_credit_pool_member_usage"))return{ok:true,status:200,async text(){return JSON.stringify([{member_id:editor,role:"editor",status:"active",monthly_limit_credits:250,used_this_month:50,remaining_this_month:200}]);}};if(url.endsWith("/rpc/configure_project_credit_pool_member_policy"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,memberId:editor,status:"paused",monthlyLimitCredits:100});}};if(url.endsWith("/rpc/reserve_credit_units"))return{ok:true,status:200,async text(){return JSON.stringify(reserveResponse);}};if(url.endsWith("/rpc/release_credit_reservation"))return{ok:true,status:200,async text(){return"true";}};if(url.includes("/jobs")&&options.method==="POST")return{ok:true,status:201,async text(){const posted=JSON.parse(options.body);return JSON.stringify([{...posted,progress:0,created_at:"2026-11-11T00:00:00.000Z",updated_at:"2026-11-11T00:00:00.000Z"}])}};if(url.includes("/jobs?")&&options.method==="PATCH"){const route=new URL(url).searchParams,id=route.get("id")?.slice(3),expected=route.get("status")?.slice(3),row=existing.find(item=>item.id===id&&item.status===expected);if(!row)return{ok:true,status:200,async text(){return"[]"}};Object.assign(row,JSON.parse(options.body));return{ok:true,status:200,async text(){return JSON.stringify([row])}};}if(url.includes("/jobs?"))return{ok:true,status:200,async text(){return JSON.stringify(existing)}};return{ok:true,status:201,async text(){return""}};};
+ const fetchImpl=async(url,options)=>{calls.push(["fetch",url,options]);if(url.endsWith("/rpc/get_project_production_cost_report"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,periodStart:"2026-12-01",periodEnd:"2026-12-27",byProviderModel:[{provider:"runway",model:"gen4.5",currency:"USD",costBasis:"provider_reported",knownCostMinor:1200}],memberUsage:[{memberId:owner,settledCredits:250}],limitations:["Provider-reported cost is not invoice-confirmed."]});}};if(url.endsWith("/rpc/list_project_members"))return{ok:true,status:200,async text(){return JSON.stringify([{member_id:editor,email:"editor@example.test",role:"editor",created_at:"2026-11-01T00:00:00Z"}]);}};if(url.endsWith("/rpc/get_project_team_seat_summary"))return{ok:seatSummaryStatus>=200&&seatSummaryStatus<300,status:seatSummaryStatus,async text(){return seatSummaryStatus>=200&&seatSummaryStatus<300?JSON.stringify([{seat_limit:5,used_seats:2,available_seats:3}]):JSON.stringify({code:"42501",message:"SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"});}};if(url.endsWith("/rpc/add_project_member"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,memberId:editor,email:"editor@example.test",role:"editor"});}};if(url.endsWith("/rpc/remove_project_member"))return{ok:true,status:200,async text(){return"true";}};if(url.endsWith("/rpc/configure_project_credit_pool"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,status:"active",monthlySpendLimitCredits:500});}};if(url.endsWith("/rpc/fund_project_credit_pool"))return{ok:true,status:200,async text(){return JSON.stringify([{pool_balance:1000,personal_balance:900,replayed:false}]);}};if(url.endsWith("/rpc/list_project_credit_pool_member_usage"))return{ok:true,status:200,async text(){return JSON.stringify([{member_id:editor,role:"editor",status:"active",monthly_limit_credits:250,used_this_month:50,remaining_this_month:200}]);}};if(url.endsWith("/rpc/configure_project_credit_pool_member_policy"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,memberId:editor,status:"paused",monthlyLimitCredits:100});}};if(url.endsWith("/rpc/reserve_credit_units"))return{ok:true,status:200,async text(){return JSON.stringify(reserveResponse);}};if(url.endsWith("/rpc/release_credit_reservation"))return{ok:true,status:200,async text(){return"true";}};if(url.includes("/jobs")&&options.method==="POST")return{ok:true,status:201,async text(){const posted=JSON.parse(options.body);return JSON.stringify([{...posted,progress:0,created_at:"2026-11-11T00:00:00.000Z",updated_at:"2026-11-11T00:00:00.000Z"}])}};if(url.includes("/jobs?")&&options.method==="PATCH"){const route=new URL(url).searchParams,id=route.get("id")?.slice(3),expected=route.get("status")?.slice(3),row=existing.find(item=>item.id===id&&item.status===expected);if(!row)return{ok:true,status:200,async text(){return"[]"}};Object.assign(row,JSON.parse(options.body));return{ok:true,status:200,async text(){return JSON.stringify([row])}};}if(url.includes("/jobs?"))return{ok:true,status:200,async text(){return JSON.stringify(existing)}};return{ok:true,status:201,async text(){return""}};};
  const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-secret",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return{id:input.assetId,ownerId:input.ownerId,projectId,name:"clip.mp4",mediaType:assetMediaType};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input,ownerId:projectOwnerId};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"||canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
  return{api,calls,created};
 }
@@ -1414,4 +1414,51 @@ test("generation quote previews the exact personal or project-pool balance witho
    assert.equal(result.body.quote.creditAvailability.availableCredits,null,item.name);
   }
  }
+});
+
+test("project owner can read evidence-separated production cost intelligence for a bounded date range",async()=>{
+ const f=setup({env:{PROJECT_CREDIT_POOL_API_ENABLED:"true"}});
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-12-01",periodEnd:"2026-12-27"}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.report.projectId,project);
+ assert.equal(result.body.report.byProviderModel[0].costBasis,"provider_reported");
+ assert.equal(result.body.report.byProviderModel[0].knownCostMinor,1200);
+ assert.equal(result.body.report.memberUsage[0].settledCredits,250);
+ assert.ok(f.calls.some(call=>call[0]==="fetch"&&String(call[1]).endsWith("/rpc/get_project_production_cost_report")));
+});
+
+test("project production cost report rejects non-owners before financial RPC access",async()=>{
+ const f=setup({env:{PROJECT_CREDIT_POOL_API_ENABLED:"true"},projectOwnerId:editor});
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-12-01",periodEnd:"2026-12-27"}});
+ assert.equal(result.status,403);
+ assert.equal(result.body.error.code,"PROJECT_PRODUCTION_COST_OWNER_REQUIRED");
+ assert.equal(f.calls.some(call=>call[0]==="fetch"&&String(call[1]).endsWith("/rpc/get_project_production_cost_report")),false);
+});
+
+test("project production cost report returns a safe client error for invalid report dates",async()=>{
+ const f=setup({env:{PROJECT_CREDIT_POOL_API_ENABLED:"true"}});
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-02-30",periodEnd:"2026-03-01"}});
+ assert.equal(result.status,400);
+ assert.equal(result.body.error.code,"PROJECT_CREDIT_POOL_ARGUMENT_INVALID");
+ assert.match(result.body.error.message,/valid reporting period/);
+ assert.equal(f.calls.some(call=>call[0]==="fetch"&&String(call[1]).endsWith("/rpc/get_project_production_cost_report")),false);
+});
+
+test("project production cost report fails closed when the feature is disabled",async()=>{
+ const f=setup();
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-12-01",periodEnd:"2026-12-27"}});
+ assert.equal(result.status,503);
+ assert.equal(result.body.error.code,"PROJECT_PRODUCTION_COST_REPORT_DISABLED");
+});
+
+test("project production cost report is read-only and rejects unsupported methods",async()=>{
+ const f=setup({env:{PROJECT_CREDIT_POOL_API_ENABLED:"true"}});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/projects/"+project+"/production-cost-report",ownerId:owner,
+  query:{periodStart:"2026-12-01",periodEnd:"2026-12-27"}});
+ assert.equal(result.status,405);
+ assert.equal(f.calls.some(call=>call[0]==="fetch"&&String(call[1]).endsWith("/rpc/get_project_production_cost_report")),false);
 });

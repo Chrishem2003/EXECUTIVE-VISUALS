@@ -4,9 +4,9 @@ set -euo pipefail
 # FFmpeg-Builds' versioned asset URL returned HTTP 404 in CI even though the
 # release was listed. Use an immutable upstream release asset, and pin its exact
 # published SHA-256 so a changed upstream artifact fails closed until reviewed.
-release_tag="autobuild-2026-12-12-12-49"
-asset_name="ffmpeg-N-129927-g09108af8f4-linux64-gpl.tar.xz"
-expected_sha256="2216b034d706832cfb1dec7d1c6e1da78a224ac937bc0ffcb76d6056617ef3e4"
+release_tag="autobuild-2026-12-26-12-40"
+asset_name="ffmpeg-N-130956-g65a7c554fe-linux64-gpl.tar.xz"
+expected_sha256="124cf54afdc99f6d3fdda77e7fa4a0023e3800c8cf4189cacc889847d265579b"
 
 archive="$RUNNER_TEMP/$asset_name"
 extract_dir="$RUNNER_TEMP/ev-ffmpeg"
