@@ -78,6 +78,10 @@ test("resolver refuses missing reliability evidence, missing margin policy and i
  assert.throws(()=>resolveCampaignRoutingCandidates({
   ownerId:"o",projectId:"p",campaign:{id:"c"},variant:{id:"v"},requirements:{durationSeconds:10},now,env:noMargin,providerCatalog:catalog
  }),error=>error.code==="CAMPAIGN_ROUTING_MARGIN_POLICY_MISSING");
+ const blankMargin={...env,CAMPAIGN_ROUTING_MIN_CONTRIBUTION_MARGIN_BPS:""};
+ assert.throws(()=>resolveCampaignRoutingCandidates({
+  ownerId:"o",projectId:"p",campaign:{id:"c"},variant:{id:"v"},requirements:{durationSeconds:10},now,env:blankMargin,providerCatalog:catalog
+ }),error=>error.code==="CAMPAIGN_ROUTING_MARGIN_POLICY_MISSING");
  const ugx={...env,CUSTOMER_CREDIT_CURRENCY:"UGX"};
  assert.throws(()=>resolveCampaignRoutingCandidates({
   ownerId:"o",projectId:"p",campaign:{id:"c"},variant:{id:"v"},requirements:{durationSeconds:10},now,env:ugx,providerCatalog:catalog
