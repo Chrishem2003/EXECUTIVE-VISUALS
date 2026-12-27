@@ -68,6 +68,9 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
     typeof selected.modelId!=="string"||!selected.modelId.trim()||selected.modelId.length>160){
   throw fail("The campaign's selected provider and model do not match the immutable commercial quote.","CAMPAIGN_WORKFLOW_ROUTE_MISMATCH");
  }
+ if(!Number.isFinite(Date.parse(quote.createdAt))){
+  throw fail("The campaign quote creation time is invalid.","CAMPAIGN_WORKFLOW_QUOTE_TIME_INVALID");
+ }
  if(!Number.isSafeInteger(quote.customerCredits)||quote.customerCredits<1||quote.customerCredits>100000000){
   throw fail("The campaign quote does not contain a valid server-calculated retail credit amount.","CAMPAIGN_WORKFLOW_CREDIT_AMOUNT_INVALID");
  }
@@ -121,7 +124,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
   snapshot,
   snapshotHash,
   nodes:Object.freeze([{nodeId:node.id,status:"pending",attempt:0,input:{},output:null}]),
-  creditReservation:Object.freeze({kind:"campaign_customer_price",credits:quote.customerCredits})
+  creditReservation:Object.freeze({kind:"campaign_customer_price",credits:quote.customerCredits,quotedAt:new Date(quote.createdAt).toISOString()})
  });
 }
 
