@@ -484,3 +484,32 @@ test("campaign readiness distinguishes quote eligibility from actual workflow ad
  assert.deepEqual(verified.body.readiness.productionAdmission.blockers,[]);
  assert.equal(ready.saves,0);
 });
+
+
+test("customer quote freezes the exact approved campaign, brand, variant, assurance and routing evidence",async()=>{
+ const campaignId="campaign-snapshot-1",variantId="variant-snapshot-1";
+ const selected={quoteId:"provider-quote-snapshot-1",quoteExpiresAt:"2026-12-22T00:30:00.000Z",providerId:"runway",modelId:"gen4.5",
+  customerPriceUsd:10,customerCredits:100,estimatedProviderCostUsd:3,paymentFeeUsd:0.3,supportReserveUsd:0.2,
+  estimatedContributionUsd:6.5,contributionMarginBps:6500,pricingPolicyVersion:"policy-v1"};
+ const campaign={id:campaignId,title:"Holiday launch",objective:"sales",audience:"SMBs",productOrService:"Creative production",offer:"Launch package",primaryCta:"Start now",
+  brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,sequence:1,status:"approved_for_production",spec:{hooks:["Save time"],sourceAssetIds:[]}}]};
+ const routing={id:"routing-snapshot-1",campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest,status:"recommendation_only",decisionStatus:"selected",
+  optimizeFor:"cost",requirements:{durationSeconds:15,resolution:"720p",aspectRatio:"9:16"},selected};
+ const assurance={id:"assurance-snapshot-1",campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest,
+  status:"ready_for_human_approval",counts:{blocked:0},checks:[],createdAt:"2026-12-22T00:00:00.000Z"};
+ const document={creativeDNA:dna,campaignIntelligence:{campaigns:[campaign],routingRecommendations:[routing],assuranceReports:[assurance],rightsPassports:[],commercialQuotes:[],commercialQuoteAcceptances:[]}};
+ const h=harness({document});
+ const result=await h.api.handle(req("POST",base+"/"+campaignId+"/quotes",{expectedWorkspaceRevision:4,variantId,idempotencyKey:"quote-snapshot-key-0001"}));
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ const quote=result.body.quote;
+ assert.equal(quote.productionSnapshotHash,fingerprint(quote.productionSnapshot));
+ assert.equal(quote.productionSnapshot.schemaVersion,1);
+ assert.equal(quote.productionSnapshot.scope.projectId,project);
+ assert.equal(quote.productionSnapshot.scope.campaignId,campaignId);
+ assert.equal(quote.productionSnapshot.scope.variantId,variantId);
+ assert.equal(quote.productionSnapshot.creativeDNA.digest,dna.versions[0].digest);
+ assert.deepEqual(quote.productionSnapshot.variant.spec,campaign.variants[0].spec);
+ assert.equal(quote.productionSnapshot.routing.selected.quoteId,selected.quoteId);
+ assert.equal(quote.productionSnapshot.assurance.id,assurance.id);
+ assert.equal(quote.customerCredits,100);
+});
