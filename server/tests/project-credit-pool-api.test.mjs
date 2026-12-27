@@ -58,9 +58,15 @@ test("project production cost report validates its period and uses the owner-sco
 test("project production cost report rejects invalid and oversized periods before network access",async()=>{
  const f=fixture();
  await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-02-30",periodEnd:"2026-03-01"}));
- await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-01-01",periodEnd:"2026-04-10"}));
- await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-03-01",periodEnd:"2026-03-01"}));
+ await assert.rejects(()=>f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-01-01",periodEnd:"2026-04-04"}));
  assert.equal(f.calls.length,0);
+});
+ 
+test("production cost report accepts inclusive one-day and maximum 93-day windows",async()=>{
+ const f=fixture({payload:{projectId:project,byProviderModel:[],memberUsage:[],limitations:[]}});
+ await f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-03-01",periodEnd:"2026-03-01"});
+ await f.api.getProductionCostReport({ownerId:owner,projectId:project,periodStart:"2026-01-01",periodEnd:"2026-04-03"});
+ assert.equal(f.calls.length,2);
 });
 
 test("team seat summary is read from the owner-scoped entitlement RPC",async()=>{
