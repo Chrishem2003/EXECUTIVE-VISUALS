@@ -107,12 +107,21 @@ function currentState(document){
   commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[]
  }};
 }
-function combinations(axes){
+function combinations(axes,limit=100){
+ const entries=Object.entries(axes);
+ let requested=1;
+ for(const [,values] of entries){
+  requested*=values.length;
+  if(requested>limit)throw Object.assign(new TypeError("Variant matrix exceeds the "+limit+"-variant safety limit."),{
+   code:"CAMPAIGN_VARIANT_MATRIX_TOO_LARGE",maxVariants:limit,requestedVariants:requested
+  });
+ }
  const result=[{}];
- for(const [key,values] of Object.entries(axes)){
-  const next=[];for(const item of result)for(const value of values)next.push({...item,[key]:value});
+ for(const [key,values] of entries){
+  const next=new Array(result.length*values.length);
+  let index=0;
+  for(const item of result)for(const value of values)next[index++]={...item,[key]:value};
   result.splice(0,result.length,...next);
-  if(result.length>100)throw Object.assign(new TypeError("Variant matrix exceeds the 100-variant safety limit."),{code:"CAMPAIGN_VARIANT_MATRIX_TOO_LARGE"});
  }
  return result;
 }
