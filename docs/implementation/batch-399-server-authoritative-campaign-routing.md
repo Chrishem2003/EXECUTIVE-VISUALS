@@ -42,7 +42,7 @@ Existing VIDEO_MODEL_PRICING_JSON and CUSTOMER_CREDIT_* policy remain authoritat
 ## API and data safety
 
 - Authenticated project access and approved-variant checks remain mandatory.
-- Recommendation persistence remains workspace-revision guarded and idempotent by the current quote.
+- Recommendation persistence remains workspace-revision guarded and idempotent by the current quote; selected recommendations retain quality, reliability and latency evidence references, sample counts, measurement times, evaluation version and supplied SHA-256 attestations.
 - Resolver errors return 503 and do not persist a recommendation.
 - Recommendation response remains advisory. Provider calls, credit reservations, credit deductions and publication remain zero.
 - No quote approval-to-reservation handoff is introduced by this batch.
