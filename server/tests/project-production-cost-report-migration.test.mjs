@@ -9,6 +9,7 @@ test("project production cost report is read-only, owner-scoped and period-bound
  assert.match(sql,/create or replace function executive_visuals\.get_project_production_cost_report/);
  assert.match(sql,/from projects where id=p_project_id and owner_id=p_owner_id and archived_at is null/);
  assert.match(sql,/p_period_end-p_period_start>=93/);
+ assert.match(sql,/p_period_end<p_period_start/);
  assert.match(sql,/e\.owner_id=p_owner_id and e\.project_id=p_project_id/);
  assert.match(sql,/e\.occurred_at>=p_period_start::timestamptz/);
  assert.match(sql,/e\.occurred_at<\(p_period_end \+ 1\)::timestamptz/);
