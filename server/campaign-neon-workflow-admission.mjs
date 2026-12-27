@@ -31,10 +31,20 @@ function normalizeSourceRoles(spec={}){
   return Object.freeze({assetId:entry.assetId,role:entry.role,...(entry.role==="keyframe"?{at:entry.at}:{})});
  });
 }
-function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,config,ownerId,projectId}){
+function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,config,ownerId,projectId,productionSnapshot}){
  if(Array.isArray(spec.sourceAssetIds)&&spec.sourceAssetIds.length)throw fail("Legacy untyped sourceAssetIds cannot be admitted; assign explicit sourceAssetRoles and re-quote.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  if(!roles.length)return config;
- if(spec.rightsConfirmed!==true)throw fail("Campaign source assets require explicit rights confirmation in the immutable approved variant.","MEDIA_RIGHTS_REQUIRED");
+ const passports=Array.isArray(productionSnapshot?.rightsPassports)?productionSnapshot.rightsPassports:[];
+ const now=Date.now();
+ for(const role of roles){
+  const passport=passports.filter(item=>item?.assetId===role.assetId&&item?.campaignId===productionSnapshot?.scope?.campaignId)
+   .sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")))[0];
+  if(!passport||passport.status!=="approved"||
+     passport.expiresAt&&(!Number.isFinite(Date.parse(passport.expiresAt))||Date.parse(passport.expiresAt)<=now)||
+     passport.modelReleaseStatus==="pending"){
+   throw fail("Campaign source asset requires its own current approved rights passport and completed model/talent release.","MEDIA_RIGHTS_REQUIRED");
+  }
+ }
  if(!Array.isArray(resolvedSourceAssets)||resolvedSourceAssets.length!==roles.length)throw fail("Campaign source assets require owner/project-scoped private asset resolution before admission.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  const byId=new Map(resolvedSourceAssets.map(item=>[item?.asset?.id,item]));
  const mapped={...config,rightsConfirmed:true};
@@ -163,7 +173,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
   inputs:[],
   outputs:[{id:"video",type:"asset"}]
  };
- node.config=compileSourceAssetConfig({roles:sourceRoles,resolvedSourceAssets,selected,spec,config:node.config,ownerId,projectId});
+ node.config=compileSourceAssetConfig({roles:sourceRoles,resolvedSourceAssets,selected,spec,config:node.config,ownerId,projectId,productionSnapshot});
  const snapshot={
   nodes:[node],
   edges:[],
