@@ -67,6 +67,29 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  const assuranceReady=Boolean(assurance&&assurance.status==="ready_for_human_approval"&&!(assurance.counts?.blocked>0));
  return Object.freeze({campaignId:campaign.id,variantId:variant.id,readyForQuote:blockers.length===0,status:blockers.length===0?"preflight_passed":"blocked",blockers,checks:{brandSnapshot:Boolean(pinned),variantApproval:variant.status==="approved_for_production",routingRecommendation:routingReady,creativeAssurance:assuranceReady,sourceAssetRights:rightsReady},nextStep:blockers.length===0?"request_fresh_customer_quote":"resolve_blockers_and_rerun_preflight"});
 }
+function campaignProductionSnapshot({projectId,campaign,variant,state,document,routing,generatedAt}){
+ const dna=isObject(document?.creativeDNA)?document.creativeDNA:{};
+ const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(item=>item?.version===campaign.brandVersion&&item?.digest===campaign.brandDigest&&item?.status==="approved");
+ const assurance=(state.assuranceReports||[]).filter(item=>item.campaignId===campaign.id&&item.variantId===variant.id&&item.brandVersion===campaign.brandVersion&&item.brandDigest===campaign.brandDigest).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
+ const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
+ const rightsPassports=sourceAssetIds.map(assetId=>(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)).filter(Boolean);
+ const snapshot={
+  schemaVersion:1,
+  scope:{projectId,campaignId:campaign.id,variantId:variant.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest},
+  generatedAt:generatedAt.toISOString(),
+  campaign:{title:campaign.title,objective:campaign.objective,audience:campaign.audience||"",productOrService:campaign.productOrService||"",offer:campaign.offer||"",primaryCta:campaign.primaryCta||""},
+  creativeDNA:{version:pinned?.version??null,digest:pinned?.digest??null,profile:pinned?.profile??null},
+  variant:{id:variant.id,sequence:variant.sequence??null,status:variant.status,spec:variant.spec??{}},
+  routing:{recommendationId:routing?.id??null,requirements:routing?.requirements??{},optimizeFor:routing?.optimizeFor??null,selected:routing?.selected??null},
+  assurance:assurance?{id:assurance.id,status:assurance.status,counts:assurance.counts??{},checks:assurance.checks??[],createdAt:assurance.createdAt??null}:null,
+  rightsPassports:rightsPassports.map(item=>({id:item.id,campaignId:item.campaignId,assetId:item.assetId,status:item.status,expiresAt:item.expiresAt??null,modelReleaseStatus:item.modelReleaseStatus??null,reviewedBy:item.reviewedBy??null,reviewedAt:item.reviewedAt??null,createdAt:item.createdAt??null}))
+ };
+ let encoded;
+ try{encoded=JSON.stringify(snapshot);}catch{throw Object.assign(new TypeError("Campaign production evidence cannot be serialized."),{code:"CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID"});}
+ if(Buffer.byteLength(encoded,"utf8")>512*1024)throw Object.assign(new TypeError("Campaign production snapshot exceeds the 512 KB safety limit."),{code:"CAMPAIGN_PRODUCTION_SNAPSHOT_TOO_LARGE"});
+ const immutable=JSON.parse(encoded);
+ return {snapshot:immutable,hash:quoteDigest(immutable)};
+}
 function currentState(document){
  const value=isObject(document)?document:{};
  const raw=isObject(value.campaignIntelligence)?value.campaignIntelligence:{};
@@ -254,6 +277,15 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(replay)return replay.quoteHash===acceptedHash?response(200,{acceptance:replay,workspaceRevision:current,idempotentReplay:true}):errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The replay key is already bound to a different accepted quote.");
     const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;delete immutableQuote.acceptance;
     if(quoteDigest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
+    if(!isObject(quote.productionSnapshot)||!/^([a-f0-9]{64})$/i.test(String(quote.productionSnapshotHash||""))||
+       quoteDigest(quote.productionSnapshot)!==quote.productionSnapshotHash||
+       quote.productionSnapshot.schemaVersion!==1||
+       quote.productionSnapshot.scope?.projectId!==projectId||
+       quote.productionSnapshot.scope?.campaignId!==campaignId||
+       quote.productionSnapshot.scope?.variantId!==quote.variantId||
+       quote.productionSnapshot.scope?.brandVersion!==quote.brandVersion||
+       quote.productionSnapshot.scope?.brandDigest!==quote.brandDigest)
+     return errorResponse(409,"CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID","The customer quote is not bound to a valid, immutable campaign production snapshot.");
     if(quote.status!=="awaiting_customer_acceptance")return errorResponse(409,"CAMPAIGN_QUOTE_NOT_ACCEPTABLE","This quote has already been accepted or is no longer available.");
     if(!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=clock().getTime())return errorResponse(409,"CAMPAIGN_QUOTE_EXPIRED","This customer quote has expired. Request a fresh quote.");
     if(!Number.isSafeInteger(quote.customerCredits)||quote.customerCredits<1||quote.customerCredits>100000000)return errorResponse(409,"CAMPAIGN_QUOTE_CREDIT_AMOUNT_INVALID","The quote does not contain a valid server-calculated credit amount.");
@@ -261,14 +293,14 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const variant=(campaign.variants||[]).find(item=>item.id===quote.variantId);
     if(!variant)return errorResponse(409,"CAMPAIGN_QUOTE_VARIANT_MISSING","The quoted campaign variant no longer exists.");
     let admission;
-    try{admission=await admitCampaignQuote({ownerId:user.id,projectId,campaign,variant,quote,quoteHash:quote.quoteHash,acceptanceId:idempotencyKey,idempotencyKey,expectedCredits:quote.customerCredits,now:clock()});}
+    try{admission=await admitCampaignQuote({ownerId:user.id,projectId,campaign,variant,quote,quoteHash:quote.quoteHash,productionSnapshot:quote.productionSnapshot,productionSnapshotHash:quote.productionSnapshotHash,acceptanceId:idempotencyKey,idempotencyKey,expectedCredits:quote.customerCredits,now:clock()});}
     catch(error){return errorResponse(503,error?.code||"CAMPAIGN_QUOTE_ADMISSION_FAILED","Atomic campaign workflow admission could not be confirmed. Retry with the same idempotency key.");}
     const uuid=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||""));
     if(!isObject(admission)||admission.quoteHash!==quote.quoteHash||admission.accepted!==true||admission.reservedCredits!==quote.customerCredits||!uuid(admission.workflowRunId)||!uuid(admission.jobId)||!uuid(admission.creditReservationId)||!Number.isSafeInteger(admission.availableCredits)||admission.availableCredits<0||!Number.isSafeInteger(admission.providerReservationCount)||admission.providerReservationCount<1)
      return errorResponse(503,"CAMPAIGN_QUOTE_ADMISSION_RECEIPT_INVALID","The financial admission adapter did not return a complete quote-bound durable reservation receipt.");
     if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The campaign workspace changed during acceptance. Retry the same idempotency key to recover the durable reservation receipt.",{currentRevision:current});
     const acceptedAt=clock().toISOString();
-    const acceptance={id:idempotencyKey,idempotencyKey,quoteId,campaignId,variantId:quote.variantId,customerId:user.id,projectId,quoteHash:quote.quoteHash,acceptedAt,workflowRunId:admission.workflowRunId,jobId:admission.jobId,creditReservationId:admission.creditReservationId,reservedCredits:admission.reservedCredits,availableCredits:admission.availableCredits,providerReservationCount:admission.providerReservationCount,status:"accepted_and_reserved"};
+    const acceptance={id:idempotencyKey,idempotencyKey,quoteId,campaignId,variantId:quote.variantId,customerId:user.id,projectId,quoteHash:quote.quoteHash,productionSnapshotHash:quote.productionSnapshotHash,acceptedAt,workflowRunId:admission.workflowRunId,jobId:admission.jobId,creditReservationId:admission.creditReservationId,reservedCredits:admission.reservedCredits,availableCredits:admission.availableCredits,providerReservationCount:admission.providerReservationCount,status:"accepted_and_reserved"};
     const saved=await save({...state,commercialQuotes:state.commercialQuotes.map(item=>item.id===quoteId?{...item,status:"accepted_and_reserved",acceptedAt,acceptanceId:idempotencyKey,acceptance}:item),commercialQuoteAcceptances:[...state.commercialQuoteAcceptances,acceptance]});
     return response(202,{acceptance,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,paymentInitiated:false,published:false});
    }
@@ -290,7 +322,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(state.commercialQuotes.length>=5000||state.commercialQuotes.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_QUOTE_LIMIT_REACHED","Quote history has reached its project or campaign limit.");
     const customerCredits=selected.customerCredits;
     if(!Number.isSafeInteger(customerCredits)||customerCredits<1||customerCredits>100000000)return errorResponse(409,"CAMPAIGN_CREDIT_QUOTE_INVALID","The selected server-priced routing candidate has no valid customer credit amount.");
-    const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),customerCredits,estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:selected.pricingPolicyVersion||routing.pricingPolicyVersion||null,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
+    let production;
+    try{production=campaignProductionSnapshot({projectId,campaign,variant,state,document:snapshot.document,routing,generatedAt:now});}
+    catch(error){return errorResponse(409,error?.code||"CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID","The approved campaign evidence could not be frozen into a production snapshot.");}
+    const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),customerCredits,estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:selected.pricingPolicyVersion||routing.pricingPolicyVersion||null,productionSnapshot:production.snapshot,productionSnapshotHash:production.hash,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
     const quote={...quoteCore,quoteHash:quoteDigest(quoteCore)};
     const saved=await save({...state,commercialQuotes:[...state.commercialQuotes,quote]});
     return response(201,{quote,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
