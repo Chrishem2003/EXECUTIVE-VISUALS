@@ -2,10 +2,10 @@ type ApiRequest=<T=any>(path:string,init?:RequestInit)=>Promise<T>;
 type CostRow={provider?:string;model?:string;operation?:string;currency?:string;costBasis?:string;eventCount?:number;failedCount?:number;succeededCount?:number;knownCostMinor?:number|null;unpricedEvents?:number};
 type MemberRow={memberId?:string;generationCount?:number;reservedCredits?:number;settledCredits?:number;openReservations?:number;releasedReservations?:number};
 type Report={projectId:string;periodStart:string;periodEnd:string;generatedAt:string;byProviderModel:CostRow[];byCurrencyAndEvidence:Array<{currency?:string;costBasis?:string;eventCount?:number;knownCostMinor?:number|null;unpricedEvents?:number}>;memberUsage:MemberRow[];settledVideoGeneration:{byProviderModel:Array<{provider?:string;model?:string;currency?:string;settlementCount?:number;reservedAmount?:number;actualAmount?:number;unusedReservationAmount?:number}>;eventRowsTruncated?:boolean};eventRowsTruncated?:boolean;limitations?:string[]};
-const csvText=(value:unknown)=>{let text=String(value??"");if(/^[\\s]*[=+@\\-\\t\\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
-const csvNumber=(value:unknown)=>value===null||value===undefined||value===""?"":Number.isFinite(Number(value))?String(Number(value)):"";
+const csvText=(value:unknown)=>{let text=String(value??"");if(typeof value==="string"&&/^[\\s]*[=+@\\-\\t\\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
+const csvNumber=(value:unknown)=>value===null||value===undefined||value===""?"":Number.isFinite(Number(value))?Number(value):"";
 export function buildAgencyProductionCostCsv(report:Report){
- const rows:string[][]=[
+ const rows:unknown[][]=[
   ["Executive Visuals production cost evidence",""],
   ["Project ID",report.projectId],["Period start",report.periodStart],["Period end",report.periodEnd],["Generated at",report.generatedAt],
   [],
