@@ -75,8 +75,8 @@ test("rejects mixed currencies and excessive imports", () => {
 });
 
 test("rejects campaign rows whose start date is later than their end date", () => {
-  const csv = "Campaign,Date Start,Date Stop,Impressions,Clicks,Spend,Conversions\\n" +
-    "Spring,2026-11-08,2026-11-07,100,10,20,2\\n";
+  const csv = "Campaign,Date Start,Date Stop,Impressions,Clicks,Spend,Conversions\n" +
+    "Spring,2026-11-08,2026-11-07,100,10,20,2\n";
   assert.throws(() => parseCampaignPerformanceCsv(csv), /Start date must not be later than end date on CSV row 2/);
 });
 
