@@ -125,8 +125,9 @@ export function createSubscriptionEntitlementReader({
   const host=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
   const local=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||
    host.endsWith(".internal")||host.endsWith(".home.arpa")||!host.includes(".");
-  const devLocal=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
-  if((url.protocol!=="https:"&&!(url.protocol==="http:"&&devLocal))||
+  const localHost=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
+  const devLocal=url.protocol==="http:"&&localHost;
+  if((url.protocol!=="https:"&&!devLocal)||
      url.username||url.password||url.search||url.hash||url.pathname!=="/"||
      (url.port&&!devLocal&&url.port!=="443")||
      (!devLocal&&(local||isIP(host)!==0)))
