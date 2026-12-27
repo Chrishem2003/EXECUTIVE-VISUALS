@@ -66,6 +66,11 @@ function fixture(){
    "silence_start:4.0\nsilence_end:6.5 | silence_duration:2.5\n"+
    "Number of samples clipped: 2\nPeak level dB: -0.5\nRMS level dB: -12.0\n"+
    "I: -16.0 LUFS\nTrue peak: Peak: -0.7 dBFS");
+  else if(args.some(value=>String(value).includes("signalstats")))callback(null,"",
+   "[Parsed_metadata] frame:0 pts:0 pts_time:0.000\\n[Parsed_metadata] lavfi.signalstats.YAVG=40\\n[Parsed_metadata] lavfi.signalstats.SATAVG=40\\n[Parsed_metadata] lavfi.signalstats.UAVG=128\\n[Parsed_metadata] lavfi.signalstats.VAVG=128\\n"+
+   "[Parsed_metadata] frame:1 pts:5625 pts_time:0.125\\n[Parsed_metadata] lavfi.signalstats.YAVG=100\\n[Parsed_metadata] lavfi.signalstats.SATAVG=70\\n[Parsed_metadata] lavfi.signalstats.UAVG=158\\n[Parsed_metadata] lavfi.signalstats.VAVG=128\\n"+
+   "[Parsed_metadata] frame:2 pts:11250 pts_time:0.250\\n[Parsed_metadata] lavfi.signalstats.YAVG=42\\n[Parsed_metadata] lavfi.signalstats.SATAVG=41\\n[Parsed_metadata] lavfi.signalstats.UAVG=128\\n[Parsed_metadata] lavfi.signalstats.VAVG=128\\n"+
+   "[Parsed_metadata] frame:3 pts:16875 pts_time:0.375\\n[Parsed_metadata] lavfi.signalstats.YAVG=102\\n[Parsed_metadata] lavfi.signalstats.SATAVG=72\\n[Parsed_metadata] lavfi.signalstats.UAVG=158\\n[Parsed_metadata] lavfi.signalstats.VAVG=128");
   else callback(null,"","");
  };
  return{calls,assets,runwayAdapter,sourceResolver,storage,workflowAssets,financials,provider,fetchImpl,execFileImpl};
@@ -147,9 +152,12 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
  assert.ok(qa.evidence.qualityReport.findings.some(item=>item.code==="AUDIO_CLIPPING"));
  assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("black-frame-detection"));
  assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("audio-metrics"));
- assert.ok(qa.evidence.qualityReport.signalAnalysis.unavailable.some(item=>item.check==="temporal-luma-analysis"));
+ assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("temporal-signalstats-8fps"));
+ assert.ok(qa.evidence.qualityReport.temporalLumaFindings.some(item=>item.code==="ALTERNATING_LUMINANCE_INSTABILITY"));
+ assert.ok(qa.evidence.qualityReport.temporalColorFindings.some(item=>item.code==="ALTERNATING_SATURATION_INSTABILITY"));
+ assert.equal(qa.evidence.qualityReport.signalAnalysis.temporalLumaSampleCount,4);
  assert.match(qa.evidenceId,/^aleph2-qa:[a-f0-9]{64}$/);
- assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,2);
+ assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,3);
 });
 
 test("actual-cost composition maps the durable succeeded task into the API-project tagged usage contract",async()=>{
