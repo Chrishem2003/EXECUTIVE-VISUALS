@@ -153,8 +153,8 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
  assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("black-frame-detection"));
  assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("audio-metrics"));
  assert.ok(qa.evidence.qualityReport.signalAnalysis.performed.includes("temporal-signalstats-8fps"));
- assert.ok(qa.evidence.qualityReport.temporalLumaFindings.some(item=>item.code==="ALTERNATING_LUMINANCE_INSTABILITY"));
- assert.ok(qa.evidence.qualityReport.temporalColorFindings.some(item=>item.code==="ALTERNATING_SATURATION_INSTABILITY"));
+ assert.ok(qa.evidence.qualityReport.signalAnalysis.temporalLumaFindings.some(item=>item.code==="ALTERNATING_LUMINANCE_INSTABILITY"));
+ assert.ok(qa.evidence.qualityReport.signalAnalysis.temporalColorFindings.some(item=>item.code==="ALTERNATING_SATURATION_INSTABILITY"));
  assert.equal(qa.evidence.qualityReport.signalAnalysis.temporalLumaSampleCount,4);
  assert.match(qa.evidenceId,/^aleph2-qa:[a-f0-9]{64}$/);
  assert.equal(f.calls.filter(x=>x[0]==="exec"&&x[1]==="ffmpeg").length,3);
