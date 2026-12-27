@@ -9,10 +9,11 @@ const sha256=value=>createHash("sha256").update(value).digest("hex");
 const parseNumber=(value,min,max)=>{if(typeof value!=="string"||!/^(0|[1-9]\d*)(\.\d+)?$/.test(value.trim()))return null;const n=Number(value);return Number.isFinite(n)&&n>=min&&n<=max?n:null;};
 const list=value=>String(value||"").split(",").map(item=>item.trim()).filter(Boolean);
 const iso=value=>typeof value==="string"&&Number.isFinite(Date.parse(value));
-const sourceReference=value=>{try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}};
+const sourceReference=value=>{if(typeof value!=="string"||!value.trim()||value.length>1000)return false;try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}};
 
 export function parseCampaignRoutingEvidence(raw,{now=new Date(),maxAgeDays=90,minSamples=25}={}){
  if(typeof raw!=="string"||!raw.trim())return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:0});
+ if(raw.length>512*1024)return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:1});
  let parsed;try{parsed=JSON.parse(raw);}catch{return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:1});}
  if(!Array.isArray(parsed)||parsed.length>100)return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:1});
  const records=[],seen=new Set();let rejectedCount=0;
