@@ -37,3 +37,15 @@ npm run build
 
 ## Safety
 Read-only report. No project credit mutation, ledger posting, provider invocation, model routing, invoice attribution, cost allocation, payment, subscription mutation or credit-to-currency conversion. No production deployment or staging migration application. The new SQL migration must be reviewed and applied only through the approved staging-first migration process.
+
+
+## Agency workspace presentation and export — Batches 395–398
+- Render the owner-scoped report inside the existing Cloud Projects agency workspace.
+- Keep provider/model usage, currency/evidence quality, settled video ledger and team credit usage as distinct evidence sections.
+- Add inclusive date filtering with a 93-calendar-day maximum and explicit unknown/unpriced handling.
+- Export the same separated evidence to CSV for finance review. CSV text cells neutralize spreadsheet formulas; numeric columns remain numeric, and the export preserves the report period and limitations.
+- The panel is read-only and does not imply invoice reconciliation, customer revenue, realized gross margin or publication readiness.
+
+## Additional verification
+- `server/tests/agency-production-cost-panel.test.mjs` covers authenticated endpoint shape, safe HTML rendering, non-DOM runtime behavior, evidence-section export and spreadsheet formula injection.
+- The browser export is only available after a successful report load for the currently selected project.
