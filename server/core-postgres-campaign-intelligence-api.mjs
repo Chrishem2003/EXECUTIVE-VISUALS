@@ -76,7 +76,8 @@ function currentState(document){
   assuranceReports:Array.isArray(raw.assuranceReports)?raw.assuranceReports:[],
   experiments:Array.isArray(raw.experiments)?raw.experiments:[],
   rightsPassports:Array.isArray(raw.rightsPassports)?raw.rightsPassports:[],
-  routingRecommendations:Array.isArray(raw.routingRecommendations)?raw.routingRecommendations:[]
+  routingRecommendations:Array.isArray(raw.routingRecommendations)?raw.routingRecommendations:[],
+  commercialQuotes:Array.isArray(raw.commercialQuotes)?raw.commercialQuotes:[]
  }};
 }
 function combinations(axes){
@@ -170,7 +171,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness)(?:\/([^/]+)\/(approve|review))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -221,6 +222,27 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const now=clock();
     const variants=(campaign.variants||[]).map(variant=>campaignVariantReadiness({campaign,variant,state,document:snapshot.document,now}));
     return response(200,{campaignId,workspaceRevision:current,generatedAt:now.toISOString(),readiness:{status:variants.some(item=>item.readyForQuote)?"quote_eligible_variants_available":"blocked",variantCount:variants.length,readyForQuoteCount:variants.filter(item=>item.readyForQuote).length,blockedVariantCount:variants.filter(item=>!item.readyForQuote).length,variants},providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false,sideEffects:[]});
+   }
+   if(method==="GET"&&action==="quotes")return response(200,{campaignId,quotes:state.commercialQuotes.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
+   if(method==="POST"&&action==="quotes"){
+    const variantId=clean(body.variantId,256),idempotencyKey=clean(body.idempotencyKey,180);
+    if(!variantId||!idempotencyKey||!/^[A-Za-z0-9._:-]{8,180}$/.test(idempotencyKey))return errorResponse(400,"CAMPAIGN_QUOTE_INPUT_INVALID","A campaign variant and stable idempotency key are required.");
+    const variant=(campaign.variants||[]).find(item=>item.id===variantId);
+    if(!variant)return errorResponse(404,"CAMPAIGN_VARIANT_NOT_FOUND","The selected variant does not belong to this campaign.");
+    const existing=state.commercialQuotes.find(item=>item.campaignId===campaignId&&item.variantId===variantId&&item.idempotencyKey===idempotencyKey);
+    if(existing)return response(200,{quote:existing,workspaceRevision:current,idempotentReplay:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    const readiness=campaignVariantReadiness({campaign,variant,state,document:snapshot.document,now:clock()});
+    if(!readiness.readyForQuote)return errorResponse(409,"CAMPAIGN_QUOTE_PREFLIGHT_BLOCKED","Resolve every production-readiness blocker before requesting a customer quote.",{blockers:readiness.blockers});
+    const routing=(state.routingRecommendations||[]).filter(item=>item.campaignId===campaignId&&item.variantId===variantId&&item.brandVersion===campaign.brandVersion&&item.brandDigest===campaign.brandDigest).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0);
+    const selected=routing?.selected;
+    if(!selected||!Number.isFinite(selected.customerPriceUsd)||selected.customerPriceUsd<=0||!Number.isFinite(selected.estimatedProviderCostUsd)||selected.estimatedProviderCostUsd<0||!Number.isInteger(selected.contributionMarginBps)||selected.contributionMarginBps<0||!selected.quoteId)return errorResponse(409,"CAMPAIGN_QUOTE_COMMERCIAL_EVIDENCE_INVALID","The selected routing recommendation does not contain a complete commercial quote.");
+    const now=clock(),expiry=Math.min(Date.parse(selected.quoteExpiresAt),now.getTime()+30*60*1000);
+    if(!Number.isFinite(expiry)||expiry<=now.getTime())return errorResponse(409,"CAMPAIGN_ROUTING_QUOTE_EXPIRED","The underlying provider quote has expired. Recalculate routing before quoting the customer.");
+    if(state.commercialQuotes.length>=5000||state.commercialQuotes.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_QUOTE_LIMIT_REACHED","Quote history has reached its project or campaign limit.");
+    const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:routing.pricingPolicyVersion||null,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
+    const quote={...quoteCore,quoteHash:digest(quoteCore)};
+    const saved=await save({...state,commercialQuotes:[...state.commercialQuotes,quote]});
+    return response(201,{quote,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(method==="POST"&&action==="routing"){
     if(typeof resolveRoutingCandidates!=="function")return errorResponse(503,"CAMPAIGN_ROUTING_NOT_CONFIGURED","Server-side campaign quote and rate-card resolution is not configured.");
