@@ -213,10 +213,13 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
       const date = parseDate(value("dateStart"), "start date", index + 1);
       if (date) starts.push(date);
     }
-    if (indexes.dateStop !== undefined) {
-      const date = parseDate(value("dateStop"), "end date", index + 1);
-      if (date) stops.push(date);
+    const rowStart = indexes.dateStart === undefined ? null : parseDate(value("dateStart"), "start date", index + 1);
+    const rowStop = indexes.dateStop === undefined ? null : parseDate(value("dateStop"), "end date", index + 1);
+    if (rowStart && rowStop && rowStart > rowStop) {
+      throw fail("Start date must not be later than end date on CSV row " + (index + 1) + ".");
     }
+    if (rowStart) starts.push(rowStart);
+    if (rowStop) stops.push(rowStop);
 
     if (indexes.campaignId !== undefined || indexes.campaignName !== undefined) {
       const campaignId = indexes.campaignId === undefined ? "" : value("campaignId").trim();
