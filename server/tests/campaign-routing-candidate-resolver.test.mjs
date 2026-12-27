@@ -23,7 +23,7 @@ const env={
  VIDEO_MODEL_PRICING_JSON:JSON.stringify([{
   provider:"fal",model:"fal-model",currency:"USD",sourceUrl:"https://fal.ai/pricing",
   observedAt:"2026-12-27T08:00:00.000Z",expiresAt:"2026-12-28T08:00:00.000Z",
-  ratesPerSecond:{"720p":0.2,provider_default:0.2},billingIncrementSeconds:1
+  ratesPerSecond:{"720p":0.2001,provider_default:0.2001},billingIncrementSeconds:1
  }])
 };
 const catalog={providers:[{
@@ -53,8 +53,9 @@ test("server resolver derives quote and immutable pricing fingerprint without tr
  const candidate=result.candidates[0];
  assert.equal(candidate.providerId,"fal");
  assert.equal(candidate.modelId,"fal-model");
- assert.equal(candidate.estimate.amount,2);
- assert.equal(candidate.customerQuote.providerCostUsd,2);
+ assert.equal(candidate.estimate.amount,2.01);
+ assert.equal(candidate.estimate.sourceEstimateAmountUsd,2.001);
+ assert.equal(candidate.customerQuote.providerCostUsd,2.01);
  assert.ok(candidate.customerQuote.customerPriceUsd>candidate.customerQuote.providerCostUsd);
  assert.ok(candidate.customerQuote.expiresAt==="2026-12-27T10:15:00.000Z");
  assert.match(candidate.customerQuote.rateCardFingerprint,/^[a-f0-9]{64}$/);
