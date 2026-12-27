@@ -107,3 +107,12 @@ test("campaign performance snapshots reject forged, incomplete and oversized rep
  tooLarge.report.campaigns=Array.from({length:10000},(_,i)=>({campaignId:"c"+i,campaignName:"Campaign "+i,rows:1,impressions:1,clicks:1,spend:1,conversions:1,revenue:1,clickThroughRatePercent:100,costPerClick:1,costPerAcquisition:1,returnOnAdSpend:1}));
  assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:tooLarge}}),error=>error.code==="CAMPAIGN_PACK_TOO_LARGE"||error.code==="CAMPAIGN_PACK_INVALID");
 });
+
+test("campaign performance snapshots reject inverted reporting periods",async t=>{
+ const db=await fixture(t);
+ const malformed=performanceSnapshot();
+ malformed.report.periodStart="2026-12-05";
+ malformed.report.periodEnd="2026-12-04";
+ assert.throws(()=>saveCampaignDeliveryPack(db,{projectId:"project-1",createdBy:"owner",pack:{...pack(),performanceSnapshot:malformed}}),
+  error=>error.code==="CAMPAIGN_PACK_INVALID");
+});

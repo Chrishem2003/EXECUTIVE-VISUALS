@@ -22,6 +22,7 @@ function validatePerformanceSnapshot(snapshot){
     !onlyKeys(snapshot.report,["source","importedAt","periodStart","periodEnd","totals","campaigns","warnings"])||snapshot.report.source!=="csv"||!Number.isFinite(Date.parse(snapshot.report.importedAt))||
     !(snapshot.report.periodStart===null||date(snapshot.report.periodStart))||
     !(snapshot.report.periodEnd===null||date(snapshot.report.periodEnd))||
+    (snapshot.report.periodStart!==null&&snapshot.report.periodEnd!==null&&snapshot.report.periodStart>snapshot.report.periodEnd)||
     !object(snapshot.report.totals)||!Array.isArray(snapshot.report.campaigns)||snapshot.report.campaigns.length>10000||
     !Array.isArray(snapshot.report.warnings)||snapshot.report.warnings.length>100){
   throw fail("Campaign performance snapshot metadata is invalid.","CAMPAIGN_PACK_INVALID");
