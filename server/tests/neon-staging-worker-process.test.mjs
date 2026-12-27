@@ -272,6 +272,39 @@ test("registers the built-in FFmpeg timeline adapter only behind the explicit ti
  await worker.close();
 });
 
+test("dedicated worker composes Aleph 2.0 only from the canonical provider registry and starts behind transformation readiness",async()=>{
+ const proc=processStub();let received,started=0,closed=0,registryCalls=0;
+ const transformation={runwayAdapter:{id:"runway:aleph2"},sourceResolver:{prepare:async()=>({})},validateOutputUrl:()=>true};
+ const registeredProvider={adapters:[],transformation,storage:provider.storage,authorizeJob:provider.authorizeJob,authorizeSubmit:async()=>true};
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true"};
+ const worker=await startNeonStagingWorkerProcess({
+  env,processRef:proc,workerId:"aleph2-composition-test",
+  createProviderAdapters(args){registryCalls++;assert.equal(args.workflowOnly,true);return registeredProvider;},
+  async createRuntime(args){received=args;return{
+   async checkReadiness(){return{branch:"executive-visuals-staging",storage:{ready:true},transformationWorkerReady:true};},
+   async startTransformationWorker(){started++;return{started:true};},
+   async close(){closed++;}
+  };}
+ });
+ assert.equal(registryCalls,1);
+ assert.equal(received.transformationProvider,registeredProvider);
+ assert.equal(typeof received.createTransformationDependencies,"function");
+ assert.equal(started,1);
+ assert.match(proc.stdout.last,/transformation":"started/);
+ await worker.close();assert.equal(closed,1);
+});
+
+test("requested Aleph 2.0 worker fails before runtime creation when canonical provider registry lacks its transformation boundary",async()=>{
+ let runtimeCreated=false;
+ const incomplete={adapters:[],storage:provider.storage,authorizeJob:provider.authorizeJob};
+ const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true"};
+ await assert.rejects(startNeonStagingWorkerProcess({
+  env,processRef:null,createProviderAdapters(){return incomplete;},
+  async createRuntime(){runtimeCreated=true;return{};}
+ }),/allowlisted Runway Aleph 2.0 adapter and separate submit authorization/);
+ assert.equal(runtimeCreated,false);
+});
+
 test("worker event logger emits only bounded operational fields and excludes secrets or payloads", () => {
   const lines = [];
   const log = createSafeWorkerEventLogger(line => lines.push(line));
