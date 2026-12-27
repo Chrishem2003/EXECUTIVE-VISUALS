@@ -7,6 +7,8 @@ const errorResponse=(status,code,message,details={})=>response(status,{error:{co
 const isObject=value=>Boolean(value)&&typeof value==="object"&&!Array.isArray(value);
 const clean=(value,max)=>typeof value==="string"&&value.trim().length>0&&value.length<=max?value.trim():null;
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const quoteDigest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const objectives=new Set(["awareness","traffic","leads","sales","engagement","app_installs"]);
 const aspects=new Set(["9:16","1:1","16:9"]);
 const platforms=new Set(["meta","instagram","facebook","tiktok","youtube","google","linkedin","snapchat","pinterest","other"]);
@@ -229,7 +231,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!quote)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
     const idempotencyKey=clean(body.idempotencyKey,180),acceptedHash=clean(body.quoteHash,64);
     const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;
-    if(digest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
+    if(quoteDigest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
     if(!idempotencyKey||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)||acceptedHash!==quote.quoteHash)
      return errorResponse(400,"CAMPAIGN_QUOTE_ACCEPTANCE_INVALID","Provide the exact displayed quote hash and a UUID idempotency key for this acceptance.");
     if(quote.customerId!==user.id||quote.projectId!==projectId)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
@@ -272,7 +274,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const customerCredits=selected.customerCredits;
     if(!Number.isSafeInteger(customerCredits)||customerCredits<1||customerCredits>100000000)return errorResponse(409,"CAMPAIGN_CREDIT_QUOTE_INVALID","The selected server-priced routing candidate has no valid customer credit amount.");
     const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),customerCredits,estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:selected.pricingPolicyVersion||routing.pricingPolicyVersion||null,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
-    const quote={...quoteCore,quoteHash:digest(quoteCore)};
+    const quote={...quoteCore,quoteHash:quoteDigest(quoteCore)};
     const saved=await save({...state,commercialQuotes:[...state.commercialQuotes,quote]});
     return response(201,{quote,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
