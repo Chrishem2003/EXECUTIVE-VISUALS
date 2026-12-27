@@ -28,7 +28,7 @@ CAMPAIGN_ROUTING_EVIDENCE_JSON — server-only JSON array, maximum 100 unique pr
 - failureRate, reliabilitySampleCount, reliabilityMeasuredAt, reliabilityEvidenceReference, reliabilityEvidenceSha256
 - p95LatencyMs, latencySampleCount, latencyMeasuredAt, latencyEvidenceReference, latencyEvidenceSha256
 
-Each evidence group requires at least 25 observations, a timestamp no more than 90 days old and not in the future, an HTTPS evidence reference and a 64-character SHA-256 reference. The evidence must be produced and reviewed by the operator; do not populate it from model marketing claims or unverified synthetic values.
+Each evidence group requires at least 25 observations, a timestamp no more than 90 days old and not in the future, an HTTPS evidence reference and a 64-character SHA-256 digest supplied with the reviewed evidence artifact. The server validates the digest format and stores the attestation; it does not fetch or independently recompute the referenced artifact. The evidence must be produced and reviewed by the operator; do not populate it from model marketing claims or unverified synthetic values.
 
 Optional server controls:
 - CAMPAIGN_ROUTING_MAX_FAILURE_RATE (default 0.2)
