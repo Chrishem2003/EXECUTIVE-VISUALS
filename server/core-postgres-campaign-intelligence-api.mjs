@@ -155,6 +155,60 @@ function evidenceConfidence(metrics,objective){
  if(metrics.impressions>=1000&&metrics.clicks>=30)return "medium";
  return "low";
 }
+function creativeLearningLoop(campaign,reports,variants,generatedAt){
+ const variantMap=new Map((variants||[]).map(item=>[item.id,item]));
+ const cohorts=new Map(),excluded=[];
+ for(const report of reports.filter(item=>item.campaignId===campaign.id)){
+  for(const row of report.rows||[]){
+   const key=[row.platform,row.attributionWindowDays,row.reportStart,row.reportEnd].join("|");
+   const cohort=cohorts.get(key)||{platform:row.platform,attributionWindowDays:row.attributionWindowDays,reportStart:row.reportStart,reportEnd:row.reportEnd,reportIds:new Set(),variants:new Map(),duplicate:false};
+   if(cohort.reportIds.size&& !cohort.reportIds.has(report.id))cohort.duplicate=true;
+   cohort.reportIds.add(report.id);
+   const metric=cohort.variants.get(row.variantId)||{impressions:0,clicks:0,spendUsd:0,conversions:0,revenueUsd:0,rows:0};
+   metric.impressions+=row.impressions;metric.clicks+=row.clicks;metric.spendUsd+=row.spendUsd;metric.conversions+=row.conversions;metric.revenueUsd+=row.revenueUsd;metric.rows++;
+   cohort.variants.set(row.variantId,metric);cohorts.set(key,cohort);
+  }
+ }
+ const objective=campaign.objective;
+ const metricKey=objective==="awareness"||objective==="engagement"?"ctr":objective==="traffic"?"cpc":objective==="sales"?"roas":"cpa";
+ const higherIsBetter=metricKey==="ctr"||metricKey==="roas";
+ const dimensions=["hooks","offers","ctas","locales","durationsSec","aspectRatios"];
+ const recommendations=[];
+ for(const cohort of cohorts.values()){
+  if(cohort.duplicate){excluded.push({platform:cohort.platform,reportStart:cohort.reportStart,reportEnd:cohort.reportEnd,reason:"overlapping_or_duplicate_reporting_period"});continue;}
+  const candidates=[...cohort.variants.entries()].filter(([id,m])=>variantMap.has(id)&&m.impressions>0&&m.clicks>0);
+  for(let i=0;i<candidates.length;i++)for(let j=i+1;j<candidates.length;j++){
+   const [leftId,left]=candidates[i],[rightId,right]=candidates[j],leftSpec=variantMap.get(leftId)?.spec||{},rightSpec=variantMap.get(rightId)?.spec||{};
+   const changed=dimensions.filter(key=>JSON.stringify(leftSpec[key])!==JSON.stringify(rightSpec[key])&&(leftSpec[key]!==undefined||rightSpec[key]!==undefined));
+   if(changed.length!==1)continue;
+   const dimension=changed[0];
+   const metrics=m=>({ctr:m.impressions?m.clicks/m.impressions:null,cpc:m.clicks?m.spendUsd/m.clicks:null,conversionRate:m.clicks?m.conversions/m.clicks:null,cpa:m.conversions?m.spendUsd/m.conversions:null,roas:m.spendUsd?m.revenueUsd/m.spendUsd:null,impressions:m.impressions,clicks:m.clicks,conversions:m.conversions,spendUsd:Number(m.spendUsd.toFixed(4)),revenueUsd:Number(m.revenueUsd.toFixed(4))});
+   const lm=metrics(left),rm=metrics(right),lv=lm[metricKey],rv=rm[metricKey];
+   if(!Number.isFinite(lv)||!Number.isFinite(rv))continue;
+   const leftWins=higherIsBetter?lv>=rv:lv<=rv;
+   const controlId=leftWins?rightId:leftId,challengerId=leftWins?leftId:rightId;
+   const control=leftWins?rm:lm,challenger=leftWins?lm:rm;
+   const controlValue=leftWins?rv:lv,challengerValue=leftWins?lv:rv;
+   const relativeLiftPercent=controlValue===0?null:Number((((higherIsBetter?challengerValue-controlValue:controlValue-challengerValue)/Math.abs(controlValue))*100).toFixed(2));
+   const bothConversionBased=["cpa","roas"].includes(metricKey);
+   const enough=bothConversionBased
+    ?control.impressions>=1000&&challenger.impressions>=1000&&control.clicks>=30&&challenger.clicks>=30&&control.conversions>=5&&challenger.conversions>=5
+    :control.impressions>=1000&&challenger.impressions>=1000&&control.clicks>=30&&challenger.clicks>=30;
+   const strong=bothConversionBased
+    ?control.impressions>=10000&&challenger.impressions>=10000&&control.clicks>=100&&challenger.clicks>=100&&control.conversions>=30&&challenger.conversions>=30
+    :control.impressions>=10000&&challenger.impressions>=10000&&control.clicks>=100&&challenger.clicks>=100;
+   const evidenceLevel=strong?"high":enough?"medium":"low";
+   const status=evidenceLevel==="low"?"collect_more_data":relativeLiftPercent!==null&&relativeLiftPercent>=10?"promising_direction":"inconclusive";
+   recommendations.push({platform:cohort.platform,attributionWindowDays:cohort.attributionWindowDays,reportWindow:{start:cohort.reportStart,end:cohort.reportEnd},metric:metricKey,controlVariantId:controlId,challengerVariantId:challengerId,changedDimension:dimension,controlValue:variantMap.get(controlId).spec?.[dimension]??null,challengerValue:variantMap.get(challengerId).spec?.[dimension]??null,controlMetrics:control,challengerMetrics:challenger,relativeLiftPercent,evidenceLevel,status,hypothesis:"Changing only "+dimension+" from "+String(variantMap.get(controlId).spec?.[dimension]??"baseline")+" to "+String(variantMap.get(challengerId).spec?.[dimension]??"challenger")+" may improve "+metricKey+" for "+cohort.platform+".",recommendation:status==="promising_direction"?"Run a human-approved follow-up test with the same audience, budget, placement and attribution window.":status==="collect_more_data"?"Collect a larger comparable sample before choosing a winner.":"Keep the variants in a controlled test; the observed difference is not yet a reliable decision signal.",caveat:"Observational comparison only. This is not a randomized causal estimate, does not establish statistical significance and must not trigger budget changes, generation, publication or spend."});
+   if(recommendations.length>=5000)break;
+  }
+  if(recommendations.length>=5000)break;
+ }
+ const order={promising_direction:0,inconclusive:1,collect_more_data:2};
+ recommendations.sort((a,b)=>order[a.status]-order[b.status]||(b.relativeLiftPercent??-1)-(a.relativeLiftPercent??-1));
+ return {campaignId:campaign.id,objective,generatedAt,metric:metricKey,recommendations:recommendations.slice(0,50),summary:{recommendationCount:Math.min(recommendations.length,50),promising:recommendations.filter(item=>item.status==="promising_direction").length,inconclusive:recommendations.filter(item=>item.status==="inconclusive").length,moreDataRequired:recommendations.filter(item=>item.status==="collect_more_data").length,excludedCohorts:excluded.length},excluded,limitations:["Only variants compared in the same platform, reporting dates and attribution window are paired.","Pairs differing in more than one supported creative dimension are excluded.","No randomization, confidence interval, causal inference or statistical-significance claim is made.","A recommendation is advisory only; human approval remains required before experiments, quotes, generation or publication."]};
+}
+
 function createInsights(campaign,report,variants,idFactory){
  const byVariant=new Map();
  for(const row of report.rows){const list=byVariant.get(row.variantId)||[];list.push(row);byVariant.set(row.variantId,list);}
@@ -371,7 +425,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const saved=await save({...state,rightsPassports:state.rightsPassports.map(item=>item.id===childId?reviewed:item)});
     return response(200,{passport:reviewed,workspaceRevision:saved.revision,providerCalls:0,published:false});
    }
-   if(method==="GET"&&action==="experiments")return response(200,{campaignId,experiments:state.experiments.filter(item=>item.campaignId===campaignId).slice(-50),workspaceRevision:current});
+   if(method==="GET"&&action==="experiments")return response(200,{campaignId,experiments:state.experiments.filter(item=>item.campaignId===campaignId).slice(-50),learningLoop:creativeLearningLoop(campaign,state.reports,campaign.variants||[],clock().toISOString()),workspaceRevision:current,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    if(method==="POST"&&action==="experiments"){
     const hypothesis=clean(body.hypothesis,1000),rawIds=body.variantIds;
     if(!hypothesis||hypothesis.length<20)return errorResponse(400,"CAMPAIGN_EXPERIMENT_HYPOTHESIS_INVALID","Provide a testable hypothesis of at least 20 characters.");

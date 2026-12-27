@@ -458,3 +458,49 @@ test("campaign quote acceptance fails closed without atomic admission and reject
  assert.equal(invalid.body.error.code,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID");
  assert.equal(saves,0);
 });
+
+
+test("creative learning loop pairs same-window variants, identifies one changed creative dimension and remains advisory",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Direct hook","Story hook"]}}));
+ const [a,b]=matrix.body.variants;
+ const header="platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd";
+ const csv=[header,
+  `meta,${campaign.id},${a.id},2026-12-01,2026-12-07,7,12000,1200,100,100,2000`,
+  `meta,${campaign.id},${b.id},2026-12-01,2026-12-07,7,12000,1200,100,100,1000`].join("\n");
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv}));
+ assert.equal(imported.status,201);
+ const beforeSaves=h.saves;
+ const result=await h.api.handle(req("GET",base+"/"+campaign.id+"/experiments"));
+ assert.equal(result.status,200);
+ const loop=result.body.learningLoop;
+ assert.equal(loop.metric,"roas");
+ assert.equal(loop.recommendations.length,1);
+ const recommendation=loop.recommendations[0];
+ assert.equal(recommendation.changedDimension,"hooks");
+ assert.equal(recommendation.challengerVariantId,a.id);
+ assert.equal(recommendation.controlVariantId,b.id);
+ assert.equal(recommendation.evidenceLevel,"high");
+ assert.equal(recommendation.status,"promising_direction");
+ assert.equal(recommendation.relativeLiftPercent,100);
+ assert.match(recommendation.caveat,/not a randomized causal estimate/);
+ assert.equal(result.body.providerCalls,0);
+ assert.equal(result.body.creditsReserved,0);
+ assert.equal(result.body.published,false);
+ assert.equal(h.saves,beforeSaves);
+});
+
+test("creative learning loop excludes multi-variable comparisons and safely reports insufficient evidence",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["A","B"],offers:["One","Two"]}}));
+ const header="platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd";
+ const rows=matrix.body.variants.map((v,i)=>`meta,${campaign.id},${v.id},2026-12-01,2026-12-07,7,200,5,4,1,${i+1}`);
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv:[header,...rows].join("\n")}));
+ assert.equal(imported.status,201);
+ const result=await h.api.handle(req("GET",base+"/"+campaign.id+"/experiments"));
+ assert.equal(result.status,200);
+ assert.ok(result.body.learningLoop.recommendations.every(item=>item.evidenceLevel==="low"&&item.status==="collect_more_data"));
+ assert.ok(result.body.learningLoop.recommendations.every(item=>item.changedDimension==="hooks"||item.changedDimension==="offers"));
+ assert.equal(result.body.learningLoop.summary.moreDataRequired,result.body.learningLoop.recommendations.length);
+ assert.equal(h.saves,3);
+});
