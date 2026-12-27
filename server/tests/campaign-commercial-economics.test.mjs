@@ -18,7 +18,7 @@ test("rejects provider, payment and support costs above the retail price",()=>{
  assert.throws(()=>validateCampaignCommercialEconomics({...valid,estimatedProviderCostUsd:9.8}),{code:"CAMPAIGN_COMMERCIAL_ECONOMICS_INVALID"});
 });
 test("accepts zero provider cost but requires a non-zero customer price and credits",()=>{
- assert.equal(validateCampaignCommercialEconomics({...valid,estimatedProviderCostUsd:0,paymentFeeUsd:0,supportReserveUsd:0,estimatedContributionUsd:10,contributionMarginBps:9500}).estimatedProviderCostUsd,"0.000000");
+ assert.equal(validateCampaignCommercialEconomics({...valid,estimatedProviderCostUsd:0,paymentFeeUsd:0,supportReserveUsd:0,estimatedContributionUsd:10,contributionMarginBps:10000}).estimatedProviderCostUsd,"0.000000");
  assert.throws(()=>validateCampaignCommercialEconomics({...valid,customerPriceUsd:0}),{code:"CAMPAIGN_COMMERCIAL_ECONOMICS_INVALID"});
  assert.throws(()=>validateCampaignCommercialEconomics({...valid,customerCredits:0}),{code:"CAMPAIGN_COMMERCIAL_ECONOMICS_INVALID"});
 });
