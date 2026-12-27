@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import {CorePostgresPermissionError,WorkspaceRevisionConflictError} from "./core-postgres-project-repository.mjs";
 import {recommendCampaignCreativeRoute} from "./campaign-margin-aware-routing.mjs";
+import {validateCampaignCommercialEconomics} from "./campaign-commercial-economics.mjs";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -316,7 +317,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!readiness.readyForQuote)return errorResponse(409,"CAMPAIGN_QUOTE_PREFLIGHT_BLOCKED","Resolve every production-readiness blocker before requesting a customer quote.",{blockers:readiness.blockers});
     const routing=(state.routingRecommendations||[]).filter(item=>item.campaignId===campaignId&&item.variantId===variantId&&item.brandVersion===campaign.brandVersion&&item.brandDigest===campaign.brandDigest).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0);
     const selected=routing?.selected;
-    if(!selected||!Number.isFinite(selected.customerPriceUsd)||selected.customerPriceUsd<=0||!Number.isFinite(selected.estimatedProviderCostUsd)||selected.estimatedProviderCostUsd<0||!Number.isInteger(selected.contributionMarginBps)||selected.contributionMarginBps<0||!selected.quoteId)return errorResponse(409,"CAMPAIGN_QUOTE_COMMERCIAL_EVIDENCE_INVALID","The selected routing recommendation does not contain a complete commercial quote.");
+    if(!selected||!selected.quoteId)return errorResponse(409,"CAMPAIGN_QUOTE_COMMERCIAL_EVIDENCE_INVALID","The selected routing recommendation does not contain a complete commercial quote.");
+    try{validateCampaignCommercialEconomics(selected);}catch{return errorResponse(409,"CAMPAIGN_QUOTE_COMMERCIAL_EVIDENCE_INVALID","The selected retail price, provider cost, payment fee, support reserve and contribution margin do not reconcile to the server pricing policy.");}
     const now=clock(),expiry=Math.min(Date.parse(selected.quoteExpiresAt),now.getTime()+30*60*1000);
     if(!Number.isFinite(expiry)||expiry<=now.getTime())return errorResponse(409,"CAMPAIGN_ROUTING_QUOTE_EXPIRED","The underlying provider quote has expired. Recalculate routing before quoting the customer.");
     if(state.commercialQuotes.length>=5000||state.commercialQuotes.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_QUOTE_LIMIT_REACHED","Quote history has reached its project or campaign limit.");
