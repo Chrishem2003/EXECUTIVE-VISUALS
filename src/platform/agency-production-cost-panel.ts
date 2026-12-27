@@ -1,4 +1,4 @@
-type ApiRequest=(path:string,init?:RequestInit)=>Promise<any>;
+type ApiRequest=<T=any>(path:string,init?:RequestInit)=>Promise<T>;
 type CostRow={provider?:string;model?:string;operation?:string;currency?:string;costBasis?:string;eventCount?:number;failedCount?:number;succeededCount?:number;knownCostMinor?:number|null;unpricedEvents?:number};
 type MemberRow={memberId?:string;generationCount?:number;reservedCredits?:number;settledCredits?:number;openReservations?:number;releasedReservations?:number};
 type Report={projectId:string;periodStart:string;periodEnd:string;generatedAt:string;byProviderModel:CostRow[];byCurrencyAndEvidence:Array<{currency?:string;costBasis?:string;eventCount?:number;knownCostMinor?:number|null;unpricedEvents?:number}>;memberUsage:MemberRow[];settledVideoGeneration:{byProviderModel:Array<{provider?:string;model?:string;currency?:string;settlementCount?:number;reservedAmount?:number;actualAmount?:number;unusedReservationAmount?:number}>;eventRowsTruncated?:boolean};eventRowsTruncated?:boolean;limitations?:string[]};
@@ -7,7 +7,7 @@ export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProject
  const today=new Date(),end=dateValue(today),startDate=new Date(today);startDate.setDate(startDate.getDate()-29);
  const state:{projectId:string;start:string;end:string;report:Report|null;loading:boolean;error:string;message:string}={projectId:"",start:dateValue(startDate),end,report:null,loading:false,error:"",message:""};
  const esc=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
- const number=(value:unknown)=>Number.isFinite(Number(value))?Number(value).toLocaleString():"—";
+ const number=(value:unknown)=>value===null||value===undefined||value===""?"—":Number.isFinite(Number(value))?Number(value).toLocaleString():"—";
  async function load(projectId=getProjectId()){
   const next=projectId||"";
   if(next!==state.projectId){state.report=null;state.error="";state.message="";}
