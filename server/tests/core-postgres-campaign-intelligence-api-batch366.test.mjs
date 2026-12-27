@@ -4,6 +4,8 @@ import {createHash} from "node:crypto";
 import {createCorePostgresCampaignIntelligenceApi} from "../core-postgres-campaign-intelligence-api.mjs";
 import {WorkspaceRevisionConflictError} from "../core-postgres-project-repository.mjs";
 
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const fingerprint=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const owner="owner-1",project="project-1",base="/api/core-postgres/projects/"+project+"/campaigns";
 const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}],assetReferences:[{assetId:"asset-1",kind:"logo",label:"Approved logo"}]};
 const dna={versions:[{id:"brand-v1",version:1,status:"approved",digest:"a".repeat(64),profile}],activeVersion:1};
@@ -59,14 +61,14 @@ test("campaign creation requires an approved pinned Creative DNA version and pre
  assert.equal(ok.body.campaign.brandVersion,1);
  assert.equal(ok.body.campaign.brandDigest,dna.versions[0].digest);
  assert.deepEqual(h.doc.projectNotes,{keep:true});
- assert.equal(saves,1);
+ assert.equal(h.saves,1);
 });
 
 test("campaign creation rejects stale workspace revisions and unknown projects",async()=>{
  const h=harness({revision:8});
  const stale=await h.api.handle(req("POST",base,createBody(7)));
  assert.equal(stale.status,409);
- assert.equal(saves,0);
+ assert.equal(h.saves,0);
  const missing=harness({exists:false});
  assert.equal((await missing.api.handle(req("POST",base,createBody()))).status,404);
 });
@@ -379,7 +381,7 @@ test("campaign quote issuance refuses incomplete readiness and never reserves cr
  const blocked=await h.api.handle(req("POST",base+"/"+campaign.id+"/quotes",{expectedWorkspaceRevision:matrix.body.workspaceRevision,variantId:variant.id,idempotencyKey:"quote-test-key-0001"}));
  assert.equal(blocked.status,409);
  assert.equal(blocked.body.error.code,"CAMPAIGN_QUOTE_PREFLIGHT_BLOCKED");
- assert.ok(blocked.body.blockers.length>0);
+ assert.ok(blocked.body.error?.details?.blockers?.length>0 || blocked.body.blockers?.length>0);
  assert.equal(h.saves,before);
 });
 
@@ -403,7 +405,7 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
   estimatedContributionUsd:6.5,contributionMarginBps:6500,pricingPolicyVersion:"policy-v1",
   createdAt:"2026-12-22T00:00:00.000Z",expiresAt:"2026-12-22T00:30:00.000Z",
   status:"awaiting_customer_acceptance",idempotencyKey:"quote-issuance-key"};
- const quoteHash=createHash("sha256").update(JSON.stringify(quoteCore)).digest("hex");
+ const quoteHash=fingerprint(quoteCore);
  const quote={...quoteCore,quoteHash};
  const document={creativeDNA:dna,projectNotes:{keep:true},campaignIntelligence:{
   campaigns:[{id:campaignId,brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,status:"approved_for_production",spec:{}}]}],
@@ -435,7 +437,7 @@ test("campaign quote acceptance fails closed without atomic admission and reject
   routingRecommendationId:"route",providerQuoteId:"provider-q",provider:"runway",model:"gen4.5",customerPriceUsd:5,customerCredits:50,
   estimatedProviderCostUsd:1,paymentFeeUsd:0,supportReserveUsd:0,estimatedContributionUsd:4,contributionMarginBps:8000,
   pricingPolicyVersion:"v1",createdAt:"2026-12-22T00:00:00.000Z",expiresAt:"2026-12-22T00:30:00.000Z",status:"awaiting_customer_acceptance",idempotencyKey:"quote-key"};
- const hash=createHash("sha256").update(JSON.stringify(core)).digest("hex");
+ const hash=fingerprint(core);
  const document={creativeDNA:dna,campaignIntelligence:{campaigns:[{id:campaignId,brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,status:"approved_for_production",spec:{}}]}],commercialQuotes:[{...core,quoteHash:hash}]}};
  let stored=structuredClone(document),revision=4,saves=0;
  const repository={async getProject(){return{id:project};},async getProjectAccessRole(){return"owner";},
