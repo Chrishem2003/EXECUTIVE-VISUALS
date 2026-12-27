@@ -232,9 +232,9 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(digest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
     if(!idempotencyKey||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)||acceptedHash!==quote.quoteHash)
      return errorResponse(400,"CAMPAIGN_QUOTE_ACCEPTANCE_INVALID","Provide the exact displayed quote hash and a UUID idempotency key for this acceptance.");
+    if(quote.customerId!==user.id||quote.projectId!==projectId)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
     const replay=state.commercialQuoteAcceptances.find(item=>item.quoteId===quoteId&&item.idempotencyKey===idempotencyKey);
     if(replay)return response(200,{acceptance:replay,workspaceRevision:current,idempotentReplay:true});
-    if(quote.customerId!==user.id||quote.projectId!==projectId)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
     if(quote.status!=="awaiting_customer_acceptance")return errorResponse(409,"CAMPAIGN_QUOTE_NOT_ACCEPTABLE","This quote has already been accepted or is no longer available.");
     if(!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=clock().getTime())return errorResponse(409,"CAMPAIGN_QUOTE_EXPIRED","This customer quote has expired. Request a fresh quote.");
     if(!Number.isSafeInteger(quote.customerCredits)||quote.customerCredits<1||quote.customerCredits>100000000)return errorResponse(409,"CAMPAIGN_QUOTE_CREDIT_AMOUNT_INVALID","The quote does not contain a valid server-calculated credit amount.");
