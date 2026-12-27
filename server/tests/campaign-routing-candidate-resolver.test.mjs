@@ -1,17 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {parseVideoPricingCatalog} from "../video-cost-estimator.mjs";
 import {parseCampaignRoutingEvidence,resolveCampaignRoutingCandidates} from "../campaign-routing-candidate-resolver.mjs";
 
 const now=new Date("2026-12-27T10:00:00.000Z");
+const measuredAt="2026-12-26T10:00:00.000Z";
+const makeArtifact=(provider,model,evaluationVersion,metric,value,sampleCount,measuredAt)=>{
+ const artifact=JSON.stringify({provider,model,evaluationVersion,metric,value,sampleCount,measuredAt});
+ return {artifact,digest:createHash("sha256").update(artifact).digest("hex")};
+};
+const quality=makeArtifact("fal","fal-model","eval-v4","qualityScore",0.92,40,measuredAt);
+const reliability=makeArtifact("fal","fal-model","eval-v4","failureRate",0.04,80,measuredAt);
+const latency=makeArtifact("fal","fal-model","eval-v4","p95LatencyMs",4200,80,measuredAt);
 const evidence=[{
  provider:"fal",model:"fal-model",verified:true,evaluationVersion:"eval-v4",
- qualityScore:0.92,qualitySampleCount:40,qualityMeasuredAt:"2026-12-26T10:00:00.000Z",
- qualityEvidenceReference:"https://evidence.example/quality/fal-model",qualityEvidenceSha256:"a".repeat(64),
- failureRate:0.04,reliabilitySampleCount:80,reliabilityMeasuredAt:"2026-12-26T10:00:00.000Z",
- reliabilityEvidenceReference:"https://evidence.example/reliability/fal-model",reliabilityEvidenceSha256:"b".repeat(64),
- p95LatencyMs:4200,latencySampleCount:80,latencyMeasuredAt:"2026-12-26T10:00:00.000Z",
- latencyEvidenceReference:"https://evidence.example/latency/fal-model",latencyEvidenceSha256:"c".repeat(64)
+ qualityScore:0.92,qualitySampleCount:40,qualityMeasuredAt:measuredAt,
+ qualityEvidenceReference:"https://evidence.example/quality/fal-model",qualityEvidenceSha256:quality.digest,qualityEvidenceArtifact:quality.artifact,
+ failureRate:0.04,reliabilitySampleCount:80,reliabilityMeasuredAt:measuredAt,
+ reliabilityEvidenceReference:"https://evidence.example/reliability/fal-model",reliabilityEvidenceSha256:reliability.digest,reliabilityEvidenceArtifact:reliability.artifact,
+ p95LatencyMs:4200,latencySampleCount:80,latencyMeasuredAt:measuredAt,
+ latencyEvidenceReference:"https://evidence.example/latency/fal-model",latencyEvidenceSha256:latency.digest,latencyEvidenceArtifact:latency.artifact
 }];
 const env={
  CAMPAIGN_ROUTING_MIN_CONTRIBUTION_MARGIN_BPS:"5000",
@@ -31,11 +40,20 @@ const catalog={providers:[{
  modelCapabilities:{textToVideo:true,imageToVideo:false,videoToVideo:false,videoEdit:false,videoExtend:false,videoReframe:false,nativeAudio:false,seed:true,resolutions:["720p"],aspectRatios:["9:16"],minDurationSeconds:1,maxDurationSeconds:30}
 }]};
 
-test("campaign routing evidence requires separately sourced, recent quality, reliability and latency samples",()=>{
+test("campaign routing evidence verifies raw artifact hashes and matching metric summaries",()=>{
  const parsed=parseCampaignRoutingEvidence(JSON.stringify(evidence),{now});
  assert.equal(parsed.configured,true);
  assert.equal(parsed.records[0].qualityEvidence.sampleCount,40);
  assert.equal(parsed.records[0].reliabilityEvidence.failureRate,0.04);
+ assert.equal(parsed.records[0].evidenceProvenance.quality.sha256,quality.digest);
+ const tampered=[{...evidence[0],qualityScore:0.99}];
+ const mismatch=parseCampaignRoutingEvidence(JSON.stringify(tampered),{now});
+ assert.equal(mismatch.configured,false);
+ assert.equal(mismatch.rejectedCount,1);
+ const forged=[{...evidence[0],qualityEvidenceSha256:"a".repeat(64)}];
+ const badDigest=parseCampaignRoutingEvidence(JSON.stringify(forged),{now});
+ assert.equal(badDigest.configured,false);
+ assert.equal(badDigest.rejectedCount,1);
  const stale=[{...evidence[0],qualityMeasuredAt:"2026-01-01T00:00:00.000Z"}];
  const rejected=parseCampaignRoutingEvidence(JSON.stringify(stale),{now});
  assert.equal(rejected.configured,false);
@@ -64,9 +82,9 @@ test("server resolver derives quote and immutable pricing fingerprint without tr
  assert.equal(candidate.failureRate,0.04);
  assert.equal(candidate.observedLatencyMs,4200);
  assert.equal(candidate.evidenceProvenance.evaluationVersion,"eval-v4");
- assert.equal(candidate.evidenceProvenance.quality.sha256,"a".repeat(64));
- assert.equal(candidate.evidenceProvenance.reliability.sha256,"b".repeat(64));
- assert.equal(candidate.evidenceProvenance.latency.sha256,"c".repeat(64));
+ assert.equal(candidate.evidenceProvenance.quality.sha256,quality.digest);
+ assert.equal(candidate.evidenceProvenance.reliability.sha256,reliability.digest);
+ assert.equal(candidate.evidenceProvenance.latency.sha256,latency.digest);
  assert.equal(result.candidates[0].customerQuote.rateCardSnapshot.currency,"USD");
 });
 
