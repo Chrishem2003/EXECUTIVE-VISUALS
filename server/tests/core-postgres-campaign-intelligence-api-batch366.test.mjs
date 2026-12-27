@@ -94,6 +94,13 @@ test("variant matrix rejects unsafe sizes, invalid aspect ratios and empty axes"
  const {h,campaign,revision}=await seeded();
  const tooLarge=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:Array.from({length:10},(_,i)=>"h"+i),offers:Array.from({length:10},(_,i)=>"o"+i),locales:["en","fr"]}}));
  assert.equal(tooLarge.status,400);
+ const huge=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{
+  hooks:Array.from({length:10},(_,i)=>"h"+i),offers:Array.from({length:10},(_,i)=>"o"+i),
+  ctas:Array.from({length:10},(_,i)=>"c"+i),locales:Array.from({length:10},(_,i)=>"l"+i),
+  durationsSec:Array.from({length:10},(_,i)=>i+3),aspectRatios:["9:16","1:1","16:9"]
+ }}));
+ assert.equal(huge.status,400);
+ assert.equal(huge.body.error.code,"CAMPAIGN_VARIANT_MATRIX_TOO_LARGE");
  const bad=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{aspectRatios:["4:3"]}}));
  assert.equal(bad.status,400);
  assert.equal(h.saves,1);
