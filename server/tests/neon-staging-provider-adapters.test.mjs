@@ -248,3 +248,48 @@ test("Aleph 2.0 registry supplies a distinct fail-closed owner/project submissio
  assert.equal(await result.authorizeSubmit({ownerId,projectId,adapterId:"runway:aleph2",operation:"submit"}),false);
  assert.equal(authorizationReads,1,"disabled spend gates must deny before authorization lookup");
 });
+
+
+test("Runway campaign provider asset facade resolves the live Neon registry lazily and fails closed before readiness", async()=>{
+ const {createLazyNeonCampaignProviderAssetRepository}=await import("../neon-campaign-provider-asset-repository.mjs");
+ const ownerId="11111111-1111-4111-8111-111111111111";
+ const projectId="22222222-2222-4222-8222-222222222222";
+ const assetId="33333333-3333-4333-8333-333333333333";
+ const sha256="a".repeat(64);
+ const workflow={id:assetId,ownerId,projectId,state:"ready",objectPath:ownerId+"/"+projectId+"/"+assetId+"/source.mp4",
+  mediaType:"video/mp4",byteSize:1024,sha256};
+ const provider={id:assetId,ownerId,projectId,objectPath:workflow.objectPath,mediaType:workflow.mediaType,
+  size:workflow.byteSize,sha256,storageBucket:"executive-visuals-media"};
+ let liveRepository=null;
+ const calls=[];
+ const providerAssets={
+  async get(args){calls.push(["get",args]);return provider;},
+  async createSignedUrl(args){calls.push(["sign",args]);return{url:"https://private.example/signed",asset:provider};}
+ };
+ const facade=createLazyNeonCampaignProviderAssetRepository({getWorkflowAssets:()=>liveRepository,providerAssets});
+ assert.equal(facade.campaignRegistryBacked,true);
+ await assert.rejects(()=>facade.get({ownerId,projectId,assetId}),{code:"CAMPAIGN_PROVIDER_ASSET_BRIDGE_NOT_READY"});
+ assert.equal(calls.length,0,"provider metadata must not be read until the live workflow registry exists");
+ liveRepository={async get(args){calls.push(["workflow",args]);return workflow;}};
+ assert.deepEqual(await facade.get({ownerId,projectId,assetId}),provider);
+ const signed=await facade.createSignedUrl({ownerId,projectId,assetId,expiresIn:300});
+ assert.equal(signed.url,"https://private.example/signed");
+ assert.deepEqual(calls.map(call=>call[0]),["workflow","get","workflow","get","sign"]);
+ assert.ok(calls.every((call,index)=>call[0]==="workflow"||call[1].ownerId===ownerId&&call[1].projectId===projectId&&call[1].assetId===assetId));
+});
+
+test("Runway campaign provider asset facade rejects cross-registry metadata drift before signing",async()=>{
+ const {createLazyNeonCampaignProviderAssetRepository}=await import("../neon-campaign-provider-asset-repository.mjs");
+ const ownerId="11111111-1111-4111-8111-111111111111";
+ const projectId="22222222-2222-4222-8222-222222222222";
+ const assetId="33333333-3333-4333-8333-333333333333";
+ const workflow={id:assetId,ownerId,projectId,state:"ready",objectPath:ownerId+"/"+projectId+"/"+assetId+"/source.mp4",
+  mediaType:"video/mp4",byteSize:1024,sha256:"a".repeat(64)};
+ let signingCalls=0;
+ const facade=createLazyNeonCampaignProviderAssetRepository({getWorkflowAssets:()=>({get:async()=>workflow}),
+  providerAssets:{get:async()=>({id:assetId,ownerId,projectId,objectPath:workflow.objectPath,mediaType:"video/mp4",
+   size:1024,sha256:"b".repeat(64),storageBucket:"executive-visuals-media"}),
+   createSignedUrl:async()=>{signingCalls++;return{asset:{},url:"https://private.example/signed"};}}});
+ await assert.rejects(()=>facade.createSignedUrl({ownerId,projectId,assetId}),{code:"CAMPAIGN_PROVIDER_ASSET_REGISTRY_MISMATCH"});
+ assert.equal(signingCalls,0,"mismatched private metadata must never receive a signed read URL");
+});
