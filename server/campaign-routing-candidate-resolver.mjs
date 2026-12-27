@@ -145,6 +145,7 @@ export function resolveCampaignRoutingCandidates({
     rates:Object.fromEntries(Object.entries(record.ratesPerSecond).map(([key,value])=>[key,Math.ceil(value*100)]))
    };
    const minor=creditQuote.minorUnitsPerMajor;
+   const roundedProviderCostUsd=creditQuote.providerCostMinor/minor;
    const quoteId=sha256([ownerId,projectId,campaign.id,variant.id,provider.provider,modelId,creditQuote.pricingVersion,expiresAt,JSON.stringify(request)].join("|"));
    const cap=capabilitiesFor(provider,model);
    const constraints={
@@ -154,10 +155,10 @@ export function resolveCampaignRoutingCandidates({
    candidates.push({
     providerId:provider.provider,modelId,providerAvailability:"enabled",modelAvailability:"enabled",adapterState:"ready",
     capabilities:cap,constraints,
-    estimate:{amount:estimate.amount,currency:"USD",billable:false,settlementEligible:false,pricingDate:record.observedAt.slice(0,10),pricingSource:record.sourceUrl},
+    estimate:{amount:roundedProviderCostUsd,sourceEstimateAmountUsd:estimate.amount,currency:"USD",billable:false,settlementEligible:false,pricingDate:record.observedAt.slice(0,10),pricingSource:record.sourceUrl},
     customerQuote:{
      quoteId,expiresAt,customerPriceUsd:creditQuote.customerPriceMinor/minor,
-     providerCostUsd:estimate.amount,
+     providerCostUsd:roundedProviderCostUsd,
      paymentFeeUsd:creditQuote.estimatedPaymentFeeMinor/minor,
      supportReserveUsd:(creditQuote.retryReserveMinor+creditQuote.infrastructureReserveMinor)/minor,
      otherVariableCostUsd:0,rateCardVersion:rateCardSnapshot.version,rateCardFingerprint:fingerprint,
