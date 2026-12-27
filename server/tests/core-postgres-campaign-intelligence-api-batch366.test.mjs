@@ -99,6 +99,13 @@ test("variant matrix persists typed provider source roles alongside the approved
  assert.equal(result.status,201);
  assert.deepEqual(result.body.variants[0].spec.sourceAssetIds,["asset-1"]);
  assert.deepEqual(result.body.variants[0].spec.sourceAssetRoles,[{assetId:"asset-1",role:"start_frame"}]);
+ const approved=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{
+  expectedWorkspaceRevision:result.body.workspaceRevision,variantId:result.body.variants[0].id,decision:"approved_for_production"
+ }));
+ const readiness=await h.api.handle(req("GET",base+"/"+campaign.id+"/readiness"));
+ const readinessItem=readiness.body.readiness.variants.find(item=>item.variantId===result.body.variants[0].id);
+ assert.equal(readinessItem.blockers.some(item=>item.code==="CAMPAIGN_SOURCE_ASSET_ROLE_REQUIRED"),false);
+ assert.ok(readinessItem.blockers.some(item=>item.code==="CAMPAIGN_ASSET_RIGHTS_PASSPORT_REQUIRED"));
  const malformed=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{
   expectedWorkspaceRevision:result.body.workspaceRevision,axes:{hooks:["Invalid role"]},
   sourceAssetIds:["asset-1"],sourceAssetRoles:[{assetId:"asset-1",role:"unknown"}]
