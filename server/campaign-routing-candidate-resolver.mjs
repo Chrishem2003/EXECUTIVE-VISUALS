@@ -11,6 +11,15 @@ const list=value=>String(value||"").split(",").map(item=>item.trim()).filter(Boo
 const iso=value=>typeof value==="string"&&Number.isFinite(Date.parse(value));
 const sourceReference=value=>{if(typeof value!=="string"||!value.trim()||value.length>1000)return false;try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}};
 
+function verifyCampaignEvidenceArtifact({artifact,digest,provider,model,evaluationVersion,metric,value,sampleCount,measuredAt}){
+ if(typeof artifact!=="string"||artifact.length===0||artifact.length>32*1024)return false;
+ if(sha256(artifact)!==digest.toLowerCase())return false;
+ let parsed;try{parsed=JSON.parse(artifact);}catch{return false;}
+ return object(parsed)&&parsed.provider===provider&&parsed.model===model&&
+  parsed.evaluationVersion===evaluationVersion&&parsed.metric===metric&&
+  parsed.value===value&&parsed.sampleCount===sampleCount&&parsed.measuredAt===measuredAt;
+}
+
 export function parseCampaignRoutingEvidence(raw,{now=new Date(),maxAgeDays=90,minSamples=25}={}){
  if(typeof raw!=="string"||!raw.trim())return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:0});
  if(raw.length>512*1024)return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:1});
@@ -18,19 +27,21 @@ export function parseCampaignRoutingEvidence(raw,{now=new Date(),maxAgeDays=90,m
  if(!Array.isArray(parsed)||parsed.length>100)return Object.freeze({configured:false,records:Object.freeze([]),rejectedCount:1});
  const records=[],seen=new Set();let rejectedCount=0;
  for(const item of parsed){
-  const validMetric=(sampleCount,measuredAt,reference,digest)=>Number.isSafeInteger(sampleCount)&&sampleCount>=minSamples&&sampleCount<=1000000&&
+  const validMetric=(metric,value,sampleCount,measuredAt,reference,digest,artifact,provider,model,evaluationVersion)=>
+   Number.isSafeInteger(sampleCount)&&sampleCount>=minSamples&&sampleCount<=1000000&&
    iso(measuredAt)&&Date.parse(measuredAt)<=now.getTime()&&now.getTime()-Date.parse(measuredAt)<=maxAgeDays*DAY&&
-   sourceReference(reference)&&typeof digest==="string"&&/^[a-f0-9]{64}$/i.test(digest);
+   sourceReference(reference)&&typeof digest==="string"&&/^[a-f0-9]{64}$/i.test(digest)&&
+   verifyCampaignEvidenceArtifact({artifact,digest,provider,model,evaluationVersion,metric,value,sampleCount,measuredAt});
   if(!object(item)||item.verified!==true||
     typeof item.provider!=="string"||!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(item.provider)||
     typeof item.model!=="string"||!item.model.trim()||item.model.length>160||
     typeof item.evaluationVersion!=="string"||!/^[A-Za-z0-9._-]{1,100}$/.test(item.evaluationVersion)||
     typeof item.qualityScore!=="number"||!Number.isFinite(item.qualityScore)||item.qualityScore<0||item.qualityScore>1||
-    !validMetric(item.qualitySampleCount,item.qualityMeasuredAt,item.qualityEvidenceReference,item.qualityEvidenceSha256)||
+    !validMetric("qualityScore",item.qualityScore,item.qualitySampleCount,item.qualityMeasuredAt,item.qualityEvidenceReference,item.qualityEvidenceSha256,item.qualityEvidenceArtifact,item.provider,item.model,item.evaluationVersion)||
     typeof item.failureRate!=="number"||!Number.isFinite(item.failureRate)||item.failureRate<0||item.failureRate>1||
-    !validMetric(item.reliabilitySampleCount,item.reliabilityMeasuredAt,item.reliabilityEvidenceReference,item.reliabilityEvidenceSha256)||
+    !validMetric("failureRate",item.failureRate,item.reliabilitySampleCount,item.reliabilityMeasuredAt,item.reliabilityEvidenceReference,item.reliabilityEvidenceSha256,item.reliabilityEvidenceArtifact,item.provider,item.model,item.evaluationVersion)||
     !Number.isSafeInteger(item.p95LatencyMs)||item.p95LatencyMs<1||item.p95LatencyMs>86400000||
-    !validMetric(item.latencySampleCount,item.latencyMeasuredAt,item.latencyEvidenceReference,item.latencyEvidenceSha256)){
+    !validMetric("p95LatencyMs",item.p95LatencyMs,item.latencySampleCount,item.latencyMeasuredAt,item.latencyEvidenceReference,item.latencyEvidenceSha256,item.latencyEvidenceArtifact,item.provider,item.model,item.evaluationVersion)){
    rejectedCount++;continue;
   }
   const provider=item.provider.toLowerCase(),model=item.model.trim(),key=provider+"\0"+model;
