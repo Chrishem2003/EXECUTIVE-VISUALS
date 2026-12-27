@@ -67,9 +67,12 @@ export function createGenerationCreditGrantOutboxRelay({
     if(typeof raw!=="string"||Buffer.byteLength(raw,"utf8")>MAX_RESPONSE_BYTES)
      throw fail("Credit grant outbox response exceeded its size limit.","CREDIT_GRANT_OUTBOX_RESPONSE_INVALID");
    }
+   // Failed HTTP responses are deliberately not parsed: PostgREST error bodies
+   // can be non-JSON and may contain internal database details. Keep the public
+   // error stable and generic while still enforcing the response-size limit.
+   if(!response.ok)throw fail("Credit grant outbox database operation failed.","CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
    let payload=null;
    if(raw){try{payload=JSON.parse(raw);}catch{throw fail("Credit grant outbox returned invalid JSON.","CREDIT_GRANT_OUTBOX_RESPONSE_INVALID");}}
-   if(!response.ok)throw fail("Credit grant outbox database operation failed.","CREDIT_GRANT_OUTBOX_DATABASE_ERROR");
    return payload;
   }catch(error){
    if(error?.name==="AbortError")throw fail("Credit grant outbox request timed out; retry with the same immutable idempotency key.","CREDIT_GRANT_OUTBOX_TIMEOUT");
