@@ -180,3 +180,13 @@ test("approval resume fails closed with a structured 503 when readiness probing 
  assert.equal(f.calls.length,0);
  assert.equal(f.audits.length,0);
 });
+
+test("passes trusted campaign customer-credit reservation through to the financial quote",async()=>{
+ let received=null;
+ const f=fixture({ready:true,quoteService:async args=>{received=args.creditReservation;return quoteWorkflow(args);}});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,revision:1,snapshotHash,snapshot,nodes,
+  creditReservation:{kind:"campaign_customer_price",credits:900}});
+ assert.equal(result.status,202);
+ assert.deepEqual(received,{kind:"campaign_customer_price",credits:900});
+ assert.equal(result.body.reservedCredits,100);
+});

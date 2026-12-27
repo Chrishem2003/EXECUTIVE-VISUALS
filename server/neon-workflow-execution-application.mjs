@@ -50,7 +50,7 @@ export function createNeonWorkflowExecutionApplication({
     try{return await isDispatchReady()===true;}catch{return false;}
   }
   async function create(input={}){
-    const {runId,workflowId,actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts=3}=input;
+    const {runId,workflowId,actorId,projectId,revision,snapshotHash,snapshot,nodes,maxAttempts=3,creditReservation=null}=input;
     if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||!UUID.test(String(actorId||""))){
       return {status:400,body:{error:{code:"WORKFLOW_ID_INVALID",message:"Valid workflow, run and account identifiers are required."}}};
     }
@@ -66,7 +66,7 @@ export function createNeonWorkflowExecutionApplication({
     catch(error){return {status:422,body:{error:{code:error.code||"WORKFLOW_SNAPSHOT_INVALID",message:error.message}}};}
     if(!Number.isSafeInteger(revision)||revision<1)return {status:422,body:{error:{code:"WORKFLOW_REVISION_INVALID",message:"Workflow revision must be a positive integer."}}};
     try{
-      const financial=await quoteWorkflow({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes});
+      const financial=await quoteWorkflow({runId,workflowId,ownerId:actorId,projectId,revision,snapshotHash,snapshot,nodes,creditReservation});
       if(!financial||!financial.quote||!Array.isArray(financial.providerReservations)){
         return {status:503,body:{error:{code:"WORKFLOW_FINANCIAL_QUOTE_INVALID",message:"The server could not produce a complete immutable workflow quote and provider budget reservations. No job was queued."}}};
       }
@@ -77,7 +77,7 @@ export function createNeonWorkflowExecutionApplication({
           quoteHash:receipt.quoteHash,providerReservationCount:receipt.providerReservationCount,
           creditReservationId:receipt.creditReservationId},projectId);
       return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
-        snapshotHash,quoteHash:receipt.quoteHash,providerReservationCount:receipt.providerReservationCount,
+        snapshotHash,quoteHash:receipt.quoteHash,reservedCredits:financial.quote.reservedCredits,creditReservationKind:financial.quote.quoteSnapshot?.creditReservationKind||"provider_cost",providerReservationCount:receipt.providerReservationCount,
         availableCredits:receipt.availableCredits,idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
     }catch(error){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_CREATE_FAILED",message:"Durable workflow creation and financial admission could not be confirmed. Retry with the same run ID."}}};

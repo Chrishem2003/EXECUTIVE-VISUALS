@@ -123,3 +123,16 @@ test("rejects non-JSON and oversized provider request snapshots",async()=>{
  const tooLarge=fixture({quoteNode:async()=>({provider:"runway",model:"seedance-2.5",currency:"USD",estimatedAmount:1,request:{prompt:"x".repeat(300_000)}})});
  await assert.rejects(()=>tooLarge.service(input),error=>error.code==="WORKFLOW_FINANCIAL_QUOTE_ADAPTER_INVALID");
 });
+
+test("campaign customer-price credits are reserved independently of provider-cost approvals",async()=>{
+ const f=fixture({creditsForUsd:async()=>7});
+ const result=await f.service({...input,creditReservation:{kind:"campaign_customer_price",credits:900}});
+ assert.equal(result.quote.reservedCredits,900);
+ assert.equal(result.quote.quoteSnapshot.totalProviderAmount,"1.375000");
+ assert.equal(result.quote.quoteSnapshot.creditReservationKind,"campaign_customer_price");
+});
+test("rejects untrusted or malformed campaign customer-credit reservation overrides",async()=>{
+ const f=fixture();
+ await assert.rejects(()=>f.service({...input,creditReservation:{kind:"provider_cost",credits:900}}),error=>error.code==="WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
+ await assert.rejects(()=>f.service({...input,creditReservation:{kind:"campaign_customer_price",credits:0}}),error=>error.code==="WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
+});
