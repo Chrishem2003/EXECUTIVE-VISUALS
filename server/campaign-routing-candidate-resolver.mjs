@@ -53,7 +53,7 @@ function capabilitiesFor(provider,model){
   textToVideo:providerCaps.has("video.generate")||raw.textToVideo===true,
   imageToVideo:providerCaps.has("video.image_to_video")||raw.imageToVideo===true,
   videoToVideo:providerCaps.has("video.video_to_video")||raw.videoToVideo===true,
-  videoEdit:providerCaps.has("video.edit")||raw.videoEdit===true,
+  videoEdit:providerCaps.has("video.edit")||raw.videoEdit===true||values.includes("edit"),
   videoExtend:providerCaps.has("video.extend")||raw.videoExtend===true||values.includes("extend"),
   videoReframe:providerCaps.has("video.reframe")||raw.videoReframe===true||values.includes("reframe"),
   nativeAudio:raw.nativeAudio===true||(Array.isArray(raw.audioModes)&&raw.audioModes.includes("generated")),
