@@ -51,7 +51,7 @@ test("neutralizes spreadsheet formula injection in text fields and quotes CSV de
  assert.match(result.csv,/'=HYPERLINK/);
  assert.match(result.csv,/"'\+SUM\(A1:A2\)"/);
  assert.match(result.csv,/"'referral|HYPERLINK/);
- assert.match(result.csv,/"https://evil.invalid"/);
+ assert.ok(result.csv.includes('"https://evil.invalid"'));
 });
 
 test("rejects invalid dates, missing customer identity, unsafe amounts and excessive rows",()=>{
