@@ -77,7 +77,7 @@ export function createNeonWorkflowExecutionApplication({
           quoteHash:receipt.quoteHash,providerReservationCount:receipt.providerReservationCount,
           creditReservationId:receipt.creditReservationId},projectId);
       return {status:receipt.replayed?200:202,body:{runId,jobId:receipt.jobId,status:receipt.status,
-        snapshotHash,quoteHash:receipt.quoteHash,reservedCredits:financial.quote.reservedCredits,creditReservationKind:financial.quote.quoteSnapshot?.creditReservationKind||"provider_cost",providerReservationCount:receipt.providerReservationCount,
+        snapshotHash,quoteHash:receipt.quoteHash,reservedCredits:financial.quote.reservedCredits,creditReservationKind:financial.quote.quoteSnapshot?.creditReservationKind||"provider_cost",creditReservationId:receipt.creditReservationId,providerReservationCount:receipt.providerReservationCount,
         availableCredits:receipt.availableCredits,idempotentReplay:receipt.replayed,backend:"neon-postgres"}};
     }catch(error){
       return {status:503,body:{error:{code:"NEON_WORKFLOW_CREATE_FAILED",message:"Durable workflow creation and financial admission could not be confirmed. Retry with the same run ID."}}};

@@ -119,7 +119,12 @@ export function createNeonWorkflowFinancialQuoteService({
      nodes.length!==included.length||nodes.some(node=>!object(node)||!included.includes(node.nodeId))){
    throw fail("Workflow quote nodes must exactly match the immutable run plan.","WORKFLOW_FINANCIAL_QUOTE_NODES_INVALID");
   }
-  const createdAt=new Date(now());
+  if(creditReservation!==null&&(!object(creditReservation)||creditReservation.kind!=="campaign_customer_price"||
+     !Number.isSafeInteger(creditReservation.credits)||creditReservation.credits<1||creditReservation.credits>100_000_000||
+     (creditReservation.quotedAt!==undefined&&!Number.isFinite(Date.parse(creditReservation.quotedAt))))){
+   throw fail("Campaign customer-credit reservation must contain a trusted amount and, when supplied, a valid immutable quote time.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
+  }
+  const createdAt=new Date(creditReservation?.quotedAt??now());
   if(!Number.isFinite(createdAt.getTime()))throw fail("Workflow quote clock returned an invalid time.","WORKFLOW_FINANCIAL_QUOTE_CLOCK_INVALID");
   const serviceExpiry=createdAt.getTime()+quoteTtlMinutes*60_000;
   const lines=[];
@@ -161,10 +166,6 @@ export function createNeonWorkflowFinancialQuoteService({
    if(lines.length>500)throw fail("Workflow quote exceeds 500 provider reservations.","WORKFLOW_FINANCIAL_QUOTE_TOO_LARGE");
   }
   if(lines.length<1||totalMicros<1)throw fail("Workflow contains no billable provider nodes to quote.","WORKFLOW_FINANCIAL_QUOTE_EMPTY");
-  if(creditReservation!==null&&(!object(creditReservation)||creditReservation.kind!=="campaign_customer_price"||
-     !Number.isSafeInteger(creditReservation.credits)||creditReservation.credits<1||creditReservation.credits>100_000_000)){
-   throw fail("Campaign customer-credit reservation must be a trusted, server-priced positive integer.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
-  }
   const reservedCredits=creditReservation===null
    ?await creditsForUsd({ownerId,projectId,currency:"USD",amountMicros:totalMicros})
    :creditReservation.credits;

@@ -5,6 +5,7 @@ import { createCorePostgresRuntimeRepository } from "./core-postgres-runtime-rep
 import { createCorePostgresProjectApi } from "./core-postgres-project-api.mjs";
 import { createCorePostgresCreativeDnaApi } from "./core-postgres-creative-dna-api.mjs";
 import { createCorePostgresCampaignIntelligenceApi } from "./core-postgres-campaign-intelligence-api.mjs";
+import { createCampaignNeonWorkflowAdmission } from "./campaign-neon-workflow-admission.mjs";
 import { resolveCampaignRoutingCandidates } from "./campaign-routing-candidate-resolver.mjs";
 import { createCorePostgresRuntimeApi } from "./core-postgres-runtime-api.mjs";
 import { createCorePostgresSeriesProductionApi } from "./core-postgres-series-production-api.mjs";
@@ -233,6 +234,9 @@ if (corePostgresProjectsEnabled) {
   corePostgresCreativeDnaApi = createCorePostgresCreativeDnaApi({ repository: projectRepository });
   corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({
     repository: projectRepository,
+    admitCampaignQuote: createCampaignNeonWorkflowAdmission({
+      getExecutionApplication: () => neonStagingApprovalRuntime?.runtime?.workflowExecutionApplication || null
+    }),
     resolveRoutingCandidates: args => resolveCampaignRoutingCandidates({ ...args, env: process.env }),
     resolveProductionAdmissionReadiness: async () => {
       const runtime = neonStagingApprovalRuntime?.runtime;

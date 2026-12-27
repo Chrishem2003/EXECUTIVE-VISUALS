@@ -16,7 +16,7 @@ const stable=value=>Array.isArray(value)?"["+value.map(stable).join(",")+"]":val
 const snapshotHash=createHash("sha256").update(stable(snapshot)).digest("hex");
 const nodes=snapshot.runPlan.includedNodeIds.map(nodeId=>({nodeId,status:"pending"}));
 const now=()=>new Date("2026-12-01T12:00:00.000Z");
-function fixture({resolveApprovedBudget=null,quoteNode=null,creditsForUsd=async({amountMicros})=>Math.ceil(amountMicros/10000)}={}){
+function fixture({resolveApprovedBudget=null,quoteNode=null,creditsForUsd=async({amountMicros})=>Math.ceil(amountMicros/10000),clock=now}={}){
  const calls=[];
  const service=createNeonWorkflowFinancialQuoteService({
   quoteNode:quoteNode||(async({nodeId})=>nodeId==="prompt"?null:{
@@ -28,7 +28,7 @@ function fixture({resolveApprovedBudget=null,quoteNode=null,creditsForUsd=async(
    calls.push(input);
    return{approvalId:input.nodeId==="image"?approvalA:approvalB,approvedMaxAmount:"2.000000",expiresAt:"2026-12-01T12:20:00.000Z"};
   }),
-  creditsForUsd,now,quoteTtlMinutes:30
+  creditsForUsd,now:clock,quoteTtlMinutes:30
  });
  return{service,calls};
 }
@@ -135,4 +135,16 @@ test("rejects untrusted or malformed campaign customer-credit reservation overri
  const f=fixture();
  await assert.rejects(()=>f.service({...input,creditReservation:{kind:"provider_cost",credits:900}}),error=>error.code==="WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
  await assert.rejects(()=>f.service({...input,creditReservation:{kind:"campaign_customer_price",credits:0}}),error=>error.code==="WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
+});
+
+test("campaign reservation quote time keeps durable financial admission hashes stable across acceptance retries",async()=>{
+ const quotedAt="2026-12-01T12:00:00.000Z";
+ const first=fixture({clock:()=>new Date("2026-12-01T12:01:00.000Z")});
+ const second=fixture({clock:()=>new Date("2026-12-01T12:05:00.000Z")});
+ const reservation={kind:"campaign_customer_price",credits:900,quotedAt};
+ const a=await first.service({...input,creditReservation:reservation});
+ const b=await second.service({...input,creditReservation:reservation});
+ assert.equal(a.quote.quoteHash,b.quote.quoteHash);
+ assert.equal(a.quote.expiresAt,b.quote.expiresAt);
+ assert.equal(a.quote.expiresAt,"2026-12-01T12:20:00.000Z");
 });
