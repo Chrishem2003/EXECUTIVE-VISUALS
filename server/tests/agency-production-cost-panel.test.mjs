@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAgencyProductionCostPanel } from "../../src/platform/agency-production-cost-panel.ts";
+import { createAgencyProductionCostPanel, buildAgencyProductionCostCsv } from "../../src/platform/agency-production-cost-panel.ts";
 
 test("agency production cost panel calls the owner-scoped project report endpoint",async()=>{
  const projectId="11111111-1111-4111-8111-111111111111";let requestPath="";
@@ -27,4 +27,16 @@ test("agency production cost panel calls the owner-scoped project report endpoin
 test("agency production cost panel hides the report when no project is selected",()=>{
  const panel=createAgencyProductionCostPanel(async()=>({report:{}}),()=> "");
  assert.equal(panel.render(),"");
+});
+
+test("production cost CSV preserves evidence sections and neutralizes spreadsheet formulas",()=>{
+ const report={projectId:"project-1",periodStart:"2026-12-01",periodEnd:"2026-12-27",generatedAt:"2026-12-27T08:00:00.000Z",
+  byProviderModel:[{provider:"=HYPERLINK(\"https://bad.example\")",model:"model-a",operation:"video",currency:"USD",costBasis:"provider-reported",eventCount:1,knownCostMinor:null,unpricedEvents:1}],
+  byCurrencyAndEvidence:[],memberUsage:[],settledVideoGeneration:{byProviderModel:[]},limitations:["Provider costs are not invoice-confirmed."]};
+ const csv=buildAgencyProductionCostCsv(report);
+ assert.ok(csv.charCodeAt(0)===0xFEFF);
+ assert.match(csv,/"'=HYPERLINK\(""https:\/\/bad\.example""\)"/);
+ assert.match(csv,/Provider\/model usage/);
+ assert.match(csv,/Evidence limitations/);
+ assert.doesNotMatch(csv,/Known cost.*0/);
 });
