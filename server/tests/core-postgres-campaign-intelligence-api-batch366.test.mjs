@@ -424,6 +424,8 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
  assert.equal(accepted.body.acceptance.status,"accepted_and_reserved");
  assert.equal(accepted.body.acceptance.reservedCredits,100);
  assert.equal(saves,1);
+ assert.equal(stored.campaignIntelligence.commercialQuotes[0].acceptance.idempotencyKey,key);
+ assert.equal(stored.campaignIntelligence.commercialQuoteAcceptances.length,1);
  assert.equal(admissionCalls,1);
  const replay=await api.handle(req("POST",path,{expectedWorkspaceRevision:5,quoteHash,idempotencyKey:key}));
  assert.equal(replay.status,200,JSON.stringify(replay.body));
