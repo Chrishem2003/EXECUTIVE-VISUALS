@@ -98,3 +98,12 @@ test("fails closed when Neon is unavailable or returns an incomplete reservation
  await assert.rejects(()=>admit({ownerId,projectId,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ADMISSION_RECEIPT_INVALID");
 });
+
+test("does not silently discard campaign source assets before typed private-asset role resolution exists",async()=>{
+ const f=application();
+ const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
+ const withAssets={...variant,spec:{...variant.spec,sourceAssetIds:["823e4567-e89b-42d3-a456-426614174000"]}};
+ await assert.rejects(()=>admit({ownerId:owner,projectId,campaign,variant:withAssets,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+  error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
+ assert.equal(f.calls.length,0);
+});
