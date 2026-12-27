@@ -120,7 +120,7 @@ test("resolves an approved private start-frame asset into the immutable provider
  const snapshotWithAssets={...productionSnapshot,variant:{...productionSnapshot.variant,spec:withAssets.spec},rightsPassports:[{id:"b23e4567-e89b-42d3-a456-426614174000",campaignId,assetId,status:"approved",modelReleaseStatus:"not_required",createdAt:"2026-12-27T00:00:00.000Z"}]};
  const hashWithAssets=digest(snapshotWithAssets);
  const quoteWithAssets={...quote,productionSnapshotHash:hashWithAssets};
- const asset={id:assetId,ownerId:owner,projectId,state:"ready",mediaType:"image/png",byteSize:1024,sha256:"d".repeat(64)};
+ const asset={id:assetId,ownerId:owner,projectId:project,state:"ready",mediaType:"image/png",byteSize:1024,sha256:"d".repeat(64)};
  const lookups=[];
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app,getWorkflowAssetRepository:()=>({async get(input){lookups.push(input);return asset;}})});
  const receipt=await admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets});
@@ -139,9 +139,9 @@ test("rejects cross-tenant, unready, wrong-media or unsupported-model source ass
  const hashWithAssets=digest(snapshotWithAssets);
  const quoteWithAssets={...quote,productionSnapshotHash:hashWithAssets};
  const badAssets=[
-  {id:assetId,ownerId:"923e4567-e89b-42d3-a456-426614174000",projectId,state:"ready",mediaType:"image/png",byteSize:12,sha256:"e".repeat(64)},
-  {id:assetId,ownerId:owner,projectId,state:"quarantined",mediaType:"image/png",byteSize:12,sha256:"e".repeat(64)},
-  {id:assetId,ownerId:owner,projectId,state:"ready",mediaType:"video/mp4",byteSize:12,sha256:"e".repeat(64)}
+  {id:assetId,ownerId:"923e4567-e89b-42d3-a456-426614174000",projectId:project,state:"ready",mediaType:"image/png",byteSize:12,sha256:"e".repeat(64)},
+  {id:assetId,ownerId:owner,projectId:project,state:"quarantined",mediaType:"image/png",byteSize:12,sha256:"e".repeat(64)},
+  {id:assetId,ownerId:owner,projectId:project,state:"ready",mediaType:"video/mp4",byteSize:12,sha256:"e".repeat(64)}
  ];
  for(const asset of badAssets){
   const f=application();
