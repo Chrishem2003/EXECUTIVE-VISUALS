@@ -72,7 +72,9 @@ export function createRunwaySourceAssetResolver({
       throw fail("A job owner and source asset ID are required.", "VIDEO_INPUT_ASSET_RESOLUTION_REQUIRED");
     }
     const asset = await assets.get({ ownerId, projectId, assetId });
-    const expectedObjectPathPrefix = (projectId || ownerId) + "/" + assetId + "/";
+    const expectedObjectPathPrefix = assets.campaignRegistryBacked === true
+       ? ownerId + "/" + projectId + "/" + assetId + "/"
+       : (projectId || ownerId) + "/" + assetId + "/";
     if (!asset || asset.id !== assetId || requireChecksum && asset.ownerId !== ownerId ||
         (asset.projectId || null) !== (projectId || null) ||
         asset.storageBucket !== "executive-visuals-media" ||
