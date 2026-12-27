@@ -102,6 +102,12 @@ export function resolveCampaignRoutingCandidates({
  const maxCost=env.CAMPAIGN_ROUTING_MAX_COST_USD===undefined||String(env.CAMPAIGN_ROUTING_MAX_COST_USD).trim()===""?undefined:parseNumber(String(env.CAMPAIGN_ROUTING_MAX_COST_USD),0,1000000);
  if(env.CAMPAIGN_ROUTING_MAX_COST_USD!==undefined&&String(env.CAMPAIGN_ROUTING_MAX_COST_USD).trim()!==""&&maxCost===null)
   throw Object.assign(new Error("Campaign routing maximum cost must be a non-negative USD amount."),{code:"CAMPAIGN_ROUTING_COST_POLICY_INVALID"});
+ const rawFailureRate=env.CAMPAIGN_ROUTING_MAX_FAILURE_RATE;
+ const rawMinQuality=env.CAMPAIGN_ROUTING_MIN_QUALITY_SCORE;
+ const maxFailureRate=rawFailureRate===undefined||String(rawFailureRate).trim()===""?0.2:parseNumber(String(rawFailureRate),0,1);
+ const minQualityScore=rawMinQuality===undefined||String(rawMinQuality).trim()===""?0.65:parseNumber(String(rawMinQuality),0,1);
+ if(maxFailureRate===null||minQualityScore===null)
+  throw Object.assign(new Error("Campaign routing quality and reliability thresholds must be valid values between zero and one."),{code:"CAMPAIGN_ROUTING_QUALITY_POLICY_INVALID"});
  const candidates=[];
  for(const provider of providers){
   for(const {modelId,model} of modelsFor(provider)){
@@ -158,8 +164,8 @@ export function resolveCampaignRoutingCandidates({
  }
  return {
   candidates,minimumContributionMarginBps,
-  maxFailureRate:parseNumber(String(env.CAMPAIGN_ROUTING_MAX_FAILURE_RATE??"0.2"),0,1)??0.2,
-  minQualityScore:parseNumber(String(env.CAMPAIGN_ROUTING_MIN_QUALITY_SCORE??"0.65"),0,1)??0.65,
+  maxFailureRate,
+  minQualityScore,
   maxCostUsd:maxCost,
   allowModels:list(env.CAMPAIGN_ROUTING_ALLOW_MODELS).length?list(env.CAMPAIGN_ROUTING_ALLOW_MODELS):undefined,
   denyModels:list(env.CAMPAIGN_ROUTING_DENY_MODELS)
