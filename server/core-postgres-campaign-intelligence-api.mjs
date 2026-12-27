@@ -53,7 +53,7 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  if(!assurance)add("CAMPAIGN_CREATIVE_ASSURANCE_REQUIRED","Run creative assurance against this exact campaign variant and pinned brand snapshot.",variant.id);
  else if(assurance.status!=="ready_for_human_approval"||assurance.counts?.blocked>0)add("CAMPAIGN_CREATIVE_ASSURANCE_BLOCKED","The latest creative assurance report is not clear for human production approval.",assurance.id);
  const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
- const rightsReady=sourceAssetIds.every(assetId=>(state.rightsPassports||[]).some(item=>item.campaignId===campaign.id&&item.assetId===assetId&&item.status==="approved"&&(!item.expiresAt||Date.parse(item.expiresAt)>now.getTime())&&item.modelReleaseStatus!=="pending"));
+ const rightsReady=sourceAssetIds.every(assetId=>{const latest=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0);return Boolean(latest&&latest.status==="approved"&&(!latest.expiresAt||Number.isFinite(Date.parse(latest.expiresAt))&&Date.parse(latest.expiresAt)>now.getTime())&&latest.modelReleaseStatus!=="pending");});
  for(const assetId of sourceAssetIds){
   const passport=(state.rightsPassports||[]).filter(item=>item.campaignId===campaign.id&&item.assetId===assetId).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
   if(!passport){add("CAMPAIGN_ASSET_RIGHTS_PASSPORT_REQUIRED","Every source asset requires its own reviewed rights passport.",assetId);continue;}
