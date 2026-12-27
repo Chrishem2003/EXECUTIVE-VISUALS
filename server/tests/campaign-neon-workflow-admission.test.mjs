@@ -103,7 +103,19 @@ test("does not silently discard campaign source assets before typed private-asse
  const f=application();
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
  const withAssets={...variant,spec:{...variant.spec,sourceAssetIds:["823e4567-e89b-42d3-a456-426614174000"]}};
- await assert.rejects(()=>admit({ownerId:owner,projectId,campaign,variant:withAssets,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ const snapshotWithAssets={...productionSnapshot,variant:{...productionSnapshot.variant,spec:withAssets.spec}};
+ const hashWithAssets=digest(snapshotWithAssets);
+ const quoteWithAssets={...quote,productionSnapshotHash:hashWithAssets};
+ await assert.rejects(()=>admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  assert.equal(f.calls.length,0);
+});
+
+test("rejects live campaign or variant edits that diverge from the immutable customer quote",()=>{
+ const changedCampaign={...campaign,title:"Changed after quote"};
+ assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId,campaign:changedCampaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+  error=>error.code==="CAMPAIGN_WORKFLOW_CAMPAIGN_SNAPSHOT_MISMATCH");
+ const changedVariant={...variant,spec:{...variant.spec,hooks:["Changed after quote"]}};
+ assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId,campaign,variant:changedVariant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+  error=>error.code==="CAMPAIGN_WORKFLOW_VARIANT_SNAPSHOT_MISMATCH");
 });
