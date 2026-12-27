@@ -18,7 +18,7 @@ const candidate=(providerId,modelId,providerCost,customerPrice,overrides={})=>({
  capabilities:{textToVideo:true,imageToVideo:true,videoToVideo:false,videoEdit:false,videoExtend:false,videoReframe:false,nativeAudio:false,seed:true,resolutions:["720p","1080p"],aspectRatios:["16:9","9:16"]},
  constraints:{minDurationSeconds:4,maxDurationSeconds:15},
  estimate:{amount:providerCost,currency:"USD",billable:false,settlementEligible:false,pricingDate:"2026-12-20",pricingSource:"https://pricing.example.com/"+providerId},
- customerQuote:{quoteId:"quote-"+providerId,expiresAt:"2026-12-26T12:20:00.000Z",customerPriceUsd:customerPrice,providerCostUsd:providerCost,rateCardVersion:"2026-12-v3",rateCardFingerprint:"a".repeat(64),pricingPolicyVersion:"customer-pricing-v2",paymentFeeUsd:0.2,supportReserveUsd:0.1,otherVariableCostUsd:0.1,rateCardSnapshot:rateCard(providerId,modelId)},
+ customerQuote:{quoteId:"quote-"+providerId,expiresAt:"2026-12-26T12:20:00.000Z",customerPriceUsd:customerPrice,customerCredits:500,providerCostUsd:providerCost,rateCardVersion:"2026-12-v3",rateCardFingerprint:"a".repeat(64),pricingPolicyVersion:"customer-pricing-v2",paymentFeeUsd:0.2,supportReserveUsd:0.1,otherVariableCostUsd:0.1,rateCardSnapshot:rateCard(providerId,modelId)},
  qualityScore:0.9,qualityEvidence:{...measured,qualityScore:overrides.qualityScore??0.9},
  failureRate:overrides.failureRate??0.05,reliabilityEvidence:{...measured,failureRate:overrides.failureRate??0.05},
  observedLatencyMs:overrides.observedLatencyMs??4500,latencyEvidence:{...measured,observedLatencyMs:overrides.observedLatencyMs??4500},
@@ -38,6 +38,8 @@ test("selects a capable candidate only after verified quote, quality, reliabilit
  assert.equal(result.selected.modelKey,"runway:seedance");
  assert.equal(result.selected.estimatedProviderCostUsd,4);
  assert.equal(result.selected.customerPriceUsd,10);
+ assert.equal(result.selected.customerCredits,500);
+ assert.equal(result.selected.pricingPolicyVersion,"customer-pricing-v2");
  assert.equal(result.selected.estimatedContributionUsd,5.6);
  assert.equal(result.selected.contributionMarginBps,5600);
  assert.equal(result.selected.evidenceProvenance.quality.sha256,"a".repeat(64));

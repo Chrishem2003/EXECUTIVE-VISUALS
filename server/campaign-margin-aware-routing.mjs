@@ -94,6 +94,7 @@ export function recommendCampaignCreativeRoute({
   try{
    const quote=candidate.customerQuote;
    if(!object(quote)||typeof quote.quoteId!=="string"||!quote.quoteId.trim()||quote.quoteId.length>160||
+     !Number.isSafeInteger(quote.customerCredits)||quote.customerCredits<1||quote.customerCredits>100000000||
      typeof quote.expiresAt!=="string"||!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=instant.getTime()||
      Date.parse(quote.expiresAt)-instant.getTime()>60*60*1000)
     fail("CAMPAIGN_ROUTING_QUOTE_INVALID","A current customer quote with a bounded expiry is required.");
@@ -113,6 +114,7 @@ export function recommendCampaignCreativeRoute({
    if(quote.providerCostUsd!==providerCost||quote.rateCardVersion!==snapshot.version||String(quote.rateCardFingerprint||"").toLowerCase()!==String(snapshot.sourceFingerprint).toLowerCase()||typeof quote.pricingPolicyVersion!=="string"||!quote.pricingPolicyVersion.trim())
     fail("CAMPAIGN_ROUTING_RATE_CARD_MISMATCH","Customer quote must be bound to the exact provider cost, immutable rate-card version/fingerprint and pricing-policy version.");
    const customerPrice=positive(quote.customerPriceUsd,"Customer quote price");
+   const customerCredits=quote.customerCredits;
    const paymentFee=positive(quote.paymentFeeUsd??0,"Payment fee",{zero:true});
    const supportReserve=positive(quote.supportReserveUsd??0,"Support reserve",{zero:true});
    const otherVariable=positive(quote.otherVariableCostUsd??0,"Other variable cost",{zero:true});
@@ -134,7 +136,7 @@ export function recommendCampaignCreativeRoute({
    eligible.push({
     ...candidate,
     estimate:{...candidate.estimate},
-    _commercial:{quoteId:quote.quoteId,quoteExpiresAt:quote.expiresAt,customerPriceUsd:customerPrice,
+    _commercial:{quoteId:quote.quoteId,quoteExpiresAt:quote.expiresAt,customerPriceUsd:customerPrice,customerCredits,pricingPolicyVersion:quote.pricingPolicyVersion,
      providerCostUsd:providerCost,sourceEstimateAmountUsd:Number.isFinite(candidate.estimate?.sourceEstimateAmountUsd)?candidate.estimate.sourceEstimateAmountUsd:providerCost,
      paymentFeeUsd:paymentFee,supportReserveUsd:supportReserve,
      otherVariableCostUsd:otherVariable,contributionUsd:Number(contribution.toFixed(6)),marginBps,
@@ -168,6 +170,8 @@ export function recommendCampaignCreativeRoute({
    estimatedProviderCostUsd:winner._commercial.providerCostUsd,
    sourceEstimateAmountUsd:winner._commercial.sourceEstimateAmountUsd,
    customerPriceUsd:winner._commercial.customerPriceUsd,
+   customerCredits:winner._commercial.customerCredits,
+   pricingPolicyVersion:winner._commercial.pricingPolicyVersion,
    paymentFeeUsd:winner._commercial.paymentFeeUsd,
    supportReserveUsd:winner._commercial.supportReserveUsd,
    otherVariableCostUsd:winner._commercial.otherVariableCostUsd,

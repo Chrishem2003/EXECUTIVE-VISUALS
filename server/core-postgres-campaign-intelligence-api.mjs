@@ -7,6 +7,8 @@ const errorResponse=(status,code,message,details={})=>response(status,{error:{co
 const isObject=value=>Boolean(value)&&typeof value==="object"&&!Array.isArray(value);
 const clean=(value,max)=>typeof value==="string"&&value.trim().length>0&&value.length<=max?value.trim():null;
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const quoteDigest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const objectives=new Set(["awareness","traffic","leads","sales","engagement","app_installs"]);
 const aspects=new Set(["9:16","1:1","16:9"]);
 const platforms=new Set(["meta","instagram","facebook","tiktok","youtube","google","linkedin","snapchat","pinterest","other"]);
@@ -77,7 +79,8 @@ function currentState(document){
   experiments:Array.isArray(raw.experiments)?raw.experiments:[],
   rightsPassports:Array.isArray(raw.rightsPassports)?raw.rightsPassports:[],
   routingRecommendations:Array.isArray(raw.routingRecommendations)?raw.routingRecommendations:[],
-  commercialQuotes:Array.isArray(raw.commercialQuotes)?raw.commercialQuotes:[]
+  commercialQuotes:Array.isArray(raw.commercialQuotes)?raw.commercialQuotes:[],
+  commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[]
  }};
 }
 function combinations(axes){
@@ -169,9 +172,9 @@ function createInsights(campaign,report,variants,idFactory){
  });
 }
 
-export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates}={}){
+export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -223,6 +226,35 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const variants=(campaign.variants||[]).map(variant=>campaignVariantReadiness({campaign,variant,state,document:snapshot.document,now}));
     return response(200,{campaignId,workspaceRevision:current,generatedAt:now.toISOString(),readiness:{status:variants.some(item=>item.readyForQuote)?"quote_eligible_variants_available":"blocked",variantCount:variants.length,readyForQuoteCount:variants.filter(item=>item.readyForQuote).length,blockedVariantCount:variants.filter(item=>!item.readyForQuote).length,variants},providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false,sideEffects:[]});
    }
+   if(method==="POST"&&action==="quotes"&&subaction==="accept"){
+    const quoteId=childId,quote=state.commercialQuotes.find(item=>item.id===quoteId&&item.campaignId===campaignId);
+    if(!quote)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
+    const idempotencyKey=clean(body.idempotencyKey,180),acceptedHash=clean(body.quoteHash,64);
+    if(!idempotencyKey||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)||acceptedHash!==quote.quoteHash)
+     return errorResponse(400,"CAMPAIGN_QUOTE_ACCEPTANCE_INVALID","Provide the exact displayed quote hash and a UUID idempotency key for this acceptance.");
+    if(quote.customerId!==user.id||quote.projectId!==projectId)return errorResponse(404,"CAMPAIGN_QUOTE_NOT_FOUND","Campaign quote not found.");
+    const replay=state.commercialQuoteAcceptances.find(item=>item.quoteId===quoteId&&(item.idempotencyKey===idempotencyKey||item.id===idempotencyKey))||(quote.acceptance?.quoteId===quoteId&&quote.acceptance?.idempotencyKey===idempotencyKey?quote.acceptance:null);
+    if(replay)return replay.quoteHash===acceptedHash?response(200,{acceptance:replay,workspaceRevision:current,idempotentReplay:true}):errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The replay key is already bound to a different accepted quote.");
+    const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;delete immutableQuote.acceptance;
+    if(quoteDigest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
+    if(quote.status!=="awaiting_customer_acceptance")return errorResponse(409,"CAMPAIGN_QUOTE_NOT_ACCEPTABLE","This quote has already been accepted or is no longer available.");
+    if(!Number.isFinite(Date.parse(quote.expiresAt))||Date.parse(quote.expiresAt)<=clock().getTime())return errorResponse(409,"CAMPAIGN_QUOTE_EXPIRED","This customer quote has expired. Request a fresh quote.");
+    if(!Number.isSafeInteger(quote.customerCredits)||quote.customerCredits<1||quote.customerCredits>100000000)return errorResponse(409,"CAMPAIGN_QUOTE_CREDIT_AMOUNT_INVALID","The quote does not contain a valid server-calculated credit amount.");
+    if(typeof admitCampaignQuote!=="function")return errorResponse(503,"CAMPAIGN_QUOTE_ADMISSION_NOT_CONFIGURED","Atomic workflow and customer-credit admission is not connected. No acceptance or reservation was recorded.");
+    const variant=(campaign.variants||[]).find(item=>item.id===quote.variantId);
+    if(!variant)return errorResponse(409,"CAMPAIGN_QUOTE_VARIANT_MISSING","The quoted campaign variant no longer exists.");
+    let admission;
+    try{admission=await admitCampaignQuote({ownerId:user.id,projectId,campaign,variant,quote,quoteHash:quote.quoteHash,acceptanceId:idempotencyKey,idempotencyKey,expectedCredits:quote.customerCredits,now:clock()});}
+    catch(error){return errorResponse(503,error?.code||"CAMPAIGN_QUOTE_ADMISSION_FAILED","Atomic campaign workflow admission could not be confirmed. Retry with the same idempotency key.");}
+    const uuid=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||""));
+    if(!isObject(admission)||admission.quoteHash!==quote.quoteHash||admission.accepted!==true||admission.reservedCredits!==quote.customerCredits||!uuid(admission.workflowRunId)||!uuid(admission.jobId)||!uuid(admission.creditReservationId)||!Number.isSafeInteger(admission.availableCredits)||admission.availableCredits<0||!Number.isSafeInteger(admission.providerReservationCount)||admission.providerReservationCount<1)
+     return errorResponse(503,"CAMPAIGN_QUOTE_ADMISSION_RECEIPT_INVALID","The financial admission adapter did not return a complete quote-bound durable reservation receipt.");
+    if(body.expectedWorkspaceRevision!==current)return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The campaign workspace changed during acceptance. Retry the same idempotency key to recover the durable reservation receipt.",{currentRevision:current});
+    const acceptedAt=clock().toISOString();
+    const acceptance={id:idempotencyKey,idempotencyKey,quoteId,campaignId,variantId:quote.variantId,customerId:user.id,projectId,quoteHash:quote.quoteHash,acceptedAt,workflowRunId:admission.workflowRunId,jobId:admission.jobId,creditReservationId:admission.creditReservationId,reservedCredits:admission.reservedCredits,availableCredits:admission.availableCredits,providerReservationCount:admission.providerReservationCount,status:"accepted_and_reserved"};
+    const saved=await save({...state,commercialQuotes:state.commercialQuotes.map(item=>item.id===quoteId?{...item,status:"accepted_and_reserved",acceptedAt,acceptanceId:idempotencyKey,acceptance}:item),commercialQuoteAcceptances:[...state.commercialQuoteAcceptances,acceptance]});
+    return response(202,{acceptance,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,paymentInitiated:false,published:false});
+   }
    if(method==="GET"&&action==="quotes")return response(200,{campaignId,quotes:state.commercialQuotes.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="POST"&&action==="quotes"){
     const variantId=clean(body.variantId,256),idempotencyKey=clean(body.idempotencyKey,180);
@@ -239,8 +271,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const now=clock(),expiry=Math.min(Date.parse(selected.quoteExpiresAt),now.getTime()+30*60*1000);
     if(!Number.isFinite(expiry)||expiry<=now.getTime())return errorResponse(409,"CAMPAIGN_ROUTING_QUOTE_EXPIRED","The underlying provider quote has expired. Recalculate routing before quoting the customer.");
     if(state.commercialQuotes.length>=5000||state.commercialQuotes.filter(item=>item.campaignId===campaignId).length>=100)return errorResponse(409,"CAMPAIGN_QUOTE_LIMIT_REACHED","Quote history has reached its project or campaign limit.");
-    const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:routing.pricingPolicyVersion||null,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
-    const quote={...quoteCore,quoteHash:digest(quoteCore)};
+    const customerCredits=selected.customerCredits;
+    if(!Number.isSafeInteger(customerCredits)||customerCredits<1||customerCredits>100000000)return errorResponse(409,"CAMPAIGN_CREDIT_QUOTE_INVALID","The selected server-priced routing candidate has no valid customer credit amount.");
+    const quoteCore={id:idFactory(),campaignId,variantId,projectId,customerId:user.id,brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest,routingRecommendationId:routing.id||null,providerQuoteId:selected.quoteId,provider:selected.providerId,model:selected.modelId,customerPriceUsd:Number(selected.customerPriceUsd.toFixed(6)),customerCredits,estimatedProviderCostUsd:Number(selected.estimatedProviderCostUsd.toFixed(6)),paymentFeeUsd:Number((selected.paymentFeeUsd||0).toFixed(6)),supportReserveUsd:Number((selected.supportReserveUsd||0).toFixed(6)),estimatedContributionUsd:Number(selected.estimatedContributionUsd.toFixed(6)),contributionMarginBps:selected.contributionMarginBps,pricingPolicyVersion:selected.pricingPolicyVersion||routing.pricingPolicyVersion||null,createdAt:now.toISOString(),expiresAt:new Date(expiry).toISOString(),status:"awaiting_customer_acceptance",idempotencyKey};
+    const quote={...quoteCore,quoteHash:quoteDigest(quoteCore)};
     const saved=await save({...state,commercialQuotes:[...state.commercialQuotes,quote]});
     return response(201,{quote,workspaceRevision:saved.revision,idempotentReplay:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
