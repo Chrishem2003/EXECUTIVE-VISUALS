@@ -172,7 +172,7 @@ function createInsights(campaign,report,variants,idFactory){
  });
 }
 
-export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote}={}){
+export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
   const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
   if(!match)return null;
@@ -224,7 +224,24 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&action==="readiness"){
     const now=clock();
     const variants=(campaign.variants||[]).map(variant=>campaignVariantReadiness({campaign,variant,state,document:snapshot.document,now}));
-    return response(200,{campaignId,workspaceRevision:current,generatedAt:now.toISOString(),readiness:{status:variants.some(item=>item.readyForQuote)?"quote_eligible_variants_available":"blocked",variantCount:variants.length,readyForQuoteCount:variants.filter(item=>item.readyForQuote).length,blockedVariantCount:variants.filter(item=>!item.readyForQuote).length,variants},providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false,sideEffects:[]});
+    let admission={ready:false,blockers:[{code:typeof resolveProductionAdmissionReadiness==="function"?"CAMPAIGN_WORKFLOW_ADMISSION_NOT_READY":"CAMPAIGN_WORKFLOW_ADMISSION_NOT_CONFIGURED"}]};
+    if(typeof resolveProductionAdmissionReadiness==="function"){
+     try{
+      const resolved=await resolveProductionAdmissionReadiness({projectId,campaignId,ownerId:user.id});
+      const blockers=Array.isArray(resolved?.blockers)?resolved.blockers.slice(0,40).map(item=>({code:clean(item?.code,100)||"CAMPAIGN_WORKFLOW_ADMISSION_NOT_READY"})):[];
+      admission={ready:resolved?.ready===true,blockers:resolved?.ready===true?[]:(blockers.length?blockers:[{code:"CAMPAIGN_WORKFLOW_ADMISSION_NOT_READY"}])};
+     }catch{admission={ready:false,blockers:[{code:"CAMPAIGN_WORKFLOW_ADMISSION_STATUS_UNAVAILABLE"}]};}
+    }
+    const productionAdmission={ready:admission.ready,status:admission.ready?"ready":"blocked",blockers:admission.blockers};
+    const admissionVariants=variants.map(item=>({...item,readyForProductionAdmission:item.readyForQuote&&admission.ready,
+     productionAdmissionBlockers:item.readyForQuote&&!admission.ready?admission.blockers:[]}));
+    return response(200,{campaignId,workspaceRevision:current,generatedAt:now.toISOString(),
+     readiness:{status:variants.some(item=>item.readyForQuote)?"quote_eligible_variants_available":"blocked",
+      variantCount:variants.length,readyForQuoteCount:variants.filter(item=>item.readyForQuote).length,
+      blockedVariantCount:variants.filter(item=>!item.readyForQuote).length,
+      readyForProductionAdmissionCount:admissionVariants.filter(item=>item.readyForProductionAdmission).length,
+      productionAdmission,variants:admissionVariants},
+     providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false,sideEffects:[]});
    }
    if(method==="POST"&&action==="quotes"&&subaction==="accept"){
     const quoteId=childId,quote=state.commercialQuotes.find(item=>item.id===quoteId&&item.campaignId===campaignId);

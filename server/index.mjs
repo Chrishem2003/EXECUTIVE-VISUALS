@@ -231,7 +231,23 @@ if (corePostgresProjectsEnabled) {
   });
   corePostgresProjectApi = createCorePostgresProjectApi({ repository: projectRepository });
   corePostgresCreativeDnaApi = createCorePostgresCreativeDnaApi({ repository: projectRepository });
-  corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({ repository: projectRepository, resolveRoutingCandidates: args => resolveCampaignRoutingCandidates({ ...args, env: process.env }) });
+  corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({
+    repository: projectRepository,
+    resolveRoutingCandidates: args => resolveCampaignRoutingCandidates({ ...args, env: process.env }),
+    resolveProductionAdmissionReadiness: async () => {
+      const runtime = neonStagingApprovalRuntime?.runtime;
+      if (!runtime || typeof runtime.checkReadiness !== "function") {
+        return { ready: false, blockers: [{ code: "NEON_STAGING_RUNTIME_NOT_ENABLED" }] };
+      }
+      const readiness = await runtime.checkReadiness();
+      const workflow = readiness?.workflowExecution || {};
+      const ready = workflow.dispatchReady === true;
+      const blockers = Array.isArray(workflow.blockers)
+        ? workflow.blockers.slice(0, 40).map(code => ({ code: String(code).slice(0, 100) }))
+        : [];
+      return { ready, blockers: ready ? [] : (blockers.length ? blockers : [{ code: "NEON_WORKFLOW_DISPATCH_NOT_READY" }]) };
+    }
+  });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
   corePostgresRuntimeApi = createCorePostgresRuntimeApi({ repository: runtimeRepository, workflowExecutionEnabled: false });
 }

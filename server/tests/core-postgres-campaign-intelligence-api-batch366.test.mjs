@@ -10,7 +10,7 @@ const owner="owner-1",project="project-1",base="/api/core-postgres/projects/"+pr
 const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}],assetReferences:[{assetId:"asset-1",kind:"logo",label:"Approved logo"}]};
 const dna={versions:[{id:"brand-v1",version:1,status:"approved",digest:"a".repeat(64),profile}],activeVersion:1};
 let ids=0;
-function harness({role="owner",actor=owner,exists=true,revision=4,document={creativeDNA:dna,projectNotes:{keep:true}}}={}){
+function harness({role="owner",actor=owner,exists=true,revision=4,document={creativeDNA:dna,projectNotes:{keep:true}},resolveProductionAdmissionReadiness=null}={}){
  let doc=structuredClone(document),rev=revision,saves=0;
  const repository={
   async getProject(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return exists?{id:project}:null;},
@@ -18,7 +18,7 @@ function harness({role="owner",actor=owner,exists=true,revision=4,document={crea
   async readWorkspaceDocument(userId,projectId){assert.equal(userId,actor);assert.equal(projectId,project);return {projectId,revision:rev,document:structuredClone(doc)};},
   async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==rev)throw new WorkspaceRevisionConflictError(expected,rev);doc=structuredClone(next);rev++;saves++;return{projectId,revision:rev,document:structuredClone(doc)};}
  };
- return {api:createCorePostgresCampaignIntelligenceApi({repository,idFactory:()=> "id-"+(++ids),clock:()=>new Date("2026-12-22T00:00:00.000Z")}),get doc(){return doc;},get rev(){return rev;},get saves(){return saves;}};
+ return {api:createCorePostgresCampaignIntelligenceApi({repository,idFactory:()=> "id-"+(++ids),clock:()=>new Date("2026-12-22T00:00:00.000Z"),resolveProductionAdmissionReadiness}),get doc(){return doc;},get rev(){return rev;},get saves(){return saves;}};
 }
 const req=(method,path,body,actor=owner)=>({method,path,user:{id:actor},readJson:async()=>body});
 const createBody=(expectedWorkspaceRevision=4)=>({expectedWorkspaceRevision,title:"Holiday launch",objective:"sales",brandVersion:1,audience:"Small business owners",productOrService:"Video production",offer:"Launch package",primaryCta:"Get started"});
@@ -457,4 +457,26 @@ test("campaign quote acceptance fails closed without atomic admission and reject
  assert.equal(invalid.status,409);
  assert.equal(invalid.body.error.code,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID");
  assert.equal(saves,0);
+});
+
+
+test("campaign readiness distinguishes quote eligibility from actual workflow admission readiness",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const blocked=harness({document:h.doc,revision:h.rev});
+ const unavailable=await blocked.api.handle(req("GET",base+"/"+campaign.id+"/readiness"));
+ assert.equal(unavailable.status,200);
+ assert.equal(unavailable.body.readiness.productionAdmission.ready,false);
+ assert.equal(unavailable.body.readiness.productionAdmission.status,"blocked");
+ assert.ok(unavailable.body.readiness.productionAdmission.blockers.some(item=>item.code==="CAMPAIGN_WORKFLOW_ADMISSION_NOT_CONFIGURED"));
+ assert.equal(unavailable.body.readiness.readyForProductionAdmissionCount,0);
+ assert.equal(unavailable.body.providerCalls,0);
+ assert.equal(unavailable.body.creditsReserved,0);
+ assert.equal(unavailable.body.published,false);
+ const ready=harness({document:h.doc,revision:h.rev,resolveProductionAdmissionReadiness:async()=>({ready:true,blockers:[]})});
+ const verified=await ready.api.handle(req("GET",base+"/"+campaign.id+"/readiness"));
+ assert.equal(verified.status,200);
+ assert.equal(verified.body.readiness.productionAdmission.ready,true);
+ assert.equal(verified.body.readiness.productionAdmission.status,"ready");
+ assert.deepEqual(verified.body.readiness.productionAdmission.blockers,[]);
+ assert.equal(ready.saves,0);
 });
