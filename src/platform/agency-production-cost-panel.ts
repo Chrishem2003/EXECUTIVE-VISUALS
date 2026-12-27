@@ -55,7 +55,7 @@ export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProject
   if(days>92){state.error="Reports can cover up to 93 inclusive calendar days.";renderIntoView();return;}
   await refresh();
  }
- function renderIntoView(){const host=document.querySelector<HTMLElement>("[data-agency-production-cost-panel]");if(host)host.outerHTML=render();}
+ function renderIntoView(){if(typeof document==="undefined")return;const host=document.querySelector<HTMLElement>("[data-agency-production-cost-panel]");if(host)host.outerHTML=render();}
  function bind(){document.addEventListener("submit",submit);}
  return{load,refresh,render:()=>render(),bind};
 }
