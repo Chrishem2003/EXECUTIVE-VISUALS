@@ -2157,3 +2157,6 @@ body{
 .agency-cost-limitations summary{cursor:pointer;font-weight:600}
 .agency-cost-limitations li{margin:8px 0;color:var(--muted,#9aa3b2);font-size:12px}
 @media(max-width:640px){.agency-cost-period{align-items:stretch}.agency-cost-period label{width:100%}.agency-cost-period button{width:100%}}
+
+.agency-cost-export-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 18px}
+.agency-cost-export-row .muted{font-size:11px}
