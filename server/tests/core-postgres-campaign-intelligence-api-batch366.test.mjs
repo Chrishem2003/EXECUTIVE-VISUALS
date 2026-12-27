@@ -421,7 +421,7 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
  assert.equal(accepted.status,202);
  assert.equal(accepted.body.acceptance.status,"accepted_and_reserved");
  assert.equal(accepted.body.acceptance.reservedCredits,100);
- assert.equal(h.saves,1);
+ assert.equal(saves,1);
  assert.equal(admissionCalls,1);
  const replay=await api.handle(req("POST",path,{expectedWorkspaceRevision:5,quoteHash,idempotencyKey:key}));
  assert.equal(replay.status,200);
@@ -447,7 +447,7 @@ test("campaign quote acceptance fails closed without atomic admission and reject
  const blocked=await api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash:hash,idempotencyKey:key}));
  assert.equal(blocked.status,503);
  assert.equal(blocked.body.error.code,"CAMPAIGN_QUOTE_ADMISSION_NOT_CONFIGURED");
- assert.equal(h.saves,0);
+ assert.equal(saves,0);
  stored={...document,campaignIntelligence:{...document.campaignIntelligence,commercialQuotes:[{...core,customerPriceUsd:99,quoteHash:hash}]}};
  const invalid=await api.handle(req("POST",path,{expectedWorkspaceRevision:4,quoteHash:hash,idempotencyKey:key}));
  assert.equal(invalid.status,409);
