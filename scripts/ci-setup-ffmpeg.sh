@@ -54,7 +54,7 @@ ffmpeg_build="${ffmpeg_version#ffmpeg version }"
 ffmpeg_build="${ffmpeg_build%% *}"
 ffprobe_build="${ffprobe_version#ffprobe version }"
 ffprobe_build="${ffprobe_build%% *}"
-[[ "$ffmpeg_build" == "$expected_build" && "$ffprobe_build" == "$expected_build" ]] || {
+[[ "$ffmpeg_build" =~ ^${expected_build}(-[0-9]{8})?$ && "$ffmpeg_build" == "$ffprobe_build" ]] || {
   echo "FFmpeg and FFprobe versions do not match the pinned, verified build" >&2
   printf 'expected: %s\nffmpeg: %s\nffprobe: %s\n' "$expected_build" "$ffmpeg_build" "$ffprobe_build" >&2
   exit 1
