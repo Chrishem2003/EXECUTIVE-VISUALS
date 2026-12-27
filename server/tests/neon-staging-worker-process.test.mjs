@@ -290,13 +290,13 @@ test("dedicated worker composes Aleph 2.0 only from the canonical provider regis
  assert.equal(received.transformationProvider,registeredProvider);
  assert.equal(typeof received.createTransformationDependencies,"function");
  assert.equal(started,1);
- assert.match(proc.stdout.last,/transformation":"started/);
+ assert.match(proc.stdout.last,/transformationWorker":"started/);
  await worker.close();assert.equal(closed,1);
 });
 
 test("requested Aleph 2.0 worker fails before runtime creation when canonical provider registry lacks its transformation boundary",async()=>{
  let runtimeCreated=false;
- const incomplete={adapters:[],storage:provider.storage,authorizeJob:provider.authorizeJob};
+ const incomplete={adapters:[],transformation:{runwayAdapter:{provider:"runway",model:"aleph2"}},storage:provider.storage,authorizeJob:provider.authorizeJob};
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true"};
  await assert.rejects(startNeonStagingWorkerProcess({
   env,processRef:null,createProviderAdapters(){return incomplete;},
@@ -413,7 +413,8 @@ test("starts a transformation-only worker without enabling the ordinary video or
   adapters:[],
   transformation:{runwayAdapter:{provider:"runway",model:"aleph2"}},
   storage:{async checkReadiness(){return{ready:true};}},
-  authorizeJob:async()=>true
+  authorizeJob:async()=>true,
+  authorizeSubmit:async()=>true
  };
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"false",VIDEO_GATEWAY_ALLOW_REMOTE:"false",
   NEON_WORKFLOW_WORKER_ENABLED:"false",NEON_VIDEO_TRANSFORMATION_WORKER_ENABLED:"true"};
