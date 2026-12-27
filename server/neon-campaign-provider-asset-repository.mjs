@@ -38,6 +38,7 @@ export function createNeonCampaignProviderAssetRepository({workflowAssets,provid
   return {workflow,provider};
  }
  return Object.freeze({
+  campaignRegistryBacked:true,
   async get({ownerId,projectId,assetId}={}){
    const {provider}=await resolve({ownerId,projectId,assetId});
    return provider;
