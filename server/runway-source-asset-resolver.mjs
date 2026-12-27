@@ -241,6 +241,9 @@ export function createRunwaySourceAssetResolver({
       const job = context.job || {};
       const ownerId = job.owner_id;
       const projectId = input?.projectId || job.project_id || null;
+      if(input?.campaignAssetRegistry==="neon-workflow-v1"&&assets.campaignRegistryBacked!==true){
+        throw fail("Campaign generation requires the verified Neon-to-private-provider asset bridge.","CAMPAIGN_PROVIDER_ASSET_BRIDGE_NOT_READY");
+      }
       if (input?.model === "seedance2_5" && ["text-to-video", "image-to-video"].includes(input?.operation)) {
         const imageIds = input.referenceImageAssetIds ?? input.referenceAssetIds ?? [];
         const videoIds = input.referenceVideoAssetIds ?? [];
