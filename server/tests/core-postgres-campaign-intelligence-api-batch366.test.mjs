@@ -378,7 +378,7 @@ test("campaign quote issuance refuses incomplete readiness and never reserves cr
  const blocked=await h.api.handle(req("POST",base+"/"+campaign.id+"/quotes",{expectedWorkspaceRevision:matrix.body.workspaceRevision,variantId:variant.id,idempotencyKey:"quote-test-key-0001"}));
  assert.equal(blocked.status,409);
  assert.equal(blocked.body.error.code,"CAMPAIGN_QUOTE_PREFLIGHT_BLOCKED");
- assert.ok(blocked.body.blockers.length>0);
+ assert.ok(blocked.body.error?.blockers?.length>0);
  assert.equal(h.saves,before);
 });
 
