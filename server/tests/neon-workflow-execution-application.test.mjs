@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createNeonWorkflowExecutionApplication} from "../neon-workflow-execution-application.mjs";
+import {createNeonWorkflowFinancialQuoteService} from "../neon-workflow-financial-quote-service.mjs";
 
 const owner="123e4567-e89b-42d3-a456-426614174000";
 const actor="223e4567-e89b-42d3-a456-426614174000";
@@ -205,4 +206,36 @@ test("ordinary workflow creation keeps the provider-cost credit conversion path"
  assert.equal(result.status,202);
  assert.equal(result.body.reservedCredits,100);
  assert.equal(result.body.creditReservationKind,"provider_cost");
+});
+
+
+test("campaign retail credits flow through the real financial quote service into the durable workflow repository",async()=>{
+ const budgetChecks=[];
+ const quoteService=createNeonWorkflowFinancialQuoteService({
+  quoteNode:async({nodeId})=>nodeId==="media"?{
+   provider:"runway",model:"gen4.5",currency:"USD",estimatedAmount:"1.25",
+   request:{prompt:"Campaign creative",durationSeconds:5}
+  }:null,
+  resolveApprovedBudget:async input=>{
+   budgetChecks.push(input);
+   return{approvalId:job,approvedMaxAmount:"2.000000",expiresAt:"2026-12-01T12:00:00.000Z"};
+  },
+  creditsForUsd:async()=>{throw new Error("campaign retail pricing must not be replaced by provider-cost conversion");},
+  now:()=>new Date("2026-11-30T12:00:00.000Z")
+ });
+ const f=fixture({ready:true,quoteService});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,
+  revision:1,snapshotHash,snapshot,nodes,creditReservation:{kind:"campaign_customer_price",credits:900}});
+ assert.equal(result.status,202);
+ assert.equal(result.body.reservedCredits,900);
+ assert.equal(result.body.creditReservationKind,"campaign_customer_price");
+ assert.equal(result.body.providerReservationCount,1);
+ const persisted=f.calls.find(item=>item[0]==="create")[1];
+ assert.equal(persisted.quote.reservedCredits,900);
+ assert.equal(persisted.quote.quoteSnapshot.creditReservationKind,"campaign_customer_price");
+ assert.equal(persisted.quote.quoteSnapshot.totalProviderAmount,"1.250000");
+ assert.equal(persisted.providerReservations.length,1);
+ assert.equal(persisted.providerReservations[0].approvalId,job);
+ assert.equal(budgetChecks.length,1);
+ assert.equal(budgetChecks[0].nodeId,"media");
 });
