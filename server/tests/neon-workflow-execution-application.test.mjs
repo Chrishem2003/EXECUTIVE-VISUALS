@@ -181,12 +181,28 @@ test("approval resume fails closed with a structured 503 when readiness probing 
  assert.equal(f.audits.length,0);
 });
 
-test("passes trusted campaign customer-credit reservation through to the financial quote",async()=>{
+test("campaign customer-price reservation is reflected in the durable workflow receipt without changing provider reservations",async()=>{
  let received=null;
- const f=fixture({ready:true,quoteService:async args=>{received=args.creditReservation;return quoteWorkflow(args);}});
+ const f=fixture({ready:true,quoteService:async args=>{
+  received=args.creditReservation;
+  const financial=await quoteWorkflow(args);
+  return {...financial,quote:{...financial.quote,reservedCredits:args.creditReservation.credits,
+   quoteSnapshot:{...(financial.quote.quoteSnapshot||{}),reservedCredits:args.creditReservation.credits,creditReservationKind:args.creditReservation.kind}}};
+ }});
  const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,revision:1,snapshotHash,snapshot,nodes,
   creditReservation:{kind:"campaign_customer_price",credits:900}});
  assert.equal(result.status,202);
  assert.deepEqual(received,{kind:"campaign_customer_price",credits:900});
+ assert.equal(result.body.reservedCredits,900);
+ assert.equal(result.body.creditReservationKind,"campaign_customer_price");
+ assert.equal(result.body.providerReservationCount,1);
+ assert.equal(f.calls[0][1].providerReservations.length,1);
+});
+
+test("ordinary workflow creation keeps the provider-cost credit conversion path",async()=>{
+ const f=fixture({ready:true});
+ const result=await f.app.create({runId:run,workflowId:workflow,actorId:owner,projectId:project,revision:1,snapshotHash,snapshot,nodes});
+ assert.equal(result.status,202);
  assert.equal(result.body.reservedCredits,100);
+ assert.equal(result.body.creditReservationKind,"provider_cost");
 });
