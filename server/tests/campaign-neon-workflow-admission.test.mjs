@@ -100,7 +100,7 @@ test("fails closed when Neon is unavailable or returns an incomplete reservation
   error=>error.code==="CAMPAIGN_WORKFLOW_ADMISSION_RECEIPT_INVALID");
 });
 
-test("does not silently discard campaign source assets before typed private-asset role resolution exists",async()=>{
+test("keeps legacy untyped source asset IDs fail-closed until the customer re-quotes with typed roles",async()=>{
  const f=application();
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
  const withAssets={...variant,spec:{...variant.spec,sourceAssetIds:["823e4567-e89b-42d3-a456-426614174000"]}};
@@ -110,6 +110,62 @@ test("does not silently discard campaign source assets before typed private-asse
  await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  assert.equal(f.calls.length,0);
+});
+
+test("resolves an approved private start-frame asset into the immutable provider input",async()=>{
+ const f=application();
+ const assetId="823e4567-e89b-42d3-a456-426614174000";
+ const roles=[{assetId,role:"start_frame"}];
+ const withAssets={...variant,spec:{...variant.spec,sourceAssetRoles:roles}};
+ const snapshotWithAssets={...productionSnapshot,variant:{...productionSnapshot.variant,spec:withAssets.spec},rightsPassports:[{id:"b23e4567-e89b-42d3-a456-426614174000",campaignId,assetId,status:"approved",modelReleaseStatus:"not_required",createdAt:"2026-12-27T00:00:00.000Z"}]};
+ const hashWithAssets=digest(snapshotWithAssets);
+ const quoteWithAssets={...quote,productionSnapshotHash:hashWithAssets};
+ const asset={id:assetId,ownerId:owner,projectId,state:"ready",mediaType:"image/png",byteSize:1024,sha256:"d".repeat(64)};
+ const lookups=[];
+ const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app,getWorkflowAssetRepository:()=>({async get(input){lookups.push(input);return asset;}})});
+ const receipt=await admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets});
+ assert.deepEqual(lookups,[{assetId,ownerId:owner,projectId}]);
+ assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].snapshot.nodes[0].config.startFrameAssetId,assetId);
+ assert.equal(f.calls[0].snapshot.nodes[0].config.rightsConfirmed,true);
+ assert.equal(receipt.accepted,true);
+});
+
+test("rejects cross-tenant, unready, wrong-media or unsupported-model source assets before Neon admission",async()=>{
+ const assetId="923e4567-e89b-42d3-a456-426614174000";
+ const roles=[{assetId,role:"start_frame"}];
+ const withAssets={...variant,spec:{...variant.spec,sourceAssetRoles:roles}};
+ const snapshotWithAssets={...productionSnapshot,variant:{...productionSnapshot.variant,spec:withAssets.spec},rightsPassports:[{id:"c23e4567-e89b-42d3-a456-426614174000",campaignId,assetId,status:"approved",modelReleaseStatus:"not_required",createdAt:"2026-12-27T00:00:00.000Z"}]};
+ const hashWithAssets=digest(snapshotWithAssets);
+ const quoteWithAssets={...quote,productionSnapshotHash:hashWithAssets};
+ const badAssets=[
+  {id:assetId,ownerId:"923e4567-e89b-42d3-a456-426614174000",projectId,state:"ready",mediaType:"image/png",byteSize:12,sha256:"e".repeat(64)},
+  {id:assetId,ownerId:owner,projectId,state:"quarantined",mediaType:"image/png",byteSize:12,sha256:"e".repeat(64)},
+  {id:assetId,ownerId:owner,projectId,state:"ready",mediaType:"video/mp4",byteSize:12,sha256:"e".repeat(64)}
+ ];
+ for(const asset of badAssets){
+  const f=application();
+  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app,getWorkflowAssetRepository:()=>({async get(){return asset;}})});
+  await assert.rejects(()=>admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
+   error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_RESOLUTION_FAILED");
+  assert.equal(f.calls.length,0);
+ }
+});
+
+test("requires a current approved rights passport and provider-compatible asset roles",()=>{
+ const assetId="a23e4567-e89b-42d3-a456-426614174000";
+ const roles=[{assetId,role:"source_video"}];
+ const withoutRights={...variant,spec:{...variant.spec,sourceAssetRoles:roles}};
+ const snapshotWithoutRights={...productionSnapshot,variant:{...productionSnapshot.variant,spec:withoutRights.spec}};
+ const hash=digest(snapshotWithoutRights);
+ assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign,variant:withoutRights,quote:{...quote,productionSnapshotHash:hash},quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithoutRights,productionSnapshotHash:hash}),
+  error=>error.code==="MEDIA_RIGHTS_REQUIRED");
+ const unsupported={...variant,spec:{...variant.spec,sourceAssetRoles:roles}};
+ const unsupportedSnapshot={...productionSnapshot,variant:{...productionSnapshot.variant,spec:unsupported.spec},rightsPassports:[{id:"d23e4567-e89b-42d3-a456-426614174000",campaignId,assetId,status:"approved",modelReleaseStatus:"not_required",createdAt:"2026-12-27T00:00:00.000Z"}]};
+ const unsupportedHash=digest(unsupportedSnapshot);
+ const compiled=()=>compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign,variant:unsupported,quote:{...quote,productionSnapshotHash:unsupportedHash},quoteHash:campaignQuoteHash,productionSnapshot:unsupportedSnapshot,productionSnapshotHash:unsupportedHash,
+  resolvedSourceAssets:[{ownerId:owner,projectId:project,asset:{id:assetId,ownerId:owner,projectId:project,state:"ready",mediaType:"video/mp4",byteSize:12,sha256:"f".repeat(64)}}]});
+ assert.throws(compiled,error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_ROLE_UNSUPPORTED");
 });
 
 test("rejects live campaign or variant edits that diverge from the immutable customer quote",()=>{

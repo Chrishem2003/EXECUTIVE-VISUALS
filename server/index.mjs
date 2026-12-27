@@ -235,7 +235,8 @@ if (corePostgresProjectsEnabled) {
   corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({
     repository: projectRepository,
     admitCampaignQuote: createCampaignNeonWorkflowAdmission({
-      getExecutionApplication: () => neonStagingApprovalRuntime?.runtime?.workflowExecutionApplication || null
+      getExecutionApplication: () => neonStagingApprovalRuntime?.runtime?.workflowExecutionApplication || null,
+      getWorkflowAssetRepository: () => neonStagingApprovalRuntime?.runtime?.workflowAssets || null
     }),
     resolveRoutingCandidates: args => resolveCampaignRoutingCandidates({ ...args, env: process.env }),
     resolveProductionAdmissionReadiness: async () => {
