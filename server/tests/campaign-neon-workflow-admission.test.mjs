@@ -80,22 +80,22 @@ test("different HTTP acceptance keys for one quote reuse the same durable run id
 test("rejects a tampered snapshot or provider/model drift before touching Neon",async()=>{
  const f=application();
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
- await assert.rejects(()=>admit({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:{...productionSnapshot,campaign:{title:"tampered"}},productionSnapshotHash}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:{...productionSnapshot,campaign:{title:"tampered"}},productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID");
  const mismatched={...productionSnapshot,routing:{...productionSnapshot.routing,selected:{...selected,modelId:"other-model"}}};
  const mismatchHash=digest(mismatched);
- await assert.rejects(()=>admit({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:mismatched,productionSnapshotHash:mismatchHash}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot:mismatched,productionSnapshotHash:mismatchHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ROUTE_MISMATCH");
  assert.equal(f.calls.length,0);
 });
 
 test("fails closed when Neon is unavailable or returns an incomplete reservation receipt",async()=>{
  const unavailable=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>null});
- await assert.rejects(()=>unavailable({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ await assert.rejects(()=>unavailable({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ADMISSION_NOT_READY");
  const f=application({receipt:{creditReservationKind:"provider_cost"}});
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app});
- await assert.rejects(()=>admit({ownerId:owner,projectId:project:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
+ await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant,quote,quoteHash:campaignQuoteHash,productionSnapshot,productionSnapshotHash}),
   error=>error.code==="CAMPAIGN_WORKFLOW_ADMISSION_RECEIPT_INVALID");
 });
 
