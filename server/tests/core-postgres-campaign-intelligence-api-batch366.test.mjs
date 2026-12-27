@@ -4,7 +4,8 @@ import {createHash} from "node:crypto";
 import {createCorePostgresCampaignIntelligenceApi} from "../core-postgres-campaign-intelligence-api.mjs";
 import {WorkspaceRevisionConflictError} from "../core-postgres-project-repository.mjs";
 
-const fingerprint=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
+const fingerprint=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const owner="owner-1",project="project-1",base="/api/core-postgres/projects/"+project+"/campaigns";
 const profile={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}],assetReferences:[{assetId:"asset-1",kind:"logo",label:"Approved logo"}]};
 const dna={versions:[{id:"brand-v1",version:1,status:"approved",digest:"a".repeat(64),profile}],activeVersion:1};
