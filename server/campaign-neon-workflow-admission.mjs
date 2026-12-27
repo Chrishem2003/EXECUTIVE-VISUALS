@@ -62,6 +62,14 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
     productionSnapshot.variant?.id!==variant.id){
   throw fail("The immutable production snapshot does not match the accepted campaign quote and its scope.","CAMPAIGN_PRODUCTION_SNAPSHOT_INVALID");
  }
+ const campaignFields=["title","objective","audience","productOrService","offer","primaryCta"];
+ if(campaignFields.some(key=>(campaign[key]??"")!==(productionSnapshot.campaign?.[key]??""))){
+  throw fail("The live campaign brief differs from the customer-quoted production snapshot.","CAMPAIGN_WORKFLOW_CAMPAIGN_SNAPSHOT_MISMATCH");
+ }
+ if(variant.status!=="approved_for_production"||productionSnapshot.variant?.status!=="approved_for_production"||
+    stableJson(object(variant.spec)?variant.spec:{})!==stableJson(object(productionSnapshot.variant?.spec)?productionSnapshot.variant.spec:{})){
+  throw fail("The live campaign variant is no longer the exact approved variant in the customer quote.","CAMPAIGN_WORKFLOW_VARIANT_SNAPSHOT_MISMATCH");
+ }
  const selected=productionSnapshot.routing?.selected;
  if(!object(selected)||selected.quoteId!==quote.providerQuoteId||
     selected.providerId!==quote.provider||selected.modelId!==quote.model||
