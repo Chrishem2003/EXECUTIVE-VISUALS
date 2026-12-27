@@ -8,7 +8,7 @@ import { createRunwayCloudVideoAdapter } from "./runway-cloud-video-adapter.mjs"
 import { createRunwayTaskActualCostResolver } from "./runway-task-actual-cost-resolver.mjs";
 import { createRunwayAleph2InputResolver } from "./runway-aleph2-transformation-adapter.mjs";
 import { createRunwaySourceAssetResolver } from "./runway-source-asset-resolver.mjs";
-import { createNeonCampaignProviderAssetRepository } from "./neon-campaign-provider-asset-repository.mjs";
+import { createLazyNeonCampaignProviderAssetRepository } from "./neon-campaign-provider-asset-repository.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
 import { createGoogleVeoCloudVideoAdapter } from "./google-veo-cloud-video-adapter.mjs";
 import { createGoogleCloudWorkloadIdentity } from "./google-cloud-workload-identity.mjs";
@@ -285,19 +285,9 @@ export function createNeonStagingProviderAdapters({
   }
   let sourceResolver = null;
   if (runwayRouterRequested || runwayAleph2Requested) {
-    const campaignAssets = typeof getWorkflowAssets === "function" ? Object.freeze({
-      campaignRegistryBacked: true,
-      async get(args) {
-        const workflowAssets = getWorkflowAssets();
-        if (!workflowAssets) throw Object.assign(new Error("Neon workflow asset registry is not available to the provider worker."), {code:"CAMPAIGN_PROVIDER_ASSET_BRIDGE_NOT_READY"});
-        return createNeonCampaignProviderAssetRepository({workflowAssets,providerAssets:privateAssets.assets}).get(args);
-      },
-      async createSignedUrl(args) {
-        const workflowAssets = getWorkflowAssets();
-        if (!workflowAssets) throw Object.assign(new Error("Neon workflow asset registry is not available to the provider worker."), {code:"CAMPAIGN_PROVIDER_ASSET_BRIDGE_NOT_READY"});
-        return createNeonCampaignProviderAssetRepository({workflowAssets,providerAssets:privateAssets.assets}).createSignedUrl(args);
-      }
-    }) : privateAssets.assets;
+    const campaignAssets = typeof getWorkflowAssets === "function"
+      ? createLazyNeonCampaignProviderAssetRepository({getWorkflowAssets,providerAssets:privateAssets.assets})
+      : privateAssets.assets;
     sourceResolver = createRunwaySourceAssetResolver({
       assets: campaignAssets, storage: privateAssets.storage, fetchImpl, supabaseUrl: env.SUPABASE_URL,
       storageProvider: "neon", neonEndpoint: env.NEON_STORAGE_ENDPOINT,
