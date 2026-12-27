@@ -116,13 +116,13 @@ export function createSubscriptionEntitlementReader({
  supabaseUrl,serviceRoleKey,fetchImpl=globalThis.fetch,now=()=>new Date(),timeoutMs=10000
 }={}){
  if(typeof supabaseUrl!=="string"||typeof serviceRoleKey!=="string"||
-    serviceRoleKey.length<16||serviceRoleKey.length>4096||/[\\r\\n]/.test(serviceRoleKey)||
+    serviceRoleKey.length<16||serviceRoleKey.length>4096||/[\r\n]/.test(serviceRoleKey)||
     typeof fetchImpl!=="function"||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>30000)
   throw new Error("Subscription entitlement reader requires bounded server credentials, fetch and timeout.");
  let base;
  try{
   const url=new URL(supabaseUrl);
-  const host=url.hostname.toLowerCase().replace(/^\\[|\\]$/g,"");
+  const host=url.hostname.toLowerCase().replace(/^\[|\]$/g,"");
   const local=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||
    host.endsWith(".internal")||host.endsWith(".home.arpa")||!host.includes(".");
   const devLocal=["localhost","127.0.0.1","[::1]"].includes(url.hostname);
