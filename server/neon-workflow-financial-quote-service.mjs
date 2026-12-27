@@ -121,7 +121,7 @@ export function createNeonWorkflowFinancialQuoteService({
   }
   if(creditReservation!==null&&(!object(creditReservation)||creditReservation.kind!=="campaign_customer_price"||
      !Number.isSafeInteger(creditReservation.credits)||creditReservation.credits<1||creditReservation.credits>100_000_000||
-     (creditReservation.quotedAt!==undefined&&!Number.isFinite(Date.parse(creditReservation.quotedAt)))){
+     (creditReservation.quotedAt!==undefined&&!Number.isFinite(Date.parse(creditReservation.quotedAt))))){
    throw fail("Campaign customer-credit reservation must contain a trusted amount and, when supplied, a valid immutable quote time.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
   }
   const createdAt=new Date(creditReservation?.quotedAt??now());
