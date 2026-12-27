@@ -44,7 +44,16 @@ test("campaign routing evidence verifies raw artifact hashes and matching metric
  const parsed=parseCampaignRoutingEvidence(JSON.stringify(evidence),{now});
  assert.equal(parsed.configured,true);
  assert.equal(parsed.records[0].qualityEvidence.sampleCount,40);
- assert.equal(parsed.records[0].reliabilityEvidence.failureRate,0.04);\n assert.equal(parsed.records[0].evidenceProvenance.quality.sha256,quality.digest);\n const tampered=[{...evidence[0],qualityScore:0.99}];\n const mismatch=parseCampaignRoutingEvidence(JSON.stringify(tampered),{now});\n assert.equal(mismatch.configured,false);\n assert.equal(mismatch.rejectedCount,1);\n const forged=[{...evidence[0],qualityEvidenceSha256:"a".repeat(64)}];\n const badDigest=parseCampaignRoutingEvidence(JSON.stringify(forged),{now});\n assert.equal(badDigest.configured,false);\n assert.equal(badDigest.rejectedCount,1);
+ assert.equal(parsed.records[0].reliabilityEvidence.failureRate,0.04);
+ assert.equal(parsed.records[0].evidenceProvenance.quality.sha256,quality.digest);
+ const tampered=[{...evidence[0],qualityScore:0.99}];
+ const mismatch=parseCampaignRoutingEvidence(JSON.stringify(tampered),{now});
+ assert.equal(mismatch.configured,false);
+ assert.equal(mismatch.rejectedCount,1);
+ const forged=[{...evidence[0],qualityEvidenceSha256:"a".repeat(64)}];
+ const badDigest=parseCampaignRoutingEvidence(JSON.stringify(forged),{now});
+ assert.equal(badDigest.configured,false);
+ assert.equal(badDigest.rejectedCount,1);
  const stale=[{...evidence[0],qualityMeasuredAt:"2026-01-01T00:00:00.000Z"}];
  const rejected=parseCampaignRoutingEvidence(JSON.stringify(stale),{now});
  assert.equal(rejected.configured,false);
