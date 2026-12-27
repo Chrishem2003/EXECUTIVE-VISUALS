@@ -88,7 +88,8 @@ export function resolveCampaignRoutingCandidates({
  env=process.env,providerCatalog,pricingCatalog
 }={}){
  if(!ownerId||!projectId||!campaign?.id||!variant?.id)throw Object.assign(new Error("Authenticated campaign identity is required."),{code:"CAMPAIGN_ROUTING_IDENTITY_INVALID"});
- const minimumContributionMarginBps=Number(env.CAMPAIGN_ROUTING_MIN_CONTRIBUTION_MARGIN_BPS);
+ const rawMargin=String(env.CAMPAIGN_ROUTING_MIN_CONTRIBUTION_MARGIN_BPS??"").trim();
+ const minimumContributionMarginBps=/^(0|[1-9][0-9]{0,3})$/.test(rawMargin)?Number(rawMargin):NaN;
  if(!Number.isInteger(minimumContributionMarginBps)||minimumContributionMarginBps<0||minimumContributionMarginBps>9500)
   throw Object.assign(new Error("Configure a server-approved contribution margin floor between 0 and 9,500 basis points."),{code:"CAMPAIGN_ROUTING_MARGIN_POLICY_MISSING"});
  const configured=resolveCustomerCreditPolicy(env);
