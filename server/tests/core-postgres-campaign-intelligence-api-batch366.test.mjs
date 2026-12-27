@@ -368,3 +368,27 @@ test("campaign production readiness is project-scoped and unknown campaigns are 
  const missing=await h.api.handle(req("GET",base+"/missing-campaign/readiness"));
  assert.equal(missing.status,404);
 });
+
+
+test("campaign quote issuance refuses incomplete readiness and never reserves credits",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Quote test"]}}));
+ const variant=matrix.body.variants[0];
+ const before=h.saves;
+ const blocked=await h.api.handle(req("POST",base+"/"+campaign.id+"/quotes",{expectedWorkspaceRevision:matrix.body.workspaceRevision,variantId:variant.id,idempotencyKey:"quote-test-key-0001"}));
+ assert.equal(blocked.status,409);
+ assert.equal(blocked.body.error.code,"CAMPAIGN_QUOTE_PREFLIGHT_BLOCKED");
+ assert.ok(blocked.body.blockers.length>0);
+ assert.equal(h.saves,before);
+});
+
+test("campaign quote history is readable but quote creation requires a stable idempotency key",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const missing=await h.api.handle(req("POST",base+"/"+campaign.id+"/quotes",{expectedWorkspaceRevision:revision,variantId:"variant-1"}));
+ assert.equal(missing.status,400);
+ assert.equal(missing.body.error.code,"CAMPAIGN_QUOTE_INPUT_INVALID");
+ const history=await h.api.handle(req("GET",base+"/"+campaign.id+"/quotes"));
+ assert.equal(history.status,200);
+ assert.deepEqual(history.body.quotes,[]);
+ assert.equal(h.saves,1);
+});
