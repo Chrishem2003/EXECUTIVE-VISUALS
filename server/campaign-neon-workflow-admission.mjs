@@ -77,6 +77,8 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
  }
  const requirements=object(productionSnapshot.routing?.requirements)?productionSnapshot.routing.requirements:{};
  const spec=object(variant.spec)?variant.spec:{};
+ const sourceAssetIds=Array.isArray(spec.sourceAssetIds)?spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()):[];
+ if(sourceAssetIds.length)throw fail("Campaign source assets require typed private-asset role resolution before this workflow can be admitted.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  const durationSeconds=Number(requirements.durationSeconds??firstNumber(spec.durationsSec)??5);
  if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>180){
   throw fail("The approved campaign duration is outside the supported workflow range.","CAMPAIGN_WORKFLOW_REQUIREMENTS_INVALID");
