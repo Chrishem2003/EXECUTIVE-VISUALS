@@ -20,7 +20,7 @@ export function validateCampaignCommercialEconomics(value={}){
  const credits=value.customerCredits;
  const margin=value.contributionMarginBps;
  if(!Number.isSafeInteger(credits)||credits<1||credits>100_000_000)throw invalid("Customer credits must be a positive server-priced integer.");
- if(!Number.isInteger(margin)||margin<0||margin>9500)throw invalid("Contribution margin must be between 0 and 9,500 basis points.");
+ if(!Number.isInteger(margin)||margin<0||margin>10000)throw invalid("Contribution margin must be between 0 and 10,000 basis points.");
  if(typeof value.pricingPolicyVersion!=="string"||!value.pricingPolicyVersion.trim()||value.pricingPolicyVersion.length>80)throw invalid("A versioned server pricing policy is required.");
  if(provider+fees+support>price)throw invalid("Provider cost, payment fees and support reserve exceed the customer price.");
  const expected=price-provider-fees-support;
