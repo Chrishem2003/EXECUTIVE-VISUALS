@@ -60,3 +60,27 @@ export function createNeonCampaignProviderAssetRepository({workflowAssets,provid
   }
  });
 }
+
+
+/**
+ * Lazy provider-worker facade: the workflow repository is created by the
+ * runtime after provider adapters are composed. Resolve it at use time, but
+ * fail closed until the live repository is available.
+ */
+export function createLazyNeonCampaignProviderAssetRepository({getWorkflowAssets,providerAssets}={}){
+ if(typeof getWorkflowAssets!=="function"||
+    typeof providerAssets?.get!=="function"||
+    typeof providerAssets?.createSignedUrl!=="function"){
+  throw new Error("Lazy campaign provider asset bridge requires a workflow repository getter and private provider asset repository.");
+ }
+ function resolve(){
+  const workflowAssets=getWorkflowAssets();
+  if(!workflowAssets)throw fail("Neon workflow asset registry is not available to the provider worker.","CAMPAIGN_PROVIDER_ASSET_BRIDGE_NOT_READY");
+  return createNeonCampaignProviderAssetRepository({workflowAssets,providerAssets});
+ }
+ return Object.freeze({
+  campaignRegistryBacked:true,
+  async get(args){return resolve().get(args);},
+  async createSignedUrl(args){return resolve().createSignedUrl(args);}
+ });
+}

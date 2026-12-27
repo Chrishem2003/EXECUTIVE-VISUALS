@@ -132,6 +132,7 @@ test("starts a workflow-only worker with Supabase project authorization and work
 
 test("workflow-only worker forwards configured providers to durable workflow execution without starting legacy queue",async()=>{
  const proc=processStub();let received,providerArgs,workflowStarted=0,videoStarted=0,dubbingWebhookStarted=0,closed=0;
+ const liveWorkflowAssets={get:async()=>null};
  const env={...baseEnv,CLOUD_VIDEO_WORKER_ENABLED:"false",VIDEO_GATEWAY_ENABLED:"true",VIDEO_GATEWAY_ALLOW_REMOTE:"true",
   GOOGLE_VEO_VIDEO_ENABLED:"true",NEON_WORKFLOW_WORKER_ENABLED:"true",NEON_WORKFLOW_EXECUTION_DISPATCH_ENABLED:"true",
   CLOUD_WORKFLOWS_POSTGRES_ENABLED:"true",AUTH_MODE:"supabase",SUPABASE_URL:"https://example.supabase.co",
@@ -143,7 +144,7 @@ test("workflow-only worker forwards configured providers to durable workflow exe
   fetchImpl:async()=>{throw new Error("provider and project composition must not make network calls at startup");},
   createProviderAdapters(args){providerArgs=args;return provider;},
   async createRuntime(args){received=args;return{
-   workflowAssets:{get:async()=>null},
+   workflowAssets:liveWorkflowAssets,
    async checkReadiness(){return{branch:"executive-visuals-staging",workflowExecution:{runtimeReady:true,storageReady:true,
     privateStorageReady:true,assetRegistryReady:true,dispatchReady:true,dubbingLifecycleReady:true,dubbingWebhookWorkerEnabled:true}};},
    async startWorkflowWorker(){workflowStarted++;return{started:true};},
@@ -154,7 +155,7 @@ test("workflow-only worker forwards configured providers to durable workflow exe
  });
  assert.equal(providerArgs.workflowOnly,true);
  assert.equal(typeof providerArgs.getWorkflowAssets,"function");
- assert.equal(providerArgs.getWorkflowAssets(),received.workflowAssets,"provider adapter must resolve the live workflow asset repository after runtime construction");
+ assert.equal(providerArgs.getWorkflowAssets(),liveWorkflowAssets,"provider adapter must resolve the live workflow asset repository after runtime construction");
  assert.equal(received.workerAdapters,null);
  assert.deepEqual(received.workflowVideoAdapters,provider.adapters);
  assert.equal(received.storage,provider.storage);
