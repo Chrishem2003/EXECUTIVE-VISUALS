@@ -11,10 +11,9 @@ const first=(...values)=>values.map(text).find(Boolean)||"";
 const firstAxis=value=>Array.isArray(value)?first(value[0]):"";
 const firstNumber=value=>Array.isArray(value)?value.find(item=>typeof item==="number"&&Number.isFinite(item)):undefined;
 
-const ROLE_MEDIA=Object.freeze({start_frame:"image",end_frame:"image",source_video:"video",keyframe:"image"});
+const ROLE_MEDIA=Object.freeze({start_frame:"image",source_video:"video",keyframe:"image"});
 const ROLE_MODELS=Object.freeze({
- "start_frame":new Set(["gen4.5","seedance2_5","seedance2_5_flash","kling_4","kling_4_flash","aleph2"]),
- "end_frame":new Set(["seedance2_5"]),
+ "start_frame":new Set(["gen4.5","seedance2_5","seedance2_5_flash","kling_4","kling_4_flash"]),
  "source_video":new Set(["aleph2","seedance2_5","kling_4","kling_4_flash"]),
  "keyframe":new Set(["aleph2"])
 });
@@ -32,32 +31,29 @@ function normalizeSourceRoles(spec={}){
   return Object.freeze({assetId:entry.assetId,role:entry.role,...(entry.role==="keyframe"?{at:entry.at}:{})});
  });
 }
-function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,config}){
- if(!roles.length){
-  if(Array.isArray(spec.sourceAssetIds)&&spec.sourceAssetIds.length)throw fail("Legacy untyped sourceAssetIds cannot be admitted; assign explicit sourceAssetRoles and re-quote.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
-  return config;
- }
+function compileSourceAssetConfig({roles,resolvedSourceAssets,selected,spec,config,ownerId,projectId}){
+ if(Array.isArray(spec.sourceAssetIds)&&spec.sourceAssetIds.length)throw fail("Legacy untyped sourceAssetIds cannot be admitted; assign explicit sourceAssetRoles and re-quote.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
+ if(!roles.length)return config;
  if(spec.rightsConfirmed!==true)throw fail("Campaign source assets require explicit rights confirmation in the immutable approved variant.","MEDIA_RIGHTS_REQUIRED");
  if(!Array.isArray(resolvedSourceAssets)||resolvedSourceAssets.length!==roles.length)throw fail("Campaign source assets require owner/project-scoped private asset resolution before admission.","CAMPAIGN_WORKFLOW_ASSET_ROLE_RESOLUTION_REQUIRED");
  const byId=new Map(resolvedSourceAssets.map(item=>[item?.asset?.id,item]));
  const mapped={...config,rightsConfirmed:true};
- const groups={start_frame:[],end_frame:[],source_video:[],keyframe:[]};
+ const groups={start_frame:[],source_video:[],keyframe:[]};
  for(const role of roles){
   const resolved=byId.get(role.assetId),asset=resolved?.asset;
-  if(!asset||asset.id!==role.assetId||asset.ownerId!==resolved.ownerId||asset.projectId!==resolved.projectId||
-     asset.state!=="ready"||!Number.isSafeInteger(Number(asset.byteSize))||Number(asset.byteSize)<1||
+  if(!asset||asset.id!==role.assetId||asset.ownerId!==ownerId||asset.projectId!==projectId||
+     resolved.ownerId!==ownerId||resolved.projectId!==projectId||asset.state!=="ready"||!Number.isSafeInteger(Number(asset.byteSize))||Number(asset.byteSize)<1||
      !/^[a-f0-9]{64}$/i.test(String(asset.sha256||""))||asset.mediaType?.split("/")[0]!==ROLE_MEDIA[role.role]){
    throw fail("Campaign source asset is missing, unready, cross-tenant or has an incompatible media type.","CAMPAIGN_WORKFLOW_ASSET_RESOLUTION_FAILED");
   }
   if(!ROLE_MODELS[role.role].has(selected.modelId))throw fail("The selected model does not support the campaign's "+role.role+" source asset role.","CAMPAIGN_WORKFLOW_ASSET_ROLE_UNSUPPORTED");
   groups[role.role].push(role);
  }
- if(groups.source_video.length>1||groups.start_frame.length>1||groups.end_frame.length>1||
-    groups.source_video.length&&groups.start_frame.length||groups.end_frame.length&&!groups.start_frame.length||
+ if(groups.source_video.length>1||groups.start_frame.length>1||
+    groups.source_video.length&&groups.start_frame.length||
     groups.keyframe.length&&(!groups.source_video.length||selected.modelId!=="aleph2")||
     groups.keyframe.length>5)throw fail("Campaign source asset roles conflict with the selected generation operation.","CAMPAIGN_WORKFLOW_ASSET_ROLE_CONFLICT");
  if(groups.start_frame.length)mapped.startFrameAssetId=groups.start_frame[0].assetId;
- if(groups.end_frame.length)mapped.endFrameAssetId=groups.end_frame[0].assetId;
  if(groups.source_video.length)mapped.sourceVideoAssetId=groups.source_video[0].assetId;
  if(groups.keyframe.length)mapped.keyframes=groups.keyframe.sort((a,b)=>a.at-b.at).map(({assetId,at})=>({assetId,at}));
  return mapped;
@@ -167,7 +163,7 @@ export function compileCampaignProductionWorkflow({projectId,ownerId,campaign,va
   inputs:[],
   outputs:[{id:"video",type:"asset"}]
  };
- node.config=compileSourceAssetConfig({roles:sourceRoles,resolvedSourceAssets,selected,spec,config:node.config});
+ node.config=compileSourceAssetConfig({roles:sourceRoles,resolvedSourceAssets,selected,spec,config:node.config,ownerId,projectId});
  const snapshot={
   nodes:[node],
   edges:[],
