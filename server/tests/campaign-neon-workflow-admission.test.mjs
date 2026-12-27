@@ -152,7 +152,7 @@ test("rejects cross-tenant, unready, wrong-media or unsupported-model source ass
  }
 });
 
-test("requires explicit rights confirmation and provider-compatible asset roles",()=>{
+test("requires a current approved rights passport and provider-compatible asset roles",()=>{
  const assetId="a23e4567-e89b-42d3-a456-426614174000";
  const roles=[{assetId,role:"source_video"}];
  const withoutRights={...variant,spec:{...variant.spec,sourceAssetRoles:roles}};
@@ -160,7 +160,7 @@ test("requires explicit rights confirmation and provider-compatible asset roles"
  const hash=digest(snapshotWithoutRights);
  assert.throws(()=>compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign,variant:withoutRights,quote:{...quote,productionSnapshotHash:hash},quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithoutRights,productionSnapshotHash:hash}),
   error=>error.code==="MEDIA_RIGHTS_REQUIRED");
- const unsupported={...variant,spec:{...variant.spec,sourceAssetRoles:[{assetId,role:"source_video"}]}};
+ const unsupported={...variant,spec:{...variant.spec,sourceAssetRoles:roles}};
  const unsupportedSnapshot={...productionSnapshot,variant:{...productionSnapshot.variant,spec:unsupported.spec},rightsPassports:[{id:"d23e4567-e89b-42d3-a456-426614174000",campaignId,assetId,status:"approved",modelReleaseStatus:"not_required",createdAt:"2026-12-27T00:00:00.000Z"}]};
  const unsupportedHash=digest(unsupportedSnapshot);
  const compiled=()=>compileCampaignProductionWorkflow({ownerId:owner,projectId:project,campaign,variant:unsupported,quote:{...quote,productionSnapshotHash:unsupportedHash},quoteHash:campaignQuoteHash,productionSnapshot:unsupportedSnapshot,productionSnapshotHash:unsupportedHash,
