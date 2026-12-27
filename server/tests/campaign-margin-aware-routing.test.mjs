@@ -22,6 +22,7 @@ const candidate=(providerId,modelId,providerCost,customerPrice,overrides={})=>({
  qualityScore:0.9,qualityEvidence:{...measured,qualityScore:overrides.qualityScore??0.9},
  failureRate:overrides.failureRate??0.05,reliabilityEvidence:{...measured,failureRate:overrides.failureRate??0.05},
  observedLatencyMs:overrides.observedLatencyMs??4500,latencyEvidence:{...measured,observedLatencyMs:overrides.observedLatencyMs??4500},
+ evidenceProvenance:{evaluationVersion:"eval-v1",quality:{sha256:"a".repeat(64),evidenceReference:"https://evidence.example/quality",sampleCount:12,measuredAt:measured.measuredAt},reliability:{sha256:"b".repeat(64),evidenceReference:"https://evidence.example/reliability",sampleCount:12,measuredAt:measured.measuredAt},latency:{sha256:"c".repeat(64),evidenceReference:"https://evidence.example/latency",sampleCount:12,measuredAt:measured.measuredAt}},
  ...overrides
 });
 
@@ -39,6 +40,8 @@ test("selects a capable candidate only after verified quote, quality, reliabilit
  assert.equal(result.selected.customerPriceUsd,10);
  assert.equal(result.selected.estimatedContributionUsd,5.6);
  assert.equal(result.selected.contributionMarginBps,5600);
+ assert.equal(result.selected.evidenceProvenance.quality.sha256,"a".repeat(64));
+ assert.equal(result.selected.evidenceProvenance.reliability.sha256,"b".repeat(64));
  assert.equal(result.excludedCandidates[0].reason,"below_minimum_contribution_margin");
  assert.equal(result.providerCalls,0);
  assert.equal(result.creditsReserved,0);
