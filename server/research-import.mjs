@@ -43,7 +43,7 @@ export async function resolvePublicHttpsUrl(value){
  let url;try{url=new URL(String(value||""));}catch{throw Object.assign(new Error("Enter a valid HTTPS source URL."),{code:"INVALID_RESEARCH_URL",status:400});}
  if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443")throw Object.assign(new Error("Research import accepts public HTTPS URLs on the standard port only."),{code:"UNSAFE_RESEARCH_URL",status:400});
  if(!url.hostname||url.hostname==="localhost"||url.hostname.endsWith(".localhost")||url.hostname.endsWith(".local"))throw Object.assign(new Error("Local and private network addresses cannot be imported."),{code:"UNSAFE_RESEARCH_URL",status:400});
- const hostname=url.hostname.replace(/^\[|\]$/g,"");
+ const hostname=url.hostname.startsWith("[")&&url.hostname.endsWith("]")?url.hostname.slice(1,-1):url.hostname;
  const family=isIP(hostname);
  let addresses;
  try{addresses=family?[{address:hostname,family}]:await lookup(hostname,{all:true,verbatim:true});}catch{throw Object.assign(new Error("The source host could not be resolved."),{code:"RESEARCH_HOST_UNAVAILABLE",status:422});}
