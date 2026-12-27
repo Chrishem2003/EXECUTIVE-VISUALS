@@ -19,7 +19,7 @@ export function createAgencyProductionCostPanel(apiRequest:ApiRequest,getProject
   state.loading=true;state.error="";state.message="";renderIntoView();
   try{
    const query=new URLSearchParams({periodStart:state.start,periodEnd:state.end});
-   const result=await apiRequest<{report:Report}>("/api/cloud/projects/"+encodeURIComponent(projectId)+"/production-cost-report?"+query.toString());
+   const result=await apiRequest("/api/cloud/projects/"+encodeURIComponent(projectId)+"/production-cost-report?"+query.toString());
    state.report=result.report;state.projectId=projectId;state.message="Owner-scoped production cost evidence loaded. Cost categories remain separate to prevent double counting.";
   }catch(error){state.report=null;state.error=error instanceof Error?error.message:"Production cost evidence could not be loaded.";}
   finally{state.loading=false;renderIntoView();}
