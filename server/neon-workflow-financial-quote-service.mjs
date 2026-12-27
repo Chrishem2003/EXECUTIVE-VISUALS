@@ -105,7 +105,7 @@ export function createNeonWorkflowFinancialQuoteService({
  if(typeof now!=="function")throw new TypeError("Workflow quote service clock must be a function.");
  if(!Number.isInteger(quoteTtlMinutes)||quoteTtlMinutes<1||quoteTtlMinutes>60)throw new TypeError("Workflow quote TTL must be 1–60 minutes.");
 
- return async function quoteWorkflow({runId,workflowId,ownerId,projectId,revision,snapshotHash,snapshot,nodes}={}){
+ return async function quoteWorkflow({runId,workflowId,ownerId,projectId,revision,snapshotHash,snapshot,nodes,creditReservation=null}={}){
   if(!UUID.test(String(runId||""))||!UUID.test(String(workflowId||""))||!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||
      !Number.isSafeInteger(revision)||revision<1||!HASH.test(String(snapshotHash||""))||!object(snapshot)||!Array.isArray(snapshot.nodes)||
      !Array.isArray(nodes)||nodes.length<1||nodes.length>500){
@@ -161,13 +161,19 @@ export function createNeonWorkflowFinancialQuoteService({
    if(lines.length>500)throw fail("Workflow quote exceeds 500 provider reservations.","WORKFLOW_FINANCIAL_QUOTE_TOO_LARGE");
   }
   if(lines.length<1||totalMicros<1)throw fail("Workflow contains no billable provider nodes to quote.","WORKFLOW_FINANCIAL_QUOTE_EMPTY");
-  const reservedCredits=await creditsForUsd({ownerId,projectId,currency:"USD",amountMicros:totalMicros});
+  if(creditReservation!==null&&(!object(creditReservation)||creditReservation.kind!=="campaign_customer_price"||
+     !Number.isSafeInteger(creditReservation.credits)||creditReservation.credits<1||creditReservation.credits>100_000_000)){
+   throw fail("Campaign customer-credit reservation must be a trusted, server-priced positive integer.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
+  }
+  const reservedCredits=creditReservation===null
+   ?await creditsForUsd({ownerId,projectId,currency:"USD",amountMicros:totalMicros})
+   :creditReservation.credits;
   if(!Number.isSafeInteger(reservedCredits)||reservedCredits<1||reservedCredits>100_000_000)throw fail("USD-to-credit policy returned an invalid reservation.","WORKFLOW_FINANCIAL_CREDIT_QUOTE_INVALID");
   const expiresAt=new Date(earliestExpiry).toISOString();
   const quoteSnapshot={
    version:1,runId,workflowId,ownerId,projectId,revision,snapshotHash:snapshotHash.toLowerCase(),
    currency:"USD",totalProviderAmount:decimalAmount(totalMicros),totalProviderAmountMicros:totalMicros,
-   reservedCredits,expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount,pricingEvidence})=>({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount,...(pricingEvidence?{pricingEvidence}:{})}))
+   reservedCredits,creditReservationKind:creditReservation?.kind||"provider_cost",expiresAt,providerLines:lines.map(({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount,pricingEvidence})=>({nodeId,provider,model,currency,requestHash,approvalId,reservedAmount,...(pricingEvidence?{pricingEvidence}:{})}))
   };
   const quoteBase={snapshotHash:snapshotHash.toLowerCase(),currency:"USD",reservedCredits,expiresAt,quoteSnapshot};
   const quote=deepFreeze({...quoteBase,quoteHash:digest(quoteBase)});
