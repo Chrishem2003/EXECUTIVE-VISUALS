@@ -185,7 +185,7 @@
   },
   "devDependencies": {
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   },
   "overrides": {
     "rollup": "4.67.2"
