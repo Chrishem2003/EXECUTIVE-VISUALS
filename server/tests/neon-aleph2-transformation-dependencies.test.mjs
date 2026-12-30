@@ -118,6 +118,26 @@ test("source preparation accepts only the canonical owner/project/asset private 
   error=>error?.code==="VIDEO_TRANSFORM_SOURCE_INVALID");
 });
 
+test("source preparation rejects traversal, empty and backslash private path segments",async()=>{
+ for(const objectPath of [
+  ownerId+"/"+projectId+"/"+sourceAssetId+"/../other/original.mp4",
+  ownerId+"/"+projectId+"/"+sourceAssetId+"//original.mp4",
+  ownerId+"/"+projectId+"/"+sourceAssetId+"/\\\\other/original.mp4"
+ ]){
+  const f=fixture();
+  f.sourceResolver.prepare=async()=>({
+   sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,
+    objectPath,privateObjectVerified:true},
+   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
+  });
+  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+  await assert.rejects(()=>deps.mediaIO.prepareInput({ownerId,projectId,sourceAssetId,keyframes:[]}),
+   error=>error?.code==="VIDEO_TRANSFORM_SOURCE_INVALID");
+ }
+});
+
 test("private output publication copies to canonical owner/project storage and registers workflow asset",async()=>{
  const f=fixture();
  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
@@ -167,6 +187,14 @@ test("private output publication rejects legacy project-only object paths",async
   {code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
  assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,
   "legacy project-only provider paths must never be promoted into canonical customer assets");
+ output.privateObjects[0].objectPath=ownerId+"/"+projectId+"/"+outputAssetId+"/../other/original.mp4";
+ await assert.rejects(()=>deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+  metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
+   qaEvidenceId:qa.evidenceId,qaEvidence:qa,
+   costEvidenceId:"runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64)}}),
+  {code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
+ assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,
+  "traversal paths must never be promoted into canonical customer assets");
 });
 
 test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async()=>{
