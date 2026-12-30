@@ -127,3 +127,12 @@ test("daily reconciliation rejects precision loss, unsafe aggregates and invalid
     billingEstimates:[{date:"2026-11-01",model:"m",estimatedCredits:1,jobCount:Number.MAX_SAFE_INTEGER},{date:"2026-11-01",model:"m",estimatedCredits:1,jobCount:1}]
   }),e=>e.code==="RUNWAY_USAGE_TOTAL_OVERFLOW");
 });
+
+test("daily reconciliation does not interpret missing or blank amounts as zero",()=>{
+  for(const value of [null,undefined,""]){
+    assert.throws(()=>reconcileRunwayDailyUsage({
+      actualUsage:[{date:"2026-11-01",model:"m",actualCredits:value}],
+      billingEstimates:[]
+    }),e=>e.code==="RUNWAY_USAGE_INPUT_INVALID");
+  }
+});
