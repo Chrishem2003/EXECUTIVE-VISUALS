@@ -136,3 +136,24 @@ test("daily reconciliation does not interpret missing or blank amounts as zero",
     }),e=>e.code==="RUNWAY_USAGE_INPUT_INVALID");
   }
 });
+
+
+test("Runway usage rejects coercive, non-debit and unsafe provider amounts",()=>{
+  for(const amount of ["",true,null,0,1,1.5,Number.MAX_SAFE_INTEGER+1]){
+    assert.throws(()=>normalizeRunwayOrganizationUsage({results:[
+      {date:"2026-11-01",usedCredits:[{model:"gen4.5",amount}]}
+    ]}),e=>e.code==="RUNWAY_USAGE_RESPONSE_INVALID");
+  }
+});
+
+test("Runway usage rejects aggregate overflow and oversized provider result sets",()=>{
+  assert.throws(()=>normalizeRunwayOrganizationUsage({results:[
+    {date:"2026-11-01",usedCredits:[
+      {model:"gen4.5",amount:-Number.MAX_SAFE_INTEGER},
+      {model:"gen4.5",amount:-1}
+    ]}
+  ]}),e=>e.code==="RUNWAY_USAGE_RESPONSE_INVALID");
+  assert.throws(()=>normalizeRunwayOrganizationUsage({results:Array.from({length:91},(_,index)=>({
+    date:new Date(Date.UTC(2026,0,index+1)).toISOString().slice(0,10),usedCredits:[]
+  }))}),e=>e.code==="RUNWAY_USAGE_RESPONSE_INVALID");
+});
