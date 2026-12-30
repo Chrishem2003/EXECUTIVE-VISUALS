@@ -25,7 +25,7 @@ export function validateCampaignCommercialEconomics(value={}){
  if(typeof value.pricingPolicyVersion!=="string"||!value.pricingPolicyVersion.trim()||value.pricingPolicyVersion.length>80)throw invalid("A versioned server pricing policy is required.");
  if(provider+fees+support+otherVariable>price)throw invalid("Provider cost and all variable costs exceed the customer price.");
  const expected=price-provider-fees-support-otherVariable;
- if(contribution!==expected)throw invalid("Estimated contribution does not reconcile to customer price less provider cost, payment fees and support reserve.");
+ if(contribution!==expected)throw invalid("Estimated contribution does not reconcile to customer price less provider cost and all variable costs.");
  const expectedMargin=Math.floor(expected*10_000/price);
  if(margin!==expectedMargin)throw invalid("Contribution margin basis points do not reconcile to the verified contribution.");
  return Object.freeze({
