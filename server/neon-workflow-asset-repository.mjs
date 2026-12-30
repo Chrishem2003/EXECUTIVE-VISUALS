@@ -5,6 +5,12 @@ const fail=(message,code)=>Object.assign(new Error(message),{code});
 function id(value,label){if(!UUID.test(String(value||"")))throw new Error(label+" must be a UUID.");return value;}
 function text(value,label,max){if(typeof value!=="string"||!value.trim()||value.length>max)throw new Error(label+" is required and bounded.");return value;}
 function metadata(value){if(!object(value)||Buffer.byteLength(JSON.stringify(value),"utf8")>8192)throw new Error("Workflow asset metadata must be a JSON object no larger than 8 KiB.");return value;}
+function canonicalPrivateObjectPath(value,{ownerId,projectId,assetId}={}){
+ if(typeof value!=="string"||!value.trim()||value.length>1024||value.includes(String.fromCharCode(92)))return false;
+ const segments=value.split("/");
+ return segments.length>=4&&segments[0]===ownerId&&segments[1]===projectId&&segments[2]===assetId&&
+  segments.every(part=>part!==""&&part!=="."&&part!==".."&&/^[A-Za-z0-9._-]{1,180}$/.test(part));
+}
 
 export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
  if(!pool||typeof pool.query!=="function")throw new Error("Neon workflow asset repository requires a PostgreSQL pool.");
@@ -29,8 +35,7 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
   async register({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName,metadata:details={}}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
    text(objectPath,"Private object path",1024);
-   if(!objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||objectPath.includes(String.fromCharCode(92))||
-      objectPath.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part))){
+   if(!canonicalPrivateObjectPath(objectPath,{ownerId,projectId,assetId})){
     throw new Error("Private object path must be scoped to owner/project/asset identity and contain only safe path segments.");
    }
    text(mediaType,"Media type",100);
@@ -49,8 +54,7 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
   async reserveUpload({assetId,ownerId,projectId,objectPath,mediaType,byteSize,originalName,metadata:details={},ttlSeconds=300}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
    text(objectPath,"Private object path",1024);text(mediaType,"Media type",100);text(originalName,"Original filename",240);metadata(details);
-   if(!objectPath.startsWith(ownerId+"/"+projectId+"/"+assetId+"/")||objectPath.includes(String.fromCharCode(92))||
-     objectPath.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9._-]{1,180}$/.test(part)))
+   if(!canonicalPrivateObjectPath(objectPath,{ownerId,projectId,assetId}))
     throw new Error("Private object path must be scoped to owner/project/asset identity and contain only safe path segments.");
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>262144000)throw new Error("Workflow asset byte size is outside the 250 MiB limit.");
    if(!Number.isInteger(ttlSeconds)||ttlSeconds<30||ttlSeconds>900)throw new Error("Workflow asset upload reservation TTL is invalid.");
@@ -64,6 +68,7 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
   async completeUpload({assetId,ownerId,projectId,objectPath,mediaType,byteSize,sha256,originalName}={}){
    id(assetId,"Asset ID");id(ownerId,"Owner ID");id(projectId,"Project ID");
    text(objectPath,"Private object path",1024);text(mediaType,"Media type",100);text(originalName,"Original filename",240);
+   if(!canonicalPrivateObjectPath(objectPath,{ownerId,projectId,assetId}))throw new Error("Private object path must be scoped to owner/project/asset identity and contain only safe path segments.");
    if(!Number.isSafeInteger(byteSize)||byteSize<1||byteSize>262144000)throw new Error("Workflow asset byte size is outside the 250 MiB limit.");
    if(!HASH.test(String(sha256||"")))throw new Error("Workflow asset SHA-256 is invalid.");
    if(typeof storage?.verifyObject!=="function")throw fail("Private object verification is required before workflow asset registration.","NEON_WORKFLOW_ASSET_STORAGE_NOT_CONFIGURED");
@@ -83,7 +88,7 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
    const row=result.rows?.[0];
    if(!row)return Object.freeze({assetId,cancelled:false,objectPath:null,state:"not_found"});
    if(typeof row.cancelled!=="boolean"||typeof row.state!=="string"||
-     typeof row.object_path!=="string"||!row.object_path.startsWith(ownerId+"/"+projectId+"/"+assetId+"/"))
+     !canonicalPrivateObjectPath(row.object_path,{ownerId,projectId,assetId}))
     throw fail("Neon workflow asset upload cancellation returned an invalid receipt.","NEON_WORKFLOW_ASSET_INVALID_RECEIPT");
    return Object.freeze({assetId,cancelled:row.cancelled,objectPath:row.object_path,state:row.state});
   },
@@ -93,7 +98,7 @@ export function createNeonWorkflowAssetRepository({pool,storage=null}={}){
    const asset=result.rows?.[0]?.asset??null;
    if(asset===null)return null;
    if(!object(asset)||asset.id!==assetId||asset.ownerId!==ownerId||asset.projectId!==projectId||
-      typeof asset.objectPath!=="string"||!HASH.test(String(asset.sha256||""))||
+      !canonicalPrivateObjectPath(asset.objectPath,{ownerId,projectId,assetId})||!HASH.test(String(asset.sha256||""))||
       !Number.isSafeInteger(Number(asset.byteSize))||Number(asset.byteSize)<1||
       typeof asset.mediaType!=="string"||asset.state!=="ready"){
     throw fail("Neon workflow asset lookup returned an invalid or cross-tenant record.","NEON_WORKFLOW_ASSET_INVALID_RECEIPT");
