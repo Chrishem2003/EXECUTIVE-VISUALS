@@ -28,7 +28,7 @@ function fixture(){
   async submit(input){calls.push(["provider.submit",input]);return{taskId:providerTaskId,status:"queued",metadata:{submittedAt:"2026-12-09T18:45:12.345Z"}};},
   async getStatus(taskId){calls.push(["provider.poll",taskId]);return{taskId,status:"succeeded",outputUrls:["https://cdn.runway.example/output.mp4"]};},
   async ingestOutputs(args){calls.push(["provider.ingest",args]);return{privateObjects:[{
-   assetId:outputAssetId,ownerId,projectId,objectPath:projectId+"/"+outputAssetId+"/original.mp4",
+   assetId:outputAssetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",
    mediaType:"video/mp4",byteSize:bytes.length,sha256:sha,originalName:"generated.mp4",private:true
   }]};},
   async resolveActualCost(args){calls.push(["provider.actual-cost",args]);return{
@@ -124,7 +124,7 @@ test("private output publication copies to canonical owner/project storage and r
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
-  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
  const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId,
   jobId:"99999999-9999-4999-8999-999999999999",planId:"88888888-8888-4888-8888-888888888888",
@@ -153,7 +153,7 @@ test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
-  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
  const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId,
   jobId:"99999999-9999-4999-8999-999999999999",planId:"88888888-8888-4888-8888-888888888888",
@@ -255,7 +255,7 @@ test("private output publication refuses registration when canonical storage rea
  const jobId="99999999-9999-4999-8999-999999999999";
  const planId="88888888-8888-4888-8888-888888888888";
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
-  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
  const qaEvidence={passed:true,evidenceId:"aleph2-qa:verified",evidence:{
   ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
@@ -292,7 +292,7 @@ test("private output publication rejects every mismatched structured storage ver
   const jobId="99999999-9999-4999-8999-999999999999";
   const planId="88888888-8888-4888-8888-888888888888";
   const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
-   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+   objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
    sha256:sha,originalName:"generated.mp4",private:true}]};
   const qaEvidence={passed:true,evidenceId:"aleph2-qa:verified",evidence:{
    ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
@@ -333,7 +333,7 @@ test("private output publication rejects mismatched upload receipts before readb
   const jobId="99999999-9999-4999-8999-999999999999";
   const planId="88888888-8888-4888-8888-888888888888";
   const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
-   objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+   objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
    sha256:sha,originalName:"generated.mp4",private:true}]};
   const qaEvidence={passed:true,evidenceId:"aleph2-qa:verified",evidence:{
    ownerId,projectId,jobId,planId,taskId,providerTaskId,requestHash:sha,sourceAssetId,
@@ -360,7 +360,7 @@ test("optional signal-analysis failure is recorded as unknown rather than a clea
   storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
   quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
  const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
-  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
   sha256:sha,originalName:"generated.mp4",private:true}]};
  const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId,
   jobId,planId:"88888888-8888-4888-8888-888888888888",
