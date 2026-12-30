@@ -131,43 +131,70 @@ export function loadRunwayBillingEstimates(db, { startDate, beforeDate } = {}) {
   })).filter(row => row.model);
 }
 
+function creditMicros(value,label){
+  const credits=Number(value);
+  if(!Number.isFinite(credits)||credits<0)throw fail(label+" must be a finite non-negative credit amount.","RUNWAY_USAGE_INPUT_INVALID");
+  const scaled=credits*1_000_000;
+  const micros=Math.round(scaled);
+  if(!Number.isSafeInteger(micros)||Math.abs(scaled-micros)>0.000001){
+    throw fail(label+" exceeds the supported six-decimal credit precision or safe range.","RUNWAY_USAGE_INPUT_INVALID");
+  }
+  return micros;
+}
+
+function addMicros(current,addition,label){
+  const total=current+addition;
+  if(!Number.isSafeInteger(total))throw fail(label+" aggregate exceeds the safe integer range.","RUNWAY_USAGE_TOTAL_OVERFLOW");
+  return total;
+}
+
 export function reconcileRunwayDailyUsage({ actualUsage = [], billingEstimates = [] } = {}) {
   if (!Array.isArray(actualUsage) || !Array.isArray(billingEstimates)) {
     throw fail("Runway reconciliation inputs must be arrays.", "RUNWAY_USAGE_INPUT_INVALID");
   }
+  if(actualUsage.length>10000||billingEstimates.length>10000){
+    throw fail("Runway reconciliation inputs exceed the 10,000-row safety limit.","RUNWAY_USAGE_INPUT_INVALID");
+  }
   const map = new Map();
+  const normalizeModel=(value)=>{
+    const model=typeof value==="string"?value.trim():"";
+    if(!model||model.length>128)throw fail("Runway usage model is invalid.","RUNWAY_USAGE_INPUT_INVALID");
+    return model;
+  };
   for (const row of actualUsage) {
     validDate(row?.date, "actual usage date");
-    const model = String(row?.model || "").trim();
-    const credits = Number(row?.actualCredits);
-    if (!model || !Number.isFinite(credits) || credits < 0) throw fail("Actual usage row is invalid.", "RUNWAY_USAGE_INPUT_INVALID");
-    const key = row.date + "\u0000" + model;
-    const current = map.get(key) || { date: row.date, model, actualCredits: 0, estimatedCredits: null, jobCount: 0 };
-    current.actualCredits += credits;
+    const model = normalizeModel(row?.model);
+    const actualMicros = creditMicros(row?.actualCredits,"Actual provider credits");
+    const key = row.date + "\\u0000" + model;
+    const current = map.get(key) || { date: row.date, model, actualMicros: 0, estimatedMicros: null, jobCount: 0 };
+    current.actualMicros=addMicros(current.actualMicros,actualMicros,"Actual provider credits");
     map.set(key, current);
   }
   for (const row of billingEstimates) {
     validDate(row?.date, "billing estimate date");
-    const model = String(row?.model || "").trim();
-    const credits = Number(row?.estimatedCredits);
-    const jobCount = Number(row?.jobCount || 0);
-    if (!model || !Number.isFinite(credits) || credits < 0 || !Number.isSafeInteger(jobCount) || jobCount < 0) {
-      throw fail("Billing estimate row is invalid.", "RUNWAY_USAGE_INPUT_INVALID");
+    const model = normalizeModel(row?.model);
+    const estimatedMicros = creditMicros(row?.estimatedCredits,"Estimated provider credits");
+    const jobCount = Number(row?.jobCount ?? 0);
+    if (!Number.isSafeInteger(jobCount) || jobCount < 0) {
+      throw fail("Billing estimate job count is invalid.", "RUNWAY_USAGE_INPUT_INVALID");
     }
-    const key = row.date + "\u0000" + model;
-    const current = map.get(key) || { date: row.date, model, actualCredits: null, estimatedCredits: 0, jobCount: 0 };
-    current.estimatedCredits += credits;
-    current.jobCount += jobCount;
+    const key = row.date + "\\u0000" + model;
+    const current = map.get(key) || { date: row.date, model, actualMicros: null, estimatedMicros: 0, jobCount: 0 };
+    current.estimatedMicros=addMicros(current.estimatedMicros,estimatedMicros,"Estimated provider credits");
+    current.jobCount+=jobCount;
+    if(!Number.isSafeInteger(current.jobCount))throw fail("Billing estimate job count exceeds the safe integer range.","RUNWAY_USAGE_TOTAL_OVERFLOW");
     map.set(key, current);
   }
   return Object.freeze([...map.values()].map(row => {
-    const matched = row.actualCredits !== null && row.estimatedCredits !== null;
-    const varianceCredits = matched ? row.actualCredits - row.estimatedCredits : null;
+    const matched = row.actualMicros !== null && row.estimatedMicros !== null;
+    const actualCredits=row.actualMicros===null?null:row.actualMicros/1_000_000;
+    const estimatedCredits=row.estimatedMicros===null?null:row.estimatedMicros/1_000_000;
+    const varianceCredits = matched ? (row.actualMicros-row.estimatedMicros)/1_000_000 : null;
     return Object.freeze({
-      ...row,
+      date:row.date,model:row.model,actualCredits,estimatedCredits,jobCount:row.jobCount,
       varianceCredits,
-      variancePercent: matched && row.estimatedCredits > 0 ? Math.round(varianceCredits / row.estimatedCredits * 10000) / 100 : null,
-      status: matched ? "aggregate_compared" : row.actualCredits === null ? "platform_estimate_only" : "provider_usage_only",
+      variancePercent: matched && row.estimatedMicros > 0 ? Math.round((row.actualMicros-row.estimatedMicros) / row.estimatedMicros * 10000) / 100 : null,
+      status: matched ? "aggregate_compared" : row.actualMicros === null ? "platform_estimate_only" : "provider_usage_only",
       evidenceType: "provider_daily_model_aggregate",
       settlementEligible: false
     });
