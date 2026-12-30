@@ -123,7 +123,7 @@ test("resolves an approved private start-frame asset into the immutable provider
  const asset={id:assetId,ownerId:owner,projectId:project,state:"ready",mediaType:"image/png",byteSize:1024,sha256:"d".repeat(64)};
  const lookups=[];
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app,getWorkflowAssetRepository:()=>({async get(input){lookups.push(input);return asset;}})});
- const receipt=await admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets});
+ const receipt=await admit({ownerId:owner,projectId:project,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets});
  assert.deepEqual(lookups,[{assetId,ownerId:owner,projectId}]);
  assert.equal(f.calls.length,1);
  assert.equal(f.calls[0].snapshot.nodes[0].config.startFrameAssetId,assetId);
@@ -146,7 +146,7 @@ test("rejects cross-tenant, unready, wrong-media or unsupported-model source ass
  for(const asset of badAssets){
   const f=application();
   const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app,getWorkflowAssetRepository:()=>({async get(){return asset;}})});
-  await assert.rejects(()=>admit({ownerId:owner,projectId,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
+  await assert.rejects(()=>admit({ownerId:owner,projectId:project,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets}),
    error=>error.code==="CAMPAIGN_WORKFLOW_ASSET_RESOLUTION_FAILED");
   assert.equal(f.calls.length,0);
  }
