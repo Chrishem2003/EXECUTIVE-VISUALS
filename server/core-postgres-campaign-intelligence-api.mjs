@@ -308,6 +308,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(replay)return replay.quoteHash===acceptedHash?response(200,{acceptance:replay,workspaceRevision:current,idempotentReplay:true}):errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The replay key is already bound to a different accepted quote.");
     const immutableQuote={...quote,status:"awaiting_customer_acceptance"};delete immutableQuote.quoteHash;delete immutableQuote.acceptedAt;delete immutableQuote.acceptanceId;delete immutableQuote.acceptance;
     if(quoteDigest(immutableQuote)!==quote.quoteHash)return errorResponse(409,"CAMPAIGN_QUOTE_FINGERPRINT_INVALID","The stored quote no longer matches its immutable commercial fingerprint.");
+    try{validateCampaignCommercialEconomics(quote);}catch(error){return errorResponse(409,"CAMPAIGN_QUOTE_ECONOMICS_INVALID","The stored customer quote no longer reconciles to its server-priced commercial economics.",{reason:error?.message||"Commercial quote validation failed."});}
     if(!isObject(quote.productionSnapshot)||!/^([a-f0-9]{64})$/i.test(String(quote.productionSnapshotHash||""))||
        quoteDigest(quote.productionSnapshot)!==quote.productionSnapshotHash||
        quote.productionSnapshot.schemaVersion!==1||
