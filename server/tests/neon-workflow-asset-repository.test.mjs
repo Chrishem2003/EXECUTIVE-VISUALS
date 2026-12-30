@@ -57,3 +57,58 @@ test("refuses to register an object unless private byte verification is configur
   byteSize:12,sha256,originalName:"source.png"}),error=>error.code==="NEON_WORKFLOW_ASSET_STORAGE_NOT_CONFIGURED");
  assert.equal(called,false);
 });
+
+test("upload completion rejects unsafe object paths before private storage verification",async()=>{
+ let verified=false,queried=false;
+ const repository=createNeonWorkflowAssetRepository({
+  storage:{async verifyObject(){verified=true;}},
+  pool:{async query(){queried=true;return{rows:[{asset_id:assetId,replayed:false}]};}}
+ });
+ await assert.rejects(()=>repository.completeUpload({assetId,ownerId,projectId,
+  objectPath:ownerId+"/"+projectId+"/"+assetId+"/../other/source.png",
+  mediaType:"image/png",byteSize:12,sha256,originalName:"source.png"}),/private object path/i);
+ assert.equal(verified,false);
+ assert.equal(queried,false);
+});
+
+test("upload reservation uses the same canonical path boundary",async()=>{
+ let queried=false;
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){queried=true;return{rows:[]};}}});
+ await assert.rejects(()=>repository.reserveUpload({assetId,ownerId,projectId,
+  objectPath:ownerId+"/"+projectId+"/"+assetId+"//source.png",
+  mediaType:"image/png",byteSize:12,originalName:"source.png"}),/private object path/i);
+ assert.equal(queried,false);
+});
+
+test("cancellation rejects malformed returned object paths",async()=>{
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{
+  cancelled:true,state:"cancelled",object_path:ownerId+"/"+projectId+"/"+assetId+"/../other/source.png"
+ }]};}}});
+ await assert.rejects(()=>repository.cancelUpload({assetId,ownerId,projectId}),/invalid receipt/i);
+});
+
+test("asset lookup rejects unsafe private object paths in database receipts",async()=>{
+ const repository=createNeonWorkflowAssetRepository({pool:{async query(){return{rows:[{asset:{
+  ...asset,objectPath:ownerId+"/"+projectId+"/"+assetId+"/../other/source.png"
+ }}]};}}});
+ await assert.rejects(()=>repository.get({assetId,ownerId,projectId}),/invalid or cross-tenant/i);
+});
+
+test("canonical asset path rejects encoded separators, whitespace and oversized paths",async()=>{
+ let verified=false,queried=false;
+ const repository=createNeonWorkflowAssetRepository({
+  storage:{async verifyObject(){verified=true;}},
+  pool:{async query(){queried=true;return{rows:[]};}}
+ });
+ for(const objectPath of [
+  ownerId+"/"+projectId+"/"+assetId+"/%2e%2e/other.png",
+  ownerId+"/"+projectId+"/"+assetId+"/source%2fpayload.png",
+  ownerId+"/"+projectId+"/"+assetId+"/ source.png",
+  ownerId+"/"+projectId+"/"+assetId+"/"+ "x".repeat(1025)
+ ]){
+  await assert.rejects(()=>repository.register({assetId,ownerId,projectId,objectPath,
+   mediaType:"image/png",byteSize:12,sha256,originalName:"source.png"}),/private object path|bounded/i);
+ }
+ assert.equal(verified,false);
+ assert.equal(queried,false);
+});
