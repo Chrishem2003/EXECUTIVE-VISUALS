@@ -157,3 +157,40 @@ test("Runway usage rejects aggregate overflow and oversized provider result sets
     date:new Date(Date.UTC(2026,0,index+1)).toISOString().slice(0,10),usedCredits:[]
   }))}),e=>e.code==="RUNWAY_USAGE_RESPONSE_INVALID");
 });
+
+
+test("Runway billing estimates fail closed when provider cost evidence is missing",()=>{
+  const db=openDatabase(":memory:");
+  try{
+    ensureBillingSchema(db);
+    touchBillingAccount(db,{id:"runway-missing-cost-user",email:"missing-cost@example.test"});
+    const insert=db.prepare("INSERT INTO billing_credit_ledger(id,user_id,amount,event_type,description,idempotency_key,metadata_json,created_at) VALUES(?,?,?,'generation_spend',?,?,?,?)");
+    insert.run("spend-valid","runway-missing-cost-user",-10,"video.generate","valid-key",JSON.stringify({costEstimate:{provider:"runway",model:"gen4.5",providerCostCredits:8}}),"2026-11-01T10:00:00.000Z");
+    insert.run("spend-missing","runway-missing-cost-user",-10,"video.generate","missing-key",JSON.stringify({costEstimate:{provider:"runway",model:"gen4.5"}}),"2026-11-01T11:00:00.000Z");
+    assert.throws(()=>loadRunwayBillingEstimates(db,{startDate:"2026-11-01",beforeDate:"2026-11-02"}),error=>error.code==="RUNWAY_USAGE_ESTIMATE_INCOMPLETE");
+  }finally{db.close();}
+});
+
+test("Runway billing estimates reject coercive and negative provider cost evidence",()=>{
+  for(const invalidCost of ["12",-1,true,"not-a-number"]){
+    const db=openDatabase(":memory:");
+    try{
+      ensureBillingSchema(db);
+      touchBillingAccount(db,{id:"runway-invalid-cost-user",email:"invalid-cost@example.test"});
+      db.prepare("INSERT INTO billing_credit_ledger(id,user_id,amount,event_type,description,idempotency_key,metadata_json,created_at) VALUES(?,?,?,'generation_spend',?,?,?,?)")
+        .run("spend-invalid","runway-invalid-cost-user",-10,"video.generate","invalid-key",JSON.stringify({costEstimate:{provider:"runway",model:"gen4.5",providerCostCredits:invalidCost}}),"2026-11-01T10:00:00.000Z");
+      assert.throws(()=>loadRunwayBillingEstimates(db,{startDate:"2026-11-01",beforeDate:"2026-11-02"}),error=>error.code==="RUNWAY_USAGE_ESTIMATE_INCOMPLETE");
+    }finally{db.close();}
+  }
+});
+
+test("Runway billing estimates reject missing model identity instead of silently dropping spend",()=>{
+  const db=openDatabase(":memory:");
+  try{
+    ensureBillingSchema(db);
+    touchBillingAccount(db,{id:"runway-missing-model-user",email:"missing-model@example.test"});
+    db.prepare("INSERT INTO billing_credit_ledger(id,user_id,amount,event_type,description,idempotency_key,metadata_json,created_at) VALUES(?,?,?,'generation_spend',?,?,?,?)")
+      .run("spend-no-model","runway-missing-model-user",-10,"video.generate","no-model-key",JSON.stringify({costEstimate:{provider:"runway",providerCostCredits:8}}),"2026-11-01T10:00:00.000Z");
+    assert.throws(()=>loadRunwayBillingEstimates(db,{startDate:"2026-11-01",beforeDate:"2026-11-02"}),error=>error.code==="RUNWAY_USAGE_MODEL_INCOMPLETE");
+  }finally{db.close();}
+});
