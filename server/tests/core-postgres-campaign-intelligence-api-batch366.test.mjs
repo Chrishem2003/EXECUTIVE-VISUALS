@@ -522,6 +522,30 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
  assert.equal(admissionCalls,1);
 });
 
+test("campaign quote acceptance rejects a fingerprint-consistent quote with unreconciled unit economics before reserving credits",async()=>{
+ const campaignId="campaign-economics-invalid",variantId="variant-economics-invalid",quoteId="quote-economics-invalid";
+ const productionSnapshot={schemaVersion:1,scope:{projectId:project,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"route",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-q"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
+ const productionSnapshotHash=fingerprint(productionSnapshot);
+ const quoteCore={id:quoteId,campaignId,variantId,projectId:project,customerId:owner,brandVersion:1,brandDigest:dna.versions[0].digest,productionSnapshot,productionSnapshotHash,
+  routingRecommendationId:"route",providerQuoteId:"provider-q",provider:"runway",model:"gen4.5",
+  customerPriceUsd:10,customerCredits:100,estimatedProviderCostUsd:3,paymentFeeUsd:0.3,supportReserveUsd:0.2,otherVariableCostUsd:0.4,
+  estimatedContributionUsd:6.5,contributionMarginBps:6500,pricingPolicyVersion:"policy-v1",
+  createdAt:"2026-12-22T00:00:00.000Z",expiresAt:"2026-12-22T00:30:00.000Z",
+  status:"awaiting_customer_acceptance",idempotencyKey:"quote-issuance-key"};
+ const quoteHash=fingerprint(quoteCore),quote={...quoteCore,quoteHash};
+ const document={creativeDNA:dna,projectNotes:{},campaignIntelligence:{campaigns:[{id:campaignId,brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,status:"approved_for_production",spec:{}}]}],commercialQuotes:[quote],commercialQuoteAcceptances:[]}};
+ let stored=structuredClone(document),revision=4,saves=0,admissionCalls=0;
+ const repository={async getProject(){return{id:project};},async getProjectAccessRole(){return"owner";},async readWorkspaceDocument(){return{revision,document:structuredClone(stored)};},async saveWorkspaceDocument(userId,projectId,next,expected){if(expected!==revision)throw new WorkspaceRevisionConflictError(expected,revision);stored=structuredClone(next);revision++;saves++;return{revision};}};
+ const api=createCorePostgresCampaignIntelligenceApi({repository,clock:()=>new Date("2026-12-22T00:05:00.000Z"),admitCampaignQuote:async()=>{admissionCalls++;throw new Error("Admission must not run for invalid quote economics.");}});
+ const key="123e4567-e89b-42d3-a456-426614174099";
+ const result=await api.handle(req("POST",base+"/"+campaignId+"/quotes/"+quoteId+"/accept",{expectedWorkspaceRevision:4,quoteHash,idempotencyKey:key}));
+ assert.equal(result.status,409);
+ assert.equal(result.body.error.code,"CAMPAIGN_QUOTE_ECONOMICS_INVALID");
+ assert.equal(admissionCalls,0);
+ assert.equal(saves,0);
+ assert.equal(revision,4);
+});
+
 test("campaign quote acceptance rejects a provider-cost receipt even when its credit amount matches the retail quote",async()=>{
  const campaignId="campaign-credit-kind",variantId="variant-credit-kind",quoteId="quote-credit-kind";
  const productionSnapshot={schemaVersion:1,scope:{projectId:project,campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest},generatedAt:"2026-12-22T00:00:00.000Z",campaign:{title:"Test campaign"},creativeDNA:{version:1,digest:dna.versions[0].digest,profile:{}},variant:{id:variantId,status:"approved_for_production",spec:{}},routing:{recommendationId:"route",requirements:{},optimizeFor:"cost",selected:{quoteId:"provider-q"}},assurance:{id:"assurance-1",status:"ready_for_human_approval"},rightsPassports:[]};
