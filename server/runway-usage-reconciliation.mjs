@@ -43,13 +43,13 @@ export function normalizeRunwayOrganizationUsage(payload) {
       const model = typeof item?.model === "string" ? item.model.trim() : "";
       const rawAmount = item?.amount;
       const amountTypeValid = typeof rawAmount === "number"
-        || (typeof rawAmount === "string" && /^-?(?:0|[1-9]\\d*)$/.test(rawAmount));
+        || (typeof rawAmount === "string" && /^-?(?:0|[1-9]\d*)$/.test(rawAmount));
       const amount = amountTypeValid ? Number(rawAmount) : NaN;
-      if (!model || model.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(model)
+      if (!model || model.length > 128 || /[\u0000-\u001f\u007f]/.test(model)
         || !Number.isSafeInteger(amount) || amount >= 0) {
         throw fail("Runway usage entry contains an invalid model or credit amount.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
       }
-      const key = date + "\\u0000" + model;
+      const key = date + "\u0000" + model;
       const total = (totals.get(key) || 0) - amount;
       if (!Number.isSafeInteger(total)) {
         throw fail("Runway provider usage aggregate exceeds the safe integer range.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
