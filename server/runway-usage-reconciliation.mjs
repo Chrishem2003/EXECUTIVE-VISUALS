@@ -132,6 +132,7 @@ export function loadRunwayBillingEstimates(db, { startDate, beforeDate } = {}) {
 }
 
 function creditMicros(value,label){
+  if(value===null||value===undefined||(typeof value==="string"&&!value.trim()))throw fail(label+" is required.","RUNWAY_USAGE_INPUT_INVALID");
   const credits=Number(value);
   if(!Number.isFinite(credits)||credits<0)throw fail(label+" must be a finite non-negative credit amount.","RUNWAY_USAGE_INPUT_INVALID");
   const scaled=credits*1_000_000;
