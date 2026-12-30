@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {recommendCampaignCreativeRoute} from "../campaign-margin-aware-routing.mjs";
+import {validateCampaignCommercialEconomics} from "../campaign-commercial-economics.mjs";
 
 const now=()=>new Date("2026-12-26T12:00:00.000Z");
 const measured={sampleCount:12,measuredAt:"2026-12-20T12:00:00.000Z",evidenceReference:"benchmark:batch373:sample-12"};
@@ -106,4 +107,15 @@ test("does not allow malformed policies or invalid customer economics",()=>{
  const invalid=recommendCampaignCreativeRoute({candidates:[candidate("runway","x",1,5,{customerQuote:{...candidate("runway","x",1,5).customerQuote,customerPriceUsd:0}})],now});
  assert.equal(invalid.status,"no_eligible_model");
  assert.equal(invalid.excludedCandidates[0].reason,"financial_quote_invalid");
+});
+
+test("selected campaign quote reconciles all variable costs with conservative margin rounding",()=>{
+ const result=recommendCampaignCreativeRoute({candidates:[candidate("runway","fractional-margin",1.99985,3)],minimumContributionMarginBps:1000,now});
+ assert.equal(result.status,"selected");
+ assert.equal(result.selected.estimatedContributionUsd,0.60015);
+ assert.equal(result.selected.contributionMarginBps,2000);
+ const verified=validateCampaignCommercialEconomics(result.selected);
+ assert.equal(verified.estimatedContributionUsd,"0.600150");
+ assert.equal(verified.otherVariableCostUsd,"0.100000");
+ assert.equal(verified.contributionMarginBps,2000);
 });
