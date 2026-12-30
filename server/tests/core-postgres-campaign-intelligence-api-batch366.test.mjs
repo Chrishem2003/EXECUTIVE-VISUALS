@@ -165,6 +165,36 @@ test("CSV performance import validates schema and identities, calculates denomin
  assert.equal(h.saves,3);
 });
 
+test("campaign learnings never pool metrics across platforms, attribution windows or reporting periods",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Cohort-safe hook"]}}));
+ const variant=matrix.body.variants[0];
+ const csv=[
+  "platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
+  `meta,${campaign.id},${variant.id},2026-12-01,2026-12-07,7,1000,50,25,12,300`,
+  `google,${campaign.id},${variant.id},2026-12-01,2026-12-07,7,100,1,80,0,0`,
+  `meta,${campaign.id},${variant.id},2026-12-01,2026-12-07,1,2000,100,50,20,500`,
+  `meta,${campaign.id},${variant.id},2026-12-08,2026-12-14,7,1500,60,30,10,250`
+ ].join("\n");
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{
+  expectedWorkspaceRevision:matrix.body.workspaceRevision,csv
+ }));
+ assert.equal(imported.status,201);
+ assert.equal(imported.body.insights.length,4);
+ const metaSeven=imported.body.insights.find(item=>item.cohort.platform==="meta"&&item.cohort.attributionWindowDays===7&&item.cohort.reportingPeriod.start==="2026-12-01");
+ const googleSeven=imported.body.insights.find(item=>item.cohort.platform==="google");
+ const metaOne=imported.body.insights.find(item=>item.cohort.platform==="meta"&&item.cohort.attributionWindowDays===1);
+ const metaNext=imported.body.insights.find(item=>item.cohort.platform==="meta"&&item.cohort.reportingPeriod.start==="2026-12-08");
+ assert.equal(metaSeven.metrics.impressions,1000);
+ assert.equal(metaSeven.metrics.conversions,12);
+ assert.equal(googleSeven.metrics.impressions,100);
+ assert.equal(googleSeven.confidence,"low");
+ assert.equal(googleSeven.status,"insufficient_evidence");
+ assert.equal(metaOne.metrics.impressions,2000);
+ assert.equal(metaNext.metrics.impressions,1500);
+ assert.equal(metaSeven.cohort.attributionWindowDays,7);
+});
+
 test("performance import rejects wrong campaign IDs, unknown variants, impossible counts and duplicate rows",async()=>{
  const {h,campaign,revision}=await seeded();
  const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A"]}}));
