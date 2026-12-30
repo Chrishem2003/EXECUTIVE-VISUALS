@@ -93,3 +93,37 @@ test("daily reconciliation reports variances and unmatched rows but never marks 
   assert.equal(providerOnly.status,"provider_usage_only");
   assert.equal(platformOnly.status,"platform_estimate_only");
 });
+
+
+test("daily reconciliation sums decimal estimates with fixed-point precision",()=>{
+  const rows=reconcileRunwayDailyUsage({
+    actualUsage:[
+      {date:"2026-11-01",model:"gen4.5",actualCredits:0.3},
+      {date:"2026-11-01",model:"gen4.5",actualCredits:0.1}
+    ],
+    billingEstimates:[
+      {date:"2026-11-01",model:"gen4.5",estimatedCredits:0.1,jobCount:1},
+      {date:"2026-11-01",model:"gen4.5",estimatedCredits:0.3,jobCount:2}
+    ]
+  });
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].actualCredits,0.4);
+  assert.equal(rows[0].estimatedCredits,0.4);
+  assert.equal(rows[0].varianceCredits,0);
+  assert.equal(rows[0].jobCount,3);
+});
+
+test("daily reconciliation rejects precision loss, unsafe aggregates and invalid job counts",()=>{
+  assert.throws(()=>reconcileRunwayDailyUsage({
+    actualUsage:[{date:"2026-11-01",model:"m",actualCredits:Number.MAX_SAFE_INTEGER}],
+    billingEstimates:[]
+  }),e=>e.code==="RUNWAY_USAGE_INPUT_INVALID");
+  assert.throws(()=>reconcileRunwayDailyUsage({
+    actualUsage:[{date:"2026-11-01",model:"m",actualCredits:1}],
+    billingEstimates:[{date:"2026-11-01",model:"m",estimatedCredits:0.0000001,jobCount:1}]
+  }),e=>e.code==="RUNWAY_USAGE_INPUT_INVALID");
+  assert.throws(()=>reconcileRunwayDailyUsage({
+    actualUsage:[],
+    billingEstimates:[{date:"2026-11-01",model:"m",estimatedCredits:1,jobCount:Number.MAX_SAFE_INTEGER},{date:"2026-11-01",model:"m",estimatedCredits:1,jobCount:1}]
+  }),e=>e.code==="RUNWAY_USAGE_TOTAL_OVERFLOW");
+});
