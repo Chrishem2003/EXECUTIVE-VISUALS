@@ -489,8 +489,8 @@ test("campaign quote acceptance binds the exact quote and records the atomic adm
  const productionSnapshotHash=fingerprint(productionSnapshot);
  const quoteCore={id:quoteId,campaignId,variantId,projectId:project,customerId:owner,brandVersion:1,brandDigest:dna.versions[0].digest,productionSnapshot,productionSnapshotHash,
   routingRecommendationId:"routing-1",providerQuoteId:"provider-quote-1",provider:"runway",model:"gen4.5",
-  customerPriceUsd:10,customerCredits:100,estimatedProviderCostUsd:3,paymentFeeUsd:0.3,supportReserveUsd:0.2,
-  estimatedContributionUsd:6.5,contributionMarginBps:6500,pricingPolicyVersion:"policy-v1",
+  customerPriceUsd:10,customerCredits:100,estimatedProviderCostUsd:3,paymentFeeUsd:0.3,supportReserveUsd:0.2,otherVariableCostUsd:0.4,
+  estimatedContributionUsd:6.1,contributionMarginBps:6100,pricingPolicyVersion:"policy-v1",
   createdAt:"2026-12-22T00:00:00.000Z",expiresAt:"2026-12-22T00:30:00.000Z",
   status:"awaiting_customer_acceptance",idempotencyKey:"quote-issuance-key"};
  const quoteHash=fingerprint(quoteCore);
@@ -620,6 +620,12 @@ test("customer quote freezes the exact approved campaign, brand, variant, assura
  assert.equal(quote.productionSnapshot.routing.selected.quoteId,selected.quoteId);
  assert.equal(quote.productionSnapshot.assurance.id,assurance.id);
  assert.equal(quote.customerCredits,100);
+ assert.equal(quote.estimatedProviderCostUsd,3);
+ assert.equal(quote.paymentFeeUsd,0.3);
+ assert.equal(quote.supportReserveUsd,0.2);
+ assert.equal(quote.otherVariableCostUsd,0.4);
+ assert.equal(quote.estimatedContributionUsd,6.1);
+ assert.equal(quote.contributionMarginBps,6100);
 });
 
 test("campaign performance economics never labels media contribution as net profit",async()=>{
