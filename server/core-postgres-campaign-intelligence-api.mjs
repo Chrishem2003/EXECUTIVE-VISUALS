@@ -142,7 +142,10 @@ function metricSummary(rows){
  const spend=rows.reduce((sum,row)=>sum+row.spendUsd,0);
  const conversions=rows.reduce((sum,row)=>sum+row.conversions,0);
  const revenue=rows.reduce((sum,row)=>sum+row.revenueUsd,0);
+ const revenueAfterMediaSpend=revenue-spend;
  return {impressions,clicks,spendUsd:Number(spend.toFixed(4)),conversions,revenueUsd:Number(revenue.toFixed(4)),
+  revenueAfterMediaSpendUsd:Number(revenueAfterMediaSpend.toFixed(4)),
+  revenueAfterMediaSpendMarginBps:revenue>0?Math.floor(revenueAfterMediaSpend/revenue*10000):null,
   ctr:impressions?clicks/impressions:null,cpc:clicks?spend/clicks:null,cpm:impressions?spend/impressions*1000:null,
   conversionRate:clicks?conversions/clicks:null,cpa:conversions?spend/conversions:null,roas:spend?revenue/spend:null};
 }
@@ -218,7 +221,7 @@ function createInsights(campaign,report,variants,idFactory){
    cohort:{platform,attributionWindowDays,reportingPeriod:{start:reportStart,end:reportEnd}},
    confidence,metrics,evidenceRows:rows.length,
    status:confidence==="low"?"insufficient_evidence":"pending_approval",
-   caveat:"Observational evidence only. Evidence is isolated by platform, attribution window and reporting period; this is not proof of causality or statistical significance.",
+   caveat:"Observational evidence only. Evidence is isolated by platform, attribution window and reporting period; this is not proof of causality or statistical significance. Revenue after paid media spend is not net profit and excludes creative/provider costs, fees, taxes, refunds and operating expenses.",
    createdAt:report.importedAt};
  });
 }
@@ -628,7 +631,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const existingReport=state.reports.find(item=>item.digest===reportDigest);
     if(existingReport)return response(200,{report:{...existingReport,rows:undefined},insights:state.insights.filter(item=>item.reportId===existingReport.id),workspaceRevision:current,unchanged:true});
     if(state.reports.length>=25)return errorResponse(409,"PERFORMANCE_REPORT_LIMIT_REACHED","A project is limited to 25 persisted performance reports.");
-    const report={id:idFactory(),campaignId,digest:reportDigest,sourceName:clean(body.sourceName,160)||"CSV import",importedBy:user.id,importedAt:clock().toISOString(),rowCount:normalizedRows.length,rows:normalizedRows,metrics:metricSummary(normalizedRows)};
+    const report={id:idFactory(),campaignId,digest:reportDigest,sourceName:clean(body.sourceName,160)||"CSV import",importedBy:user.id,importedAt:clock().toISOString(),rowCount:normalizedRows.length,rows:normalizedRows,metrics:metricSummary(normalizedRows),economicsScope:{measure:"revenue_after_paid_media_spend",excludes:["creative_generation_cost","provider_cost","payment_processing_fees","taxes","refunds","support_costs","other_operating_costs"],isNetProfit:false}};
     const insights=createInsights(campaign,report,campaign.variants||[],idFactory);
     if(state.insights.length+insights.length>2500)return errorResponse(409,"CAMPAIGN_INSIGHT_LIMIT_REACHED","The project has reached its 2,500 persisted-insight limit.");
     const saved=await save({...state,reports:[...state.reports,report],insights:[...state.insights,...insights],campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,performanceReportIds:[...(item.performanceReportIds||[]),report.id]}:item)});
