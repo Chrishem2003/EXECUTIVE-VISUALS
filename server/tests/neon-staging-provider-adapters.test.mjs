@@ -274,7 +274,7 @@ test("Runway campaign provider asset facade resolves the live Neon registry lazi
  assert.deepEqual(await facade.get({ownerId,projectId,assetId}),provider);
  const signed=await facade.createSignedUrl({ownerId,projectId,assetId,expiresIn:300});
  assert.equal(signed.url,"https://private.example/signed");
- assert.deepEqual(calls.map(call=>call[0]),["workflow","get","workflow","get","sign"]);
+ assert.deepEqual(calls.map(call=>call[0]),["workflow","get","workflow","get","workflow","get","workflow","get","sign"]);
  assert.ok(calls.every((call,index)=>call[0]==="workflow"||call[1].ownerId===ownerId&&call[1].projectId===projectId&&call[1].assetId===assetId));
 });
 
