@@ -165,7 +165,7 @@ export function reconcileRunwayDailyUsage({ actualUsage = [], billingEstimates =
     validDate(row?.date, "actual usage date");
     const model = normalizeModel(row?.model);
     const actualMicros = creditMicros(row?.actualCredits,"Actual provider credits");
-    const key = row.date + "\\u0000" + model;
+    const key = row.date + "\u0000" + model;
     const current = map.get(key) || { date: row.date, model, actualMicros: 0, estimatedMicros: null, jobCount: 0 };
     current.actualMicros=addMicros(current.actualMicros,actualMicros,"Actual provider credits");
     map.set(key, current);
@@ -178,7 +178,7 @@ export function reconcileRunwayDailyUsage({ actualUsage = [], billingEstimates =
     if (!Number.isSafeInteger(jobCount) || jobCount < 0) {
       throw fail("Billing estimate job count is invalid.", "RUNWAY_USAGE_INPUT_INVALID");
     }
-    const key = row.date + "\\u0000" + model;
+    const key = row.date + "\u0000" + model;
     const current = map.get(key) || { date: row.date, model, actualMicros: null, estimatedMicros: 0, jobCount: 0 };
     current.estimatedMicros=addMicros(current.estimatedMicros,estimatedMicros,"Estimated provider credits");
     current.jobCount+=jobCount;
