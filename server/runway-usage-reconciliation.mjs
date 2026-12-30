@@ -26,19 +26,35 @@ export function normalizeRunwayOrganizationUsage(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload) || !Array.isArray(payload.results)) {
     throw fail("Runway organization usage response is malformed.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
   }
+  if (payload.results.length > 90) {
+    throw fail("Runway usage response exceeded the 90-day result limit.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
+  }
   const totals = new Map();
+  let rowCount = 0;
   for (const day of payload.results) {
     const date = day?.date;
     validDate(date, "usage date");
     if (!Array.isArray(day.usedCredits)) throw fail("Runway usage day is missing usedCredits.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
+    rowCount += day.usedCredits.length;
+    if (rowCount > 50000) {
+      throw fail("Runway usage response exceeded the 50,000-entry safety limit.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
+    }
     for (const item of day.usedCredits) {
       const model = typeof item?.model === "string" ? item.model.trim() : "";
-      const amount = Number(item?.amount);
-      if (!model || model.length > 128 || !Number.isSafeInteger(amount) || amount > 0) {
+      const rawAmount = item?.amount;
+      const amountTypeValid = typeof rawAmount === "number"
+        || (typeof rawAmount === "string" && /^-?(?:0|[1-9]\\d*)$/.test(rawAmount));
+      const amount = amountTypeValid ? Number(rawAmount) : NaN;
+      if (!model || model.length > 128 || /[\\u0000-\\u001f\\u007f]/.test(model)
+        || !Number.isSafeInteger(amount) || amount >= 0) {
         throw fail("Runway usage entry contains an invalid model or credit amount.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
       }
-      const key = date + "\u0000" + model;
-      totals.set(key, (totals.get(key) || 0) - amount);
+      const key = date + "\\u0000" + model;
+      const total = (totals.get(key) || 0) - amount;
+      if (!Number.isSafeInteger(total)) {
+        throw fail("Runway provider usage aggregate exceeds the safe integer range.", "RUNWAY_USAGE_RESPONSE_INVALID", 502);
+      }
+      totals.set(key, total);
     }
   }
   return Object.freeze([...totals.entries()].map(([key, actualCredits]) => {
