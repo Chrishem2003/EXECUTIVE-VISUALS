@@ -11,6 +11,12 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const HASH=/^[a-f0-9]{64}$/i;
 const MIME_EXTENSION=Object.freeze({"video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm"});
 const fail=(message,code)=>Object.assign(new Error(message),{code});
+function canonicalPrivateObjectPath(value,{ownerId,projectId,assetId}={}){
+ if(typeof value!=="string"||value.length>1024||value.includes(String.fromCharCode(92)))return false;
+ const segments=value.split("/");
+ return segments.length>=4&&segments[0]===ownerId&&segments[1]===projectId&&segments[2]===assetId&&
+  segments.slice(3).every(part=>part!=="."&&part!==".."&&/^[A-Za-z0-9._-]{1,180}$/.test(part));
+}
 
 function runFile(execFileImpl,binary,args,timeoutMs){
  return new Promise((resolve,reject)=>{
@@ -114,8 +120,7 @@ export async function createNeonAleph2TransformationDependencies({
       !prepared.sourceMetadata||!Number.isFinite(prepared.sourceMetadata.durationSeconds)||
       !Number.isFinite(prepared.sourceMetadata.frameRate)||
       prepared.sourceAsset.privateObjectVerified!==true||
-      typeof prepared.sourceAsset.objectPath!=="string"||
-      !prepared.sourceAsset.objectPath.startsWith(ownerId+"/"+projectId+"/"+sourceAssetId+"/")||
+      !canonicalPrivateObjectPath(prepared.sourceAsset.objectPath,{ownerId,projectId,assetId:sourceAssetId})||
       prepared.sourceAsset.byteSize!==prepared.sourceVideo?.buffer?.byteLength)
     throw fail("Aleph 2.0 source resolver did not return checksum-bound, probed owner/project media.","VIDEO_TRANSFORM_SOURCE_INVALID");
    return prepared;
@@ -145,7 +150,7 @@ export async function createNeonAleph2TransformationDependencies({
       qaEvidence.evidence.byteSize!==object.byteSize||qaEvidence.evidence.mediaType!==object.mediaType||
       !UUID.test(String(object.assetId||""))||!HASH.test(String(object.sha256||""))||
       !Number.isSafeInteger(object.byteSize)||object.byteSize<1||!MIME_EXTENSION[object.mediaType]||
-      typeof object.objectPath!=="string"||!object.objectPath.startsWith(ownerId+"/"+projectId+"/"+object.assetId+"/"))
+      !canonicalPrivateObjectPath(object.objectPath,{ownerId,projectId,assetId:object.assetId}))
     throw fail("Aleph 2.0 private output receipt is invalid or cross-tenant.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
