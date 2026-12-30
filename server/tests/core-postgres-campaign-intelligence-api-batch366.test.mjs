@@ -155,6 +155,10 @@ test("CSV performance import validates schema and identities, calculates denomin
  assert.equal(imported.body.report.metrics.conversionRate,0.24);
  assert.equal(imported.body.report.metrics.cpa,25/12);
  assert.equal(imported.body.report.metrics.roas,12);
+ assert.equal(imported.body.report.metrics.revenueAfterMediaSpendUsd,275);
+ assert.equal(imported.body.report.metrics.revenueAfterMediaSpendMarginBps,9166);
+ assert.equal(imported.body.report.economicsScope.isNetProfit,false);
+ assert.ok(imported.body.report.economicsScope.excludes.includes("creative_generation_cost"));
  assert.equal(imported.body.insights[0].confidence,"medium");
  assert.equal(imported.body.insights[0].status,"pending_approval"); 
  assert.equal(imported.body.insights[0].creativeElements.hooks,"Hook A");
@@ -616,4 +620,19 @@ test("customer quote freezes the exact approved campaign, brand, variant, assura
  assert.equal(quote.productionSnapshot.routing.selected.quoteId,selected.quoteId);
  assert.equal(quote.productionSnapshot.assurance.id,assurance.id);
  assert.equal(quote.customerCredits,100);
+});
+
+test("campaign performance economics never labels media contribution as net profit",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["No-spend case"]}}));
+ const variant=matrix.body.variants[0];
+ const csv=["platform,campaign_id,variant_id,report_start,report_end,attribution_window_days,impressions,clicks,spend_usd,conversions,revenue_usd",
+  `meta,${campaign.id},${variant.id},2026-12-01,2026-12-07,7,100,5,0,2,10`].join("\n");
+ const imported=await h.api.handle(req("POST",base+"/"+campaign.id+"/performance/import",{expectedWorkspaceRevision:matrix.body.workspaceRevision,csv}));
+ assert.equal(imported.status,201);
+ assert.equal(imported.body.report.metrics.revenueAfterMediaSpendUsd,10);
+ assert.equal(imported.body.report.metrics.revenueAfterMediaSpendMarginBps,10000);
+ assert.equal(imported.body.report.metrics.roas,null);
+ assert.equal(imported.body.report.economicsScope.isNetProfit,false);
+ assert.ok(imported.body.insights[0].caveat.includes("not net profit"));
 });
