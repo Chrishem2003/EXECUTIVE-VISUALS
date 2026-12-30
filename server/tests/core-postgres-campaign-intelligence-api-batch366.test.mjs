@@ -597,8 +597,8 @@ test("campaign readiness distinguishes quote eligibility from actual workflow ad
 test("customer quote freezes the exact approved campaign, brand, variant, assurance and routing evidence",async()=>{
  const campaignId="campaign-snapshot-1",variantId="variant-snapshot-1";
  const selected={quoteId:"provider-quote-snapshot-1",quoteExpiresAt:"2026-12-22T00:30:00.000Z",providerId:"runway",modelId:"gen4.5",
-  customerPriceUsd:10,customerCredits:100,estimatedProviderCostUsd:3,paymentFeeUsd:0.3,supportReserveUsd:0.2,
-  estimatedContributionUsd:6.5,contributionMarginBps:6500,pricingPolicyVersion:"policy-v1"};
+  customerPriceUsd:10,customerCredits:100,estimatedProviderCostUsd:3,paymentFeeUsd:0.3,supportReserveUsd:0.2,otherVariableCostUsd:0.4,
+  estimatedContributionUsd:6.1,contributionMarginBps:6100,pricingPolicyVersion:"policy-v1"};
  const campaign={id:campaignId,title:"Holiday launch",objective:"sales",audience:"SMBs",productOrService:"Creative production",offer:"Launch package",primaryCta:"Start now",
   brandVersion:1,brandDigest:dna.versions[0].digest,variants:[{id:variantId,sequence:1,status:"approved_for_production",spec:{hooks:["Save time"],sourceAssetIds:[]}}]};
  const routing={id:"routing-snapshot-1",campaignId,variantId,brandVersion:1,brandDigest:dna.versions[0].digest,status:"recommendation_only",decisionStatus:"selected",
