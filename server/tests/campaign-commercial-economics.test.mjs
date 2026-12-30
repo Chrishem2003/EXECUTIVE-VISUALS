@@ -26,3 +26,14 @@ test("rejects unversioned commercial pricing and excess decimal precision",()=>{
  assert.throws(()=>validateCampaignCommercialEconomics({...valid,pricingPolicyVersion:" "}),{code:"CAMPAIGN_COMMERCIAL_ECONOMICS_INVALID"});
  assert.throws(()=>validateCampaignCommercialEconomics({...valid,customerPriceUsd:10.0000009}),{code:"CAMPAIGN_COMMERCIAL_ECONOMICS_INVALID"});
 });
+
+test("reconciles every variable cost and conservatively floors fractional margin basis points",()=>{
+ const result=validateCampaignCommercialEconomics({...valid,customerPriceUsd:3,estimatedProviderCostUsd:1.99985,
+  paymentFeeUsd:0.2,supportReserveUsd:0.1,otherVariableCostUsd:0.1,
+  estimatedContributionUsd:0.60015,contributionMarginBps:2000});
+ assert.equal(result.otherVariableCostUsd,"0.100000");
+ assert.equal(result.contributionMarginBps,2000);
+});
+test("rejects variable costs that exceed the customer price",()=>{
+ assert.throws(()=>validateCampaignCommercialEconomics({...valid,otherVariableCostUsd:7}),{code:"CAMPAIGN_COMMERCIAL_ECONOMICS_INVALID"});
+});
