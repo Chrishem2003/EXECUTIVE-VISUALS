@@ -124,7 +124,7 @@ test("resolves an approved private start-frame asset into the immutable provider
  const lookups=[];
  const admit=createCampaignNeonWorkflowAdmission({getExecutionApplication:()=>f.app,getWorkflowAssetRepository:()=>({async get(input){lookups.push(input);return asset;}})});
  const receipt=await admit({ownerId:owner,projectId:project,campaign,variant:withAssets,quote:quoteWithAssets,quoteHash:campaignQuoteHash,productionSnapshot:snapshotWithAssets,productionSnapshotHash:hashWithAssets});
- assert.deepEqual(lookups,[{assetId,ownerId:owner,projectId}]);
+ assert.deepEqual(lookups,[{assetId,ownerId:owner,projectId:project}]);
  assert.equal(f.calls.length,1);
  assert.equal(f.calls[0].snapshot.nodes[0].config.startFrameAssetId,assetId);
  assert.equal(f.calls[0].snapshot.nodes[0].config.rightsConfirmed,true);
