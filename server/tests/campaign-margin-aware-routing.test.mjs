@@ -110,7 +110,7 @@ test("does not allow malformed policies or invalid customer economics",()=>{
 });
 
 test("selected campaign quote reconciles all variable costs with conservative margin rounding",()=>{
- const result=recommendCampaignCreativeRoute({candidates:[candidate("runway","fractional-margin",1.99985,3)],now});
+ const result=recommendCampaignCreativeRoute({candidates:[candidate("runway","fractional-margin",1.99985,3)],minimumContributionMarginBps:1000,now});
  assert.equal(result.status,"selected");
  assert.equal(result.selected.estimatedContributionUsd,0.60015);
  assert.equal(result.selected.contributionMarginBps,2000);
