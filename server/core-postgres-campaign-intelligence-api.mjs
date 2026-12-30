@@ -200,18 +200,25 @@ function evidenceConfidence(metrics,objective){
  return "low";
 }
 function createInsights(campaign,report,variants,idFactory){
- const byVariant=new Map();
- for(const row of report.rows){const list=byVariant.get(row.variantId)||[];list.push(row);byVariant.set(row.variantId,list);}
- return [...byVariant.entries()].map(([variantId,rows])=>{
+ const cohorts=new Map();
+ for(const row of report.rows){
+  const key=[row.variantId,row.platform,row.attributionWindowDays,row.reportStart,row.reportEnd].join("|");
+  const cohort=cohorts.get(key)||{variantId:row.variantId,platform:row.platform,
+   attributionWindowDays:row.attributionWindowDays,reportStart:row.reportStart,reportEnd:row.reportEnd,rows:[]};
+  cohort.rows.push(row);cohorts.set(key,cohort);
+ }
+ return [...cohorts.values()].map(cohort=>{
+  const {variantId,platform,attributionWindowDays,reportStart,reportEnd,rows}=cohort;
   const metrics=metricSummary(rows),confidence=evidenceConfidence(metrics,campaign.objective);
   const metric=campaign.objective==="awareness"||campaign.objective==="engagement"?"ctr":campaign.objective==="traffic"?"cpc":"cpa";
   const value=metrics[metric];
   const variant=(variants||[]).find(item=>item.id===variantId);
   const creativeElements=variant?Object.fromEntries(["hooks","offers","ctas","locales","durationsSec","aspectRatios"].filter(key=>variant.spec?.[key]!==undefined).map(key=>[key,variant.spec[key]])):{};
   return {id:idFactory(),campaignId:campaign.id,reportId:report.id,variantId,metric,value,creativeElements,
+   cohort:{platform,attributionWindowDays,reportingPeriod:{start:reportStart,end:reportEnd}},
    confidence,metrics,evidenceRows:rows.length,
    status:confidence==="low"?"insufficient_evidence":"pending_approval",
-   caveat:"Observational evidence only. This is not proof of causality or statistical significance.",
+   caveat:"Observational evidence only. Evidence is isolated by platform, attribution window and reporting period; this is not proof of causality or statistical significance.",
    createdAt:report.importedAt};
  });
 }
