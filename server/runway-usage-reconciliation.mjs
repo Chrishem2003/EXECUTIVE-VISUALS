@@ -126,11 +126,22 @@ export function loadRunwayBillingEstimates(db, { startDate, beforeDate } = {}) {
     SELECT substr(created_at,1,10) AS date,
       json_extract(metadata_json,'$.costEstimate.model') AS model,
       SUM(CASE
-        WHEN json_extract(metadata_json,'$.costEstimate.providerCostCredits') IS NOT NULL
+        WHEN json_type(metadata_json,'$.costEstimate.providerCostCredits') IN ('integer','real')
+          AND CAST(json_extract(metadata_json,'$.costEstimate.providerCostCredits') AS REAL) >= 0
           THEN CAST(json_extract(metadata_json,'$.costEstimate.providerCostCredits') AS REAL)
-        WHEN json_extract(metadata_json,'$.costEstimate.rawCostMicros') IS NOT NULL
+        WHEN json_type(metadata_json,'$.costEstimate.providerCostCredits') IS NULL
+          AND json_type(metadata_json,'$.costEstimate.rawCostMicros') IN ('integer','real')
+          AND CAST(json_extract(metadata_json,'$.costEstimate.rawCostMicros') AS REAL) >= 0
           THEN CAST(json_extract(metadata_json,'$.costEstimate.rawCostMicros') AS REAL) / 10000.0
         ELSE 0 END) AS estimatedCredits,
+      SUM(CASE
+        WHEN json_type(metadata_json,'$.costEstimate.providerCostCredits') IN ('integer','real')
+          AND CAST(json_extract(metadata_json,'$.costEstimate.providerCostCredits') AS REAL) >= 0 THEN 0
+        WHEN json_type(metadata_json,'$.costEstimate.providerCostCredits') IS NULL
+          AND json_type(metadata_json,'$.costEstimate.rawCostMicros') IN ('integer','real')
+          AND CAST(json_extract(metadata_json,'$.costEstimate.rawCostMicros') AS REAL) >= 0 THEN 0
+        ELSE 1 END) AS invalidCostRows,
+      SUM(CASE WHEN trim(COALESCE(json_extract(metadata_json,'$.costEstimate.model'),'')) = '' THEN 1 ELSE 0 END) AS invalidModelRows,
       COUNT(*) AS jobCount
     FROM billing_credit_ledger
     WHERE event_type='generation_spend'
@@ -139,12 +150,18 @@ export function loadRunwayBillingEstimates(db, { startDate, beforeDate } = {}) {
     GROUP BY substr(created_at,1,10), json_extract(metadata_json,'$.costEstimate.model')
     ORDER BY date, model
   `).all(startDate + "T00:00:00.000Z", beforeDate + "T00:00:00.000Z");
-  return rows.map(row => Object.freeze({
-    date: row.date,
-    model: row.model,
-    estimatedCredits: Number(row.estimatedCredits || 0),
-    jobCount: Number(row.jobCount || 0)
-  })).filter(row => row.model);
+  const invalidCostRows=rows.reduce((sum,row)=>sum+Number(row.invalidCostRows||0),0);
+  const invalidModelRows=rows.reduce((sum,row)=>sum+Number(row.invalidModelRows||0),0);
+  if(invalidCostRows>0) throw fail("Runway billing evidence contains "+invalidCostRows+" generation spend row(s) without a valid non-negative numeric provider cost. Reconciliation is blocked rather than treating missing cost as zero.", "RUNWAY_USAGE_ESTIMATE_INCOMPLETE", 422);
+  if(invalidModelRows>0) throw fail("Runway billing evidence contains generation spend row(s) without a model identity. Reconciliation is blocked.", "RUNWAY_USAGE_MODEL_INCOMPLETE", 422);
+  return rows.map(row=>{
+    const estimatedCredits=Number(row.estimatedCredits);
+    const jobCount=Number(row.jobCount);
+    if(!Number.isFinite(estimatedCredits)||estimatedCredits<0||!Number.isSafeInteger(jobCount)||jobCount<0){
+      throw fail("Runway billing estimate aggregate is invalid or outside the safe numeric range.", "RUNWAY_USAGE_ESTIMATE_INVALID", 422);
+    }
+    return Object.freeze({date:row.date,model:row.model,estimatedCredits,jobCount});
+  });
 }
 
 function creditMicros(value,label){
