@@ -147,6 +147,28 @@ test("private output publication copies to canonical owner/project storage and r
   {expectedSize:bytes.length,expectedSha256:sha,contentType:"video/mp4"}]);
 });
 
+test("private output publication rejects legacy project-only object paths",async()=>{
+ const f=fixture();
+ const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ const taskId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+ const jobId="99999999-9999-4999-8999-999999999999";
+ const planId="88888888-8888-4888-8888-888888888888";
+ const output={privateObjects:[{assetId:outputAssetId,ownerId,projectId,
+  objectPath:projectId+"/"+outputAssetId+"/original.mp4",mediaType:"video/mp4",byteSize:bytes.length,
+  sha256:sha,originalName:"generated.mp4",private:true}]};
+ const qa=await deps.visualQa.inspect({source:{id:sourceAssetId},request:{preservation:["source_audio"]},output,ownerId,projectId,
+  jobId,planId,taskId,providerTaskId,requestHash:sha});
+ await assert.rejects(()=>deps.mediaIO.publish({ownerId,projectId,sourceAssetId,output,idempotencyKey:taskId,
+  metadata:{jobId,transformationPlanId:planId,taskId,providerTaskId,requestHash:sha,
+   qaEvidenceId:qa.evidenceId,qaEvidence:qa,
+   costEvidenceId:"runway-api-tag-usage:evjob:"+jobId+":aleph2:20000:"+"b".repeat(64)}}),
+  {code:"VIDEO_TRANSFORM_PUBLICATION_INVALID"});
+ assert.equal(f.calls.some(x=>x[0]==="workflow.register"),false,
+  "legacy project-only provider paths must never be promoted into canonical customer assets");
+});
+
 test("technical QA requires FFprobe metadata and a complete FFmpeg decode",async()=>{
  const f=fixture();
  const deps=await createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
