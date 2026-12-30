@@ -145,7 +145,7 @@ export async function createNeonAleph2TransformationDependencies({
       qaEvidence.evidence.byteSize!==object.byteSize||qaEvidence.evidence.mediaType!==object.mediaType||
       !UUID.test(String(object.assetId||""))||!HASH.test(String(object.sha256||""))||
       !Number.isSafeInteger(object.byteSize)||object.byteSize<1||!MIME_EXTENSION[object.mediaType]||
-      typeof object.objectPath!=="string"||!object.objectPath.startsWith((projectId||ownerId)+"/"+object.assetId+"/"))
+      typeof object.objectPath!=="string"||!object.objectPath.startsWith(ownerId+"/"+projectId+"/"+object.assetId+"/"))
     throw fail("Aleph 2.0 private output receipt is invalid or cross-tenant.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
    const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
