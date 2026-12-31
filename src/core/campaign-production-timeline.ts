@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { createStoryboardTimeline, type StoryboardInput } from "./storyboard-timeline.ts";
 
 type CampaignBlueprint = {
@@ -22,8 +21,8 @@ function validateBlueprint(value:unknown):asserts value is CampaignBlueprint {
  if(blueprint.schemaVersion!==1||typeof blueprint.id!=="string"||!blueprint.id.trim()||
     !blueprint.storyboard||!Array.isArray(blueprint.storyboard.scenes)||blueprint.storyboard.scenes.length<2||
     blueprint.storyboard.scenes.length>12||!Number.isInteger(blueprint.storyboard.durationSeconds)||
-    blueprint.storyboard.durationSeconds<15||blueprint.storyboard.durationSeconds>1800)
-  throw new TypeError("The saved production blueprint is not a supported storyboard.");
+    blueprint.storyboard.durationSeconds<15||blueprint.storyboard.durationSeconds>1800||!/^([a-f0-9]{64})$/i.test(String((blueprint as any).inputDigest||"")))
+  throw new TypeError("The saved production blueprint is not a supported storyboard or has no valid source digest.");
  const critical=["audience","product_or_service","offer","primary_call_to_action"];
  if((blueprint.productionReadiness?.missingInputs||[]).some(item=>critical.includes(item)))
   throw new TypeError("Complete the audience, product/service, offer and primary CTA before creating a timeline.");
@@ -59,7 +58,7 @@ export function createCampaignProductionTimeline(projectId:string,timelineId:str
  const raw={schemaVersion:1,source:"campaign",id:"campaign-storyboard-"+slug(timelineId),
   title:clean(blueprint.source.campaignTitle,160)+" — Campaign Assembly",
   logline:clean(blueprint.creativeIntent.creativePromise,1000),
-  inputHash:createHash("sha256").update(JSON.stringify(blueprint)).digest("hex"),
+  inputHash:String((blueprint as any).inputDigest).toLowerCase(),
   model:"executive-visuals-campaign-compiler-v1",generatedAt:blueprint.source.generatedAt,
   targetDurationSeconds:blueprint.storyboard.durationSeconds,durationSeconds:blueprint.storyboard.durationSeconds,
   aspectRatio:"16:9",frameRate:24,
