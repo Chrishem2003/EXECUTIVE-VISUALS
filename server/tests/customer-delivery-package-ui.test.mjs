@@ -8,6 +8,8 @@ test("Campaign Factory exposes package creation, loading and reviewer signoff",a
  assert.match(source,/data-core-campaign-delivery-signoff=/);
  assert.match(source,/data-delivery-market=/);
  assert.match(source,/data-delivery-locale=/);
+ assert.match(source,/data-delivery-checklist-confirm=/);
+ assert.match(source,/checklistConfirmed/);
  assert.match(source,/renderCoreCampaignDeliveryPackages\(item\.id\)/);
  assert.match(source,/\/delivery-package/);
 });
