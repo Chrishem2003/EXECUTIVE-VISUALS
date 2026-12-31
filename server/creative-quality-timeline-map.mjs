@@ -36,7 +36,7 @@ const timelineElapsedForSource=(clip,sourceElapsed)=>{
  return (low+high)/2;
 };
 const validSpeedCurve=(curve,duration)=>{
- if(curve===undefined)return true;
+ if(curve===undefined||curve===null||(Array.isArray(curve)&&curve.length===0))return true;
  if(!Array.isArray(curve)||curve.length<1||curve.length>64)return false;
  let previous=-Infinity;
  for(const point of curve){
