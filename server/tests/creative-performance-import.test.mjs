@@ -13,8 +13,10 @@ test("imports ad-level creative metrics, computes frequency and weights watch ti
  assert.equal(result.creatives.length,2);
  const first=result.creatives.find(item=>item.creativeId==="a1");
  assert.equal(first?.impressions,15000);
- assert.equal(first?.reach,8000);
- assert.equal(first?.frequency,15000/8000);
+ assert.equal(first?.reach,null);
+ assert.equal(first?.frequency,null);
+ assert.equal(result.creatives.find(item=>item.creativeId==="a2")?.frequency,1000/900);
+ assert.ok(result.warnings.some(item=>/reach and frequency are withheld/i.test(item)));
  assert.equal(first?.videoViews3Seconds,6000);
  assert.equal(first?.videoViews25Percent,2200);
  assert.ok(Math.abs((first?.averageWatchTimeSeconds||0)-(3.5*4000+2.5*2000)/6000)<1e-9);
