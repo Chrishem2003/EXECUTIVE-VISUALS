@@ -746,3 +746,38 @@ test("campaign creation compiles inherited project memory into a reviewable crea
  assert.equal(result.body.campaign.inheritedLearningIds.includes("learning-brief-1"),true);
  assert.equal(result.body.campaign.status,"draft");
 });
+
+
+test("campaign production blueprint is persisted, replay-safe and never submits paid work",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const path=base+"/"+campaign.id+"/production-blueprint";
+ const result=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision}));
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ assert.equal(result.body.productionBlueprint.source.campaignId,campaign.id);
+ assert.equal(result.body.productionBlueprint.storyboard.sceneCount,6);
+ assert.equal(result.body.productionBlueprint.productionReadiness.providerSubmitted,false);
+ assert.equal(result.body.providerCalls,0);
+ assert.equal(result.body.creditsReserved,0);
+ assert.equal(result.body.creditsDeducted,0);
+ assert.equal(result.body.published,false);
+ assert.equal(h.doc.campaignIntelligence.campaigns[0].productionBlueprint.id,result.body.productionBlueprint.id);
+ const replay=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:result.body.workspaceRevision}));
+ assert.equal(replay.status,200);
+ assert.equal(replay.body.unchanged,true);
+ assert.equal(replay.body.productionBlueprint.id,result.body.productionBlueprint.id);
+ assert.equal(h.saves,2);
+ const read=await h.api.handle(req("GET",path));
+ assert.equal(read.status,200);
+ assert.equal(read.body.productionBlueprint.id,result.body.productionBlueprint.id);
+});
+
+test("campaign production blueprint requires the exact pinned brand and workspace revision",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const stale=await h.api.handle(req("POST",base+"/"+campaign.id+"/production-blueprint",{expectedWorkspaceRevision:revision-1}));
+ assert.equal(stale.status,409);
+ const changed=harness({document:{creativeDNA:{versions:[]},campaignIntelligence:{campaigns:[campaign]}}});
+ const denied=await changed.api.handle(req("POST",base+"/"+campaign.id+"/production-blueprint",{expectedWorkspaceRevision:4}));
+ assert.equal(denied.status,409);
+ assert.equal(denied.body.error.code,"CAMPAIGN_BRAND_SNAPSHOT_STALE");
+ assert.equal(changed.saves,0);
+});
