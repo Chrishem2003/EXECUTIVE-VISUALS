@@ -879,7 +879,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     const revisions=await service.timelines.listRevisions({ownerId,timelineId,limit:Math.min(100,Math.max(1,Number(query.limit)||50)),offset:Math.max(0,Number(query.offset)||0)});
     return revisions?response(200,{revisions}):response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
    }
-   const clientPacketMatch=path.match(/^\\/api\\/cloud\\/timelines\\/([0-9a-f-]+)\\/client-review-packet$/i);
+   const clientPacketMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/client-review-packet$/i);
    if(clientPacketMatch&&safeId(clientPacketMatch[1])&&method==="GET"){
     if(!reviews)return response(503,{error:{code:"CLIENT_REVIEW_PACKET_UNAVAILABLE",message:"The cloud review repository is not configured."}});
     const current=await service.timelines.get({ownerId,timelineId:clientPacketMatch[1]});
