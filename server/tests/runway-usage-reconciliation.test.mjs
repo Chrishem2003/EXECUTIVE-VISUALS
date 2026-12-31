@@ -124,7 +124,7 @@ test("daily reconciliation distinguishes exact matches, provider overages and pl
 
 test("daily reconciliation rejects control characters in model identities",()=>{
   assert.throws(()=>reconcileRunwayDailyUsage({
-    actualUsage:[{date:"2026-11-01",model:"bad\\nmodel",actualCredits:1}],
+    actualUsage:[{date:"2026-11-01",model:"bad\nmodel",actualCredits:1}],
     billingEstimates:[]
   }),error=>error.code==="RUNWAY_USAGE_INPUT_INVALID");
 });
