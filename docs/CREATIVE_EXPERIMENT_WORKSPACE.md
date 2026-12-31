@@ -21,7 +21,7 @@ The diagnostics are descriptive. They do not prove causality, incremental lift, 
 
 1. **Draft** — an editor creates plans from the latest usable report. Repeated requests are idempotent for the same source evidence and hypothesis.
 2. **Owner approval** — a project owner approves the brief only if the latest report still has the exact source snapshot revision used by the plan.
-3. **Stale** — if a newer performance report is imported, an older unapproved plan cannot be approved. Create a new plan from the current evidence.
+3. **Stale** — when a newer performance report is imported, older plans are marked stale and can no longer be approved. Approval history is retained. Create a new plan from the current evidence.
 4. **Execution remains separate** — approval does not authorize generation, provider spend, credit reservation, budget modification, ad-account access or publication.
 
 Approved plans retain all three execution permissions as `false`. A future execution integration must separately enforce the existing project budget, quote, rights, creative assurance, workflow admission, explicit user approval, and financial ledger controls.
