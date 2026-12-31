@@ -12,6 +12,7 @@ import {compileCampaignProductionBlueprint} from "../src/core/campaign-productio
 import {createCampaignProductionTimeline} from "../src/core/campaign-production-timeline.ts";
 import {auditCampaignShotQuality} from "../src/core/campaign-shot-quality-audit.ts";
 import {resolveCampaignShotQualityPreflight} from "../src/core/campaign-shot-quality-preflight.ts";
+import {compileCampaignDistributionPlan} from "../src/core/campaign-distribution-intelligence.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -258,7 +259,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline|distribution-plan)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -339,6 +340,21 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     catch(error){return errorResponse(409,"CAMPAIGN_SHOT_QUALITY_AUDIT_INVALID","The campaign storyboard cannot be audited.",{reason:error?.message||"Invalid campaign blueprint."});}
     const saved=await save({...state,shotQualityAudits:[...state.shotQualityAudits,report]});
     return response(201,{campaignId,shotQualityAudit:report,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
+   if(action==="distribution-plan"&&method==="GET")return response(200,{campaignId,distributionPlan:campaign.distributionPlan||null,workspaceRevision:current});
+   if(action==="distribution-plan"&&method==="POST"){
+    const blueprint=campaign.productionBlueprint;
+    if(!isObject(blueprint))return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_REQUIRED","Build a campaign storyboard before compiling channel distribution.");
+    const channels=Array.isArray(body.channels)?body.channels:[];
+    const prior=campaign.distributionPlan;
+    if(isObject(prior)&&prior.blueprintId===blueprint.id&&prior.blueprintDigest===blueprint.inputDigest&&Array.isArray(prior.items)&&prior.items.length===channels.length&&prior.items.every((item,index)=>item.channel===channels[index]))
+     return response(200,{campaignId,distributionPlan:prior,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    let distributionPlan;
+    try{distributionPlan=compileCampaignDistributionPlan({id:idFactory(),campaign,blueprint,channels,createdAt:clock().toISOString()});}
+    catch(error){return errorResponse(400,"CAMPAIGN_DISTRIBUTION_PLAN_INVALID","The requested channel distribution plan is invalid.",{reason:error?.message||"Invalid distribution plan."});}
+    const updated={...campaign,distributionPlan,updatedAt:clock().toISOString()};
+    const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
+    return response(201,{campaignId,distributionPlan,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(action==="production-timeline"&&method==="GET"){
     const timelineId=campaign.productionTimeline?.timelineId||null;
