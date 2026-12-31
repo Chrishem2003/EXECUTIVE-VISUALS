@@ -63,7 +63,7 @@ test("connects the existing CSV import output directly to the creative diagnosti
  const imported=parseCampaignPerformanceCsv([
   "Campaign ID,Campaign Name,Ad ID,Ad Name,Date Start,Date Stop,Impressions,Reach,Clicks,Spend,Conversions,Revenue,3-second video plays,Video plays at 25%,Video plays at 100%,Currency",
   "c1,Spring,a1,First-frame hook,2026-11-08,2026-11-14,10000,3000,120,80,4,240,1200,300,80,USD"
- ].join("\\n"),"2026-11-15T10:00:00.000Z");
+ ].join("\n"),"2026-11-15T10:00:00.000Z");
  const report=analyzeCreativePerformance({...imported,revision:4});
  assert.equal(report.status,"ready");
  assert.equal(report.summary.analyzed,1);
