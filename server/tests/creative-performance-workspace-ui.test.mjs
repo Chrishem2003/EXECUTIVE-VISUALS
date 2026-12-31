@@ -67,6 +67,8 @@ test("campaign workspace connects saved production blueprints to the editable ti
  assert.match(source,/data-core-campaign-production-timeline/);
  assert.match(source,/Create timeline/);
  assert.match(source,/createCloudTimelineFromDocument/);
+ assert.match(source,/cloudTimelineId/);
+ assert.match(source,/Open timeline/);
  assert.match(source,/data-core-campaign-preflight/);
  assert.match(source,/Confirm prompt, reference and likeness rights are cleared/);
  assert.match(source,/apiRequest<Record<string,any>>\("\/api\/video-shot-preflight/);
