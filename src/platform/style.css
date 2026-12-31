@@ -2322,3 +2322,18 @@ body{
 .wf-media-result .wf-media-disclaimer{padding-top:6px;border-top:1px solid var(--line,#d8dce5);font-size:7px}
 
 
+
+/* Batch 483 — customer delivery workspace */
+.campaign-delivery-workspace{display:grid;gap:9px;margin:12px 0;padding:13px;border:1px solid var(--line,#343d4a);border-radius:10px;background:rgba(19,27,39,.52)}
+.campaign-delivery-workspace>.eyebrow{font-size:8px;letter-spacing:.12em;color:var(--muted,#aab6c5)}
+.campaign-delivery-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}
+.campaign-delivery-fields label,.campaign-delivery-package label{display:grid;gap:5px;font-size:9px;color:var(--muted,#aab6c5)}
+.campaign-delivery-fields input,.campaign-delivery-package input{width:100%;min-width:0}
+.campaign-delivery-package{display:grid;gap:8px;padding:11px;border:1px solid var(--line,#343d4a);border-radius:8px;background:rgba(10,16,25,.45)}
+.campaign-delivery-package .section-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.campaign-delivery-package p,.campaign-delivery-package small{font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.campaign-delivery-package details{font-size:9px}
+.campaign-delivery-package summary{cursor:pointer;color:var(--text,#e4eaf2)}
+.campaign-delivery-package ul{padding-left:18px;color:var(--muted,#aab6c5)}
+.campaign-delivery-package button{justify-self:start}
+@media(max-width:640px){.campaign-delivery-workspace{padding:10px}.campaign-delivery-fields{grid-template-columns:1fr}}
