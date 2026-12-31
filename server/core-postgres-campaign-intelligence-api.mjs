@@ -10,6 +10,7 @@ import {buildCreativeIntelligenceMemory} from "../src/core/creative-intelligence
 import {compileCreativeBriefIntelligence} from "../src/core/creative-brief-intelligence.ts";
 import {compileCampaignProductionBlueprint} from "../src/core/campaign-production-director.ts";
 import {createCampaignProductionTimeline} from "../src/core/campaign-production-timeline.ts";
+import {auditCampaignShotQuality} from "../src/core/campaign-shot-quality-audit.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -140,7 +141,8 @@ function currentState(document){
   commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[],
   creativePerformanceReports:Array.isArray(raw.creativePerformanceReports)?raw.creativePerformanceReports:[],
   creativeExperimentPlans:Array.isArray(raw.creativeExperimentPlans)?raw.creativeExperimentPlans:[],
-  creativeExperimentOutcomes:Array.isArray(raw.creativeExperimentOutcomes)?raw.creativeExperimentOutcomes:[]
+  creativeExperimentOutcomes:Array.isArray(raw.creativeExperimentOutcomes)?raw.creativeExperimentOutcomes:[],
+  shotQualityAudits:Array.isArray(raw.shotQualityAudits)?raw.shotQualityAudits:[]
  }};
 }
 function combinations(axes,limit=100){
@@ -318,6 +320,22 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const updated={...campaign,productionBlueprint,updatedAt:clock().toISOString()};
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
     return response(201,{campaignId,productionBlueprint,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
+   if(action==="shot-quality-audit"&&method==="GET"){
+    const reports=state.shotQualityAudits.filter(item=>item.campaignId===campaignId);
+    const latest=reports.filter(item=>item.blueprintId===campaign.productionBlueprint?.id&&item.blueprintDigest===campaign.productionBlueprint?.inputDigest).at(-1)||null;
+    return response(200,{campaignId,shotQualityAudit:latest,workspaceRevision:current});
+   }
+   if(action==="shot-quality-audit"&&method==="POST"){
+    const blueprint=campaign.productionBlueprint;
+    if(!isObject(blueprint))return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_REQUIRED","Build a campaign storyboard before running its shot quality audit.");
+    const existing=state.shotQualityAudits.find(item=>item.campaignId===campaignId&&item.blueprintId===blueprint.id&&item.blueprintDigest===blueprint.inputDigest);
+    if(existing)return response(200,{campaignId,shotQualityAudit:existing,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    let report;
+    try{report={id:idFactory(),...auditCampaignShotQuality(blueprint,clock().toISOString())};}
+    catch(error){return errorResponse(409,"CAMPAIGN_SHOT_QUALITY_AUDIT_INVALID","The campaign storyboard cannot be audited.",{reason:error?.message||"Invalid campaign blueprint."});}
+    const saved=await save({...state,shotQualityAudits:[...state.shotQualityAudits,report]});
+    return response(201,{campaignId,shotQualityAudit:report,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(action==="production-timeline"&&method==="GET"){
     const timelineId=campaign.productionTimeline?.timelineId||null;
