@@ -48,8 +48,8 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    if(preflight.status!=="approval_preflight_passed")throw fail(preflight.code||"CORRECTION_APPROVAL_REJECTED",preflight.message||"The approval could not be verified.",409);
    if(typeof receiptFingerprint!=="string"||receiptFingerprint!==preflight.receiptFingerprint)throw fail("CORRECTION_RECEIPT_MISMATCH","The approval receipt does not match the current proposal and timeline.",409);
    if(!executionAuthorization||executionAuthorization.actorId!==ownerId||executionAuthorization.confirmation!=="EXECUTE_APPROVED_CORRECTION")throw fail("CORRECTION_EXECUTION_AUTHORIZATION_REQUIRED","A separate explicit execution confirmation from the authenticated editor is required.",403);
-   const authorizedAt=Date.parse(executionAuthorization.authorizedAt);
-   if(!Number.isFinite(authorizedAt)||Math.abs(now()-authorizedAt)>5*60*1000||authorizedAt>now()+30*1000)throw fail("CORRECTION_EXECUTION_AUTHORIZATION_STALE","Execution authorization must be fresh and timezone-qualified.");
+   const authorizedAt=now();
+   if(!Number.isFinite(authorizedAt))throw fail("CORRECTION_EXECUTION_AUTHORIZATION_STALE","The server could not timestamp the execution authorization.");
    if(command.type!=="trim_clip_tail"||!["BLACK_AT_END","SUSTAINED_BLACK_FRAME"].includes(plan?.evidence?.code))throw fail("CORRECTION_COMMAND_NOT_ALLOWED","Tail trimming is only available for reviewed black-frame findings.");
    if(command.clipId!==preflight.receipt.clipId||command.assetId!==preflight.receipt.sourceAssetId)throw fail("CORRECTION_COMMAND_TARGET_MISMATCH","The typed command must target the exact approved clip and source asset.");
    const track=doc.tracks.find(item=>item.id===preflight.receipt.trackId);
@@ -62,7 +62,7 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    const safeLimit=Number(plan.evidence.timelineRange.startSeconds);
    if(![start,oldDuration,newDuration,safeLimit].every(Number.isFinite)||newDuration>=oldDuration||start+newDuration>safeLimit+0.5*fpsDen/fpsNum)throw fail("CORRECTION_TRIM_RANGE_INVALID","The trim must shorten the clip and end no later than the start of the approved black interval.");
    const beforeClip=structuredClone(clip),afterClip={...structuredClone(clip),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum},sourceRange:{...structuredClone(clip.sourceRange),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum}}};
-   const createdAt=new Date(now()).toISOString();
+   const createdAt=new Date(authorizedAt).toISOString();
    const historyOperation={schemaVersion:1,id:commandId,label:"Trim reviewed black-frame tail",origin:"remote",createdAt,baseRevision:current.revision,changes:[{entity:"clip",id:clip.id,before:{trackId:track.id,clip:beforeClip},after:{trackId:track.id,clip:structuredClone(afterClip)}}]};
    if(doc.metadata!==undefined&&(!doc.metadata||typeof doc.metadata!=="object"||Array.isArray(doc.metadata)))throw fail("CORRECTION_TIMELINE_METADATA_INVALID","Timeline metadata must be an object.");
    const existingHistory=doc.metadata?.creativeCorrectionHistory??[];
