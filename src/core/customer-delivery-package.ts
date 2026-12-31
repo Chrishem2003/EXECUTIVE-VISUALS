@@ -26,5 +26,6 @@ export function compileCustomerDeliveryPackage(input:{id:string;campaign:{id:str
   return {channel:item.channel,format:item.format,resolution:profile.resolution,container:"MP4" as const,videoCodec:"H.264" as const,frameRate:30 as const,audio:"AAC 48 kHz" as const,captionFiles:["SRT","VTT"] as ["SRT","VTT"],openingDirection:item.openingDirection,captionDirection:item.captionDirection,cta:item.cta,adaptationChecks:item.adaptationChecks};
  });
  const packageBody={schemaVersion:1 as const,id:input.id,campaignId:campaign.id,distributionPlanId:distributionPlan.id,blueprintId:distributionPlan.blueprintId,blueprintDigest:distributionPlan.blueprintDigest,market,locale,createdAt:input.createdAt,status:"pending_human_signoff" as const,deliverables,review:{status:"pending_human_signoff" as const,requiredChecks,signoffs:[] as Array<{reviewerId:string;decision:"approved_for_delivery";note:string;createdAt:string}>},mediaGenerated:false as const,providerCalls:0 as const,creditsReserved:0 as const,creditsDeducted:0 as const,published:false as const};
- return {...packageBody,manifestDigest:digest(packageBody)};
+ const manifest={schemaVersion:packageBody.schemaVersion,id:packageBody.id,campaignId:packageBody.campaignId,distributionPlanId:packageBody.distributionPlanId,blueprintId:packageBody.blueprintId,blueprintDigest:packageBody.blueprintDigest,market:packageBody.market,locale:packageBody.locale,createdAt:packageBody.createdAt,deliverables:packageBody.deliverables};
+ return {...packageBody,manifestDigest:digest(manifest)};
 }
