@@ -474,10 +474,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="POST"&&action==="creative-experiments"&&subaction==="outcome"){
     const plan=state.creativeExperimentPlans.find(item=>item.id===childId&&item.campaignId===campaignId);
     if(!plan)return errorResponse(404,"CREATIVE_EXPERIMENT_PLAN_NOT_FOUND","Experiment plan not found in this campaign.");
-    if(plan.status!=="approved_for_experiment_brief")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_APPROVED","Approve the experiment brief before recording a measured outcome.");
     const latest=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId).at(-1);
-    if(!latest||latest.snapshot?.revision!==plan.source?.snapshotRevision||plan.status==="stale_evidence")
+    if(!latest||latest.id!==plan.sourceReportId||latest.snapshot?.revision!==plan.source?.snapshotRevision||plan.status==="stale_evidence")
      return errorResponse(409,"CREATIVE_EXPERIMENT_EVIDENCE_STALE","The source performance evidence changed. Create and approve a fresh experiment brief.");
+    if(plan.status!=="approved_for_experiment_brief")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_APPROVED","Approve the experiment brief before recording a measured outcome.");
     if(!isObject(body.control)||!isObject(body.treatment))return errorResponse(400,"CREATIVE_EXPERIMENT_ARMS_REQUIRED","Provide both control and treatment measurement arms.");
     const options=isObject(body.options)?body.options:{};
     let result;
