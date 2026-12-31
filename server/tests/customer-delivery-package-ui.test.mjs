@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+test("Campaign Factory exposes package creation, loading and reviewer signoff",async()=>{
+ const source=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
+ assert.match(source,/data-core-campaign-delivery=/);
+ assert.match(source,/data-core-campaign-delivery-load=/);
+ assert.match(source,/data-core-campaign-delivery-signoff=/);
+ assert.match(source,/data-delivery-market=/);
+ assert.match(source,/data-delivery-locale=/);
+ assert.match(source,/renderCoreCampaignDeliveryPackages\(item\.id\)/);
+ assert.match(source,/\/delivery-package/);
+});
