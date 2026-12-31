@@ -479,7 +479,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      return errorResponse(409,"CREATIVE_EXPERIMENT_EVIDENCE_STALE","The source performance evidence changed. Create and approve a fresh experiment brief.");
     if(plan.status!=="approved_for_experiment_brief")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_APPROVED","Approve the experiment brief before recording a measured outcome.");
     if(!isObject(body.control)||!isObject(body.treatment))return errorResponse(400,"CREATIVE_EXPERIMENT_ARMS_REQUIRED","Provide both control and treatment measurement arms.");
-    const options=isObject(body.options)?body.options:{};
+    if(body.options!==undefined&&!isObject(body.options))return errorResponse(400,"CREATIVE_EXPERIMENT_OPTIONS_INVALID","Experiment evaluation options must be an object.");
+    const options=body.options??{};
+    if(Buffer.byteLength(JSON.stringify({control:body.control,treatment:body.treatment,options}),"utf8")>64*1024)
+     return errorResponse(413,"CREATIVE_EXPERIMENT_OUTCOME_PAYLOAD_TOO_LARGE","Experiment outcome measurements are limited to 64 KB.");
     let result;
     try{result=evaluateCreativeExperimentOutcome({plan,control:body.control,treatment:body.treatment},options);}
     catch(error){return errorResponse(400,"CREATIVE_EXPERIMENT_OUTCOME_INVALID",error instanceof Error?error.message:"Experiment outcome input is invalid.");}
