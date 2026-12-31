@@ -471,10 +471,10 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="POST"&&action==="creative-experiments"&&subaction==="approve"){
     const plan=state.creativeExperimentPlans.find(item=>item.id===childId&&item.campaignId===campaignId);
     if(!plan)return errorResponse(404,"CREATIVE_EXPERIMENT_PLAN_NOT_FOUND","Experiment plan not found in this campaign.");
-    if(plan.status!=="draft_for_human_review")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_DRAFT","Only a draft experiment brief can be approved.");
     const latest=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId).at(-1);
-    if(!latest||latest.snapshot?.revision!==plan.source?.snapshotRevision)
+    if(!latest||latest.snapshot?.revision!==plan.source?.snapshotRevision||plan.status==="stale_evidence")
      return errorResponse(409,"CREATIVE_EXPERIMENT_EVIDENCE_STALE","Import and review the latest performance evidence before approving this experiment brief.");
+    if(plan.status!=="draft_for_human_review")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_DRAFT","Only a draft experiment brief can be approved.");
     const approved={...plan,status:"approved_for_experiment_brief",approval:{approvedBy:user.id,approvedAt:clock().toISOString(),snapshotRevision:latest.snapshot.revision},
      execution:{generationAuthorized:false,budgetChangeAuthorized:false,publicationAuthorized:false}};
     const next=state.creativeExperimentPlans.map(item=>item.id===plan.id?approved:item);
