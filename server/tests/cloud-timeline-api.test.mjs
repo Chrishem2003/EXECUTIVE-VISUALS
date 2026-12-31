@@ -1503,7 +1503,7 @@ test("quality proposal endpoint rejects non-probe, unfinished, foreign and unsco
   [{...base,job_type:"timeline.render"},"QUALITY_PROBE_JOB_TYPE_INVALID"],
   [{...base,status:"processing"},"QUALITY_PROBE_NOT_COMPLETED"],
   [{...base,project_id:"823e4567-e89b-42d3-a456-426614174000"},"QUALITY_PROBE_JOB_NOT_FOUND"],
-  [{...base,output:{sourceAssetId:"asset-1",metadata:{streams:[]}}},"QUALITY_PROBE_EVIDENCE_INCOMPLETE"]
+  [{...base,output:{sourceAssetId:"723e4567-e89b-42d3-a456-426614174000",metadata:{streams:[]}}},"QUALITY_PROBE_EVIDENCE_INCOMPLETE"]
  ]){
   const f=setup({timelineDocument:proposalTimeline,existing:[job]});
   const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
