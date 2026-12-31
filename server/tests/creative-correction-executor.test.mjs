@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createCreativeCorrectionExecutor } from "../creative-correction-executor.mjs";
 import { prepareCreativeCorrectionApproval } from "../creative-correction-approval.mjs";
+import { issueCreativeCorrectionApprovalToken } from "../creative-correction-approval-token.mjs";
 
-const owner="123e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000";
+const owner="123e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000",approvalSecret="test-only-approval-signing-secret-123456789";
 const stable=value=>Array.isArray(value)?"["+value.map(stable).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stable(value)).digest("hex");
 function fixture(){
@@ -16,11 +17,12 @@ function fixture(){
  plan.planFingerprint=digest(plan);
  const approval={actorId:owner,approvalId:"approval-1",approvedAt:"2026-12-31T10:00:00.000Z"};
  const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:project,revision:8},approval});
- const body={ownerId:owner,timelineId,plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
+ const approvalToken=issueCreativeCorrectionApprovalToken({approval,receiptFingerprint:preflight.receiptFingerprint,plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
+ const body={ownerId:owner,timelineId,plan,approval,approvalToken,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
  return {timelines,updates,body,get current(){return current;}};
 }
 const fixedNow=()=>Date.parse("2026-12-31T10:00:00.000Z");
-const create=f=>createCreativeCorrectionExecutor({timelines:f.timelines,authorize:async()=>true,now:fixedNow});
+const create=f=>createCreativeCorrectionExecutor({timelines:f.timelines,authorize:async()=>true,approvalSecret,now:fixedNow});
 
 test("executes an explicitly authorized, fingerprinted tail trim and records entity-level undo data",async()=>{
  const f=fixture(),result=await create(f).execute(f.body);
@@ -43,13 +45,17 @@ test("requires separate explicit execution authorization",async()=>{
  const f=fixture();f.body.executionAuthorization={actorId:owner,authorizedAt:"2026-12-31T10:00:00.000Z",confirmation:"APPROVE"};
  await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_EXECUTION_AUTHORIZATION_REQUIRED");
 });
-test("rejects approval by an actor other than the authenticated editor",async()=>{
- const f=fixture();f.body.approval={...f.body.approval,actorId:"223e4567-e89b-42d3-a456-426614174000"};
- await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_APPROVER_MISMATCH");
+test("rejects a server-signed approval token issued to a different editor",async()=>{
+ const f=fixture(),other="223e4567-e89b-42d3-a456-426614174000";
+ const otherApproval={...f.body.approval,actorId:other};
+ const preflight=prepareCreativeCorrectionApproval({plan:f.body.plan,timeline:{...f.current.timeline,id:timelineId,projectId:project,revision:8},approval:otherApproval});
+ f.body.receiptFingerprint=preflight.receiptFingerprint;
+ f.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:otherApproval,receiptFingerprint:preflight.receiptFingerprint,plan:f.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:other,secret:approvalSecret,now:fixedNow});
+ await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_APPROVAL_TOKEN_SCOPE_MISMATCH");
 });
 test("rejects a stale approval receipt",async()=>{
  const f=fixture();f.body.receiptFingerprint="f".repeat(64);
- await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_RECEIPT_MISMATCH");
+ await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_APPROVAL_TOKEN_SCOPE_MISMATCH");
 });
 test("rejects a trim that would remove content before the reviewed black interval",async()=>{
  const f=fixture();f.body.command={...f.body.command,newDurationFrames:210};
@@ -61,6 +67,7 @@ test("rejects locked tracks and non-allowlisted proposal kinds",async()=>{
  const g=fixture();g.body.plan={...g.body.plan,evidence:{...g.body.plan.evidence,code:"AUDIO_CLIPPING"}};delete g.body.plan.planFingerprint;g.body.plan.planFingerprint=digest(g.body.plan);
  const preflight=prepareCreativeCorrectionApproval({plan:g.body.plan,timeline:{...g.current.timeline,id:timelineId,projectId:project,revision:8},approval:g.body.approval});
  g.body.receiptFingerprint=preflight.receiptFingerprint;
+ g.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:g.body.approval,receiptFingerprint:preflight.receiptFingerprint,plan:g.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
  await assert.rejects(()=>create(g).execute(g.body),e=>e.code==="CORRECTION_COMMAND_NOT_ALLOWED");
 });
 test("rejects execution confirmation from a different authenticated actor",async()=>{
@@ -122,6 +129,7 @@ function audioFixture(){
  f.body.plan.planFingerprint=digest(f.body.plan);
  const preflight=prepareCreativeCorrectionApproval({plan:f.body.plan,timeline:{...f.current.timeline,id:timelineId,projectId:project,revision:8},approval:f.body.approval});
  f.body.receiptFingerprint=preflight.receiptFingerprint;
+ f.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:f.body.approval,receiptFingerprint:preflight.receiptFingerprint,plan:f.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
  f.body.command={type:"set_clip_gain_db",commandId,clipId:"clip-1",assetId:"asset-1",newGainDb:-6};
  return f;
 }
@@ -140,4 +148,10 @@ test("refuses gain increases, invalid gain ranges and video-track gain commands"
  await assert.rejects(()=>create(invalid).execute(invalid.body),e=>e.code==="CORRECTION_GAIN_INVALID");
  const video=audioFixture();video.current.timeline.tracks[0].kind="video";
  await assert.rejects(()=>create(video).execute(video.body),e=>e.code==="CORRECTION_GAIN_TRACK_INVALID");
+});
+
+test("executor rejects client-invented approvals without a server-signed approval token",async()=>{
+ const f=fixture();delete f.body.approvalToken;
+ await assert.rejects(()=>create(f).execute(f.body),error=>error.code==="CORRECTION_APPROVAL_TOKEN_REQUIRED");
+ assert.equal(f.updates.length,0);
 });
