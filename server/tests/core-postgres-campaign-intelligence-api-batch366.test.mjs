@@ -324,6 +324,25 @@ test("governed experiment planner requires approved variants and persists an ide
  const denied=await viewer.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{...payload,expectedWorkspaceRevision:h.rev},"viewer-1"));
  assert.equal(denied.status,403);
 });
+test("governed experiment planner rejects confounded variants that change multiple creative dimensions",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const matrix=await h.api.handle(req("POST",base+"/"+campaign.id+"/variants",{expectedWorkspaceRevision:revision,axes:{hooks:["Hook A","Hook B"],offers:["Offer A","Offer B"]}}));
+ const ids=matrix.body.variants.map(item=>item.id);
+ let current=matrix.body.workspaceRevision;
+ for(const variantId of ids){
+  const review=await h.api.handle(req("POST",base+"/"+campaign.id+"/reviews",{expectedWorkspaceRevision:current,variantId,decision:"approved_for_production"}));
+  assert.equal(review.status,200);current=review.body.workspaceRevision;
+ }
+ const result=await h.api.handle(req("POST",base+"/"+campaign.id+"/experiments",{
+  expectedWorkspaceRevision:current,
+  hypothesis:"Changing the hook and offer together improves purchase efficiency.",
+  variantIds:ids,primaryMetric:"roas",guardrailMetric:"cpa"
+ }));
+ assert.equal(result.status,400);
+ assert.equal(result.body.error.code,"CAMPAIGN_EXPERIMENT_SINGLE_VARIABLE_REQUIRED");
+ assert.deepEqual(result.body.error.changedDimensions,["hooks","offers"]);
+ assert.equal(h.saves,5,"a rejected confounded experiment must not mutate the workspace");
+});
 test("governed experiment planner rejects unsupported metrics, weak samples, invalid budgets and stale revisions",async()=>{
  const {h,campaign,revision}=await seeded();
  const approved=await approvedVariants(h,campaign,revision);
