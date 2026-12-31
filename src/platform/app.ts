@@ -3334,7 +3334,7 @@ document.addEventListener("submit",event=>{
  event.preventDefault();if(!form.reportValidity())return;void submitCoreCampaignForm(form);
 });
 document.addEventListener("click",async event=>{
- const target=(event.target as HTMLElement).closest<HTMLElement>("[data-core-campaign-refresh],[data-core-campaign-approve-insight],[data-core-campaign-export],[data-core-campaign-review],[data-core-campaign-fatigue], [data-core-campaign-creative-performance]");
+ const target=(event.target as HTMLElement).closest<HTMLElement>("[data-core-campaign-refresh],[data-core-campaign-approve-insight],[data-core-campaign-export],[data-core-campaign-review],[data-core-campaign-fatigue], [data-core-campaign-creative-performance], [data-core-campaign-create-creative-experiments], [data-core-campaign-approve-creative-experiment]");
  if(!target)return;
  const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
  if(target.hasAttribute("data-core-campaign-refresh")){void loadCoreCampaignPanel(true);return;}
@@ -3343,12 +3343,52 @@ document.addEventListener("click",async event=>{
   if(!campaignId)return;
   (target as HTMLButtonElement).disabled=true;
   try{
-   const result=await apiRequest<{reports:CoreCreativePerformanceReport[]}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/creative-performance");
+   const base="/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId);
+   const [result,experimentResult]=await Promise.all([
+    apiRequest<{reports:CoreCreativePerformanceReport[]}>(base+"/creative-performance"),
+    apiRequest<{plans:CoreCreativeExperimentPlan[]}>(base+"/creative-experiments")
+   ]);
    coreCampaignPanel.creativePerformanceReports=result.reports||[];
+   coreCampaignPanel.creativeExperimentPlans=experimentResult.plans||[];
    coreCampaignPanel.creativePerformanceCampaignId=campaignId;
-   coreCampaignPanel.message="Loaded "+coreCampaignPanel.creativePerformanceReports.length+" persistent creative performance snapshot(s).";
+   coreCampaignPanel.message="Loaded "+coreCampaignPanel.creativePerformanceReports.length+" performance snapshot(s) and "+coreCampaignPanel.creativeExperimentPlans.length+" experiment brief(s).";
    render();
   }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Creative performance history could not be loaded.";render();}
+  finally{(target as HTMLButtonElement).disabled=false;}
+  return;
+ }
+ if(target.hasAttribute("data-core-campaign-create-creative-experiments")){
+  const campaignId=target.getAttribute("data-core-campaign-create-creative-experiments")||"";
+  if(!campaignId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const result=await apiRequest<{workspaceRevision:number;plans:CoreCreativeExperimentPlan[];generatedCount:number;unchanged?:boolean}>(
+    "/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/creative-experiments",
+    {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision})}
+   );
+   coreCampaignPanel.revision=result.workspaceRevision;
+   coreCampaignPanel.creativeExperimentPlans=result.plans||[];
+   coreCampaignPanel.message=result.generatedCount+" evidence-bound experiment brief(s) saved. No generation, credit charge, budget change or publication occurred.";
+   render();
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Experiment briefs could not be created.";render();}
+  finally{(target as HTMLButtonElement).disabled=false;}
+  return;
+ }
+ if(target.hasAttribute("data-core-campaign-approve-creative-experiment")){
+  const planId=target.getAttribute("data-core-campaign-approve-creative-experiment")||"";
+  const campaignId=target.getAttribute("data-core-campaign-experiment-campaign")||"";
+  if(!planId||!campaignId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const result=await apiRequest<{workspaceRevision:number;plan:CoreCreativeExperimentPlan}>(
+    "/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/creative-experiments/"+encodeURIComponent(planId)+"/approve",
+    {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision})}
+   );
+   coreCampaignPanel.revision=result.workspaceRevision;
+   coreCampaignPanel.creativeExperimentPlans=coreCampaignPanel.creativeExperimentPlans.map(item=>item.id===result.plan.id?result.plan:item);
+   coreCampaignPanel.message="Experiment brief approved against snapshot "+result.plan.approval?.snapshotRevision+". Paid generation and publication remain disabled.";
+   render();
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Experiment brief approval failed.";render();}
   finally{(target as HTMLButtonElement).disabled=false;}
   return;
  }
