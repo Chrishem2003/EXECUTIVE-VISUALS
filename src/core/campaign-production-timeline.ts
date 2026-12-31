@@ -1,7 +1,7 @@
 import { createStoryboardTimeline, type StoryboardInput } from "./storyboard-timeline.ts";
 
 type CampaignBlueprint = {
- schemaVersion:number; id:string; status:string;
+ schemaVersion:number; id:string; status:string; inputDigest:string;
  source:{campaignId:string;campaignTitle:string;generatedAt:string};
  creativeIntent:{creativePromise:string;audienceContract:string;visualGrammar:string[];soundIdentity:string[];proofAndTrustChecks:string[]};
  continuity:{lockAcrossScenes:string[];brandName:string;brandVersion:number|null;brandVoice:string|null;approvedPalette:string[];restrictions:string[]};
@@ -21,7 +21,7 @@ function validateBlueprint(value:unknown):asserts value is CampaignBlueprint {
  if(blueprint.schemaVersion!==1||typeof blueprint.id!=="string"||!blueprint.id.trim()||
     !blueprint.storyboard||!Array.isArray(blueprint.storyboard.scenes)||blueprint.storyboard.scenes.length<2||
     blueprint.storyboard.scenes.length>12||!Number.isInteger(blueprint.storyboard.durationSeconds)||
-    blueprint.storyboard.durationSeconds<15||blueprint.storyboard.durationSeconds>1800||!/^([a-f0-9]{64})$/i.test(String((blueprint as any).inputDigest||"")))
+    blueprint.storyboard.durationSeconds<15||blueprint.storyboard.durationSeconds>1800||!/^([a-f0-9]{64})$/i.test(String(blueprint.inputDigest||"")))
   throw new TypeError("The saved production blueprint is not a supported storyboard or has no valid source digest.");
  const critical=["audience","product_or_service","offer","primary_call_to_action"];
  if((blueprint.productionReadiness?.missingInputs||[]).some(item=>critical.includes(item)))
@@ -58,7 +58,7 @@ export function createCampaignProductionTimeline(projectId:string,timelineId:str
  const raw={schemaVersion:1,source:"campaign",id:"campaign-storyboard-"+slug(timelineId),
   title:clean(blueprint.source.campaignTitle,160)+" — Campaign Assembly",
   logline:clean(blueprint.creativeIntent.creativePromise,1000),
-  inputHash:String((blueprint as any).inputDigest).toLowerCase(),
+  inputHash:blueprint.inputDigest.toLowerCase(),
   model:"executive-visuals-campaign-compiler-v1",generatedAt:blueprint.source.generatedAt,
   targetDurationSeconds:blueprint.storyboard.durationSeconds,durationSeconds:blueprint.storyboard.durationSeconds,
   aspectRatio:"16:9",frameRate:24,
