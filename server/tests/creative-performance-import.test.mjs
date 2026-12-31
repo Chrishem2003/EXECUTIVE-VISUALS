@@ -30,6 +30,13 @@ test("creative import clearly marks absent video and identifier dimensions",()=>
  const withCreative=parseCampaignPerformanceCsv("Ad ID,Impressions,Clicks,Spend,Conversions\na1,100,10,20,2");
  assert.ok(withCreative.warnings.some(item=>/hook and retention diagnostics/i.test(item)));
 });
+test("keeps blank optional engagement and reach fields unavailable instead of converting them to zero",()=>{
+ const result=parseCampaignPerformanceCsv("Ad ID,Impressions,Clicks,Spend,Conversions,Reach,3-second video plays,Average watch time seconds\\na1,100,10,20,2,,,");
+ assert.equal(result.creatives[0].reach,null);
+ assert.equal(result.creatives[0].frequency,null);
+ assert.equal(result.creatives[0].videoViews3Seconds,null);
+ assert.equal(result.creatives[0].averageWatchTimeSeconds,null);
+});
 test("rejects negative video engagement and reach metrics",()=>{
  assert.throws(()=>parseCampaignPerformanceCsv("Ad ID,Impressions,Clicks,Spend,Conversions,Reach,3-second video plays\na1,100,10,2,1,-1,20"),/reach/i);
  assert.throws(()=>parseCampaignPerformanceCsv("Ad ID,Impressions,Clicks,Spend,Conversions,Reach,3-second video plays\na1,100,10,2,1,80,-20"),/videoViews3Seconds/i);
