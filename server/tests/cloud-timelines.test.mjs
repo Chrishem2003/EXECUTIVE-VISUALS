@@ -109,3 +109,13 @@ test("preserves the caller's UUID timeline identity in the cloud record and save
  assert.equal(f.row.id,timelineId);
  assert.equal(f.row.timeline.id,timelineId);
 });
+
+
+test("normalizes legacy cloud timeline document IDs to the authoritative database ID",async()=>{
+ const legacy={id:timelineId,owner_id:owner,project_id:project,name:"Legacy master",revision:2,
+  timeline:{...document,id:"old-client-timeline-id"},otio:null,created_at:"2026-11-01T00:00:00Z",updated_at:"2026-11-02T00:00:00Z"};
+ const f=setup({fetchImpl:async()=>response([legacy])});
+ const loaded=await f.repo.get({ownerId:owner,timelineId});
+ assert.equal(loaded.id,timelineId);
+ assert.equal(loaded.timeline.id,timelineId);
+});
