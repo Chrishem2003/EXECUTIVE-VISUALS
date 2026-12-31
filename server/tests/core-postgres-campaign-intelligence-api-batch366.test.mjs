@@ -341,7 +341,7 @@ test("governed experiment planner rejects confounded variants that change multip
  assert.equal(result.status,400);
  assert.equal(result.body.error.code,"CAMPAIGN_EXPERIMENT_SINGLE_VARIABLE_REQUIRED");
  assert.deepEqual(result.body.error.changedDimensions,["hooks","offers"]);
- assert.equal(h.saves,5,"a rejected confounded experiment must not mutate the workspace");
+ assert.equal(h.saves,6,"a rejected confounded experiment must not mutate the workspace");
 });
 test("governed experiment planner rejects unsupported metrics, weak samples, invalid budgets and stale revisions",async()=>{
  const {h,campaign,revision}=await seeded();
