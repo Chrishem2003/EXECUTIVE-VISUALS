@@ -192,7 +192,7 @@ export function reconcileRunwayDailyUsage({ actualUsage = [], billingEstimates =
   const map = new Map();
   const normalizeModel=(value)=>{
     const model=typeof value==="string"?value.trim():"";
-    if(!model||model.length>128||/[\\u0000-\\u001f\\u007f]/.test(model))throw fail("Runway usage model is invalid.","RUNWAY_USAGE_INPUT_INVALID");
+    if(!model||model.length>128||/[\u0000-\u001f\u007f]/.test(model))throw fail("Runway usage model is invalid.","RUNWAY_USAGE_INPUT_INVALID");
     return model;
   };
   for (const row of actualUsage) {
