@@ -834,3 +834,24 @@ test("campaign production timeline rejects a stale brief or changed pinned brand
  assert.equal(h.saves,2);
  assert.equal(Object.keys(h.doc.timelineDocuments||{}).length,0);
 });
+
+
+test("campaign timeline binds the actual cloud timeline receipt and safely reopens it on replay",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const blueprint=await h.api.handle(req("POST",base+"/"+campaign.id+"/production-blueprint",{expectedWorkspaceRevision:revision}));
+ const path=base+"/"+campaign.id+"/production-timeline";
+ const created=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:blueprint.body.workspaceRevision}));
+ assert.equal(created.status,201);
+ const cloudTimelineId="00000000-0000-4000-8000-000000000123";
+ const bound=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:created.body.workspaceRevision,cloudTimelineId}));
+ assert.equal(bound.status,200);
+ assert.equal(bound.body.productionTimeline.cloudTimelineId,cloudTimelineId);
+ const replay=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:bound.body.workspaceRevision}));
+ assert.equal(replay.status,200);
+ assert.equal(replay.body.productionTimeline.cloudTimelineId,cloudTimelineId);
+ const read=await h.api.handle(req("GET",path));
+ assert.equal(read.body.productionTimeline.cloudTimelineId,cloudTimelineId);
+ const invalid=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:bound.body.workspaceRevision,cloudTimelineId:"not-a-uuid"}));
+ assert.equal(invalid.status,400);
+ assert.equal(invalid.body.error.code,"CLOUD_TIMELINE_ID_INVALID");
+});
