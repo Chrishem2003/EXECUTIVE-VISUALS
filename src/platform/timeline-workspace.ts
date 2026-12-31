@@ -254,11 +254,12 @@ function renderQualityProposalCard(plan:Record<string,unknown>,index:number){
  const fingerprint=String(plan.planFingerprint||"");
  const approval=fingerprint?state.qualityApprovals[fingerprint]:null;
  const code=String(evidence.code||"");
- const clipEnd=clip?Number(clip.timelineStart.value)/Number(clip.timelineStart.rate)+Number(clip.duration.value)/Number(clip.duration.rate):NaN;\n const atTail=Boolean(clip&&Number.isFinite(clipEnd)&&Math.abs(clipEnd-Number(evidence.timelineRange?.endSeconds))<=0.5/fps());
- const supportedTrim=["BLACK_AT_END","SUSTAINED_BLACK_FRAME"].includes(code)&&atTail;
- const supportedGain=code==="AUDIO_CLIPPING"&&evidence.trackKind==="audio";
  const track=state.timeline?.tracks.find(item=>item.id===evidence.trackId);
  const clip=track?.clips.find(item=>item.id===evidence.clipId);
+ const clipEnd=clip?Number(clip.timelineStart.value)/Number(clip.timelineStart.rate)+Number(clip.duration.value)/Number(clip.duration.rate):NaN;
+ const atTail=Boolean(clip&&Number.isFinite(clipEnd)&&Math.abs(clipEnd-Number(evidence.timelineRange?.endSeconds))<=0.5/fps());
+ const supportedTrim=["BLACK_AT_END","SUSTAINED_BLACK_FRAME"].includes(code)&&atTail;
+ const supportedGain=code==="AUDIO_CLIPPING"&&evidence.trackKind==="audio";
  const currentGain=Number(clip?.gainDb??0);
  let action="";
  if(!approval)action='<button type="button" class="secondary" data-tl-action="quality-approve" data-plan-index="'+index+'" '+(fingerprint&&Number(plan.timelineRevision)===state.serverRevision?"":"disabled")+'>Approve this proposal</button>';
