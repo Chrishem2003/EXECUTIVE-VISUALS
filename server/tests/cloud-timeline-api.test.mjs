@@ -161,10 +161,11 @@ test("authenticated cloud timeline route executes a separately confirmed, revisi
  plan.planFingerprint=digest(plan);
  const issued=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
  assert.equal(issued.status,200,JSON.stringify(issued.body));
- const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approvalToken:issued.body.approvalToken,receiptFingerprint:issued.body.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",newDurationFrames:192}}});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approvalToken:issued.body.approvalToken,receiptFingerprint:issued.body.receiptFingerprint,executionAuthorization:{actorId:editor,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",newDurationFrames:192}}});
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.result.status,"executed");
  assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.tracks[0].clips[0].duration.value,192);
+ assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.metadata.creativeCorrectionCommands[0].actorId,owner,"the audit actor must come from the authenticated session, not the request body");
 });
 
 test("authenticated cloud timeline API restores a prior creative correction through the undo route",async()=>{
