@@ -1084,6 +1084,34 @@ async function runAction(action:HTMLElement){
   }
   paint();return;
  }
+ if(type==="correction-undo"){
+  const commandId=String(action.dataset.commandId||"");
+  if(state.mode!=="cloud"||!state.timeline||!commandId){state.message="Open a cloud timeline and select a supported correction.";paint();return;}
+  if(!window.confirm("Undo this approved correction? The exact prior clip state will be restored. Later edits to that clip will cause the server to refuse the undo."))return;
+  try{
+   const undoId=crypto.randomUUID();
+   await apiRequest("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id)+"/corrections/"+encodeURIComponent(commandId)+"/undo",{method:"POST",headers:{"content-type":"application/json","idempotency-key":undoId},body:JSON.stringify({undoId,executionAuthorization:{confirmation:"UNDO_APPROVED_CORRECTION"}})});
+   const current=await apiRequest<{timeline:CloudSavedTimeline}>("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id));
+   state.timeline=current.timeline.timeline;state.serverRevision=current.timeline.revision;
+   state.message="Correction undone in revision "+current.timeline.revision+". The correction ledger records the restoration.";
+   await refresh();
+  }catch(error){state.message=error instanceof Error?error.message:"The correction could not be undone.";}
+  paint();return;
+ }
+ if(type==="quality-reinspect"){
+  const assetId=state.cloudRenderOutputAssetId;
+  if(state.mode!=="cloud"||!state.timeline?.projectId||!assetId){state.message="Select a verified cloud-rendered master before requesting reinspection.";paint();return;}
+  const asset=state.assets.find(item=>item.id===assetId);
+  if(asset&&asset.projectId!==state.timeline.projectId){state.message="The selected master does not belong to the current project.";paint();return;}
+  try{
+   const queued=await apiRequest<{job:{id:string;status:string}}>("/api/cloud/assets/"+encodeURIComponent(assetId)+"/media-jobs",{method:"POST",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({jobType:"media.probe"})});
+   state.mediaJobId=queued.job.id;state.mediaJobType="media.probe";state.mediaJobPurpose="quality-reinspection";state.mediaClipId="";
+   state.qualityReinspection={status:"queued",jobId:queued.job.id,assetId,performed:[],unavailable:[],blackFrames:0,silence:0,freezes:0,completedAt:""};
+   state.message="Independent FFmpeg reinspection queued for the selected rendered master. No correction is marked resolved.";
+   window.dispatchEvent(new Event("ev:jobs-updated"));
+  }catch(error){state.message=error instanceof Error?error.message:"Master reinspection could not be queued.";}
+  paint();return;
+ }
  if(type==="cloud-job-refresh"){void refreshCloudRenderJobs(true);return;}
  if(type==="save-recovered-draft"){
   try{await persist();state.recoveredDraft=null;state.recoveryServerSnapshot=null;state.recoveryComparison=null;state.message="Recovered edits saved as a new server revision.";}
@@ -1164,8 +1192,28 @@ async function runAction(action:HTMLElement){
   try{
    const result=await apiRequest<{job:{status:string;progress?:number;output?:{outputAsset?:{id:string;name?:string;sha256?:string};metadata?:{signalAnalysis?:{sceneChanges?:number[];unavailable?:{check?:string;reason?:string}[]}}};error?:{message?:string}}}>((state.mode==="cloud"?"/api/cloud/jobs/":"/api/jobs/")+state.mediaJobId);
    state.message="Media job "+result.job.status+" · "+Number(result.job.progress||0)+"%";
+   if(["failed","cancelled","blocked"].includes(result.job.status)&&state.mediaJobPurpose==="quality-reinspection"){
+    state.qualityReinspection={...state.qualityReinspection,status:"unavailable"};
+    state.mediaJobId="";state.mediaJobType="";state.mediaJobPurpose="";state.mediaClipId="";
+    state.message="Master reinspection "+result.job.status+". No quality pass was recorded.";paint();return;
+   }
    if(result.job.status==="succeeded"){
     const kind=state.mediaJobType,clipId=state.mediaClipId;
+    if(state.mediaJobPurpose==="quality-reinspection"){
+     const signal=result.job.output?.metadata?.signalAnalysis;
+     const list=(value:unknown)=>Array.isArray(value)?value:[];
+     const performed=list(signal?.performed).filter((item):item is string=>typeof item==="string");
+     const unavailable=list(signal?.unavailable).map(item=>typeof item==="string"?item:String((item as {check?:string;reason?:string})?.check||(item as {reason?:string})?.reason||"unknown check"));
+     if(!signal||!performed.length){
+      state.qualityReinspection={...state.qualityReinspection,status:"unavailable",performed,unavailable,completedAt:new Date().toLocaleString()};
+      state.message="Master reinspection finished without usable signal-analysis evidence. No clean pass was inferred.";
+     }else{
+      state.qualityReinspection={...state.qualityReinspection,status:"completed",performed,unavailable,blackFrames:list(signal.blackFrames).length,silence:list(signal.silence).length,freezes:list(signal.freezes).length,completedAt:new Date().toLocaleString()};
+      state.message="Master reinspection completed. Review the technical findings below; no creative issue was automatically resolved.";
+     }
+     state.mediaJobId="";state.mediaJobType="";state.mediaJobPurpose="";state.mediaClipId="";
+     await refresh();paint();return;
+    }
     if(kind==="media.probe"){
      await refresh();
      const clip=state.timeline?.tracks.flatMap(track=>track.clips).find(item=>item.id===clipId);
