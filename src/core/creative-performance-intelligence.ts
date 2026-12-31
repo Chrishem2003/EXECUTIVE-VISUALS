@@ -1,3 +1,4 @@
+import type { CampaignPerformanceImport } from "./campaign-performance-import.ts";
 export type CreativeMetric = {
   creativeId: string | null;
   creativeName: string;
@@ -50,6 +51,12 @@ export type CreativePerformanceAnalysis = {
   summary: { analyzed: number; insufficientSample: number; fatigueSignals: number; hookDropOffSignals: number; efficientPerformers: number };
   caveat: string;
 };
+/** Adapts the existing imported campaign CSV report into a revisioned creative snapshot. */
+export function createCreativePerformanceSnapshot(report:CampaignPerformanceImport,revision:number):CreativePerformanceSnapshot{
+ if(!report||!Number.isSafeInteger(revision)||revision<1||!report.totals||!Array.isArray(report.creatives))
+  throw new TypeError("A valid imported campaign report and positive revision are required.");
+ return{revision,importedAt:report.importedAt,periodStart:report.periodStart,periodEnd:report.periodEnd,currency:report.totals.currency,creatives:report.creatives};
+}
 type RecordLike = Record<string, unknown>;
 const record=(value:unknown):value is RecordLike=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
 const date=(value:unknown):value is string=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(new Date(value+"T00:00:00Z").getTime())&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
