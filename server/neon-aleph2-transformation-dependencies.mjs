@@ -97,8 +97,8 @@ export async function createNeonAleph2TransformationDependencies({
  }catch{
   throw fail("Aleph 2.0 private storage must expose its canonical HTTPS origin.","VIDEO_TRANSFORM_STORAGE_NOT_READY");
  }
- if(provider?.storage?.endpoint!==storage.endpoint)
-  throw fail("Aleph 2.0 provider signing and canonical publication must use the same configured private storage endpoint.","VIDEO_TRANSFORM_STORAGE_NOT_READY");
+ if(provider?.storage!==storage||provider?.storage?.endpoint!==storage.endpoint)
+  throw fail("Aleph 2.0 source signing, provider ingestion and canonical publication must reuse the exact validated private storage client instance.","VIDEO_TRANSFORM_STORAGE_NOT_READY");
  const runway=provider?.transformation;
  if(!runway?.runwayAdapter||typeof runway.sourceResolver?.prepare!=="function"||
     typeof runway.validateOutputUrl!=="function"||typeof provider?.authorizeJob!=="function"||typeof provider?.authorizeSubmit!=="function")
