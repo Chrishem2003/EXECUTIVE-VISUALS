@@ -39,8 +39,7 @@ test("campaign workspace renders persisted experiment outcomes with evidence-qua
  assert.match(source,/causal lift claimed:/);
 });
 
-test("renders project-scoped creative intelligence memory with expiry and source lineage", async () => {
-  const source = await readFile(new URL("../../src/platform/app.ts", import.meta.url), "utf8");
+test("renders project-scoped creative intelligence memory with expiry and source lineage", () => {
   assert.match(source, /Creative Intelligence Memory/);
   assert.match(source, /creativeMemory\.entries/);
   assert.match(source, /Source report/);
