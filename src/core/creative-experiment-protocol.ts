@@ -37,6 +37,7 @@ const OBJECTIVES = new Set(["awareness", "traffic", "leads", "sales", "engagemen
 const hash = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const clean = value => typeof value === "string" ? value.trim().slice(0, 240) : "";
+const validDate = value => { if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false; const date = new Date(value + "T00:00:00.000Z"); return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value; };
 
 function metricFor(objective, fallback) {
   if (objective === "awareness" || objective === "engagement") return "clickThroughRatePercent";
@@ -66,6 +67,7 @@ export function buildCreativeExperimentPlans(snapshot, analysis, options = {}) {
       !Array.isArray(analysis.insights) || analysis.insights.length > 1000) {
     throw new TypeError("Ready diagnostics for the exact snapshot revision are required.");
   }
+  if (!record(options)) throw new TypeError("Experiment planning options must be an object.");
   const objective = options.objective || "sales";
   if (!OBJECTIVES.has(objective)) throw new TypeError("Campaign objective is not supported.");
   const limit = options.limit ?? 12;
