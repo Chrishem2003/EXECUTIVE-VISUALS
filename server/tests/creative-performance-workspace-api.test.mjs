@@ -154,6 +154,11 @@ test("requires owner approval and exact current evidence revision before approvi
  assert.equal(approved.body.providerCalls,0);
  assert.equal(approved.body.creditsCharged,0);
  assert.equal(approved.body.published,false);
+ const newer=await h.api.handle(req("POST",performancePath,{expectedWorkspaceRevision:approved.body.workspaceRevision,csv:creativeCsv("2026-11-15","2026-11-21",{views:850,quarter:90,complete:9})}));
+ assert.equal(newer.status,201);
+ const superseded=h.doc.campaignIntelligence.creativeExperimentPlans[0];
+ assert.equal(superseded.status,"stale_evidence");
+ assert.equal(superseded.approval.approvedBy,owner);
 });
 
 test("rejects approval when a newer performance snapshot supersedes the plan evidence",async()=>{
