@@ -275,7 +275,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const workspace=await repository.readWorkspaceDocument(user.id,projectId),current=workspace?.revision??0;
    const snapshot=currentState(workspace?.document);
    const state=snapshot.state;
-   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&(action==="experiments"||action==="rights")&&!rightsReview))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
+   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&((action==="experiments"||action==="rights")&&!rightsReview||(action==="creative-experiments"&&subaction==="outcome"))))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
    const save=async(next)=>repository.saveWorkspaceDocument(user.id,projectId,{...snapshot.document,campaignIntelligence:next},current);
    if(campaignId===null){
     if(method==="GET")return response(200,{projectId,campaigns:state.campaigns,workspaceRevision:current});
