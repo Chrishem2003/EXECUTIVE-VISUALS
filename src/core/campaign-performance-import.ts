@@ -376,6 +376,8 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
   if (creativeGroups.size === 0) warnings.push("No ad or creative name/ID column was found; creative-level performance and fatigue analysis are unavailable.");
   if (creativeGroups.size > 0 && indexes.videoViews3Seconds === undefined && indexes.videoViews === undefined)
     warnings.push("No video-play metric was supplied; hook and retention diagnostics are unavailable.");
+  if ([...creativeGroups.values()].some(creative => creative.rows > 1 && creative.hasReach))
+    warnings.push("Reach and frequency are withheld for creatives aggregated from multiple rows because row-level unique reach cannot safely be summed across dates or placements.");
   if (starts.length === 0 && stops.length === 0) warnings.push("No ISO date column was found; report coverage dates are unavailable.");
 
   const safe = (number: number) => Number.isFinite(number) ? number : null;
@@ -391,8 +393,8 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
     creativeId: creative.creativeId, creativeName: creative.creativeName,
     campaignId: creative.campaignId, campaignName: creative.campaignName, currency: creative.currency,
     rows: creative.rows, impressions: creative.impressions,
-    reach: creative.hasReach ? creative.reach : null,
-    frequency: creative.hasReach && creative.reach > 0 ? creative.impressions / creative.reach : null,
+    reach: creative.hasReach && creative.rows === 1 ? creative.reach : null,
+    frequency: creative.hasReach && creative.rows === 1 && creative.reach > 0 ? creative.impressions / creative.reach : null,
     clicks: creative.clicks, spend: creative.spend,
     conversions: hasConversions ? creative.conversions : null,
     revenue: hasRevenue ? creative.revenue : null,
