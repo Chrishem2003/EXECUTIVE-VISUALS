@@ -39,6 +39,6 @@ test("quality proposal cards require server approval and separate explicit execu
  assert.match(source,/\/corrections\/execute/);
  assert.match(source,/EXECUTE_APPROVED_CORRECTION/);
  assert.match(source,/window\.confirm\("Execute this approved correction/);
- assert.match(source,/qualityReinspection\.status==="stale"/);
+ assert.match(source,/status:"stale"/);
  assert.match(source,/renderQualityProposalCard\(plan\)/);
 });
