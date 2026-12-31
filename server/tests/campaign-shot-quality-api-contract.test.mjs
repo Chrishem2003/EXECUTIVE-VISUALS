@@ -18,3 +18,10 @@ test("campaign card exposes a user-triggered shot audit and displays non-billabl
  assert.match(app,/shotQualityAudit/);
  assert.match(app,/Metadata-only audit; no provider jobs, credits, rendering or publication/);
 });
+
+test("production quote preflight requires a current campaign shot-quality audit when a production blueprint exists",()=>{
+ assert.match(api,/resolveCampaignShotQualityPreflight\(\{campaign,state\}\)/);
+ assert.match(api,/CAMPAIGN_SHOT_QUALITY_AUDIT_REQUIRED/);
+ assert.match(api,/shotQualityAudit:shotQuality\.ready/);
+ assert.match(api,/blueprintDigest/);
+});
