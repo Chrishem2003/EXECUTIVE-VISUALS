@@ -114,8 +114,6 @@ test("rejects invalid options and oversized measurement payloads",async()=>{
 });
 
 test("requires exact source report identity even when snapshot revision numbers match",async()=>{
- const h=harness();
- h.api= h.api;
  const altered=harness();
  const state=altered.doc.campaignIntelligence;
  state.creativePerformanceReports[0].id="replacement-report";
