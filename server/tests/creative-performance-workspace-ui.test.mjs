@@ -46,3 +46,11 @@ test("renders project-scoped creative intelligence memory with expiry and source
   assert.match(source, /expires after 180 days/);
   assert.match(source, /No current evidence-backed creative memories are eligible/);
 });
+
+test("campaign cards display the compiled strategy, measurement focus and evidence lineage",()=>{
+ assert.match(source,/Creative strategy ·/);
+ assert.match(source,/Measurement focus:/);
+ assert.match(source,/Evidence-backed hypotheses/);
+ assert.match(source,/Source \+/);
+ assert.match(source,/Planning guidance only\. Human review required before production/);
+});
