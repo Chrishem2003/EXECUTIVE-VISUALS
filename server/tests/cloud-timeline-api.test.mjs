@@ -134,7 +134,8 @@ test("authenticated editor can request a server-issued approval receipt without 
  assert.equal(result.body.receipt.timelineRevision,2);
  assert.equal(result.body.executionAuthorized,false);
  assert.deepEqual(result.body.mutations,[]);
- assert.match(result.body.receiptFingerprint,/^[a-f0-9]{64}$/);\n assert.equal(typeof result.body.approvalToken,"string");
+ assert.match(result.body.receiptFingerprint,/^[a-f0-9]{64}$/);
+ assert.equal(typeof result.body.approvalToken,"string");
  assert.equal(f.calls.some(call=>call[0]==="update"),false,"approval must not mutate or advance the timeline");
 });
 test("server-issued correction approval refuses unauthorized editors and stale proposals",async()=>{
