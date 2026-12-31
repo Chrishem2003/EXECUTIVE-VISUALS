@@ -1254,7 +1254,7 @@ async function runAction(action:HTMLElement){
      const clip=state.timeline?.tracks.flatMap(track=>track.clips).find(item=>item.id===clipId);
      const asset=clip?state.assets.find(item=>item.id===clip.assetId):null;
      const jobMetadata=result.job.output?.metadata;
-     const storedProbe=asset?.metadata?.probe as {signalAnalysis?:{sceneChanges?:number[];unavailable?:{check?:string;reason?:string}[]}}|undefined;
+     const storedProbe=asset?.metadata?.probe as {signalAnalysis?:{sceneChanges?:number[];performed?:string[];unavailable?:{check?:string;reason?:string}[]}}|undefined;
      const analysis=jobMetadata?.signalAnalysis||storedProbe?.signalAnalysis;
      const cuts=Array.isArray(analysis?.sceneChanges)?analysis.sceneChanges:[];if(state.mode==="cloud"){state.qualityProposalProbeStatus=analysis&&Array.isArray(analysis.performed)&&analysis.performed.length?"ready":"unavailable";}
      if(!clip||!asset){state.message="Scene analysis completed, but the source clip is no longer on this timeline. No markers were inserted.";state.qualityProposalProbeStatus="unavailable";state.mediaJobId="";state.mediaJobType="";paint();return;}
