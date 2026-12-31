@@ -98,3 +98,14 @@ test("accepts valid adjacent dip-to-black transitions and rejects invalid transi
  const audioRepo=setup({assetLookup:async()=>({...asset,mediaType:"audio/mpeg"})});
  await assert.rejects(()=>audioRepo.repo.create({ownerId:owner,timeline:audio}),error=>error.code==="CLOUD_TIMELINE_INVALID");
 });
+
+
+test("preserves the caller's UUID timeline identity in the cloud record and saved document",async()=>{
+ const f=setup();
+ const source={...document,id:timelineId};
+ const created=await f.repo.create({ownerId:owner,projectId:project,name:"Campaign assembly",timeline:source});
+ assert.equal(created.id,timelineId);
+ assert.equal(created.timeline.id,timelineId);
+ assert.equal(f.row.id,timelineId);
+ assert.equal(f.row.timeline.id,timelineId);
+});
