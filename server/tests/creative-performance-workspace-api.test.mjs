@@ -83,8 +83,10 @@ test("rejects missing creative identifiers, missing CSV and invalid metric rows 
  assert.equal(h.saves,1);
 });
 test("enforces editor permissions, project isolation and workspace revision compare-and-swap",async()=>{
- const viewer=harness({role:"viewer"}),viewerCampaign=await campaignFor(viewer),viewerPath=base+"/"+viewerCampaign.campaign.id+"/creative-performance";
- const denied=await viewer.api.handle(req("POST",viewerPath,{expectedWorkspaceRevision:viewerCampaign.revision,csv:creativeCsv("2026-11-08","2026-11-14")}));
+ const ownerHarness=harness(),ownerCampaign=await campaignFor(ownerHarness);
+ const viewer=harness({role:"viewer",document:ownerHarness.doc,revision:ownerHarness.revision});
+ const viewerPath=base+"/"+ownerCampaign.campaign.id+"/creative-performance";
+ const denied=await viewer.api.handle(req("POST",viewerPath,{expectedWorkspaceRevision:ownerHarness.revision,csv:creativeCsv("2026-11-08","2026-11-14")}));
  assert.equal(denied.status,403);
  const h=harness(),{campaign,revision}=await campaignFor(h),path=base+"/"+campaign.id+"/creative-performance";
  const stale=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision-1,csv:creativeCsv("2026-11-08","2026-11-14")}));
