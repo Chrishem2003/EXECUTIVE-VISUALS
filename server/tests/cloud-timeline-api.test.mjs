@@ -128,7 +128,7 @@ test("authenticated cloud timeline route executes a separately confirmed, revisi
  const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
  plan.planFingerprint=digest(plan);
  const approval={actorId:owner,approvalId:"approval-api-1",approvedAt:new Date().toISOString()};
- const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId,revision:2},approval});
+ const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:project,revision:2},approval});
  const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}}});
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.result.status,"executed");
