@@ -7,6 +7,7 @@ import {createCreativePerformanceSnapshot,analyzeCreativePerformance} from "../s
 import {buildCreativeExperimentPlans} from "../src/core/creative-experiment-protocol.ts";
 import {evaluateCreativeExperimentOutcome} from "../src/core/creative-experiment-outcome.ts";
 import {buildCreativeIntelligenceMemory} from "../src/core/creative-intelligence-memory.ts";
+import {compileCreativeBriefIntelligence} from "../src/core/creative-brief-intelligence.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -292,7 +293,9 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
     const brandProfileAssessment=assessCreativeDNA(pinned.profile);
     const creativeMemory=buildCreativeIntelligenceMemory({approvedLearnings:state.approvedLearnings,now:clock().toISOString()});
-    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:creativeMemory.entries.map(item=>item.id),inheritedLearnings:creativeMemory.entries.slice(0,20).map(item=>({id:item.id,metric:item.learning.metric,value:item.learning.value,confidence:item.learning.confidence,creativeElements:item.learning.creativeElements,caveat:item.guidance,source:item.source,expiresAt:item.expiresAt})),
+    const campaignBase={title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:creativeMemory.entries.map(item=>item.id),inheritedLearnings:creativeMemory.entries.slice(0,20).map(item=>({id:item.id,metric:item.learning.metric,value:item.learning.value,confidence:item.learning.confidence,creativeElements:item.learning.creativeElements,caveat:item.guidance,source:item.source,expiresAt:item.expiresAt}))};
+    const creativeStrategy=compileCreativeBriefIntelligence({campaign:campaignBase,creativeMemory:creativeMemory.entries,now:clock().toISOString()});
+    const campaign={id:idFactory(),...campaignBase,creativeStrategy,
      status:"draft",createdBy:user.id,createdAt:clock().toISOString(),variants:[],reviewEvents:[],performanceReportIds:[],approvedLearningIds:[]};
     const saved=await save({...state,campaigns:[...state.campaigns,campaign]});
     return response(201,{campaign,workspaceRevision:saved.revision});

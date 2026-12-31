@@ -724,3 +724,25 @@ test("campaign performance economics never labels media contribution as net prof
  assert.equal(imported.body.report.economicsScope.isNetProfit,false);
  assert.ok(imported.body.insights[0].caveat.includes("not net profit"));
 });
+
+test("campaign creation compiles inherited project memory into a reviewable creative strategy",async()=>{
+ const approvedLearning={
+  id:"learning-brief-1",status:"approved",approvedBy:owner,
+  approvedAt:"2026-12-10T00:00:00.000Z",expiresAt:"2027-06-08T00:00:00.000Z",
+  campaignId:"prior-campaign",insightId:"insight-1",sourceReportId:"report-1",sourcePlatform:"meta",
+  sourcePeriod:{start:"2026-12-01",end:"2026-12-07"},metric:"conversionRate",value:2.4,
+  confidence:"high",creativeElements:{hook:["Problem first"]}
+ };
+ const h=harness({document:{creativeDNA:dna,projectNotes:{keep:true},campaignIntelligence:{approvedLearnings:[approvedLearning]}}});
+ const result=await h.api.handle(req("POST",base,createBody()));
+ assert.equal(result.status,201);
+ const strategy=result.body.campaign.creativeStrategy;
+ assert.equal(strategy.status,"ready_for_human_review");
+ assert.equal(strategy.measurement.primaryFocus,"purchases_or_purchase_value");
+ assert.equal(strategy.learningHypotheses.length,1);
+ assert.equal(strategy.learningHypotheses[0].sourceReportId,"report-1");
+ assert.equal(strategy.experimentDesign.importedObservationalDataIsDirectionalOnly,true);
+ assert.equal(strategy.humanReview.requiredBeforeProduction,true);
+ assert.equal(result.body.campaign.inheritedLearningIds.includes("learning-brief-1"),true);
+ assert.equal(result.body.campaign.status,"draft");
+});
