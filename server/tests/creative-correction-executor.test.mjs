@@ -144,3 +144,9 @@ test("refuses gain increases, invalid gain ranges and video-track gain commands"
  const video=audioFixture();video.current.timeline.tracks[0].kind="video";
  await assert.rejects(()=>create(video).execute(video.body),e=>e.code==="CORRECTION_GAIN_TRACK_INVALID");
 });
+
+test("executor rejects client-invented approvals without a server-signed approval token",async()=>{
+ const f=fixture();delete f.body.approvalToken;
+ await assert.rejects(()=>create(f).execute(f.body),error=>error.code==="CORRECTION_APPROVAL_TOKEN_REQUIRED");
+ assert.equal(f.updates.length,0);
+});
