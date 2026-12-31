@@ -26,9 +26,11 @@ export function buildClientReviewPacket({project,timeline,reviews=[],assets=[],g
  if(numerator<=0||denominator<=0)throw Object.assign(new Error("Timeline frame rate is invalid."),{code:"CLIENT_REVIEW_PACKET_TIMELINE_INVALID"});
  let durationSeconds=0;
  for(const clip of clips){
-  const start=finite(clip?.timelineStart?.value)/finite(clip?.timelineStart?.rate,1);
-  const duration=finite(clip?.duration?.value)/finite(clip?.duration?.rate,1);
-  if(start<0||duration<0)throw Object.assign(new Error("Timeline contains invalid clip timing."),{code:"CLIENT_REVIEW_PACKET_TIMELINE_INVALID"});
+  const startRate=finite(clip?.timelineStart?.rate,1),durationRate=finite(clip?.duration?.rate,1);
+  const startValue=finite(clip?.timelineStart?.value,Number.NaN),durationValue=finite(clip?.duration?.value,Number.NaN);
+  const start=startValue/startRate,duration=durationValue/durationRate;
+  if(!Number.isFinite(start)||!Number.isFinite(duration)||startRate<=0||durationRate<=0||start<0||duration<=0)
+   throw Object.assign(new Error("Timeline contains invalid clip timing."),{code:"CLIENT_REVIEW_PACKET_TIMELINE_INVALID"});
   durationSeconds=Math.max(durationSeconds,start+duration);
  }
  const safeAssets=assets.filter(asset=>assetIds.includes(asset?.id)&&asset.projectId===project.id).map(asset=>({
