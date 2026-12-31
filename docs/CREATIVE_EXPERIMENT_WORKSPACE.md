@@ -46,6 +46,12 @@ The stable plan key is a deterministic deduplication identifier only. It is not 
 
 The default operational pilot thresholds are 1,000 impressions per arm, 10 conversions per arm and at least seven days. These are directional minimums, not a statistical significance guarantee. Before scaling, teams must record attribution settings and assess contribution margin, refund exposure, provider cost, customer charge and other variable costs.
 
+## Outcome evaluation
+
+The outcome evaluator compares a control and treatment only when currency, attribution model and attribution window match. Each arm must meet the default minimum of 1,000 impressions, 10 conversions and seven reporting days. It evaluates the declared primary metric, declared guardrails and contribution after the supplied media, provider, payment, refund and other variable costs. A treatment is only marked directionally favored when it clears the primary improvement threshold, stays within guardrails and does not reduce contribution per 1,000 impressions.
+
+The evaluator deliberately does not declare a statistical winner, claim causal lift, or authorize generation, budget changes or publication. Contribution is explicitly not net profit; customer acquisition, taxes, overhead, working capital and other unprovided costs may remain outside the supplied inputs. Missing or mismatched attribution data must be corrected before comparing arms.
+
 ## Verification
 
-The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging.
+The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging. The outcome evaluator tests cover sample gates, matched attribution, guardrail regression, contribution comparison, decline/equality semantics and permanent execution denials.
