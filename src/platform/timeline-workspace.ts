@@ -1126,7 +1126,7 @@ async function runAction(action:HTMLElement){
   try{
    const queued=await apiRequest<{job:{id:string;status:string}}>("/api/cloud/assets/"+encodeURIComponent(assetId)+"/media-jobs",{method:"POST",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({jobType:"media.probe"})});
    state.mediaJobId=queued.job.id;state.mediaJobType="media.probe";state.mediaJobPurpose="quality-reinspection";state.mediaClipId="";
-   state.qualityReinspection={status:"queued",jobId:queued.job.id,assetId,performed:[],unavailable:[],blackFrames:0,silence:0,freezes:0,completedAt:""};
+   state.qualityReinspection={status:"queued",jobId:queued.job.id,assetId,performed:[],unavailable:[],blackFrames:0,silence:0,freezes:0,blackFrameEvents:[],silenceEvents:[],freezeEvents:[],completedAt:""};
    state.message="Independent FFmpeg reinspection queued for the selected rendered master. No correction is marked resolved.";
    window.dispatchEvent(new Event("ev:jobs-updated"));
   }catch(error){state.message=error instanceof Error?error.message:"Master reinspection could not be queued.";}
