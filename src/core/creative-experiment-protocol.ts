@@ -66,7 +66,7 @@ const validDate = (value: unknown): value is string => {
  * Stable non-security identifier. This is deliberately not used as an
  * integrity proof, signature, authorization token, or cryptographic digest.
  */
-function stablePlanKey(value: unknown): string {
+function stablePlanKey(value: object): string {
   const input = JSON.stringify(value);
   const mask = 0xffffffffffffffffn;
   const hash64 = (seed: bigint): string => {
@@ -110,7 +110,6 @@ export function buildCreativeExperimentPlans(
       !Array.isArray(analysis.insights) || analysis.insights.length > 1000) {
     throw new TypeError("Ready diagnostics for the exact snapshot revision are required.");
   }
-  if (!record(options)) throw new TypeError("Experiment planning options must be an object.");
   const objective = options.objective || "sales";
   if (!OBJECTIVES.has(objective)) throw new TypeError("Campaign objective is not supported.");
   const limit = options.limit ?? 12;
