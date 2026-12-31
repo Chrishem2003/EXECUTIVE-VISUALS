@@ -70,7 +70,18 @@ export function buildCreativeQualityTimelineMap({report={},timeline,sourceAssetI
  }
  const findings=Array.isArray(report.findings)?report.findings:[];
  const mappings=[],unmapped=[];
+ const assetWideAudioCodes=new Set(["AUDIO_CLIPPING","AUDIO_PEAK_NEAR_FULL_SCALE","AUDIO_TRUE_PEAK_NEAR_CEILING"]);
  for(const finding of findings){
+  if(!finiteRange(finding)&&assetWideAudioCodes.has(finding?.code)){
+   const audioMatches=clips.filter(clip=>clip.trackKind==="audio");
+   if(!audioMatches.length){unmapped.push({code:finding.code,reason:"no_matching_audio_track_clip_for_source_asset"});continue;}
+   for(const clip of audioMatches){
+    if(mappings.length>=maxMappings)return {schemaVersion:1,status:"mapping_limit_exceeded",mappings:[],unmapped:[{reason:"mapping_limit_exceeded",limit:maxMappings}],limitations:["No partial mapping is returned when the safety limit is exceeded."]};
+    const start=clip.timelineStart,end=start+clip.timelineDuration;
+    mappings.push({code:finding.code,severity:finding.severity||"warning",trackId:clip.trackId,trackKind:clip.trackKind,clipId:clip.clipId,assetId:clip.assetId,sourceRange:{startSeconds:roundSeconds(clip.sourceStart),endSeconds:roundSeconds(clip.sourceStart+clip.sourceDuration)},timelineRange:{startSeconds:roundSeconds(start),endSeconds:roundSeconds(end),startFrame:roundFrame(start*fps),endFrame:roundFrame(end*fps)},playback:{speed:clip.speed,speedCurve:clip.speedCurve||null},message:typeof finding.message==="string"?finding.message.slice(0,500):null,suggestedAction:report.qualityGate?.recommendations?.find(item=>item.code===finding.code)?.action||"Inspect the complete audio clip and its delivery headroom before adjusting gain."});
+   }
+   continue;
+  }
   if(!finiteRange(finding)){unmapped.push({code:finding?.code||"UNKNOWN_QUALITY_FINDING",reason:"finding_has_no_source_time_range"});continue;}
   const matches=clips.filter(clip=>finding.startSeconds<clip.sourceStart+clip.sourceDuration&&finding.endSeconds>clip.sourceStart);
   if(!matches.length){unmapped.push({code:finding.code||"UNKNOWN_QUALITY_FINDING",startSeconds:finding.startSeconds,endSeconds:finding.endSeconds,reason:"no_matching_clip_for_source_asset"});continue;}
