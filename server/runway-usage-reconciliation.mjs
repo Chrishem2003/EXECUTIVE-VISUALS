@@ -192,7 +192,7 @@ export function reconcileRunwayDailyUsage({ actualUsage = [], billingEstimates =
   const map = new Map();
   const normalizeModel=(value)=>{
     const model=typeof value==="string"?value.trim():"";
-    if(!model||model.length>128)throw fail("Runway usage model is invalid.","RUNWAY_USAGE_INPUT_INVALID");
+    if(!model||model.length>128||/[\u0000-\u001f\u007f]/.test(model))throw fail("Runway usage model is invalid.","RUNWAY_USAGE_INPUT_INVALID");
     return model;
   };
   for (const row of actualUsage) {
@@ -227,7 +227,14 @@ export function reconcileRunwayDailyUsage({ actualUsage = [], billingEstimates =
     return Object.freeze({
       date:row.date,model:row.model,actualCredits,estimatedCredits,jobCount:row.jobCount,
       varianceCredits,
+      varianceAbsoluteCredits: matched ? Math.abs(row.actualMicros-row.estimatedMicros)/1_000_000 : null,
       variancePercent: matched && row.estimatedMicros > 0 ? Math.round((row.actualMicros-row.estimatedMicros) / row.estimatedMicros * 10000) / 100 : null,
+      comparisonStatus: matched
+        ? row.actualMicros === row.estimatedMicros ? "exact_match" : "variance_detected"
+        : row.actualMicros === null ? "platform_estimate_only" : "provider_usage_only",
+      varianceDirection: matched
+        ? row.actualMicros > row.estimatedMicros ? "provider_higher" : row.actualMicros < row.estimatedMicros ? "platform_higher" : "equal"
+        : null,
       status: matched ? "aggregate_compared" : row.actualMicros === null ? "platform_estimate_only" : "provider_usage_only",
       evidenceType: "provider_daily_model_aggregate",
       settlementEligible: false
