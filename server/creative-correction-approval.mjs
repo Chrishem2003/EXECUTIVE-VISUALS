@@ -16,10 +16,10 @@ const seconds = value => {
 };
 
 /**
- * Records a human approval only after revalidating the exact proposal against
- * the current timeline. This deliberately does not execute an edit command:
- * the current server API persists timelines but does not expose the editor's
- * typed undoable correction-command dispatcher.
+ * Creates a server-verifiable approval envelope after revalidating the
+ * exact proposal against the current timeline. It deliberately does not
+ * execute an edit command or mutate the timeline; execution requires a
+ * separate confirmation through the revision-checked correction executor.
  */
 export function prepareCreativeCorrectionApproval({ plan, timeline, approval } = {}) {
  const reject = (code, message) => ({ status: "rejected", code, message, executionAuthorized: false, mutations: [] });
