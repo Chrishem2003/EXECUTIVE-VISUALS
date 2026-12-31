@@ -281,7 +281,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(state.campaigns.length>=200)return errorResponse(409,"CAMPAIGN_LIMIT_REACHED","A project is limited to 200 persistent campaigns.");
     if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED","Campaigns must pin an existing approved Creative DNA version.");
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
-    const brandProfileAssessment=assessCreativeDNA(pinned.profile);\n    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
+    const brandProfileAssessment=assessCreativeDNA(pinned.profile);
+    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
      status:"draft",createdBy:user.id,createdAt:clock().toISOString(),variants:[],reviewEvents:[],performanceReportIds:[],approvedLearningIds:[]};
     const saved=await save({...state,campaigns:[...state.campaigns,campaign]});
     return response(201,{campaign,workspaceRevision:saved.revision});
