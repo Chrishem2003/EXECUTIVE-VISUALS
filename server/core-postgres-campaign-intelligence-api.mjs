@@ -322,9 +322,21 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(action==="production-timeline"&&method==="GET"){
     const timelineId=campaign.productionTimeline?.timelineId||null;
     const timeline=timelineId&&isObject(snapshot.document.timelineDocuments)?snapshot.document.timelineDocuments[timelineId]||null:null;
-    return response(200,{campaignId,productionTimeline:timeline?{timelineId,blueprintId:campaign.productionTimeline.blueprintId,inputDigest:campaign.productionTimeline.inputDigest,timeline}:null,workspaceRevision:current});
+    return response(200,{campaignId,productionTimeline:timeline?{...campaign.productionTimeline,timeline}:null,workspaceRevision:current});
    }
    if(action==="production-timeline"&&method==="POST"){
+    const timelineDocuments=isObject(snapshot.document.timelineDocuments)?snapshot.document.timelineDocuments:{};
+    if(typeof body.cloudTimelineId==="string"){
+     const cloudTimelineId=body.cloudTimelineId.trim();
+     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cloudTimelineId))return errorResponse(400,"CLOUD_TIMELINE_ID_INVALID","A valid saved cloud timeline ID is required.");
+     const prior=campaign.productionTimeline;
+     if(!isObject(prior)||typeof prior.timelineId!=="string"||!isObject(timelineDocuments[prior.timelineId]))return errorResponse(409,"CAMPAIGN_TIMELINE_NOT_CREATED","Create the campaign timeline before binding its cloud timeline receipt.");
+     if(prior.cloudTimelineId===cloudTimelineId)return response(200,{campaignId,productionTimeline:{...prior,timeline:timelineDocuments[prior.timelineId]},workspaceRevision:current,unchanged:true});
+     const updatedCampaign={...campaign,productionTimeline:{...prior,cloudTimelineId,cloudLinkedAt:clock().toISOString()},updatedAt:clock().toISOString()};
+     const nextDocument={...snapshot.document,campaignIntelligence:{...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updatedCampaign:item)}};
+     const saved=await repository.saveWorkspaceDocument(user.id,projectId,nextDocument,current);
+     return response(200,{campaignId,productionTimeline:{...updatedCampaign.productionTimeline,timeline:saved.document.timelineDocuments[prior.timelineId]},workspaceRevision:saved.revision,unchanged:false});
+    }
     const blueprint=campaign.productionBlueprint;
     if(!isObject(blueprint))return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_REQUIRED","Build and review a campaign storyboard before creating its timeline.");
     const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};
@@ -333,7 +345,6 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const expectedBlueprintDigest=quoteDigest({campaign:{id:campaign.id,title:campaign.title,objective:campaign.objective,audience:campaign.audience,productOrService:campaign.productOrService,offer:campaign.offer,primaryCta:campaign.primaryCta,creativeStrategy:campaign.creativeStrategy},brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest});
     if(blueprint.inputDigest!==expectedBlueprintDigest||blueprint.source?.campaignId!==campaign.id||blueprint.source?.brandVersion!==campaign.brandVersion||blueprint.source?.brandDigest!==campaign.brandDigest)
      return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_STALE","The campaign brief or pinned brand lineage changed after this blueprint was compiled. Rebuild the storyboard before creating a timeline.");
-    const timelineDocuments=isObject(snapshot.document.timelineDocuments)?snapshot.document.timelineDocuments:{};
     const prior=campaign.productionTimeline;
     if(isObject(prior)&&prior.inputDigest===blueprint.inputDigest&&typeof prior.timelineId==="string"&&isObject(timelineDocuments[prior.timelineId])){
      return response(200,{campaignId,productionTimeline:{...prior,timeline:timelineDocuments[prior.timelineId]},workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
