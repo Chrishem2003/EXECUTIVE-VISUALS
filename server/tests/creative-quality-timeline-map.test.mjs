@@ -130,3 +130,22 @@ test("media quality report exposes asset-scoped timeline maps and correction pro
  assert.equal(withTimeline.timelineCorrectionMap.mappings[0].timelineRange.startFrame,48);
  assert.equal(withTimeline.correctionPlans.plans.length,1);
 });
+
+test("maps asset-wide audio clipping only to matching audio-track clips and proposes reviewed gain control",()=>{
+ const audioTimeline={...timeline,tracks:[...timeline.tracks,{id:"audio-main",kind:"audio",clips:[
+  {id:"audio-clip",assetId:"asset-a",timelineStart:time(2),duration:time(5),sourceRange:{start:time(0),duration:time(5)}}
+ ]}]};
+ const audioReport={findings:[{code:"AUDIO_CLIPPING",severity:"warning",message:"Clipped samples were measured."}]};
+ const mapped=buildCreativeQualityTimelineMap({report:audioReport,timeline:audioTimeline,sourceAssetId:"asset-a"});
+ assert.deepEqual(mapped.mappings.map(item=>item.clipId),["audio-clip"]);
+ assert.equal(mapped.mappings[0].trackKind,"audio");
+ assert.deepEqual(mapped.mappings[0].timelineRange,{startSeconds:2,endSeconds:7,startFrame:48,endFrame:168});
+ const plans=buildCreativeCorrectionPlans({timelineMap:mapped,timeline:audioTimeline});
+ assert.equal(plans.plans[0].kind,"inspect_audio_headroom");
+ assert.equal(plans.plans[0].evidence.trackKind,"audio");
+});
+test("asset-wide audio findings stay unmapped when no matching audio-track clip exists",()=>{
+ const result=buildCreativeQualityTimelineMap({report:{findings:[{code:"AUDIO_CLIPPING",severity:"warning"}]},timeline,sourceAssetId:"asset-a"});
+ assert.equal(result.mappings.length,0);
+ assert.equal(result.unmapped[0].reason,"no_matching_audio_track_clip_for_source_asset");
+});
