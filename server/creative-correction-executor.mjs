@@ -38,6 +38,7 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    };
    let current=await timelines.get({ownerId,timelineId});
    if(!current)throw fail("CLOUD_TIMELINE_NOT_FOUND","Timeline not found.",404);
+   if(typeof current.projectId!=="string"||!current.projectId)throw fail("CORRECTION_PROJECT_REQUIRED","Creative correction execution currently requires a project-scoped timeline.",409);
    if(await authorize({ownerId,projectId:current.projectId||null,action:"write"})!==true)throw fail("CLOUD_TIMELINE_ACCESS_DENIED","Editor access is required.",404);
    const existing=await replay(current);if(existing)return existing;
    const doc=current.timeline;
