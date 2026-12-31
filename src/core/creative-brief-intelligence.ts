@@ -1,5 +1,5 @@
-const record = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
-const text = (value, max = 500) => typeof value === "string" ? Array.from(value).filter(character => { const code = character.charCodeAt(0); return code >= 32 && code !== 127; }).join("").trim().slice(0, max) : "";
+const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
+const text = (value: unknown, max = 500): string => typeof value === "string" ? Array.from(value).filter(character => { const code = character.charCodeAt(0); return code >= 32 && code !== 127; }).join("").trim().slice(0, max) : "";
 const OBJECTIVE_FOCUS = Object.freeze({
   sales: { primary: "purchases_or_purchase_value", secondary: ["cost_per_acquisition", "return_on_ad_spend"], note: "Use the purchase event and attributed value actually available in the selected channel." },
   leads: { primary: "qualified_leads", secondary: ["cost_per_qualified_lead", "lead_to_customer_rate"], note: "Prefer qualified leads over raw form submissions when qualification data exists." },
@@ -8,8 +8,8 @@ const OBJECTIVE_FOCUS = Object.freeze({
   engagement: { primary: "meaningful_engagements", secondary: ["saves", "shares", "completed_video_view_rate"], note: "Choose the engagement event that best reflects the campaign's intended audience action." },
   app_installs: { primary: "attributed_installs", secondary: ["cost_per_install", "activation_rate"], note: "Track post-install activation where a reliable event is available." }
 });
-const OBJECTIVES = new Set(Object.keys(OBJECTIVE_FOCUS));
-const compactElements = value => {
+const OBJECTIVES = new Set<keyof typeof OBJECTIVE_FOCUS>(Object.keys(OBJECTIVE_FOCUS) as Array<keyof typeof OBJECTIVE_FOCUS>);
+const compactElements = (value: unknown): Record<string, unknown> => {
   if (!record(value)) return {};
   const entries = Object.entries(value).slice(0, 12);
   return Object.fromEntries(entries.map(([key, item]) => [text(key, 60), Array.isArray(item)
@@ -24,12 +24,22 @@ const compactElements = value => {
  * filtered project-scoped creative memory. It never generates media or claims
  * that historical observational data proves causal lift.
  */
-export function compileCreativeBriefIntelligence({ campaign, creativeMemory = [], now = new Date().toISOString() } = {}) {
+type CreativeMemoryInput = {
+  id: string;
+  expiresAt: string;
+  source: { reportId: string; platform: string | null };
+  learning: { metric: string; value: number; confidence: string; creativeElements: Record<string, unknown> };
+};
+export function compileCreativeBriefIntelligence({ campaign, creativeMemory = [], now = new Date().toISOString() }: {
+  campaign: Record<string, unknown>;
+  creativeMemory?: CreativeMemoryInput[];
+  now?: string;
+}) {
   if (!record(campaign)) throw new TypeError("A campaign brief is required.");
   if (!Array.isArray(creativeMemory) || creativeMemory.length > 100) throw new RangeError("Creative memory must be a bounded array.");
   const generatedAt = new Date(now);
   if (!Number.isFinite(generatedAt.getTime())) throw new TypeError("A valid strategy timestamp is required.");
-  const objective = text(campaign.objective, 40).toLowerCase();
+  const objective = text(campaign.objective, 40).toLowerCase() as keyof typeof OBJECTIVE_FOCUS;
   if (!OBJECTIVES.has(objective)) throw new TypeError("A supported campaign objective is required.");
   const audience = text(campaign.audience, 500);
   const product = text(campaign.productOrService, 300);
