@@ -896,7 +896,7 @@ async function persist(){
  if(state.timeline?.id===timelineId)state.timeline={...state.timeline,revision:Math.max(state.timeline.revision,result.revision)};
  state.status="ready";state.message="Saved revision "+result.revision+".";await completeRecoveryCheckpoint(recoveryDraft,result.revision);
 }
-export async function createCloudTimelineFromDocument(projectId:string,timeline:EditorialTimeline){
+export async function createCloudTimelineFromDocument(projectId:string,timeline:EditorialTimeline):Promise<string>{
  if(!projectId.trim()||timeline.projectId!==projectId)throw new Error("The storyboard timeline must belong to the selected cloud project.");
  const validation=validateTimeline(timeline);
  if(!validation.valid)throw new Error("Storyboard timeline failed validation: "+validation.issues.map(issue=>issue.message).join(" "));
@@ -907,20 +907,24 @@ export async function createCloudTimelineFromDocument(projectId:string,timeline:
  resetTimelineHistory(timeline.id);
  await refresh();
  if(state.cloudProjectId!==projectId||!state.cloudProjects.some(project=>project.id===projectId))throw new Error("The selected cloud project is not available to this account.");
- const existing=state.cloudTimelines.find(item=>item.id===timeline.id);
+ const lineage=timeline.metadata?.campaignProduction as {campaignId?:string;blueprintId?:string;inputDigest?:string}|undefined;
+ const existing=state.cloudTimelines.find(item=>item.id===timeline.id||Boolean(lineage?.campaignId&&lineage?.blueprintId&&lineage?.inputDigest&&item.projectId===projectId&&item.timeline.metadata?.campaignProduction&&
+  (item.timeline.metadata.campaignProduction as {campaignId?:string;blueprintId?:string;inputDigest?:string}).campaignId===lineage.campaignId&&
+  (item.timeline.metadata.campaignProduction as {campaignId?:string;blueprintId?:string;inputDigest?:string}).blueprintId===lineage.blueprintId&&
+  (item.timeline.metadata.campaignProduction as {campaignId?:string;blueprintId?:string;inputDigest?:string}).inputDigest===lineage.inputDigest));
  if(existing){
   if(existing.projectId&&existing.projectId!==projectId)throw new Error("An existing timeline with this ID belongs to another project.");
   state.timeline=existing.timeline;state.serverRevision=existing.revision;resetTimelineHistory(existing.id);
   state.selectedTrack=existing.timeline.tracks[0]?.id||"";state.selectedClipId="";state.status="ready";
   state.message="Opened the existing campaign timeline. Existing edits were preserved; no duplicate timeline was created.";
-  await loadVariantComparison();paint();return;
+  await loadVariantComparison();paint();return existing.id;
  }
  const result=await apiRequest<{timeline:CloudSavedTimeline}>("/api/cloud/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId,name:timeline.name,timeline,otio:toOpenTimelineIo(timeline)})});
  state.timeline=result.timeline.timeline;state.serverRevision=result.timeline.revision;resetTimelineHistory(state.timeline.id);
   state.cloudTimelines=[result.timeline,...state.cloudTimelines.filter(item=>item.id!==result.timeline.id)];
  state.selectedTrack=timeline.tracks[0]?.id||"";state.selectedClipId="";state.status="ready";
  const generatedClipCount=timeline.tracks.reduce((count,track)=>count+track.clips.length,0);state.message=generatedClipCount>0?"Created a cloud timeline with "+generatedClipCount+" generated storyboard shot clip(s), scene/shot markers and source-asset lineage. Review the sequence before rendering.":"Created a new cloud timeline from the reviewed storyboard. Scene and shot markers are ready for editing; no media clips or provider jobs were created.";
- await loadVariantComparison();paint();
+ await loadVariantComparison();paint();return result.timeline.id;
 }
 
 export async function addWorkflowVideoToCloudTimeline(input:{projectId:string;cloudAssetId:string;durationSeconds:number;workflowRunId?:string;provider?:string;model?:string}){
