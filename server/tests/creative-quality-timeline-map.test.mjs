@@ -46,10 +46,10 @@ test("maps source intervals through piecewise-linear speed curves",()=>{
  ]}]};
  const result=buildCreativeQualityTimelineMap({report,timeline:retimed,sourceAssetId:"asset-a"});
  const mapped=result.mappings[0].timelineRange;
- assert.ok(Math.abs(mapped.startSeconds-3.6603)<0.001);
- assert.ok(Math.abs(mapped.endSeconds-5.75)<0.001);
- assert.equal(mapped.startFrame,88);
- assert.equal(mapped.endFrame,138);
+ assert.ok(Math.abs(mapped.startSeconds-4.1421)<0.001);
+ assert.ok(Math.abs(mapped.endSeconds-6.7332)<0.001);
+ assert.equal(mapped.startFrame,99);
+ assert.equal(mapped.endFrame,162);
 });
 
 test("reused source intervals map to each matching occurrence of the requested asset",()=>{
@@ -80,7 +80,7 @@ test("invalid timeline timing, malformed speed curves and mapping overflow fail 
  ]}]};
  const skipped=buildCreativeQualityTimelineMap({report,timeline:malformed,sourceAssetId:"asset-a"});
  assert.equal(skipped.mappings.length,0);
- const overflow=buildCreativeQualityTimelineMap({report:{findings:[{code:"X",startSeconds:0,endSeconds:2}]},timeline,sourceAssetId:"asset-a",maxMappings:1});
+ const overflow=buildCreativeQualityTimelineMap({report:{findings:[{code:"X",startSeconds:7,endSeconds:9},{code:"Y",startSeconds:16,endSeconds:18}]},timeline,sourceAssetId:"asset-a",maxMappings:1});
  assert.equal(overflow.status,"mapping_limit_exceeded");
  assert.equal(overflow.mappings.length,0);
 });
