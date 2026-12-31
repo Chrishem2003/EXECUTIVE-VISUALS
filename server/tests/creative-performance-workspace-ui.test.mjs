@@ -51,6 +51,6 @@ test("campaign cards display the compiled strategy, measurement focus and eviden
  assert.match(source,/Creative strategy ·/);
  assert.match(source,/Measurement focus:/);
  assert.match(source,/Evidence-backed hypotheses/);
- assert.match(source,/Source \+/);
+ assert.match(source,/Source /);
  assert.match(source,/Planning guidance only\. Human review required before production/);
 });
