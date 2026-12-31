@@ -35,7 +35,7 @@ All routes are authenticated and scoped to a project and campaign:
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments/:planId/approve`
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments/:planId/outcome`
 
-Writes require the workspace revision last read by the client. Existing owner/editor permissions govern drafting; only the project owner can approve a brief. Reads remain membership-scoped.
+Writes require a workspace revision. Existing owner/editor permissions govern drafting and outcome recording; only the project owner can approve a brief. Outcome retries are idempotent: if a response is lost, the same measurement payload can be replayed after a workspace revision change, but only after the server revalidates the approved plan and exact source report identity. Reads remain membership-scoped.
 
 ## Storage and limits
 
