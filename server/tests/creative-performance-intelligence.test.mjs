@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeCreativePerformance } from "../../src/core/creative-performance-intelligence.ts";
+import { parseCampaignPerformanceCsv } from "../../src/core/campaign-performance-import.ts";
 const creative=(overrides={})=>({
  creativeId:"ad-a",creativeName:"Hook A",campaignId:"c1",campaignName:"Spring launch",currency:"USD",
  impressions:12000,reach:3000,frequency:4,clicks:240,spend:120,conversions:8,revenue:360,
@@ -56,4 +57,16 @@ test("validates snapshot metrics and bounded thresholds",()=>{
  assert.throws(()=>analyzeCreativePerformance({...current,creatives:[creative({spend:-1})]}),/invalid/i);
  assert.throws(()=>analyzeCreativePerformance(current,[],{minimumImpressions:0}),/thresholds/i);
  assert.throws(()=>analyzeCreativePerformance(current,Array.from({length:501},(_,i)=>snapshot(i,"2026-11-01","2026-11-07",[]))),/500 snapshots/i);
+});
+
+test("connects the existing CSV import output directly to the creative diagnostics engine",()=>{
+ const imported=parseCampaignPerformanceCsv([
+  "Campaign ID,Campaign Name,Ad ID,Ad Name,Date Start,Date Stop,Impressions,Reach,Clicks,Spend,Conversions,Revenue,3-second video plays,Video plays at 25%,Video plays at 100%,Currency",
+  "c1,Spring,a1,First-frame hook,2026-11-08,2026-11-14,10000,3000,120,80,4,240,1200,300,80,USD"
+ ].join("\\n"),"2026-11-15T10:00:00.000Z");
+ const report=analyzeCreativePerformance({...imported,revision:4});
+ assert.equal(report.status,"ready");
+ assert.equal(report.summary.analyzed,1);
+ assert.ok(report.insights[0].signals.includes("hook_drop_off"));
+ assert.ok(report.insights[0].signals.includes("frequency_watch"));
 });
