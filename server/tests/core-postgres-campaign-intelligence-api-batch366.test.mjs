@@ -374,6 +374,28 @@ test("governed experiment planner rejects unsupported metrics, weak samples, inv
  assert.equal(stale.status,409);assert.equal(h.saves,4);
 });
 
+test("creative assurance blocks missing or unapproved required brand assets and fingerprints supplied asset identifiers",async()=>{
+ const profile={...dna.versions[0].profile,assetReferences:[{assetId:"asset-1",kind:"logo"},{assetId:"asset-2",kind:"product"}],rules:{requiredAssetIds:["asset-1","asset-2"]}};
+ const h=harness({document:{creativeDNA:{versions:[{...dna.versions[0],profile}],activeVersion:1}}});
+ const created=await h.api.handle(req("POST",base,createBody()));assert.equal(created.status,201);
+ const path=base+"/"+created.body.campaign.id+"/assurance";
+ const common={expectedWorkspaceRevision:created.body.workspaceRevision,rightsConfirmed:true,channel:"meta",territory:"UG",headline:"Northstar launch",bodyCopy:"Create with Northstar.",cta:"Get started",aspectRatio:"9:16",durationSec:15,width:1080,height:1920};
+ const missing=await h.api.handle(req("POST",path,{...common,brandAssetIds:["asset-1"]}));
+ assert.equal(missing.status,201);
+ const missingCheck=missing.body.report.checks.find(item=>item.code==="BRAND_ASSET_COVERAGE");
+ assert.equal(missingCheck.severity,"block");assert.match(missingCheck.evidence,/asset-2/);
+ const unapproved=await h.api.handle(req("POST",path,{...common,expectedWorkspaceRevision:missing.body.workspaceRevision,brandAssetIds:["asset-1","asset-2","asset-evil"]}));
+ assert.equal(unapproved.status,201);
+ const unapprovedCheck=unapproved.body.report.checks.find(item=>item.code==="BRAND_ASSET_COVERAGE");
+ assert.equal(unapprovedCheck.severity,"block");assert.match(unapprovedCheck.evidence,/asset-evil/);
+ const complete=await h.api.handle(req("POST",path,{...common,expectedWorkspaceRevision:unapproved.body.workspaceRevision,brandAssetIds:["asset-1","asset-2"]}));
+ assert.equal(complete.status,201);
+ assert.equal(complete.body.report.checks.find(item=>item.code==="BRAND_ASSET_COVERAGE").severity,"pass");
+ assert.deepEqual(complete.body.report.brandAssetIds,["asset-1","asset-2"]);
+ assert.equal(complete.body.report.inputDigest.length,64);
+ const duplicate=await h.api.handle(req("POST",path,{...common,expectedWorkspaceRevision:complete.body.workspaceRevision,brandAssetIds:["asset-1","asset-1"]}));
+ assert.equal(duplicate.status,400);assert.equal(duplicate.body.error.code,"CREATIVE_ASSURANCE_BRAND_ASSETS_INVALID");
+});
 test("asset rights passports require independent review and constrain channel and territory in assurance",async()=>{
  const {h,campaign,revision}=await seeded();
  const payload={expectedWorkspaceRevision:revision,assetId:"asset-1",rightsHolder:"Northstar Media",licenseType:"licensed",evidenceReference:"contract:media-license-2026-17",channels:["meta","youtube"],territories:["UG","KE"],expiresAt:"2027-12-31T23:59:59.000Z",modelReleaseStatus:"verified",restrictions:"Paid social and owned web only."};
