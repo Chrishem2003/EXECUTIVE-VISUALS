@@ -62,3 +62,13 @@ test("campaign workspace exposes the persisted production storyboard compiler",(
  assert.match(source,/productionBlueprint\.storyboard\.shotCount/);
  assert.match(source,/production storyboard compilation failed/i);
 });
+
+test("campaign workspace connects saved production blueprints to the editable timeline and provider dry-run",()=>{
+ assert.match(source,/data-core-campaign-production-timeline/);
+ assert.match(source,/Create timeline/);
+ assert.match(source,/createCloudTimelineFromDocument/);
+ assert.match(source,/data-core-campaign-preflight/);
+ assert.match(source,/Confirm prompt, reference and likeness rights are cleared/);
+ assert.match(source,/apiRequest<Record<string,any>>\("\/api\/video-shot-preflight/);
+ assert.match(source,/No generation submitted, credits reserved or publication performed/);
+});
