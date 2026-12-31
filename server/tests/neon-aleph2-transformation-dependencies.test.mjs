@@ -135,6 +135,17 @@ test("Aleph 2.0 composition rejects provider and publication storage endpoint dr
   error=>error?.code==="VIDEO_TRANSFORM_STORAGE_NOT_READY");
 });
 
+test("Aleph 2.0 refuses a second storage client even when it points at the same endpoint",async()=>{
+ const f=fixture();
+ const duplicateStorage={...f.storage};
+ assert.equal(duplicateStorage.endpoint,f.storage.endpoint);
+ await assert.rejects(()=>createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:duplicateStorage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"}),
+  error=>error?.code==="VIDEO_TRANSFORM_STORAGE_NOT_READY");
+ assert.equal(f.calls.some(call=>call[0]==="provider.submit"),false);
+});
+
 test("source preparation accepts only the canonical owner/project/asset private path",async()=>{
  const f=fixture();
  f.sourceResolver.prepare=async(input,{job})=>({
