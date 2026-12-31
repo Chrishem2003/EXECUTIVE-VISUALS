@@ -22,3 +22,6 @@ test("campaign workspace connects evidence-bound experiment drafting and owner a
  assert.match(source,/Evidence-bound experiment briefs/);
  assert.match(source,/Approval does not authorize generation or advertising spend/);
 });
+test("campaign workspace labels superseded experiment evidence as stale",()=>{
+ assert.match(source,/Stale evidence · redraft from latest report/);
+});
