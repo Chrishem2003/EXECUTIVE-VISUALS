@@ -8,6 +8,7 @@ import {buildCreativeExperimentPlans} from "../src/core/creative-experiment-prot
 import {evaluateCreativeExperimentOutcome} from "../src/core/creative-experiment-outcome.ts";
 import {buildCreativeIntelligenceMemory} from "../src/core/creative-intelligence-memory.ts";
 import {compileCreativeBriefIntelligence} from "../src/core/creative-brief-intelligence.ts";
+import {compileCampaignProductionBlueprint} from "../src/core/campaign-production-director.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -302,6 +303,21 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    }
    const campaign=state.campaigns.find(item=>item.id===campaignId);
    if(!campaign)return errorResponse(404,"CAMPAIGN_NOT_FOUND","Campaign not found.");
+   if(action==="production-blueprint"&&method==="GET")return response(200,{campaignId,productionBlueprint:campaign.productionBlueprint||null,workspaceRevision:current});
+   if(action==="production-blueprint"&&method==="POST"){
+    const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};
+    const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(item=>item?.version===campaign.brandVersion&&item?.digest===campaign.brandDigest&&item?.status==="approved");
+    if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_STALE","The exact approved Creative DNA snapshot pinned to this campaign is unavailable.");
+    const inputDigest=quoteDigest({campaign:{id:campaign.id,title:campaign.title,objective:campaign.objective,audience:campaign.audience,productOrService:campaign.productOrService,offer:campaign.offer,primaryCta:campaign.primaryCta,creativeStrategy:campaign.creativeStrategy},brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest});
+    if(campaign.productionBlueprint?.inputDigest===inputDigest)return response(200,{campaignId,productionBlueprint:campaign.productionBlueprint,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    let productionBlueprint;
+    try{
+     productionBlueprint={...compileCampaignProductionBlueprint({campaign,brandProfile:pinned.profile,generatedAt:clock().toISOString(),blueprintId:idFactory()}),inputDigest};
+    }catch(error){return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_INVALID","The campaign brief could not be compiled into a production blueprint.",{reason:error?.message||"Invalid campaign brief."});}
+    const updated={...campaign,productionBlueprint,updatedAt:clock().toISOString()};
+    const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
+    return response(201,{campaignId,productionBlueprint,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
    if(method==="GET"&&action==="routing")return response(200,{campaignId,recommendations:state.routingRecommendations.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="readiness"){
     const now=clock();
