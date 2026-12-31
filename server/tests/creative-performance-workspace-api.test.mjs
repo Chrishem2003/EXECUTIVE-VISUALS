@@ -75,10 +75,10 @@ test("rejects missing creative identifiers, missing CSV and invalid metric rows 
  const missing=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision}));
  assert.equal(missing.status,400);
  assert.equal(missing.body.error.code,"CREATIVE_PERFORMANCE_CSV_REQUIRED");
- const noCreative=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision,csv:"Impressions,Clicks,Spend\n100,10,20"}));
+ const noCreative=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision,csv:"Impressions,Clicks,Spend,Conversions\n100,10,20,2"}));
  assert.equal(noCreative.status,400);
  assert.equal(noCreative.body.error.code,"CREATIVE_PERFORMANCE_IDENTIFIERS_REQUIRED");
- const invalid=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision,csv:"Ad ID,Impressions,Clicks,Spend\nad-1,100,-2,20"}));
+ const invalid=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:revision,csv:"Ad ID,Impressions,Clicks,Spend,Conversions\nad-1,100,-2,20,2"}));
  assert.equal(invalid.status,400);
  assert.equal(h.saves,1);
 });
