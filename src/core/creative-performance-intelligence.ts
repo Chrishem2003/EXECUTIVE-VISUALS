@@ -93,8 +93,8 @@ export function analyzeCreativePerformance(current:CreativePerformanceSnapshot,h
   const signals:CreativePerformanceInsight["signals"]=[];
   const recommendations:string[]=[];
   const evidence:CreativePerformanceInsight["evidence"]=[];
-  const confidence:CreativePerformanceInsight["confidence"]=item.impressions>=minimumImpressions*5?"high":"medium";
-  if(item.frequency!==null&&item.frequency!==undefined){
+  const confidence:CreativePerformanceInsight["confidence"]=item.impressions>=minimumImpressions*5?"high":item.impressions>=minimumImpressions*2?"medium":"low";
+  if(typeof item.frequency==="number"){
    evidence.push({metric:"frequency",value:item.frequency,comparison:highFrequency,unit:"impressions per reached account"});
    if(item.frequency>=highFrequency)signals.push("frequency_watch");
   }
@@ -108,7 +108,7 @@ export function analyzeCreativePerformance(current:CreativePerformanceSnapshot,h
     recommendations.push("Run a controlled refresh of the opening visual or first 2 seconds while holding audience, placement and offer steady; compare against this creative before reallocating spend.");
    }
   }
-  const hookViews=item.videoViews3Seconds??item.videoViews;
+  const hookViews=item.videoViews3Seconds;
   if(hookViews!==null&&hookViews!==undefined&&item.impressions>0){
    const hookRate=hookViews/item.impressions*100;evidence.push({metric:"3-second view rate",value:hookRate,comparison:options.hookRateThresholdPercent??20,unit:"percent of impressions"});
    if(hookRate<(options.hookRateThresholdPercent??20)){signals.push("hook_drop_off");recommendations.push("Test a clearer first-frame promise and faster visual payoff; keep the audience and offer constant for a fair comparison.");}
