@@ -114,7 +114,7 @@ export function createCloudTimelineApi({url=process.env.SUPABASE_URL,serviceRole
  if(!Number.isSafeInteger(timelineCreditsPerSecond)||timelineCreditsPerSecond<0||timelineCreditsPerSecond>1000000)throw new Error("Cloud timeline credit rate must be an integer from 0 to 1000000; zero disables credit reservations.");
  const service=timelineService||createCloudTimelineService({url,serviceRoleKey,fetchImpl,maxBytes:maxUploadBytes,storageProvider:env.CLOUD_MEDIA_STORAGE_PROVIDER,r2:{accountId:env.R2_ACCOUNT_ID,accessKeyId:env.R2_ACCESS_KEY_ID,secretAccessKey:env.R2_SECRET_ACCESS_KEY,bucket:env.R2_BUCKET},b2:{region:env.B2_REGION,accessKeyId:env.B2_APPLICATION_KEY_ID,secretAccessKey:env.B2_APPLICATION_KEY,bucket:env.B2_BUCKET},neon:{endpoint:env.NEON_STORAGE_ENDPOINT,region:env.NEON_STORAGE_REGION||env.AWS_REGION,accessKeyId:env.NEON_STORAGE_ACCESS_KEY_ID||env.AWS_ACCESS_KEY_ID,secretAccessKey:env.NEON_STORAGE_SECRET_ACCESS_KEY||env.AWS_SECRET_ACCESS_KEY,bucket:env.NEON_STORAGE_BUCKET||"executive-visuals-media"}});
  const allow=authorize||createCloudAssetAuthorizer({url,serviceRoleKey,fetchImpl});
- const creativeCorrectionExecutor=createCreativeCorrectionExecutor({timelines:service.timelines,authorize:allow});
+ const creativeCorrectionExecutor=service.timelines?.get&&service.timelines?.update?createCreativeCorrectionExecutor({timelines:service.timelines,authorize:allow}):null;
  const projectCreditPoolApiEnabled=env.PROJECT_CREDIT_POOL_API_ENABLED==="true";
  const projectCreditPoolApi=projectCreditPoolApiEnabled?createProjectCreditPoolApi({url,serviceRoleKey,fetchImpl}):null;
  const reviews=service.projects?.get&&service.assets?.get&&service.timelines?.get
@@ -871,6 +871,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    }
    const correctionMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/execute$/i);
    if(correctionMatch&&safeId(correctionMatch[1])&&method==="POST"){
+    if(!creativeCorrectionExecutor)return response(503,{error:{code:"CORRECTION_EXECUTOR_UNAVAILABLE",message:"Revision-checked timeline editing is not configured."}});
     const result=await creativeCorrectionExecutor.execute({ownerId,timelineId:correctionMatch[1],plan:body.plan,approval:body.approval,receiptFingerprint:body.receiptFingerprint,executionAuthorization:body.executionAuthorization,command:body.command});
     return response(200,{result});
    }
