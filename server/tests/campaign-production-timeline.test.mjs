@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createCampaignProductionTimeline} from "../../src/core/campaign-production-timeline.ts";
 
 const blueprint={
- schemaVersion:1,id:"blueprint-1",status:"draft_for_human_review",
+ schemaVersion:1,id:"blueprint-1",status:"draft_for_human_review",inputDigest:"b".repeat(64),
  source:{campaignId:"campaign-1",campaignTitle:"Launch film",generatedAt:"2027-01-01T12:00:00.000Z"},
  creativeIntent:{creativePromise:"Show a clear product transformation.",audienceContract:"Small business owners",visualGrammar:["Warm daylight"],soundIdentity:["Clear dialogue"],proofAndTrustChecks:["No unsupported claims"]},
  continuity:{brandName:"Northstar",brandVersion:3,brandVoice:"Clear",approvedPalette:["Ink #101820"],restrictions:["No unsupported claims"],lockAcrossScenes:["Product identity remains stable","Preserve camera screen direction","Keep approved brand palette"]},
