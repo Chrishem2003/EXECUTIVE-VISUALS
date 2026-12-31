@@ -141,7 +141,7 @@ test("authenticated cloud timeline API restores a prior creative correction thro
  const after={...before,duration:{value:192,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:192,rate:24}}};
  const timelineDocument={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[after]}],markers:[],metadata:{creativeCorrectionCommands:[{commandId}],creativeCorrectionHistory:[{schemaVersion:1,id:commandId,changes:[{entity:"clip",id:"clip-1",before:{trackId:"picture",clip:before},after:{trackId:"picture",clip:after}}]}]}};
  const f=setup({timelineDocument});
- const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/"+commandId+"/undo",ownerId:owner,body:{undoId,executionAuthorization:{actorId:owner,confirmation:"UNDO_APPROVED_CORRECTION"}}});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/"+commandId+"/undo",ownerId:owner,body:{undoId,executionAuthorization:{confirmation:"UNDO_APPROVED_CORRECTION"}}});
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.result.status,"undone");
  assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.tracks[0].clips[0].duration.value,240);
