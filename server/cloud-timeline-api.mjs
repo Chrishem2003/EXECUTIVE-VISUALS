@@ -896,7 +896,8 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     const isVideo=String(asset.mediaType||"").startsWith("video/");
     const isAudio=String(asset.mediaType||"").startsWith("audio/");
     if(!isVideo&&!isAudio)return response(409,{error:{code:"QUALITY_PROBE_MEDIA_TYPE_UNSUPPORTED",message:"Only video or audio source assets can generate timeline quality proposals."}});
-    const report=buildMediaQualityReport(metadata,{requireVideo:isVideo,requireAudio:isAudio,timeline:current.timeline,sourceAssetId});
+    const qualityTimeline={...(current.timeline||{}),id:current.id,projectId:current.projectId,revision:current.revision};
+    const report=buildMediaQualityReport(metadata,{requireVideo:isVideo,requireAudio:isAudio,timeline:qualityTimeline,sourceAssetId});
     const proposals=report.correctionPlans||{status:"unavailable",plans:[],limitations:["No timeline correction proposals could be mapped from this evidence."]};
     return response(200,{sourceAsset:{id:asset.id,name:asset.name||null,mediaType:asset.mediaType},timeline:{id:current.id,projectId:current.projectId,revision:current.revision},probe:{jobId:job.id,completed:true,performed:metadata.signalAnalysis.performed,unavailable:metadata.signalAnalysis.unavailable||[]},quality:{status:report.status,counts:report.counts,findings:report.findings.length},timelineCorrectionMap:report.timelineCorrectionMap,proposals,limitations:report.limitations});
    }
