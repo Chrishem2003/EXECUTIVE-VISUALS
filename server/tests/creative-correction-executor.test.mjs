@@ -155,3 +155,14 @@ test("executor rejects client-invented approvals without a server-signed approva
  await assert.rejects(()=>create(f).execute(f.body),error=>error.code==="CORRECTION_APPROVAL_TOKEN_REQUIRED");
  assert.equal(f.updates.length,0);
 });
+
+test("refuses to trim through content when a black interval is not at the clip tail",async()=>{
+ const f=fixture();
+ f.body.plan.evidence.timelineRange={startSeconds:4,endSeconds:5,startFrame:96,endFrame:120};
+ delete f.body.plan.planFingerprint;f.body.plan.planFingerprint=digest(f.body.plan);
+ const preflight=prepareCreativeCorrectionApproval({plan:f.body.plan,timeline:{...f.current.timeline,id:timelineId,projectId:project,revision:8},approval:f.body.approval});
+ f.body.receiptFingerprint=preflight.receiptFingerprint;
+ f.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:f.body.approval,receiptFingerprint:preflight.receiptFingerprint,plan:f.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
+ await assert.rejects(()=>create(f).execute(f.body),error=>error.code==="CORRECTION_TRIM_NOT_AT_TAIL");
+ assert.equal(f.updates.length,0);
+});
