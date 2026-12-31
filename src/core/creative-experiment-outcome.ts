@@ -65,8 +65,9 @@ const deepFreeze = <T>(value: T): T => {
 
 function validateArm(value: unknown, label: string): ExperimentArm {
   if (!isRecord(value)) fail(label + " arm is incomplete.");
-  if (!isRecord(value.metrics) || !isRecord(value.economics)) fail(label + " arm is incomplete.");
-  const arm = value as Record<string, unknown>;
+  const candidate = value as Record<string, unknown>;
+  if (!isRecord(candidate.metrics) || !isRecord(candidate.economics)) fail(label + " arm is incomplete.");
+  const arm = candidate;
   const economics = arm.economics as Record<string, unknown>;
   return {
     impressions: safeCount(arm.impressions, label + " impressions", 1),
