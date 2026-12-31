@@ -22,6 +22,7 @@ import { createCreativeCorrectionExecutor } from "./creative-correction-executor
 import { prepareCreativeCorrectionApproval } from "./creative-correction-approval.mjs";
 import { issueCreativeCorrectionApprovalToken } from "./creative-correction-approval-token.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
+import { buildClientReviewPacket } from "./client-review-packet.mjs";
 function stableQualityEvidenceJson(value){
  if(Array.isArray(value))return "["+value.map(stableQualityEvidenceJson).join(",")+"]";
  if(value&&typeof value==="object")return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableQualityEvidenceJson(value[key])).join(",")+"}";
@@ -877,6 +878,32 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     }
     const revisions=await service.timelines.listRevisions({ownerId,timelineId,limit:Math.min(100,Math.max(1,Number(query.limit)||50)),offset:Math.max(0,Number(query.offset)||0)});
     return revisions?response(200,{revisions}):response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+   }
+   const clientPacketMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/client-review-packet$/i);
+   if(clientPacketMatch&&safeId(clientPacketMatch[1])&&method==="GET"){
+    if(!reviews)return response(503,{error:{code:"CLIENT_REVIEW_PACKET_UNAVAILABLE",message:"The cloud review repository is not configured."}});
+    const current=await service.timelines.get({ownerId,timelineId:clientPacketMatch[1]});
+    if(!current)return response(404,{error:{code:"CLOUD_TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    if(!current.projectId||await allow({ownerId,projectId:current.projectId,action:"read"})!==true)
+     return response(404,{error:{code:"CLOUD_TIMELINE_ACCESS_DENIED",message:"Project access is required."}});
+    const project=await service.projects.get({ownerId,projectId:current.projectId});
+    if(!project)return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
+    const reviewItems=[];
+    for(let offset=0;offset<1000;offset+=200){
+     const page=await reviews.list({actorId:ownerId,projectId:current.projectId,limit:200,offset});
+     reviewItems.push(...page);
+     if(page.length<200)break;
+    }
+    const clips=(current.timeline?.tracks||[]).flatMap(track=>Array.isArray(track?.clips)?track.clips:[]);
+    const assetIds=[...new Set(clips.map(clip=>clip?.assetId).filter(safeId))];
+    if(assetIds.length>200)return response(422,{error:{code:"CLIENT_REVIEW_PACKET_ASSET_LIMIT",message:"This timeline references more than 200 assets; split the delivery into smaller review packets."}});
+    const packetAssets=[];
+    for(let offset=0;offset<assetIds.length;offset+=20){
+     const batch=await Promise.all(assetIds.slice(offset,offset+20).map(assetId=>service.assets.get({ownerId:project.ownerId,assetId})));
+     for(const asset of batch)if(asset&&asset.ownerId===project.ownerId&&asset.projectId===current.projectId)packetAssets.push(asset);
+    }
+    const result=buildClientReviewPacket({project,timeline:current,reviews:reviewItems,assets:packetAssets});
+    return response(200,result);
    }
    const proposalMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/quality-proposals$/i);
    if(proposalMatch&&safeId(proposalMatch[1])&&method==="POST"){
