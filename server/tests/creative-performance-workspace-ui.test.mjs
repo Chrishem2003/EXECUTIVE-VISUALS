@@ -14,3 +14,11 @@ test("creative performance UI exposes evidence, warnings and limitations instead
  assert.match(source,/Signals require adequate samples and comparable reporting periods/);
  assert.match(source,/No ad spend or provider generation was started/);
 });
+
+test("campaign workspace connects evidence-bound experiment drafting and owner approval",()=>{
+ assert.match(source,/data-core-campaign-create-creative-experiments/);
+ assert.match(source,/data-core-campaign-approve-creative-experiment/);
+ assert.match(source,/creative-experiments/);
+ assert.match(source,/Evidence-bound experiment briefs/);
+ assert.match(source,/Approval does not authorize generation or advertising spend/);
+});
