@@ -58,8 +58,10 @@ test("rejects a trim that would remove content before the reviewed black interva
 test("rejects locked tracks and non-allowlisted proposal kinds",async()=>{
  const f=fixture();f.current.timeline.tracks[0].locked=true;
  await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_TARGET_NOT_EDITABLE");
- const g=fixture();g.body.plan={...g.body.plan,evidence:{...g.body.plan.evidence,code:"AUDIO_CLIPPING"}};
- await assert.rejects(()=>create(g).execute(g.body),e=>e.code==="CORRECTION_APPROVAL_REJECTED"||e.code==="CORRECTION_COMMAND_NOT_ALLOWED");
+ const g=fixture();g.body.plan={...g.body.plan,evidence:{...g.body.plan.evidence,code:"AUDIO_CLIPPING"}};delete g.body.plan.planFingerprint;g.body.plan.planFingerprint=digest(g.body.plan);
+ const preflight=prepareCreativeCorrectionApproval({plan:g.body.plan,timeline:{...g.current.timeline.timeline,id:timelineId,projectId:null,revision:8},approval:g.body.approval});
+ g.body.receiptFingerprint=preflight.receiptFingerprint;
+ await assert.rejects(()=>create(g).execute(g.body),e=>e.code==="CORRECTION_COMMAND_NOT_ALLOWED");
 });
 test("rejects stale execution authorization",async()=>{
  const f=fixture();f.body.executionAuthorization.authorizedAt="2026-12-31T09:00:00.000Z";
