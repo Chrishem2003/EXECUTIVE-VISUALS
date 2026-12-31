@@ -6,7 +6,7 @@ const integer=(value,label,{min=0,max=Number.MAX_SAFE_INTEGER}={})=>{
  return value;
 };
 const requiredText=(value,label,max=240)=>{
- if(typeof value!=="string"||!value.trim()||value.trim().length>max||/[\\u0000-\\u001f\\u007f]/.test(value))
+ if(typeof value!=="string"||!value.trim()||value.trim().length>max||/[\u0000-\u001f\u007f]/.test(value))
   fail("WORKLOAD_VARIANCE_INPUT_INVALID",label+" must be non-empty text without control characters.");
  return value.trim();
 };
@@ -15,7 +15,7 @@ const provenanceText=(value,label,max=120)=>{
  if(text==="unknown")fail("WORKLOAD_VARIANCE_PROVENANCE_INVALID",label+" must identify the actual estimate provenance.");
  return text;
 };
-const TIMESTAMP=/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/;
+const TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const bps=(numerator,denominator)=>{
  if(denominator===0)return null;
  const n=BigInt(numerator)*10000n,d=BigInt(denominator);
@@ -58,7 +58,7 @@ export function analyzeWorkloadCostVariance(input={}){
   const evidenceSha256=String(line?.evidenceSha256||"").toLowerCase();
   if(!HASH.test(evidenceSha256))fail("WORKLOAD_VARIANCE_EVIDENCE_INVALID","Every actual line requires a SHA-256 evidence digest.");
   const observedAt=requiredText(line?.observedAt,"actual observedAt",40);
-  if(!TIMESTAMP.test(observedAt)||!Number.isFinite(Date.parse(observedAt))||new Date(observedAt).toISOString().slice(0,19)!==new Date(Date.parse(observedAt)).toISOString().slice(0,19))
+  if(!TIMESTAMP.test(observedAt)||!Number.isFinite(Date.parse(observedAt)))
    fail("WORKLOAD_VARIANCE_DATE_INVALID","Actual observedAt must be an ISO-8601 timestamp with an explicit timezone.");
   return {index,sourceId,sourceType,amountMinor,currency,evidenceReference,evidenceSha256,observedAt};
  });
