@@ -25,3 +25,6 @@ test("campaign workspace connects evidence-bound experiment drafting and owner a
 test("campaign workspace labels superseded experiment evidence as stale",()=>{
  assert.match(source,/Stale evidence · redraft from latest report/);
 });
+test("performance imports refresh experiment history so stale approvals are not presented as current",()=>{
+ assert.match(source,/Older experiment briefs were refreshed against the new evidence/);
+});
