@@ -166,5 +166,6 @@ test("rejects approval when a newer performance snapshot supersedes the plan evi
  const stale=await h.api.handle(req("POST",plansPath+"/"+drafted.body.plans[0].id+"/approve",{expectedWorkspaceRevision:second.body.workspaceRevision}));
  assert.equal(stale.status,409);
  assert.equal(stale.body.error.code,"CREATIVE_EXPERIMENT_EVIDENCE_STALE");
- assert.equal(h.doc.campaignIntelligence.creativeExperimentPlans[0].status,"draft_for_human_review");
+ assert.equal(h.doc.campaignIntelligence.creativeExperimentPlans[0].status,"stale_evidence");
+ assert.ok(h.doc.campaignIntelligence.creativeExperimentPlans[0].staleAt);
 });
