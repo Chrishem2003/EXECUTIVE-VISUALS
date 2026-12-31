@@ -362,7 +362,9 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(action==="delivery-package"&&method==="POST"&&!subaction){
     const plan=campaign.distributionPlan;
     if(!isObject(plan))return errorResponse(409,"CAMPAIGN_DISTRIBUTION_PLAN_REQUIRED","Compile a channel distribution plan before creating a customer delivery package.");
-    const prior=(Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[]).find(item=>item.distributionPlanId===plan.id&&item.market===body.market?.trim()&&item.locale===body.locale?.trim());
+    const marketKey=typeof body.market==="string"?body.market.trim():"",localeKey=typeof body.locale==="string"?body.locale.trim():"";
+    if(!isObject(campaign.productionBlueprint)||plan.blueprintId!==campaign.productionBlueprint.id||plan.blueprintDigest!==campaign.productionBlueprint.inputDigest)return errorResponse(409,"CAMPAIGN_DISTRIBUTION_PLAN_STALE","Rebuild channel distribution from the current campaign storyboard before packaging delivery.");
+    const prior=(Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[]).find(item=>item.distributionPlanId===plan.id&&item.market===marketKey&&item.locale===localeKey);
     if(prior)return response(200,{campaignId,deliveryPackage:prior,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
     let deliveryPackage;
     try{deliveryPackage=compileCustomerDeliveryPackage({id:idFactory(),campaign,distributionPlan:plan,market:body.market,locale:body.locale,createdAt:clock().toISOString()});}
@@ -377,6 +379,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!deliveryPackage)return errorResponse(404,"DELIVERY_PACKAGE_NOT_FOUND","Customer delivery package not found.");
     if(deliveryPackage.status==="approved_for_delivery")return response(200,{campaignId,deliveryPackage,workspaceRevision:current,unchanged:true});
     const note=clean(body.note,1000);
+    if(body.checklistConfirmed!==true)return errorResponse(400,"DELIVERY_CHECKLIST_CONFIRMATION_REQUIRED","Confirm that every delivery review checklist item has been completed.");
     if(!note)return errorResponse(400,"DELIVERY_SIGNOFF_NOTE_REQUIRED","A reviewer sign-off note is required.");
     const signedAt=clock().toISOString();
     const updatedPackage={...deliveryPackage,status:"approved_for_delivery",review:{...deliveryPackage.review,status:"approved_for_delivery",signoffs:[...deliveryPackage.review.signoffs,{reviewerId:user.id,decision:"approved_for_delivery",note,createdAt:signedAt}]}};
