@@ -37,13 +37,13 @@ const timelineElapsedForSource=(clip,sourceElapsed)=>{
 };
 const validSpeedCurve=(curve,duration)=>{
  if(curve===undefined)return true;
- if(!Array.isArray(curve)||curve.length<2||curve.length>64)return false;
+ if(!Array.isArray(curve)||curve.length<1||curve.length>64)return false;
  let previous=-Infinity;
  for(const point of curve){
   if(!point||!Number.isFinite(point.timeSeconds)||!Number.isFinite(point.speed)||point.timeSeconds<0||point.timeSeconds>duration||point.timeSeconds<=previous||point.speed<0.25||point.speed>4)return false;
   previous=point.timeSeconds;
  }
- return curve[0].timeSeconds===0&&Math.abs(curve[curve.length-1].timeSeconds-duration)<=0.001;
+ return true;
 };
 export function buildCreativeQualityTimelineMap({report={},timeline,sourceAssetId,maxMappings=1000}={}){
  if(!timeline||!Array.isArray(timeline.tracks)||!timeline.frameRate)return {schemaVersion:1,status:"timeline_unavailable",mappings:[],unmapped:[],limitations:["A valid timeline and frame rate are required to map media findings to clips."]};
