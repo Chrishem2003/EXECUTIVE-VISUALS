@@ -157,7 +157,7 @@
     "verify:series-production-preflight": "node --experimental-strip-types --test server/tests/series-production-preflight.test.mjs",
     "verify:campaign-sensitivity": "node --experimental-strip-types --test server/tests/campaign-sensitivity.test.mjs",
     "verify:creative-performance-intelligence": "node --experimental-strip-types --test server/tests/creative-performance-import.test.mjs server/tests/creative-performance-intelligence.test.mjs",
-    "verify:creative-performance-workspace": "node --experimental-strip-types --test server/tests/creative-performance-workspace-api.test.mjs",
+    "verify:creative-performance-workspace": "node --experimental-strip-types --test server/tests/creative-performance-workspace-api.test.mjs server/tests/creative-performance-workspace-ui.test.mjs",
     "verify:campaign-performance-import": "node --experimental-strip-types --test server/tests/campaign-performance-import.test.mjs",
     "verify:agency-engagements": "node --test server/tests/agency-engagements.test.mjs",
     "verify:agency-client-handoff": "node --test server/tests/agency-client-handoff.test.mjs",
