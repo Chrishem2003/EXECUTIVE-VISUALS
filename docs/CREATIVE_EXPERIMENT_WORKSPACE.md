@@ -64,3 +64,7 @@ These native capabilities are not silently assumed by CSV imports. Integration r
 ## Verification
 
 The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging. The outcome evaluator tests cover sample gates, matched attribution, guardrail regression, contribution comparison, decline/equality semantics and permanent execution denials. API tests cover authenticated role enforcement, approved-plan requirements, exact source report freshness, persistence, GET retrieval, malformed measurements and idempotent retries.
+
+## Customer workspace outcome history
+
+The campaign creative-performance workspace now retrieves stored experiment outcomes alongside their evidence-bound briefs. Each outcome is displayed under its originating plan with its recorded timestamp, source snapshot revision, evaluator interpretation and methodology flags for verified platform randomization, audience exclusivity, statistical significance and causal claims. Missing verification is displayed as **No**, not inferred from imported metrics. This history is read-only in the workspace; it does not trigger generation, credit charges, budget changes or publication. Outcomes remain scoped to the selected PostgreSQL project and campaign.
