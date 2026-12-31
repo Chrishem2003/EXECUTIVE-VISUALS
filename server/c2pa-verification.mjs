@@ -179,9 +179,12 @@ export function createC2paVerifier({sdkLoader=()=>import("@contentauth/c2pa-node
    validationState:store.validation_state||null,findings:["C2PA_ACTIVE_MANIFEST_UNAVAILABLE"],manifest:null,
    validationStatuses:statusItems(store)
   };
-  const state=verificationState(store);
+  const declaredState=verificationState(store);
   const validationStatuses=statusItems(store);
   const failures=validationStatuses.filter(item=>item.success===false).map(item=>item.code);
+  // A manifest-level Valid/Trusted label never overrides a failed cryptographic
+  // validation assertion. Treat any explicit failure as invalid, fail closed.
+  const state=failures.length>0?"invalid":declaredState;
   const findings=[...new Set(failures)];
   if(state==="invalid"&&!findings.length)findings.push("C2PA_VALIDATION_FAILED");
   if(state==="validation_unavailable")findings.push("C2PA_VALIDATION_STATE_UNAVAILABLE");

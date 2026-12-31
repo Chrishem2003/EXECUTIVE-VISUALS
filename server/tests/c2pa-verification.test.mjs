@@ -142,6 +142,31 @@ test("does not trust a manifest with validation failures",async()=>{
  }finally{await f.cleanup();}
 });
 
+
+test("explicit validation failures override SDK Valid and Trusted summary states", async () => {
+  const f = await fixture();
+  try {
+    for (const validation_state of ["Valid", "Trusted"]) {
+      const store = {
+        ...validStore,
+        validation_state,
+        validation_status: [
+          { code: "claimSignature.validated", success: true },
+          { code: "assertion.dataHash.mismatch", success: false, explanation: "Content hash does not match." }
+        ]
+      };
+      const result = await createC2paVerifier({ sdkLoader: async () => sdkFor(store), maxBytes: 1024 })({
+        filePath: f.filePath, mediaType: "video/mp4", expectedSha256: f.sha256, expectedSize: f.size
+      });
+      assert.equal(result.status, "invalid", validation_state);
+      assert.equal(result.valid, false, validation_state);
+      assert.equal(result.trusted, false, validation_state);
+      assert.deepEqual(result.findings, ["assertion.dataHash.mismatch"]);
+      assert.equal(result.validationState, validation_state);
+    }
+  } finally { await f.cleanup(); }
+});
+
 test("rejects files whose bytes no longer match the asset row",async()=>{
  const f=await fixture();
  try{
