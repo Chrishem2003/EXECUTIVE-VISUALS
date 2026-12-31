@@ -922,7 +922,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
    const correctionMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/execute$/i);
    if(correctionMatch&&safeId(correctionMatch[1])&&method==="POST"){
     if(!creativeCorrectionExecutor)return response(503,{error:{code:"CORRECTION_EXECUTOR_UNAVAILABLE",message:"Revision-checked timeline editing is not configured."}});
-    const result=await creativeCorrectionExecutor.execute({ownerId,timelineId:correctionMatch[1],plan:body.plan,approvalToken:body.approvalToken,receiptFingerprint:body.receiptFingerprint,executionAuthorization:body.executionAuthorization,command:body.command});
+    const result=await creativeCorrectionExecutor.execute({ownerId,timelineId:correctionMatch[1],plan:body.plan,approvalToken:body.approvalToken,receiptFingerprint:body.receiptFingerprint,executionAuthorization:{actorId:ownerId,confirmation:body.executionAuthorization?.confirmation},command:body.command});
     return response(200,{result});
    }
    const match=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)(?:\/(render))?$/i);
