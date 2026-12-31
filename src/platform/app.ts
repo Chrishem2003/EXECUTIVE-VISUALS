@@ -3383,6 +3383,8 @@ document.addEventListener("click",async event=>{
   const campaignId=target.getAttribute("data-core-campaign-preflight")||"";
   const campaign=coreCampaignPanel.campaigns.find(item=>item.id===campaignId);
   if(!campaign?.productionBlueprint){coreCampaignPanel.message="Build a campaign storyboard before running provider readiness.";render();return;}
+  const missingCritical=campaign.productionBlueprint.productionReadiness.missingInputs.filter(item=>["audience","product_or_service","offer","primary_call_to_action"].includes(item));
+  if(missingCritical.length){coreCampaignPanel.message="Complete these campaign brief fields before provider readiness: "+missingCritical.join(", ")+". No provider request was made.";render();return;}
   const card=target.closest<HTMLElement>("article.task");
   const rights=card?.querySelector<HTMLInputElement>("[data-core-campaign-rights]");
   if(!rights?.checked){coreCampaignPanel.message="Confirm rights clearance for prompts, references, likenesses and voice before checking generation readiness.";render();return;}
