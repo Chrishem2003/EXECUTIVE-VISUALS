@@ -1225,7 +1225,7 @@ async function runAction(action:HTMLElement){
      const cuts=Array.isArray(analysis?.sceneChanges)?analysis.sceneChanges:[];
      if(!clip||!asset){state.message="Scene analysis completed, but the source clip is no longer on this timeline. No markers were inserted.";state.mediaJobId="";state.mediaJobType="";paint();return;}
      if(!Array.isArray(analysis?.sceneChanges)){
-      const unavailable=analysis?.unavailable?.map(item=>item.check||item.reason).filter(Boolean).join(", ");
+      const unavailable=analysis?.unavailable?.map(item=>typeof item==="string"?item:item.check||item.reason||"unknown check").filter(Boolean).join(", ");
       state.message=unavailable?"Scene analysis unavailable: "+unavailable+". No markers were inserted.":"The worker returned no scene-analysis evidence. No markers were inserted.";
      }else{
       if(clip.speedCurve?.length){state.message="Scene markers are not auto-mapped for variable-speed clips yet. Analyze a constant-speed source clip to avoid inaccurate timecodes.";state.mediaJobId="";state.mediaJobType="";state.mediaClipId="";paint();return;}
