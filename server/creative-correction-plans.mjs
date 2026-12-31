@@ -28,6 +28,7 @@ export function buildCreativeCorrectionPlans({timelineMap={},timeline={}}={}){
   const evidence={
    code:String(mapping.code||"UNKNOWN").slice(0,100),severity:String(mapping.severity||"warning").slice(0,20),
    assetId:String(mapping.assetId||"").slice(0,256),clipId:String(mapping.clipId||"").slice(0,256),
+   trackId:String(mapping.trackId||"").slice(0,256),trackKind:String(mapping.trackKind||"").slice(0,32),
    sourceRange:{startSeconds:mapping.sourceRange?.startSeconds,endSeconds:mapping.sourceRange?.endSeconds},
    timelineRange:{startSeconds:mapping.timelineRange?.startSeconds,endSeconds:mapping.timelineRange?.endSeconds,startFrame:mapping.timelineRange?.startFrame,endFrame:mapping.timelineRange?.endFrame}
   };
