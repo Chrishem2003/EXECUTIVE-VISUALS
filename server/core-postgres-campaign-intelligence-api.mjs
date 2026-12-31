@@ -6,6 +6,7 @@ import {parseCampaignPerformanceCsv} from "../src/core/campaign-performance-impo
 import {createCreativePerformanceSnapshot,analyzeCreativePerformance} from "../src/core/creative-performance-intelligence.ts";
 import {buildCreativeExperimentPlans} from "../src/core/creative-experiment-protocol.ts";
 import {evaluateCreativeExperimentOutcome} from "../src/core/creative-experiment-outcome.ts";
+import {buildCreativeIntelligenceMemory} from "../src/core/creative-intelligence-memory.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -265,7 +266,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&campaignId===null){
     const workspace=await repository.readWorkspaceDocument(user.id,projectId),state=currentState(workspace?.document);
     const campaigns=state.state.campaigns.slice(-50).map(c=>({...c,variantCount:(c.variants||[]).length,variants:(c.variants||[]).slice(-100).map(({id,sequence,status,spec})=>({id,sequence,status,spec})),reviewEvents:(c.reviewEvents||[]).slice(-100)}));
-    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),experiments:state.state.experiments.slice(-500),rightsPassports:state.state.rightsPassports.slice(-500),workspaceRevision:workspace?.revision??0});
+    const creativeMemory=buildCreativeIntelligenceMemory({approvedLearnings:state.state.approvedLearnings,now:clock().toISOString()});
+    return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),creativeMemory,insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),experiments:state.state.experiments.slice(-500),rightsPassports:state.state.rightsPassports.slice(-500),workspaceRevision:workspace?.revision??0});
    }
    if(method!=="GET"&&!canEdit&&!rightsReview)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(rightsReview&&!["owner","reviewer"].includes(role))return errorResponse(403,"RIGHTS_REVIEW_ROLE_REQUIRED","Project owner or reviewer access is required to review an asset rights passport.");
@@ -289,7 +291,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED","Campaigns must pin an existing approved Creative DNA version.");
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
     const brandProfileAssessment=assessCreativeDNA(pinned.profile);
-    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
+    const creativeMemory=buildCreativeIntelligenceMemory({approvedLearnings:state.approvedLearnings,now:clock().toISOString()});
+    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:creativeMemory.entries.map(item=>item.id),inheritedLearnings:creativeMemory.entries.slice(0,20).map(item=>({id:item.id,metric:item.learning.metric,value:item.learning.value,confidence:item.learning.confidence,creativeElements:item.learning.creativeElements,caveat:item.guidance,source:item.source,expiresAt:item.expiresAt})),
      status:"draft",createdBy:user.id,createdAt:clock().toISOString(),variants:[],reviewEvents:[],performanceReportIds:[],approvedLearningIds:[]};
     const saved=await save({...state,campaigns:[...state.campaigns,campaign]});
     return response(201,{campaign,workspaceRevision:saved.revision});
@@ -784,7 +787,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(state.approvedLearnings.length>=500)return errorResponse(409,"CAMPAIGN_LEARNING_LIMIT_REACHED","The project has reached its 500 reusable-learning limit.");
     const approved={...insight,status:"approved",approvedBy:user.id,approvedAt:clock().toISOString()};
     const learningId=idFactory();
-    const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,approvedLearningIds:[...(item.approvedLearningIds||[]),learningId]}:item),approvedLearnings:[...state.approvedLearnings,{id:learningId,campaignId,insightId:childId,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,creativeElements:insight.creativeElements||{},approvedBy:user.id,approvedAt:approved.approvedAt,caveat:insight.caveat}]});
+    const saved=await save({...state,insights:state.insights.map(item=>item.id===childId?approved:item),campaigns:state.campaigns.map(item=>item.id===campaignId?{...item,approvedLearningIds:[...(item.approvedLearningIds||[]),learningId]}:item),approvedLearnings:[...state.approvedLearnings,{id:learningId,status:"approved",campaignId,insightId:childId,sourceReportId:insight.reportId,sourcePlatform:insight.cohort?.platform??null,sourcePeriod:insight.cohort?.reportingPeriod??null,variantId:insight.variantId,metric:insight.metric,value:insight.value,confidence:insight.confidence,creativeElements:insight.creativeElements||{},approvedBy:user.id,approvedAt:approved.approvedAt,expiresAt:new Date(Date.parse(approved.approvedAt)+180*86400000).toISOString(),caveat:insight.caveat}]});
     return response(200,{insight:approved,workspaceRevision:saved.revision});
    }
    return errorResponse(405,"METHOD_NOT_ALLOWED","Campaign route does not support this method or action.");
