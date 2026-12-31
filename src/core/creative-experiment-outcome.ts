@@ -64,16 +64,18 @@ const deepFreeze = <T>(value: T): T => {
 };
 
 function validateArm(value: unknown, label: string): ExperimentArm {
-  if (!isRecord(value) || !isRecord(value.metrics) || !isRecord(value.economics)) fail(label + " arm is incomplete.");
-  const economics = value.economics;
+  if (!isRecord(value)) fail(label + " arm is incomplete.");
+  if (!isRecord(value.metrics) || !isRecord(value.economics)) fail(label + " arm is incomplete.");
+  const arm = value as Record<string, unknown>;
+  const economics = arm.economics as Record<string, unknown>;
   return {
-    impressions: safeCount(value.impressions, label + " impressions", 1),
-    conversions: safeCount(value.conversions, label + " conversions"),
-    reportingDays: safeCount(value.reportingDays, label + " reporting days", 1),
-    currency: typeof value.currency === "string" ? value.currency.trim().toUpperCase() : "",
-    attributionWindowDays: safeCount(value.attributionWindowDays, label + " attribution window", 1),
-    attributionModel: typeof value.attributionModel === "string" ? value.attributionModel.trim().toLowerCase() : "",
-    metrics: value.metrics as Record<string, number>,
+    impressions: safeCount(arm.impressions, label + " impressions", 1),
+    conversions: safeCount(arm.conversions, label + " conversions"),
+    reportingDays: safeCount(arm.reportingDays, label + " reporting days", 1),
+    currency: typeof arm.currency === "string" ? arm.currency.trim().toUpperCase() : "",
+    attributionWindowDays: safeCount(arm.attributionWindowDays, label + " attribution window", 1),
+    attributionModel: typeof arm.attributionModel === "string" ? arm.attributionModel.trim().toLowerCase() : "",
+    metrics: arm.metrics as Record<string, number>,
     economics: {
       revenueMinor: safeMinor(economics.revenueMinor, label + " revenue"),
       mediaSpendMinor: safeMinor(economics.mediaSpendMinor, label + " media spend"),
