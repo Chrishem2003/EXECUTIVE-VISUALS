@@ -17,8 +17,8 @@ function findCommand(timeline,commandId){
 }
 
 /**
- * Applies a single, human-directed tail trim. The command, idempotency index,
- * and entity-level undo operation are committed in the same revision-CAS write.
+ * Applies one allow-listed, human-directed clip correction. The command,
+ * idempotency index and entity-level undo operation share one revision-CAS write.
  */
 export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Date.now()}={}){
  if(!timelines||typeof timelines.get!=="function"||typeof timelines.update!=="function")throw new TypeError("A revision-checked timeline repository is required.");
@@ -27,7 +27,7 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
   async execute({ownerId,timelineId,plan,approval,receiptFingerprint,executionAuthorization,command}={}){
    if(typeof ownerId!=="string"||!UUID.test(ownerId))throw fail("AUTH_REQUIRED","A verified editor identity is required.",401);
    if(typeof timelineId!=="string"||!UUID.test(timelineId))throw fail("CORRECTION_TIMELINE_ID_INVALID","A valid timeline ID is required.",400);
-   if(!command||command.type!=="trim_clip_tail"||typeof command.commandId!=="string"||!UUID.test(command.commandId))throw fail("CORRECTION_COMMAND_INVALID","Only a uniquely identified trim_clip_tail command is supported.");
+   if(!command||!["trim_clip_tail","set_clip_gain_db"].includes(command.type)||typeof command.commandId!=="string"||!UUID.test(command.commandId))throw fail("CORRECTION_COMMAND_INVALID","A uniquely identified allow-listed correction command is required.");
    const commandId=command.commandId;
    const commandFingerprint=digest({planFingerprint:plan?.planFingerprint,receiptFingerprint,command,actorId:ownerId});
    const replay=async current=>{
@@ -51,20 +51,37 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    if(!executionAuthorization||executionAuthorization.actorId!==ownerId||executionAuthorization.confirmation!=="EXECUTE_APPROVED_CORRECTION")throw fail("CORRECTION_EXECUTION_AUTHORIZATION_REQUIRED","A separate explicit execution confirmation from the authenticated editor is required.",403);
    const authorizedAt=now();
    if(!Number.isFinite(authorizedAt))throw fail("CORRECTION_EXECUTION_AUTHORIZATION_STALE","The server could not timestamp the execution authorization.");
-   if(command.type!=="trim_clip_tail"||!["BLACK_AT_END","SUSTAINED_BLACK_FRAME"].includes(plan?.evidence?.code))throw fail("CORRECTION_COMMAND_NOT_ALLOWED","Tail trimming is only available for reviewed black-frame findings.");
+   const isTrim=command.type==="trim_clip_tail",isGain=command.type==="set_clip_gain_db";
+   if(isTrim&&![ "BLACK_AT_END","SUSTAINED_BLACK_FRAME" ].includes(plan?.evidence?.code))throw fail("CORRECTION_COMMAND_NOT_ALLOWED","Tail trimming is only available for reviewed black-frame findings.");
+   if(isGain&&plan?.evidence?.code!=="AUDIO_CLIPPING")throw fail("CORRECTION_COMMAND_NOT_ALLOWED","Clip gain reduction is only available for reviewed audio-clipping findings.");
    if(command.clipId!==preflight.receipt.clipId||command.assetId!==preflight.receipt.sourceAssetId)throw fail("CORRECTION_COMMAND_TARGET_MISMATCH","The typed command must target the exact approved clip and source asset.");
    const track=doc.tracks.find(item=>item.id===preflight.receipt.trackId);
    const clip=track?.clips?.find(item=>item.id===preflight.receipt.clipId);
    if(!track||!clip||track.enabled===false||track.locked===true||clip.enabled===false)throw fail("CORRECTION_TARGET_NOT_EDITABLE","The approved clip must remain enabled on an unlocked track.");
-   const fpsNum=Number(doc.frameRate?.numerator),fpsDen=Number(doc.frameRate?.denominator);
-   if(!Number.isSafeInteger(fpsNum)||!Number.isSafeInteger(fpsDen)||fpsNum<1||fpsDen<1)throw fail("CORRECTION_FRAME_RATE_INVALID","The timeline frame rate is invalid.");
-   if(!Number.isSafeInteger(command.newDurationFrames)||command.newDurationFrames<1)throw fail("CORRECTION_DURATION_INVALID","The new clip duration must be a positive whole number of frames.");
-   const start=seconds(clip.timelineStart),oldDuration=seconds(clip.duration),newDuration=command.newDurationFrames*fpsDen/fpsNum;
-   const safeLimit=Number(plan.evidence.timelineRange.startSeconds);
-   if(![start,oldDuration,newDuration,safeLimit].every(Number.isFinite)||newDuration>=oldDuration||start+newDuration>safeLimit+0.5*fpsDen/fpsNum)throw fail("CORRECTION_TRIM_RANGE_INVALID","The trim must shorten the clip and end no later than the start of the approved black interval.");
-   const beforeClip=structuredClone(clip),afterClip={...structuredClone(clip),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum},sourceRange:{...structuredClone(clip.sourceRange),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum}}};
-   const createdAt=new Date(authorizedAt).toISOString();
-   const historyOperation={schemaVersion:1,id:commandId,label:"Trim reviewed black-frame tail",origin:"remote",createdAt,baseRevision:current.revision,changes:[{entity:"clip",id:clip.id,before:{trackId:track.id,clip:beforeClip},after:{trackId:track.id,clip:structuredClone(afterClip)}}]};
+   let afterClip,label;
+   if(isTrim){
+    if(track.kind!=="video")throw fail("CORRECTION_TRIM_TRACK_INVALID","Black-frame tail trimming requires a video track.");
+    if((clip.speed!==undefined&&clip.speed!==1)||(Array.isArray(clip.speedCurve)&&clip.speedCurve.length))throw fail("CORRECTION_TRIM_SPEED_UNSUPPORTED","Tail trimming is currently limited to constant-speed clips; retimed clips require a separately reviewed mapping.");
+    const fpsNum=Number(doc.frameRate?.numerator),fpsDen=Number(doc.frameRate?.denominator);
+    if(!Number.isSafeInteger(fpsNum)||!Number.isSafeInteger(fpsDen)||fpsNum<1||fpsDen<1)throw fail("CORRECTION_FRAME_RATE_INVALID","The timeline frame rate is invalid.");
+    const sourceRate=Number(clip.sourceRange?.duration?.rate),sourceStartRate=Number(clip.sourceRange?.start?.rate);
+    if(!Number.isFinite(sourceRate)||sourceRate<=0||!Number.isFinite(sourceStartRate)||sourceStartRate<=0)throw fail("CORRECTION_SOURCE_FRAME_RATE_INVALID","The source frame rate is invalid.");
+    if(!Number.isSafeInteger(command.newDurationFrames)||command.newDurationFrames<1)throw fail("CORRECTION_DURATION_INVALID","The new clip duration must be a positive whole number of timeline frames.");
+    const start=seconds(clip.timelineStart),oldDuration=seconds(clip.duration),newDuration=command.newDurationFrames*fpsDen/fpsNum;
+    const oldSourceDuration=seconds(clip.sourceRange.duration),newSourceFrames=Math.round(newDuration*sourceRate),newSourceDuration=newSourceFrames/sourceRate;
+    const safeLimit=Number(plan.evidence.timelineRange.startSeconds);
+    if(![start,oldDuration,newDuration,oldSourceDuration,newSourceDuration,safeLimit].every(Number.isFinite)||newDuration>=oldDuration||newSourceFrames<1||newSourceDuration>=oldSourceDuration||Math.abs(newSourceDuration-newDuration)>0.5/sourceRate||start+newDuration>safeLimit+0.5*fpsDen/fpsNum)throw fail("CORRECTION_TRIM_RANGE_INVALID","The trim must shorten the constant-speed clip, preserve source-frame timing and end no later than the approved black interval.");
+    afterClip={...structuredClone(clip),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum},sourceRange:{...structuredClone(clip.sourceRange),duration:{value:newSourceFrames,rate:sourceRate}}};
+    label="Trim reviewed black-frame tail";
+   }else if(isGain){
+    if(track.kind!=="audio"||plan?.evidence?.trackKind!=="audio")throw fail("CORRECTION_GAIN_TRACK_INVALID","Clip gain reduction requires a quality finding mapped to an audio track.");
+    const currentGain=Number(clip.gainDb??0),nextGain=Number(command.newGainDb);
+    if(!Number.isFinite(currentGain)||!Number.isFinite(nextGain)||nextGain< -60||nextGain>24||nextGain>=currentGain)throw fail("CORRECTION_GAIN_INVALID","The approved gain adjustment must reduce the current clip gain and remain between -60 and 24 dB.");
+    afterClip={...structuredClone(clip),gainDb:nextGain};
+    label="Reduce reviewed audio clip gain";
+   }else throw fail("CORRECTION_COMMAND_NOT_ALLOWED","The requested correction operation is not supported.");
+   const beforeClip=structuredClone(clip),createdAt=new Date(authorizedAt).toISOString();
+   const historyOperation={schemaVersion:1,id:commandId,label,origin:"remote",createdAt,baseRevision:current.revision,changes:[{entity:"clip",id:clip.id,before:{trackId:track.id,clip:beforeClip},after:{trackId:track.id,clip:structuredClone(afterClip)}}]};
    if(doc.metadata!==undefined&&(!doc.metadata||typeof doc.metadata!=="object"||Array.isArray(doc.metadata)))throw fail("CORRECTION_TIMELINE_METADATA_INVALID","Timeline metadata must be an object.");
    const existingHistory=doc.metadata?.creativeCorrectionHistory??[];
    const existingCommands=doc.metadata?.creativeCorrectionCommands??[];
