@@ -27,7 +27,7 @@ function runFile(execFileImpl,binary,args,timeoutMs){
  });
 }
 
-async function readPrivateAsset({assets,fetchImpl,ownerId,projectId,assetId,expected,maxBytes,timeoutMs}){
+async function readPrivateAsset({assets,fetchImpl,storageOrigin,ownerId,projectId,assetId,expected,maxBytes,timeoutMs}){
  if(!UUID.test(String(ownerId||""))||!UUID.test(String(projectId||""))||!UUID.test(String(assetId||"")))
   throw fail("Private media lookup requires exact owner, project and asset UUIDs.","VIDEO_TRANSFORM_SOURCE_INVALID");
  const asset=await assets.get({ownerId,assetId});
@@ -43,8 +43,8 @@ async function readPrivateAsset({assets,fetchImpl,ownerId,projectId,assetId,expe
     signed.asset?.mediaType!==asset.mediaType)
   throw fail("Private media signing returned mismatched asset metadata.","VIDEO_TRANSFORM_SOURCE_INVALID");
  let url;try{url=new URL(signed.url);}catch{throw fail("Private media signing returned an invalid URL.","VIDEO_TRANSFORM_SOURCE_INVALID");}
- if(url.protocol!=="https:"||url.username||url.password||url.hash)
-  throw fail("Private media signing returned an unsafe URL.","VIDEO_TRANSFORM_SOURCE_INVALID");
+ if(url.protocol!=="https:"||url.username||url.password||url.hash||url.origin!==storageOrigin)
+  throw fail("Private media signing returned a URL outside the configured private storage origin.","VIDEO_TRANSFORM_SOURCE_INVALID");
  let response;
  try{response=await fetchImpl(url,{method:"GET",redirect:"error",signal:AbortSignal.timeout(timeoutMs)});}
  catch{throw fail("Private media download failed.","VIDEO_TRANSFORM_SOURCE_INVALID");}
@@ -86,8 +86,19 @@ export async function createNeonAleph2TransformationDependencies({
   throw new Error("Aleph 2.0 transformation composition is default-off.");
  if(!pool||typeof pool.query!=="function"||!queue||!plans||!tasks||!workflowAssets||!financials||
     !storage||typeof storage.upload!=="function"||typeof storage.verifyObject!=="function"||
-    typeof quoteCustomerCredits!=="function"||typeof fetchImpl!=="function"||typeof execFileImpl!=="function")
-  throw new Error("Aleph 2.0 composition requires the canonical runtime repositories, private storage and customer-credit policy.");
+    typeof storage.endpoint!=="string"||typeof fetchImpl!=="function"||typeof execFileImpl!=="function")
+  throw new Error("Aleph 2.0 composition requires the canonical runtime repositories, endpoint-bound private storage and customer-credit policy.");
+ let storageOrigin;
+ try{
+  const parsedStorage=new URL(storage.endpoint);
+  if(parsedStorage.protocol!=="https:"||parsedStorage.username||parsedStorage.password||
+     parsedStorage.pathname!=="/"||parsedStorage.search||parsedStorage.hash)throw new Error("invalid storage origin");
+  storageOrigin=parsedStorage.origin;
+ }catch{
+  throw fail("Aleph 2.0 private storage must expose its canonical HTTPS origin.","VIDEO_TRANSFORM_STORAGE_NOT_READY");
+ }
+ if(provider?.storage?.endpoint!==storage.endpoint)
+  throw fail("Aleph 2.0 provider signing and canonical publication must use the same configured private storage endpoint.","VIDEO_TRANSFORM_STORAGE_NOT_READY");
  const runway=provider?.transformation;
  if(!runway?.runwayAdapter||typeof runway.sourceResolver?.prepare!=="function"||
     typeof runway.validateOutputUrl!=="function"||typeof provider?.authorizeJob!=="function"||typeof provider?.authorizeSubmit!=="function")
@@ -152,7 +163,7 @@ export async function createNeonAleph2TransformationDependencies({
       !Number.isSafeInteger(object.byteSize)||object.byteSize<1||!MIME_EXTENSION[object.mediaType]||
       !canonicalPrivateObjectPath(object.objectPath,{ownerId,projectId,assetId:object.assetId}))
     throw fail("Aleph 2.0 private output receipt is invalid or cross-tenant.","VIDEO_TRANSFORM_PUBLICATION_INVALID");
-   const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
+   const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,storageOrigin,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
    const workflowObjectPath=ownerId+"/"+projectId+"/"+object.assetId+"/original."+MIME_EXTENSION[asset.mediaType];
    const existing=await workflowAssets.get({assetId:object.assetId,ownerId,projectId});
@@ -217,7 +228,7 @@ export async function createNeonAleph2TransformationDependencies({
    const object=objects[0];
    if(object?.private!==true||object.ownerId!==ownerId||object.projectId!==projectId)
     throw fail("Aleph 2.0 QA rejected an output outside the exact private owner/project scope.","VIDEO_TRANSFORM_VISUAL_QA_FAILED");
-   const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,ownerId,projectId,assetId:object.assetId,
+   const{asset,bytes}=await readPrivateAsset({assets:provider.assets,fetchImpl,storageOrigin,ownerId,projectId,assetId:object.assetId,
     expected:{byteSize:object.byteSize,sha256:object.sha256,mediaType:object.mediaType},maxBytes,timeoutMs});
    const directory=await mkdtemp(join(tmpdir(),"ev-aleph2-qa-"));
    const file=join(directory,"output."+MIME_EXTENSION[asset.mediaType]);
