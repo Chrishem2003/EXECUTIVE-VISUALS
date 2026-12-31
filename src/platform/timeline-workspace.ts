@@ -1191,7 +1191,7 @@ async function runAction(action:HTMLElement){
  if(type==="quality-proposals"){
   const probeJobId=state.qualityProposalProbeJobId;
   if(state.mode!=="cloud"||!state.timeline||state.qualityProposalProbeStatus!=="ready"||!probeJobId){state.message="Complete a cloud source-clip media probe before generating correction proposals.";paint();return;}
-  state.qualityProposals={status:"loading",jobId:probeJobId,timelineRevision:state.serverRevision,plans:[],limitations:[]};paint();
+  state.qualityApprovals={};state.qualityProposals={status:"loading",jobId:probeJobId,timelineRevision:state.serverRevision,plans:[],limitations:[]};paint();
   try{
    const result=await apiRequest<{timeline:{revision:number};proposals:{plans:Array<Record<string,unknown>>;limitations?:string[];status:string}}>("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id)+"/quality-proposals",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jobId:probeJobId})});
    state.qualityProposals={status:result.proposals.status==="ready_for_review"?"ready":"unavailable",jobId:probeJobId,timelineRevision:result.timeline.revision,plans:Array.isArray(result.proposals.plans)?result.proposals.plans:[],limitations:Array.isArray(result.proposals.limitations)?result.proposals.limitations:[]};
