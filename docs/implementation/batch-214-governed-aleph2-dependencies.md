@@ -36,3 +36,12 @@ This is a source-level integration batch, not a live acceptance run. The operato
 ## Safety
 
 No provider generation, hosted database/storage write, migration application, secrets mutation, billing activation, paid infrastructure, Render configuration change, deployment, restart, production change, merge or deletion was performed. All new provider/worker gates remain default-off. The historical SQLite source and canonical staging service remain untouched.
+
+
+## Batch 471 — canonical storage-client identity closure
+
+- The dependency composer now requires the exact same validated private-storage client object passed by the Neon runtime and provider registry. Matching endpoint strings alone are insufficient: a second client could carry different credentials, signing behavior or request policy.
+- Source signing, provider ingestion and canonical publication therefore share one storage instance; no parallel client or credential set is accepted.
+- Regression test proves a duplicate client aimed at the same endpoint is rejected before any provider submission.
+- Run `npm run verify:aleph2-governed` for the consolidated adapter, dependency, worker and runtime test suite.
+- This is code/test closure only. Disposable PostgreSQL crash/replay/tenant-isolation integration and the operator-triggered live staging run remain separate acceptance requirements. The live run still requires owner approval of a non-production test asset and explicit spend ceiling.
