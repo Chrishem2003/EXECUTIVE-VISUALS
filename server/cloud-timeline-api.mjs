@@ -872,7 +872,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     const revisions=await service.timelines.listRevisions({ownerId,timelineId,limit:Math.min(100,Math.max(1,Number(query.limit)||50)),offset:Math.max(0,Number(query.offset)||0)});
     return revisions?response(200,{revisions}):response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
    }
-   const proposalMatch=path.match(/^\\/api\\/cloud\\/timelines\\/([0-9a-f-]+)\\/quality-proposals$/i);
+   const proposalMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/quality-proposals$/i);
    if(proposalMatch&&safeId(proposalMatch[1])&&method==="POST"){
     const timelineId=proposalMatch[1];
     const current=await service.timelines.get({ownerId,timelineId});
