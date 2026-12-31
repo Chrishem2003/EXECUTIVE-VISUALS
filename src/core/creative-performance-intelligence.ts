@@ -52,10 +52,10 @@ export type CreativePerformanceAnalysis = {
 };
 type RecordLike = Record<string, unknown>;
 const record=(value:unknown):value is RecordLike=>Boolean(value&&typeof value==="object"&&!Array.isArray(value));
-const date=(value:unknown):value is string=>typeof value==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&Number.isFinite(new Date(value+"T00:00:00Z").getTime())&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+const date=(value:unknown):value is string=>typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(new Date(value+"T00:00:00Z").getTime())&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
 const finite=(value:unknown):value is number=>typeof value==="number"&&Number.isFinite(value)&&value>=0;
 const validMetric=(value:unknown)=>value===null||value===undefined||finite(value);
-const nameKey=(value:string)=>value.trim().toLocaleLowerCase("en").replace(/\\s+/g," ");
+const nameKey=(value:string)=>value.trim().toLocaleLowerCase("en").replace(/\s+/g," ");
 function validSnapshot(value:unknown):value is CreativePerformanceSnapshot{
  if(!record(value)||!Number.isSafeInteger(value.revision)||typeof value.importedAt!=="string"||!Array.isArray(value.creatives)||value.creatives.length>10000)return false;
  return value.creatives.every(item=>record(item)&&typeof item.creativeName==="string"&&item.creativeName.trim().length>0&&
