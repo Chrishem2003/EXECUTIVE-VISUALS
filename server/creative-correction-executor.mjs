@@ -96,6 +96,7 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    if(!doc||typeof doc!=="object"||Array.isArray(doc)||!Array.isArray(doc.tracks))throw fail("CORRECTION_TIMELINE_INVALID","The saved timeline document is invalid.");
    const metadata=doc.metadata||{};
    if(!metadata||typeof metadata!=="object"||Array.isArray(metadata))throw fail("CORRECTION_TIMELINE_METADATA_INVALID","Timeline metadata must be an object.");
+   if(!Array.isArray(metadata.creativeCorrectionHistory||[])||!Array.isArray(metadata.creativeCorrectionCommands||[])||!Array.isArray(metadata.creativeCorrectionUndos||[]))throw fail("CORRECTION_HISTORY_INVALID","Correction history and idempotency indexes must be arrays.");
    const priorUndo=(metadata.creativeCorrectionUndos||[]).find(item=>item?.undoId===undoId);
    const undoFingerprint=digest({ownerId,timelineId,commandId,undoId});
    if(priorUndo){
