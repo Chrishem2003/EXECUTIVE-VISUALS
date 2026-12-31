@@ -19,6 +19,7 @@ import { estimateVideoGenerationCost } from "./video-generation-cost-estimator.m
 import { resolveSupabaseServerKey } from "./supabase-server-credentials.mjs";
 import { createProjectCreditPoolApi } from "./project-credit-pool-api.mjs";
 import { createCreativeCorrectionExecutor } from "./creative-correction-executor.mjs";
+import { prepareCreativeCorrectionApproval } from "./creative-correction-approval.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
@@ -868,6 +869,17 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     }
     const revisions=await service.timelines.listRevisions({ownerId,timelineId,limit:Math.min(100,Math.max(1,Number(query.limit)||50)),offset:Math.max(0,Number(query.offset)||0)});
     return revisions?response(200,{revisions}):response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+   }
+   const approvalMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/approve$/i);
+   if(approvalMatch&&safeId(approvalMatch[1])&&method==="POST"){
+    const current=await service.timelines.get({ownerId,timelineId:approvalMatch[1]});
+    if(!current)return response(404,{error:{code:"CLOUD_TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    if(typeof current.projectId!=="string"||!current.projectId)return response(409,{error:{code:"CORRECTION_PROJECT_REQUIRED",message:"Correction approval requires a project-scoped cloud timeline."}});
+    if(await allow({ownerId,projectId:current.projectId,action:"write"})!==true)return response(404,{error:{code:"CLOUD_TIMELINE_ACCESS_DENIED",message:"Editor access is required."}});
+    const approval={actorId:ownerId,approvalId:randomUUID(),approvedAt:new Date().toISOString()};
+    const preflight=prepareCreativeCorrectionApproval({plan:body.plan,timeline:{...(current.timeline||{}),id:current.id,projectId:current.projectId,revision:current.revision},approval});
+    if(preflight.status!=="approval_preflight_passed")return response(409,{error:{code:preflight.code||"CORRECTION_APPROVAL_REJECTED",message:preflight.message||"The correction proposal could not be approved."}});
+    return response(200,{approval,receipt:preflight.receipt,receiptFingerprint:preflight.receiptFingerprint,executionAuthorized:false,mutations:[],limitations:preflight.limitations});
    }
    const undoMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/([0-9a-f-]+)\/undo$/i);
    if(undoMatch&&safeId(undoMatch[1])&&safeId(undoMatch[2])&&method==="POST"){
