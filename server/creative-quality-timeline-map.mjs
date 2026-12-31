@@ -3,6 +3,7 @@ const seconds=time=>{
  return Number.isFinite(value)&&Number.isFinite(rate)&&rate>0?value/rate:null;
 };
 const finiteRange=item=>Number.isFinite(item?.startSeconds)&&Number.isFinite(item?.endSeconds)&&item.startSeconds>=0&&item.endSeconds>item.startSeconds;
+const roundSeconds=value=>Math.round(value*1_000_000)/1_000_000;
 const roundFrame=value=>Math.max(0,Math.round(value));
 const speedAt=(curve,time,fallback)=>{
  if(!Array.isArray(curve)||!curve.length)return fallback;
@@ -83,7 +84,7 @@ export function buildCreativeQualityTimelineMap({report={},timeline,sourceAssetI
     code:finding.code||"UNKNOWN_QUALITY_FINDING",severity:finding.severity||"warning",
     trackId:clip.trackId,trackKind:clip.trackKind,clipId:clip.clipId,assetId:clip.assetId,
     sourceRange:{startSeconds:sourceStart,endSeconds:sourceEnd},
-    timelineRange:{startSeconds:timelineStart,endSeconds:timelineEnd,startFrame:roundFrame(timelineStart*fps),endFrame:roundFrame(timelineEnd*fps)},
+    timelineRange:{startSeconds:roundSeconds(timelineStart),endSeconds:roundSeconds(timelineEnd),startFrame:roundFrame(timelineStart*fps),endFrame:roundFrame(timelineEnd*fps)},
     playback:{speed:clip.speed,speedCurve:clip.speedCurve||null},
     message:typeof finding.message==="string"?finding.message.slice(0,500):null,
     suggestedAction:report.qualityGate?.recommendations?.find(item=>item.code===finding.code)?.action||"Inspect the indicated timeline interval and determine whether correction is required."
