@@ -821,3 +821,16 @@ test("campaign production timeline requires a saved blueprint, current workspace
  const denied=await viewer.api.handle(req("POST",base+"/"+campaign.id+"/production-timeline",{expectedWorkspaceRevision:viewer.rev}));
  assert.equal(denied.status,403);
 });
+
+
+test("campaign production timeline rejects a stale brief or changed pinned brand lineage",async()=>{
+ const {h,campaign,revision}=await seeded();
+ const blueprint=await h.api.handle(req("POST",base+"/"+campaign.id+"/production-blueprint",{expectedWorkspaceRevision:revision}));
+ assert.equal(blueprint.status,201);
+ h.doc.campaignIntelligence.campaigns[0].audience="A changed audience after blueprint approval";
+ const stale=await h.api.handle(req("POST",base+"/"+campaign.id+"/production-timeline",{expectedWorkspaceRevision:h.rev}));
+ assert.equal(stale.status,409);
+ assert.equal(stale.body.error.code,"CAMPAIGN_PRODUCTION_BLUEPRINT_STALE");
+ assert.equal(h.saves,2);
+ assert.equal(Object.keys(h.doc.timelineDocuments||{}).length,0);
+});
