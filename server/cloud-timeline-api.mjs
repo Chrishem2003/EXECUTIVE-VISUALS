@@ -888,14 +888,19 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
      return response(404,{error:{code:"CLOUD_TIMELINE_ACCESS_DENIED",message:"Project access is required."}});
     const project=await service.projects.get({ownerId,projectId:current.projectId});
     if(!project)return response(404,{error:{code:"PROJECT_NOT_FOUND",message:"Project not found."}});
-    const reviewItems=await reviews.list({actorId:ownerId,projectId:current.projectId,limit:200,offset:0});
+    const reviewItems=[];
+    for(let offset=0;offset<1000;offset+=200){
+     const page=await reviews.list({actorId:ownerId,projectId:current.projectId,limit:200,offset});
+     reviewItems.push(...page);
+     if(page.length<200)break;
+    }
     const clips=(current.timeline?.tracks||[]).flatMap(track=>Array.isArray(track?.clips)?track.clips:[]);
     const assetIds=[...new Set(clips.map(clip=>clip?.assetId).filter(safeId))];
     if(assetIds.length>200)return response(422,{error:{code:"CLIENT_REVIEW_PACKET_ASSET_LIMIT",message:"This timeline references more than 200 assets; split the delivery into smaller review packets."}});
     const packetAssets=[];
-    for(const assetId of assetIds){
-     const asset=await service.assets.get({ownerId:project.ownerId,assetId});
-     if(asset&&asset.ownerId===project.ownerId&&asset.projectId===current.projectId)packetAssets.push(asset);
+    for(let offset=0;offset<assetIds.length;offset+=20){
+     const batch=await Promise.all(assetIds.slice(offset,offset+20).map(assetId=>service.assets.get({ownerId:project.ownerId,assetId})));
+     for(const asset of batch)if(asset&&asset.ownerId===project.ownerId&&asset.projectId===current.projectId)packetAssets.push(asset);
     }
     const result=buildClientReviewPacket({project,timeline:current,reviews:reviewItems,assets:packetAssets});
     return response(200,result);
