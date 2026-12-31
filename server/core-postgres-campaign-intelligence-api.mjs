@@ -713,7 +713,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
   }catch(error){
    if(error instanceof CorePostgresPermissionError||error?.code==="CORE_POSTGRES_PERMISSION_DENIED")return errorResponse(403,"PROJECT_ACCESS_DENIED","You do not have permission to access this project.");
    if(error instanceof WorkspaceRevisionConflictError||error?.code==="WORKSPACE_REVISION_CONFLICT")return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:error.currentRevision??null});
-   if(error instanceof TypeError)return errorResponse(400,error.code||"CAMPAIGN_INPUT_INVALID",error.message,error.requiredHeaders?{requiredHeaders:error.requiredHeaders}:{});
+   if(error instanceof TypeError||error?.code==="CAMPAIGN_PERFORMANCE_IMPORT_INVALID")return errorResponse(400,error.code||"CAMPAIGN_INPUT_INVALID",error.message,error.requiredHeaders?{requiredHeaders:error.requiredHeaders}:{});
    return errorResponse(503,error?.code||"CAMPAIGN_INTELLIGENCE_UNAVAILABLE","Campaign intelligence could not be saved. No generation or publication was started.");
   }
  }});
