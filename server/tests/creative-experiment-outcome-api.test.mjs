@@ -99,3 +99,28 @@ test("requires workspace revision on outcome writes",async()=>{
  assert.equal(invalid.status,400);
  assert.equal(invalid.body.error.code,"WORKSPACE_REVISION_REQUIRED");
 });
+
+test("rejects invalid options and oversized measurement payloads",async()=>{
+ const h=harness();
+ const badOptions=await h.api.handle(req("POST",base+"/"+planRecordId+"/outcome",{...postBody(),options:"fast"}));
+ assert.equal(badOptions.status,400);
+ assert.equal(badOptions.body.error.code,"CREATIVE_EXPERIMENT_OPTIONS_INVALID");
+ const oversized=await h.api.handle(req("POST",base+"/"+planRecordId+"/outcome",{
+  expectedWorkspaceRevision:9,control:{...arm(),untrustedPayload:"x".repeat(70*1024)},treatment:arm()
+ }));
+ assert.equal(oversized.status,413);
+ assert.equal(oversized.body.error.code,"CREATIVE_EXPERIMENT_OUTCOME_PAYLOAD_TOO_LARGE");
+ assert.equal(h.saves,0);
+});
+
+test("requires exact source report identity even when snapshot revision numbers match",async()=>{
+ const h=harness();
+ h.api= h.api;
+ const altered=harness();
+ const state=altered.doc.campaignIntelligence;
+ state.creativePerformanceReports[0].id="replacement-report";
+ const stale=await altered.api.handle(req("POST",base+"/"+planRecordId+"/outcome",postBody()));
+ assert.equal(stale.status,409);
+ assert.equal(stale.body.error.code,"CREATIVE_EXPERIMENT_EVIDENCE_STALE");
+ assert.equal(altered.saves,0);
+});
