@@ -57,7 +57,7 @@ const finite=(value:unknown):value is number=>typeof value==="number"&&Number.is
 const validMetric=(value:unknown)=>value===null||value===undefined||finite(value);
 const nameKey=(value:string)=>value.trim().toLocaleLowerCase("en").replace(/\s+/g," ");
 function validSnapshot(value:unknown):value is CreativePerformanceSnapshot{
- if(!record(value)||!Number.isSafeInteger(value.revision)||typeof value.importedAt!=="string"||!Array.isArray(value.creatives)||value.creatives.length>10000)return false;
+ if(!record(value)||!Number.isSafeInteger(value.revision)||Number(value.revision)<1||typeof value.importedAt!=="string"||!Number.isFinite(new Date(value.importedAt).getTime())||!Array.isArray(value.creatives)||value.creatives.length>10000)return false;
  return value.creatives.every(item=>record(item)&&typeof item.creativeName==="string"&&item.creativeName.trim().length>0&&
   (item.creativeId===null||typeof item.creativeId==="string")&&finite(item.impressions)&&finite(item.clicks)&&finite(item.spend)&&finite(item.clickThroughRatePercent)&&
   ["reach","frequency","conversions","revenue","videoViews","videoViews3Seconds","videoViews25Percent","videoViews50Percent","videoViews75Percent","videoViews95Percent","videoViews100Percent","averageWatchTimeSeconds","costPerAcquisition","returnOnAdSpend"].every(key=>validMetric(item[key])));
@@ -87,7 +87,8 @@ export function analyzeCreativePerformance(current:CreativePerformanceSnapshot,h
  base.summary.insufficientSample=current.creatives.length-eligible.length;
  if(!eligible.length)return{...base,status:"insufficient_data"};
  const roasValues=eligible.map(item=>item.returnOnAdSpend).filter((value):value is number=>typeof value==="number"&&Number.isFinite(value)).sort((a,b)=>a-b);
- const medianRoas=roasValues.length?roasValues[Math.floor(roasValues.length/2)]:null;
+ const middle=Math.floor(roasValues.length/2);
+ const medianRoas=roasValues.length===0?null:roasValues.length%2===1?roasValues[middle]:(roasValues[middle-1]+roasValues[middle])/2;
  for(const item of eligible){
   const prior=priorByKey.get(matchKey(item));
   const signals:CreativePerformanceInsight["signals"]=[];
