@@ -80,8 +80,9 @@ export function analyzeCreativePerformance(current:CreativePerformanceSnapshot,h
  const base={currentRevision:current.revision,previousRevision:previous?.revision??null,currency:current.currency,minimumImpressions,insights:[] as CreativePerformanceInsight[],summary:{analyzed:0,insufficientSample:0,fatigueSignals:0,hookDropOffSignals:0,efficientPerformers:0},caveat};
  if(!current.currency)return{...base,status:"currency_mismatch"};
  if(previous&&(!previous.currency||previous.currency.toUpperCase()!==current.currency.toUpperCase()))return{...base,status:"currency_mismatch"};
- if(!date(current.periodStart)||!date(current.periodEnd)||(previous&&(!date(previous.periodStart)||!date(previous.periodEnd))))return{...base,status:"period_unavailable"};
- if(current.periodStart>current.periodEnd||(previous&&(previous.periodStart>previous.periodEnd||current.periodStart<=previous.periodEnd&&previous.periodStart<=current.periodEnd)))return{...base,status:"period_overlap"};
+ const previousPeriodStart=previous?.periodStart??null,previousPeriodEnd=previous?.periodEnd??null;
+ if(!date(current.periodStart)||!date(current.periodEnd)||(previous&&(!date(previousPeriodStart)||!date(previousPeriodEnd))))return{...base,status:"period_unavailable"};
+ if(current.periodStart>current.periodEnd||(previous&&previousPeriodStart&&previousPeriodEnd&&(previousPeriodStart>previousPeriodEnd||current.periodStart<=previousPeriodEnd&&previousPeriodStart<=current.periodEnd)))return{...base,status:"period_overlap"};
  const priorByKey=new Map((previous?.creatives||[]).map(item=>[matchKey(item),item]));
  const eligible=current.creatives.filter(item=>item.impressions>=minimumImpressions);
  base.summary.insufficientSample=current.creatives.length-eligible.length;
