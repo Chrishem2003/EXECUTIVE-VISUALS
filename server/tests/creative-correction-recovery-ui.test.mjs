@@ -19,3 +19,15 @@ test("post-correction inspection uses the rendered cloud master and does not res
  assert.match(source,/no creative issue was automatically resolved/i);
  assert.match(source,/No clean pass was inferred/);
 });
+
+test("master reinspection retains bounded event evidence and renders escaped, expandable details",()=>{
+ assert.match(source,/blackFrameEvents:list\(signal\.blackFrames\)\.slice\(0,500\)/);
+ assert.match(source,/silenceEvents:list\(signal\.silence\)\.slice\(0,500\)/);
+ assert.match(source,/freezeEvents:list\(signal\.freezes\)\.slice\(0,500\)/);
+ assert.match(source,/renderQualityEventGroup\("Black-frame evidence",quality\.blackFrameEvents\)/);
+ assert.match(source,/renderQualityEventGroup\("Silence evidence",quality\.silenceEvents\)/);
+ assert.match(source,/renderQualityEventGroup\("Freeze evidence",quality\.freezeEvents\)/);
+ assert.match(source,/slice\(0,30\)/);
+ assert.match(source,/esc\(qualityEventDescription\(event\)\)/);
+ assert.match(source,/additional events omitted from this view/);
+});
