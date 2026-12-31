@@ -9,7 +9,11 @@ const fail=(code,message,status=422)=>Object.assign(new Error(message),{code,sta
 
 function findCommand(timeline,commandId){
  const records=timeline?.metadata?.creativeCorrectionCommands;
- return Array.isArray(records)?records.find(item=>item?.commandId===commandId)||null:null;
+ if(!Array.isArray(records))return null;
+ const record=records.find(item=>item?.commandId===commandId)||null;
+ if(!record)return null;
+ const history=timeline?.metadata?.creativeCorrectionHistory;
+ return {...record,historyOperation:Array.isArray(history)?history.find(item=>item?.id===commandId)||null:null};
 }
 
 /**
@@ -60,8 +64,12 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    const beforeClip=structuredClone(clip),afterClip={...structuredClone(clip),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum},sourceRange:{...structuredClone(clip.sourceRange),duration:{value:command.newDurationFrames*fpsDen,rate:fpsNum}}};
    const createdAt=new Date(now()).toISOString();
    const historyOperation={schemaVersion:1,id:commandId,label:"Trim reviewed black-frame tail",origin:"remote",createdAt,baseRevision:current.revision,changes:[{entity:"clip",id:clip.id,before:{trackId:track.id,clip:beforeClip},after:{trackId:track.id,clip:structuredClone(afterClip)}}]};
-   const history=[...(doc.metadata?.creativeCorrectionHistory||[]),historyOperation].slice(-200);
-   const commands=[...(doc.metadata?.creativeCorrectionCommands||[]),{commandId,commandFingerprint,receiptFingerprint,actorId:ownerId,createdAt,baseRevision:current.revision,resultRevision:current.revision+1,historyOperation}].slice(-1000);
+   if(doc.metadata!==undefined&&(!doc.metadata||typeof doc.metadata!=="object"||Array.isArray(doc.metadata)))throw fail("CORRECTION_TIMELINE_METADATA_INVALID","Timeline metadata must be an object.");
+   const existingHistory=doc.metadata?.creativeCorrectionHistory??[];
+   const existingCommands=doc.metadata?.creativeCorrectionCommands??[];
+   if(!Array.isArray(existingHistory)||!Array.isArray(existingCommands))throw fail("CORRECTION_HISTORY_INVALID","Existing correction history is malformed.");
+   const history=[...existingHistory,historyOperation].slice(-200);
+   const commands=[...existingCommands,{commandId,commandFingerprint,receiptFingerprint,actorId:ownerId,createdAt,baseRevision:current.revision,resultRevision:current.revision+1}].slice(-1000);
    const tracks=doc.tracks.map(item=>item.id===track.id?{...item,clips:item.clips.map(value=>value.id===clip.id?afterClip:value)}:item);
    const next={...doc,revision:current.revision+1,updatedAt:createdAt,tracks,metadata:{...(doc.metadata||{}),creativeCorrectionHistory:history,creativeCorrectionCommands:commands}};
    try{
