@@ -28,3 +28,13 @@ test("campaign workspace labels superseded experiment evidence as stale",()=>{
 test("performance imports refresh experiment history so stale approvals are not presented as current",()=>{
  assert.match(source,/Older experiment briefs were refreshed against the new evidence/);
 });
+
+test("campaign workspace renders persisted experiment outcomes with evidence-quality boundaries",()=>{
+ assert.match(source,/creativeExperimentOutcomes:CoreCreativeExperimentOutcome\[\]/);
+ assert.match(source,/Measured outcome ·/);
+ assert.match(source,/observational_arm_comparison/);
+ assert.match(source,/randomized allocation verified:/);
+ assert.match(source,/audience exclusivity verified:/);
+ assert.match(source,/statistical significance assessed:/);
+ assert.match(source,/causal lift claimed:/);
+});
