@@ -134,7 +134,7 @@ test("authenticated editor can request a server-issued approval receipt without 
  assert.equal(result.body.receipt.timelineRevision,2);
  assert.equal(result.body.executionAuthorized,false);
  assert.deepEqual(result.body.mutations,[]);
- assert.match(result.body.receiptFingerprint,/^[a-f0-9]{64}$/);
+ assert.match(result.body.receiptFingerprint,/^[a-f0-9]{64}$/);\n assert.equal(typeof result.body.approvalToken,"string");
  assert.equal(f.calls.some(call=>call[0]==="update"),false,"approval must not mutate or advance the timeline");
 });
 test("server-issued correction approval refuses unauthorized editors and stale proposals",async()=>{
@@ -158,9 +158,9 @@ test("authenticated cloud timeline route executes a separately confirmed, revisi
  const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
  const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
  plan.planFingerprint=digest(plan);
- const approval={actorId:owner,approvalId:"approval-api-1",approvedAt:new Date().toISOString()};
- const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:project,revision:2},approval});
- const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}}});
+ const issued=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
+ assert.equal(issued.status,200,JSON.stringify(issued.body));
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approvalToken:issued.body.approvalToken,receiptFingerprint:issued.body.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}}});
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.result.status,"executed");
  assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.tracks[0].clips[0].duration.value,192);
