@@ -66,3 +66,17 @@ test("rejects missing economics, unsupported metrics and unsafe counters",()=>{
  assert.throws(()=>evaluateCreativeExperimentOutcome({plan,control:arm({impressions:Number.MAX_SAFE_INTEGER+1}),treatment:arm()}),/safe integer/);
  assert.throws(()=>evaluateCreativeExperimentOutcome({plan,control:arm({economics:{}}),treatment:arm()}),/revenue/);
 });
+
+test("keeps equal primary metrics inconclusive rather than inventing a control win",()=>{
+ const result=evaluateCreativeExperimentOutcome({plan,control:arm(),treatment:arm({
+  metrics:{conversionRate:2,costPerAcquisition:10,returnOnAdSpend:2}
+ })});
+ assert.equal(result.status,"inconclusive");
+});
+
+test("rejects cost totals that exceed safe integer arithmetic",()=>{
+ const result=()=>evaluateCreativeExperimentOutcome({plan,control:arm({
+  economics:{revenueMinor:Number.MAX_SAFE_INTEGER,mediaSpendMinor:Number.MAX_SAFE_INTEGER,providerCostMinor:1,paymentFeesMinor:0,refundsMinor:0,otherVariableCostsMinor:0}
+ }),treatment:arm()});
+ assert.throws(result,/safe integer bounds/);
+});
