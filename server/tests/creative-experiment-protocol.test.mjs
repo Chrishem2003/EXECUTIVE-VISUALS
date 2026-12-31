@@ -26,9 +26,12 @@ test("creates deterministic, revision-bound, single-variable experiment briefs",
 
 test("uses objective-aware measurement and caps the number of plans", () => {
   const many = {...analysis, insights: Array.from({length: 20}, (_, index) => ({
-    creativeId: "ad-7", creativeName: "Opening A", signals: ["efficient_performer"], confidence: "high"
+    creativeId: "ad-" + index, creativeName: "Opening " + index, signals: ["efficient_performer"], confidence: "high"
   }))};
-  const result = buildCreativeExperimentPlans(snapshot, many, {objective: "awareness", limit: 3});
+  const manySnapshot = {...snapshot, creatives: Array.from({length: 20}, (_, index) => ({
+    creativeId: "ad-" + index, creativeName: "Opening " + index
+  }))};
+  const result = buildCreativeExperimentPlans(manySnapshot, many, {objective: "awareness", limit: 3});
   assert.equal(result.generatedCount, 3);
   assert.equal(result.plans[0].measurement.primaryMetric, "clickThroughRatePercent");
 });
@@ -57,4 +60,10 @@ test("keeps each hypothesis constrained to one change and never authorizes paid 
   assert.equal(plan.execution.budgetChangeAuthorized, false);
   assert.equal(plan.execution.publicationAuthorized, false);
   assert.ok(plan.limitations.some(item => item.includes("causality")));
+});
+
+test("deduplicates repeated signals for the same creative", () => {
+  const repeated = {...analysis, insights: [...analysis.insights, ...analysis.insights]};
+  const result = buildCreativeExperimentPlans(snapshot, repeated);
+  assert.equal(result.generatedCount, 1);
 });
