@@ -18,6 +18,10 @@ test("favors a treatment only when primary metric, guardrails and contribution a
  assert.equal(result.status,"directional_treatment_favored");
  assert.equal(result.decision.winnerDeclared,false);
  assert.equal(result.decision.causalLiftClaimed,false);
+ assert.equal(result.methodology.type,"observational_arm_comparison");
+ assert.equal(result.methodology.platformRandomizationVerified,false);
+ assert.equal(result.methodology.audienceExclusivityVerified,false);
+ assert.equal(result.methodology.statisticalSignificanceAssessed,false);
  assert.equal(result.execution.generationAuthorized,false);
  assert.equal(result.economics.scope,"contribution_after_supplied_variable_costs_not_net_profit");
 });
