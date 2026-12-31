@@ -45,13 +45,17 @@ test("requires separate explicit execution authorization",async()=>{
  const f=fixture();f.body.executionAuthorization={actorId:owner,authorizedAt:"2026-12-31T10:00:00.000Z",confirmation:"APPROVE"};
  await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_EXECUTION_AUTHORIZATION_REQUIRED");
 });
-test("rejects approval by an actor other than the authenticated editor",async()=>{
- const f=fixture();f.body.approval={...f.body.approval,actorId:"223e4567-e89b-42d3-a456-426614174000"};
- await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_APPROVER_MISMATCH");
+test("rejects a server-signed approval token issued to a different editor",async()=>{
+ const f=fixture(),other="223e4567-e89b-42d3-a456-426614174000";
+ const otherApproval={...f.body.approval,actorId:other};
+ const preflight=prepareCreativeCorrectionApproval({plan:f.body.plan,timeline:{...f.current.timeline,id:timelineId,projectId:project,revision:8},approval:otherApproval});
+ f.body.receiptFingerprint=preflight.receiptFingerprint;
+ f.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:otherApproval,receiptFingerprint:preflight.receiptFingerprint,plan:f.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:other,secret:approvalSecret,now:fixedNow});
+ await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_APPROVAL_TOKEN_SCOPE_MISMATCH");
 });
 test("rejects a stale approval receipt",async()=>{
  const f=fixture();f.body.receiptFingerprint="f".repeat(64);
- await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_RECEIPT_MISMATCH");
+ await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_APPROVAL_TOKEN_SCOPE_MISMATCH");
 });
 test("rejects a trim that would remove content before the reviewed black interval",async()=>{
  const f=fixture();f.body.command={...f.body.command,newDurationFrames:210};
@@ -63,6 +67,7 @@ test("rejects locked tracks and non-allowlisted proposal kinds",async()=>{
  const g=fixture();g.body.plan={...g.body.plan,evidence:{...g.body.plan.evidence,code:"AUDIO_CLIPPING"}};delete g.body.plan.planFingerprint;g.body.plan.planFingerprint=digest(g.body.plan);
  const preflight=prepareCreativeCorrectionApproval({plan:g.body.plan,timeline:{...g.current.timeline,id:timelineId,projectId:project,revision:8},approval:g.body.approval});
  g.body.receiptFingerprint=preflight.receiptFingerprint;
+ g.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:g.body.approval,receiptFingerprint:preflight.receiptFingerprint,plan:g.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
  await assert.rejects(()=>create(g).execute(g.body),e=>e.code==="CORRECTION_COMMAND_NOT_ALLOWED");
 });
 test("rejects execution confirmation from a different authenticated actor",async()=>{
