@@ -3393,7 +3393,7 @@ document.addEventListener("click",async event=>{
    const preflightShots=shots.map(shot=>({id:shot.id,provider:video.provider,model:video.model,prompt:shot.prompt,durationSeconds:shot.durationSeconds,aspectRatio:"16:9",resolution,audioMode:"none",referenceImageCount:0,rightsConfirmed:true}));
    const result=await apiRequest<Record<string,any>>("/api/video-shot-preflight",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({shots:preflightShots})});
    const quote=result.pricing?.quote;
-   coreCampaignPanel.message="Provider readiness: "+String(result.status||"unknown").replaceAll("_"," ")+". "+String(result.reason||"No reason supplied.")+(quote?" Verified estimate "+quote.currency+" "+quote.amount+" · source "+String(result.pricing?.source||"provider pricing")+".":" No verified quote available.")+" No generation submitted, credits reserved or publication performed.";
+   coreCampaignPanel.message="Provider readiness: "+String(result.status||"unknown").replaceAll("_"," ")+". "+String(result.reason||"No reason supplied.")+(quote?" Verified estimate "+quote.currency+" "+quote.amount+". "+String(quote.disclaimer||""):" No verified quote available.")+" No generation submitted, credits reserved or publication performed.";
    render();
   }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Campaign provider readiness could not be checked.";render();}
   finally{(target as HTMLButtonElement).disabled=false;}
