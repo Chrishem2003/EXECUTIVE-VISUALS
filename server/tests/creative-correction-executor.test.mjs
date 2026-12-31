@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createCreativeCorrectionExecutor } from "../creative-correction-executor.mjs";
 import { prepareCreativeCorrectionApproval } from "../creative-correction-approval.mjs";
+import { issueCreativeCorrectionApprovalToken } from "../creative-correction-approval-token.mjs";
 
-const owner="123e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000";
+const owner="123e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000",approvalSecret="test-only-approval-signing-secret-123456789";
 const stable=value=>Array.isArray(value)?"["+value.map(stable).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stable(value)).digest("hex");
 function fixture(){
@@ -16,11 +17,12 @@ function fixture(){
  plan.planFingerprint=digest(plan);
  const approval={actorId:owner,approvalId:"approval-1",approvedAt:"2026-12-31T10:00:00.000Z"};
  const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:project,revision:8},approval});
- const body={ownerId:owner,timelineId,plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
+ const approvalToken=issueCreativeCorrectionApprovalToken({approval,receiptFingerprint:preflight.receiptFingerprint,plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
+ const body={ownerId:owner,timelineId,plan,approval,approvalToken,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
  return {timelines,updates,body,get current(){return current;}};
 }
 const fixedNow=()=>Date.parse("2026-12-31T10:00:00.000Z");
-const create=f=>createCreativeCorrectionExecutor({timelines:f.timelines,authorize:async()=>true,now:fixedNow});
+const create=f=>createCreativeCorrectionExecutor({timelines:f.timelines,authorize:async()=>true,approvalSecret,now:fixedNow});
 
 test("executes an explicitly authorized, fingerprinted tail trim and records entity-level undo data",async()=>{
  const f=fixture(),result=await create(f).execute(f.body);
@@ -122,6 +124,7 @@ function audioFixture(){
  f.body.plan.planFingerprint=digest(f.body.plan);
  const preflight=prepareCreativeCorrectionApproval({plan:f.body.plan,timeline:{...f.current.timeline,id:timelineId,projectId:project,revision:8},approval:f.body.approval});
  f.body.receiptFingerprint=preflight.receiptFingerprint;
+ f.body.approvalToken=issueCreativeCorrectionApprovalToken({approval:f.body.approval,receiptFingerprint:preflight.receiptFingerprint,plan:f.body.plan,timeline:{id:timelineId,projectId:project,revision:8},ownerId:owner,secret:approvalSecret,now:fixedNow});
  f.body.command={type:"set_clip_gain_db",commandId,clipId:"clip-1",assetId:"asset-1",newGainDb:-6};
  return f;
 }
