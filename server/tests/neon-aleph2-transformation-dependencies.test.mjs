@@ -40,7 +40,7 @@ function fixture(){
   sourceAsset:{id:sourceAssetId,ownerId,projectId,mediaType:"video/mp4",sha256:sha,byteSize:bytes.length,objectPath:ownerId+"/"+projectId+"/"+sourceAssetId+"/original.mp4",privateObjectVerified:true},
   sourceVideo:{buffer:bytes,filename:"source.mp4",mimeType:"video/mp4"},keyframes:[],sourceMetadata
  };}};
- const storage={bucket:"executive-visuals-media",
+ const storage={bucket:"executive-visuals-media",endpoint:"https://private-storage.example/",
   async upload(path,payload,type){calls.push(["storage.upload",path,payload.length,type]);return{bucket:this.bucket,path,size:payload.length,sha256:createHash("sha256").update(payload).digest("hex"),contentType:type};},
   async verifyObject(path,expected){calls.push(["storage.verify",path,expected]);return{
    bucket:this.bucket,path,size:expected.expectedSize,sha256:expected.expectedSha256,contentType:expected.contentType
@@ -51,7 +51,7 @@ function fixture(){
   async get(){return workflowRegistered?{id:outputAssetId,ownerId,projectId,state:"ready",objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",sha256:sha,byteSize:bytes.length,mediaType:"video/mp4",metadata:registeredMetadata}:null;}
  };
  const financials={async settleJob(args){calls.push(["financials.settle",args]);return{balance:900,replayed:false};}};
- const provider={assets,transformation:{runwayAdapter,sourceResolver,validateOutputUrl:async()=>true},
+ const provider={assets,storage,transformation:{runwayAdapter,sourceResolver,validateOutputUrl:async()=>true},
   async authorizeJob(){calls.push(["authorize-job"]);return true;},
   async authorizeSubmit(){calls.push(["authorize-submit"]);return true;}};
  const fetchImpl=async()=>new Response(bytes,{status:200,headers:{"content-type":"video/mp4","content-length":String(bytes.length)}});
@@ -103,6 +103,37 @@ test("composes source preparation, Aleph 2.0 adapter and separate owner/submit a
  assert.equal(f.calls.some(x=>x[0]==="provider.submit"),true);
 });
 
+
+test("private media signed URLs must remain on the configured Neon storage origin",async()=>{
+ const f=fixture();
+ let fetchCalls=0;
+ f.assets.createSignedUrl=async({assetId})=>({url:"https://attacker.example/steal",asset:{
+  id:assetId,ownerId,projectId,name:"generated.mp4",mediaType:"video/mp4",size:bytes.length,sha256:sha
+ }});
+ const fetchImpl=async()=>{fetchCalls++;return new Response(bytes,{status:200,headers:{
+  "content-type":"video/mp4","content-length":String(bytes.length)
+ }});};
+ const deps=await createNeonAleph2TransformationDependencies({...f,fetchImpl,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"});
+ await assert.rejects(()=>deps.visualQa.inspect({
+  ownerId,projectId,jobId,planId:"88888888-8888-4888-8888-888888888888",
+  taskId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",providerTaskId,requestHash:sha,
+  request:{preservation:[]},source:{id:sourceAssetId},
+  output:{privateObjects:[{assetId:outputAssetId,ownerId,projectId,objectPath:ownerId+"/"+projectId+"/"+outputAssetId+"/original.mp4",
+   mediaType:"video/mp4",byteSize:bytes.length,sha256:sha,private:true}]}
+ }),error=>error?.code==="VIDEO_TRANSFORM_SOURCE_INVALID");
+ assert.equal(fetchCalls,0,"off-origin signed media URLs must be rejected before any request");
+});
+
+test("Aleph 2.0 composition rejects provider and publication storage endpoint drift",async()=>{
+ const f=fixture();
+ f.provider.storage={endpoint:"https://other-storage.example/"};
+ await assert.rejects(()=>createNeonAleph2TransformationDependencies({...f,env,pool:{query:async()=>({rows:[]})},
+  storage:f.storage,queue:{},plans:{},tasks:{},workflowAssets:f.workflowAssets,financials:f.financials,
+  quoteCustomerCredits:()=>100,provider:f.provider,workerId:"worker-aleph2"}),
+  error=>error?.code==="VIDEO_TRANSFORM_STORAGE_NOT_READY");
+});
 
 test("source preparation accepts only the canonical owner/project/asset private path",async()=>{
  const f=fixture();
