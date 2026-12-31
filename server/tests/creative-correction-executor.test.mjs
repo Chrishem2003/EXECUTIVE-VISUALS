@@ -4,18 +4,18 @@ import { createHash } from "node:crypto";
 import { createCreativeCorrectionExecutor } from "../creative-correction-executor.mjs";
 import { prepareCreativeCorrectionApproval } from "../creative-correction-approval.mjs";
 
-const owner="123e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000";
+const owner="123e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000";
 const stable=value=>Array.isArray(value)?"["+value.map(stable).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}":JSON.stringify(value);
 const digest=value=>createHash("sha256").update(stable(value)).digest("hex");
 function fixture(){
  const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[{id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:1},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}}]}],markers:[],metadata:{}};
- let current={id:timelineId,ownerId:owner,projectId:null,revision:8,timeline:doc};const updates=[];
+ let current={id:timelineId,ownerId:owner,projectId:project,revision:8,timeline:doc};const updates=[];
  const timelines={async get(){return structuredClone(current);},async update(input){updates.push(input);if(input.expectedRevision!==current.revision)throw Object.assign(new Error("stale"),{code:"CLOUD_TIMELINE_REVISION_CONFLICT"});current={...current,revision:current.revision+1,timeline:structuredClone(input.timeline)};return structuredClone(current);}};
  const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
  const plan={schemaVersion:1,timelineRevision:8,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
  plan.planFingerprint=digest(plan);
  const approval={actorId:owner,approvalId:"approval-1",approvedAt:"2026-12-31T10:00:00.000Z"};
- const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:null,revision:8},approval});
+ const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:project,revision:8},approval});
  const body={ownerId:owner,timelineId,plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
  return {timelines,updates,body,get current(){return current;}};
 }
