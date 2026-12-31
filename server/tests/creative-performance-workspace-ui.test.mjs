@@ -67,6 +67,7 @@ test("campaign workspace connects saved production blueprints to the editable ti
  assert.match(source,/data-core-campaign-production-timeline/);
  assert.match(source,/Create timeline/);
  assert.match(source,/createCloudTimelineFromDocument/);
+ assert.match(source,/if\(state\.timeline\)await persist\(\)/);
  assert.match(source,/cloudTimelineId/);
  assert.match(source,/Open timeline/);
  assert.match(source,/data-core-campaign-preflight/);
