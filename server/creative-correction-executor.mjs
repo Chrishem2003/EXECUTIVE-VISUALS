@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { prepareCreativeCorrectionApproval } from "./creative-correction-approval.mjs";
+import { verifyCreativeCorrectionApprovalToken } from "./creative-correction-approval-token.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
@@ -20,11 +21,11 @@ function findCommand(timeline,commandId){
  * Applies one allow-listed, human-directed clip correction. The command,
  * idempotency index and entity-level undo operation share one revision-CAS write.
  */
-export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Date.now()}={}){
+export function createCreativeCorrectionExecutor({timelines,authorize,approvalSecret,now=()=>Date.now()}={}){
  if(!timelines||typeof timelines.get!=="function"||typeof timelines.update!=="function")throw new TypeError("A revision-checked timeline repository is required.");
  if(typeof authorize!=="function")throw new TypeError("A project authorization function is required.");
  return Object.freeze({
-  async execute({ownerId,timelineId,plan,approval,receiptFingerprint,executionAuthorization,command}={}){
+  async execute({ownerId,timelineId,plan,approvalToken,receiptFingerprint,executionAuthorization,command}={}){
    if(typeof ownerId!=="string"||!UUID.test(ownerId))throw fail("AUTH_REQUIRED","A verified editor identity is required.",401);
    if(typeof timelineId!=="string"||!UUID.test(timelineId))throw fail("CORRECTION_TIMELINE_ID_INVALID","A valid timeline ID is required.",400);
    if(!command||!["trim_clip_tail","set_clip_gain_db"].includes(command.type)||typeof command.commandId!=="string"||!UUID.test(command.commandId))throw fail("CORRECTION_COMMAND_INVALID","A uniquely identified allow-listed correction command is required.");
@@ -44,7 +45,9 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
    const doc=current.timeline;
    if(!doc||typeof doc!=="object"||Array.isArray(doc))throw fail("CORRECTION_TIMELINE_INVALID","The saved timeline document is invalid.");
    const envelope={...doc,id:current.id,projectId:current.projectId||null,revision:current.revision};
-   if(!approval||approval.actorId!==ownerId)throw fail("CORRECTION_APPROVER_MISMATCH","The approval must belong to the authenticated editor.",403);
+   const verifiedApproval=verifyCreativeCorrectionApprovalToken({token:approvalToken,secret:approvalSecret,ownerId,timeline:envelope,plan,receiptFingerprint,now});
+   if(!verifiedApproval.valid)throw fail(verifiedApproval.code,verifiedApproval.message,verifiedApproval.code==="CORRECTION_APPROVAL_TOKEN_EXPIRED"?409:403);
+   const approval=verifiedApproval.approval;
    const preflight=prepareCreativeCorrectionApproval({plan,timeline:envelope,approval});
    if(preflight.status!=="approval_preflight_passed")throw fail(preflight.code||"CORRECTION_APPROVAL_REJECTED",preflight.message||"The approval could not be verified.",409);
    if(typeof receiptFingerprint!=="string"||receiptFingerprint!==preflight.receiptFingerprint)throw fail("CORRECTION_RECEIPT_MISMATCH","The approval receipt does not match the current proposal and timeline.",409);
