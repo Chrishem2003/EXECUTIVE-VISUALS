@@ -54,3 +54,11 @@ test("campaign cards display the compiled strategy, measurement focus and eviden
  assert.match(source,/Source /);
  assert.match(source,/Planning guidance only\. Human review required before production/);
 });
+
+test("campaign workspace exposes the persisted production storyboard compiler",()=>{
+ assert.match(source,/data-core-campaign-production-blueprint/);
+ assert.match(source,/Build storyboard/);
+ assert.match(source,/productionBlueprint\.storyboard\.sceneCount/);
+ assert.match(source,/productionBlueprint\.storyboard\.shotCount/);
+ assert.match(source,/production storyboard compilation failed/i);
+});
