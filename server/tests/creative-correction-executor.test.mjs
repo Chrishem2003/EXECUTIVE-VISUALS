@@ -16,7 +16,7 @@ function fixture(){
  plan.planFingerprint=digest(plan);
  const approval={actorId:owner,approvalId:"approval-1",approvedAt:"2026-12-31T10:00:00.000Z"};
  const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:null,revision:8},approval});
- const body={ownerId:owner,timelineId,plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,authorizedAt:"2026-12-31T10:00:00.000Z",confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
+ const body={ownerId:owner,timelineId,plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
  return {timelines,updates,body,get current(){return current;}};
 }
 const fixedNow=()=>Date.parse("2026-12-31T10:00:00.000Z");
@@ -63,9 +63,9 @@ test("rejects locked tracks and non-allowlisted proposal kinds",async()=>{
  g.body.receiptFingerprint=preflight.receiptFingerprint;
  await assert.rejects(()=>create(g).execute(g.body),e=>e.code==="CORRECTION_COMMAND_NOT_ALLOWED");
 });
-test("rejects stale execution authorization",async()=>{
- const f=fixture();f.body.executionAuthorization.authorizedAt="2026-12-31T09:00:00.000Z";
- await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_EXECUTION_AUTHORIZATION_STALE");
+test("rejects execution confirmation from a different authenticated actor",async()=>{
+ const f=fixture();f.body.executionAuthorization={...f.body.executionAuthorization,actorId:"223e4567-e89b-42d3-a456-426614174000"};
+ await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_EXECUTION_AUTHORIZATION_REQUIRED");
 });
 test("requires editor authorization before applying a correction",async()=>{
  const f=fixture(),executor=createCreativeCorrectionExecutor({timelines:f.timelines,authorize:async()=>false,now:fixedNow});
