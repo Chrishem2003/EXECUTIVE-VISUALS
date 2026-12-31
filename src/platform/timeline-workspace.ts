@@ -907,6 +907,14 @@ export async function createCloudTimelineFromDocument(projectId:string,timeline:
  resetTimelineHistory(timeline.id);
  await refresh();
  if(state.cloudProjectId!==projectId||!state.cloudProjects.some(project=>project.id===projectId))throw new Error("The selected cloud project is not available to this account.");
+ const existing=state.cloudTimelines.find(item=>item.id===timeline.id);
+ if(existing){
+  if(existing.projectId&&existing.projectId!==projectId)throw new Error("An existing timeline with this ID belongs to another project.");
+  state.timeline=existing.timeline;state.serverRevision=existing.revision;resetTimelineHistory(existing.id);
+  state.selectedTrack=existing.timeline.tracks[0]?.id||"";state.selectedClipId="";state.status="ready";
+  state.message="Opened the existing campaign timeline. Existing edits were preserved; no duplicate timeline was created.";
+  await loadVariantComparison();paint();return;
+ }
  const result=await apiRequest<{timeline:CloudSavedTimeline}>("/api/cloud/timelines",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({projectId,name:timeline.name,timeline,otio:toOpenTimelineIo(timeline)})});
  state.timeline=result.timeline.timeline;state.serverRevision=result.timeline.revision;resetTimelineHistory(state.timeline.id);
   state.cloudTimelines=[result.timeline,...state.cloudTimelines.filter(item=>item.id!==result.timeline.id)];
