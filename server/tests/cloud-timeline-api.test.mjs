@@ -1478,3 +1478,38 @@ test("generation quote previews the exact personal or project-pool balance witho
   }
  }
 });
+
+const proposalClip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:30},duration:{value:300,rate:30}},speed:1};
+const proposalTimeline={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"track-video",kind:"video",enabled:true,clips:[proposalClip]}],markers:[]};
+const proposalJobId="623e4567-e89b-42d3-a456-426614174000";
+const proposalMetadata={format:{duration:"10"},streams:[{codec_type:"video",width:1920,height:1080,avg_frame_rate:"30/1"}],signalAnalysis:{method:"test",performed:["black-frame-detect"],unavailable:[],blackFrames:[{startSeconds:8,endSeconds:10,durationSeconds:2}],silence:[],freezes:[],sceneChanges:[],temporalLumaSamples:[],audioMetrics:{}}};
+const proposalJob={id:proposalJobId,owner_id:owner,project_id:project,job_type:"media.probe",status:"succeeded",output:{sourceAssetId:"asset-1",metadata:proposalMetadata}};
+test("quality proposals are generated from a completed project-owned probe and current timeline",async()=>{
+ const f=setup({timelineDocument:proposalTimeline,existing:[proposalJob]});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.probe.completed,true);
+ assert.equal(result.body.timeline.revision,2);
+ assert.equal(result.body.quality.findings>0,true);
+ assert.equal(result.body.proposals.status,"ready_for_review");
+ assert.equal(result.body.proposals.plans[0].evidence.clipId,"clip-1");
+ assert.equal(result.body.proposals.plans[0].executionMode,"proposal_only");
+ assert.deepEqual(result.body.proposals.plans[0].mutations,[]);
+ assert.equal(f.calls.some(call=>call[0]==="asset-get"&&call[1].assetId==="asset-1"),true);
+});
+test("quality proposal endpoint rejects non-probe, unfinished, foreign and unscoped evidence",async()=>{
+ const base={...proposalJob};
+ for(const [job,code] of [
+  [{...base,job_type:"timeline.render"},"QUALITY_PROBE_JOB_TYPE_INVALID"],
+  [{...base,status:"processing"},"QUALITY_PROBE_NOT_COMPLETED"],
+  [{...base,project_id:"823e4567-e89b-42d3-a456-426614174000"},"QUALITY_PROBE_JOB_NOT_FOUND"],
+  [{...base,output:{sourceAssetId:"asset-1",metadata:{streams:[]}}},"QUALITY_PROBE_EVIDENCE_INCOMPLETE"]
+ ]){
+  const f=setup({timelineDocument:proposalTimeline,existing:[job]});
+  const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
+  assert.equal(result.body.error.code,code);
+ }
+ const denied=setup({canWrite:false,timelineDocument:proposalTimeline,existing:[base]});
+ const result=await denied.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
+ assert.equal(result.status,404);
+});
