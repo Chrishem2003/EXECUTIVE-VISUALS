@@ -331,6 +331,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cloudTimelineId))return errorResponse(400,"CLOUD_TIMELINE_ID_INVALID","A valid saved cloud timeline ID is required.");
      const prior=campaign.productionTimeline;
      if(!isObject(prior)||typeof prior.timelineId!=="string"||!isObject(timelineDocuments[prior.timelineId]))return errorResponse(409,"CAMPAIGN_TIMELINE_NOT_CREATED","Create the campaign timeline before binding its cloud timeline receipt.");
+     if(!isObject(campaign.productionBlueprint)||prior.blueprintId!==campaign.productionBlueprint.id||prior.inputDigest!==campaign.productionBlueprint.inputDigest)return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_STALE","The campaign blueprint changed before the cloud timeline receipt could be bound.");
      if(prior.cloudTimelineId===cloudTimelineId)return response(200,{campaignId,productionTimeline:{...prior,timeline:timelineDocuments[prior.timelineId]},workspaceRevision:current,unchanged:true});
      const updatedCampaign={...campaign,productionTimeline:{...prior,cloudTimelineId,cloudLinkedAt:clock().toISOString()},updatedAt:clock().toISOString()};
      const nextDocument={...snapshot.document,campaignIntelligence:{...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updatedCampaign:item)}};
