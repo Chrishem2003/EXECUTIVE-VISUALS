@@ -252,7 +252,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
