@@ -89,11 +89,45 @@ test("daily reconciliation reports variances and unmatched rows but never marks 
   assert.equal(matched.varianceCredits,3);
   assert.equal(matched.variancePercent,6.38);
   assert.equal(matched.status,"aggregate_compared");
+  assert.equal(matched.comparisonStatus,"variance_detected");
+  assert.equal(matched.varianceAbsoluteCredits,3);
+  assert.equal(matched.varianceDirection,"provider_higher");
   assert.equal(matched.settlementEligible,false);
   assert.equal(providerOnly.status,"provider_usage_only");
+  assert.equal(providerOnly.comparisonStatus,"provider_usage_only");
+  assert.equal(providerOnly.varianceDirection,null);
   assert.equal(platformOnly.status,"platform_estimate_only");
+  assert.equal(platformOnly.comparisonStatus,"platform_estimate_only");
+  assert.equal(platformOnly.varianceDirection,null);
 });
 
+
+test("daily reconciliation distinguishes exact matches, provider overages and platform overestimates",()=>{
+  const rows=reconcileRunwayDailyUsage({
+    actualUsage:[
+      {date:"2026-11-01",model:"exact",actualCredits:10},
+      {date:"2026-11-01",model:"provider-high",actualCredits:12},
+      {date:"2026-11-01",model:"platform-high",actualCredits:8}
+    ],
+    billingEstimates:[
+      {date:"2026-11-01",model:"exact",estimatedCredits:10,jobCount:1},
+      {date:"2026-11-01",model:"provider-high",estimatedCredits:10,jobCount:1},
+      {date:"2026-11-01",model:"platform-high",estimatedCredits:10,jobCount:1}
+    ]
+  });
+  assert.deepEqual(rows.map(row=>[row.model,row.comparisonStatus,row.varianceDirection,row.varianceAbsoluteCredits]),[
+    ["exact","exact_match","equal",0],
+    ["platform-high","variance_detected","platform_higher",2],
+    ["provider-high","variance_detected","provider_higher",2]
+  ]);
+});
+
+test("daily reconciliation rejects control characters in model identities",()=>{
+  assert.throws(()=>reconcileRunwayDailyUsage({
+    actualUsage:[{date:"2026-11-01",model:"bad\\nmodel",actualCredits:1}],
+    billingEstimates:[]
+  }),error=>error.code==="RUNWAY_USAGE_INPUT_INVALID");
+});
 
 test("daily reconciliation sums decimal estimates with fixed-point precision",()=>{
   const rows=reconcileRunwayDailyUsage({
