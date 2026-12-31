@@ -97,7 +97,7 @@ export function prepareCreativeCorrectionApproval({ plan, timeline, approval } =
   projectId: text(timeline.projectId, "Project ID"),
   timelineRevision: timeline.revision,
   sourceAssetId,
-  trackId: track.id,
+  trackId,
   clipId,
   evidenceDigest: digest(evidence),
   executionMode: "approval_record_only",
