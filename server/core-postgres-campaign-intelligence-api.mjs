@@ -2,6 +2,8 @@ import {createHash,randomUUID} from "node:crypto";
 import {CorePostgresPermissionError,WorkspaceRevisionConflictError} from "./core-postgres-project-repository.mjs";
 import {recommendCampaignCreativeRoute} from "./campaign-margin-aware-routing.mjs";
 import {validateCampaignCommercialEconomics} from "./campaign-commercial-economics.mjs";
+import {parseCampaignPerformanceCsv} from "../src/core/campaign-performance-import.ts";
+import {createCreativePerformanceSnapshot,analyzeCreativePerformance} from "../src/core/creative-performance-intelligence.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -129,7 +131,8 @@ function currentState(document){
   rightsPassports:Array.isArray(raw.rightsPassports)?raw.rightsPassports:[],
   routingRecommendations:Array.isArray(raw.routingRecommendations)?raw.routingRecommendations:[],
   commercialQuotes:Array.isArray(raw.commercialQuotes)?raw.commercialQuotes:[],
-  commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[]
+  commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[],
+  creativePerformanceReports:Array.isArray(raw.creativePerformanceReports)?raw.creativePerformanceReports:[]
  }};
 }
 function combinations(axes,limit=100){
@@ -242,7 +245,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -431,6 +434,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(method==="GET"&&action==="assurance")return response(200,{campaignId,reports:state.assuranceReports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="rights")return response(200,{campaignId,passports:state.rightsPassports.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="fatigue")return response(200,{analysis:creativeFatigueAnalysis(campaign,state.reports,clock().toISOString()),workspaceRevision:current});
+   if(method==="GET"&&action==="creative-performance"){
+    const reports=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId).slice(-25);
+    return response(200,{campaignId,reports,latestAnalysis:reports.at(-1)?.analysis??null,workspaceRevision:current,
+     limitations:["Creative-level diagnostics use imported platform-reported CSV metrics only; no ad account connection or background polling is implied.","Reports require compatible currency and non-overlapping reporting windows for comparison.","Signals are directional, not causal proof, net-profit calculations, or authorization to change spend or generate assets."]});
+   }
    if(method==="POST"&&action==="rights"&&!rightsReview){
     if(state.rightsPassports.length>=2000)return errorResponse(409,"ASSET_RIGHTS_PROJECT_LIMIT_REACHED","A project is limited to 2,000 asset rights passports.");
     const assetId=clean(body.assetId,256),holder=clean(body.rightsHolder,240),evidenceReference=clean(body.evidenceReference,500);
@@ -640,6 +648,30 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const saved=await save({...state,assuranceReports:[...state.assuranceReports,report]});
     return response(201,{report,workspaceRevision:saved.revision,providerCalls:0,creditsCharged:0,published:false});
    }
+   if(method==="POST"&&action==="creative-performance"){
+    const csv=typeof body.csv==="string"?body.csv:null;
+    if(!csv)return errorResponse(400,"CREATIVE_PERFORMANCE_CSV_REQUIRED","Provide a creative-level CSV export to import.");
+    const imported=parseCampaignPerformanceCsv(csv,clock().toISOString());
+    if(!imported.creatives.length)return errorResponse(400,"CREATIVE_PERFORMANCE_IDENTIFIERS_REQUIRED","The CSV must include an ad or creative name or ID column and at least one valid creative row.",{warnings:imported.warnings});
+    const campaignReports=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId);
+    const reportDigest=digest({campaignId,periodStart:imported.periodStart,periodEnd:imported.periodEnd,currency:imported.totals.currency,totals:imported.totals,creatives:imported.creatives});
+    const duplicate=campaignReports.find(item=>item.digest===reportDigest);
+    if(duplicate)return response(200,{report:duplicate,unchanged:true,workspaceRevision:current});
+    if(campaignReports.length>=25)return errorResponse(409,"CREATIVE_PERFORMANCE_CAMPAIGN_LIMIT_REACHED","A campaign is limited to 25 creative performance snapshots.");
+    if(state.creativePerformanceReports.length>=500)return errorResponse(409,"CREATIVE_PERFORMANCE_PROJECT_LIMIT_REACHED","A project is limited to 500 creative performance snapshots.");
+    const revision=campaignReports.length+1;
+    const snapshot=createCreativePerformanceSnapshot(imported,revision);
+    const history=campaignReports.map(item=>item.snapshot);
+    const analysis=analyzeCreativePerformance(snapshot,history);
+    const report={id:idFactory(),campaignId,digest:reportDigest,sourceName:clean(body.sourceName,160)||"Creative performance CSV",importedBy:user.id,
+     importedAt:imported.importedAt,periodStart:imported.periodStart,periodEnd:imported.periodEnd,currency:imported.totals.currency,
+     rowCount:imported.totals.rows,totals:imported.totals,creativeCount:imported.creatives.length,warnings:imported.warnings,
+     snapshot,analysis,createdAt:clock().toISOString()};
+    if(Buffer.byteLength(JSON.stringify([...state.creativePerformanceReports,report]),"utf8")>512*1024)
+     return errorResponse(409,"CREATIVE_PERFORMANCE_STORAGE_LIMIT_REACHED","Creative performance snapshots are limited to 512 KB per project. Import a smaller reporting period or fewer creative rows.");
+    const saved=await save({...state,creativePerformanceReports:[...state.creativePerformanceReports,report]});
+    return response(201,{report,workspaceRevision:saved.revision,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
+   }
    if(method==="POST"&&action==="performance/import"){
     const csv=typeof body.csv==="string"?body.csv:null;
     if(!csv)return errorResponse(400,"PERFORMANCE_CSV_REQUIRED","Provide the CSV contents to import.");
@@ -681,7 +713,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
   }catch(error){
    if(error instanceof CorePostgresPermissionError||error?.code==="CORE_POSTGRES_PERMISSION_DENIED")return errorResponse(403,"PROJECT_ACCESS_DENIED","You do not have permission to access this project.");
    if(error instanceof WorkspaceRevisionConflictError||error?.code==="WORKSPACE_REVISION_CONFLICT")return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:error.currentRevision??null});
-   if(error instanceof TypeError)return errorResponse(400,error.code||"CAMPAIGN_INPUT_INVALID",error.message,error.requiredHeaders?{requiredHeaders:error.requiredHeaders}:{});
+   if(error instanceof TypeError||error?.code==="CAMPAIGN_PERFORMANCE_IMPORT_INVALID")return errorResponse(400,error.code||"CAMPAIGN_INPUT_INVALID",error.message,error.requiredHeaders?{requiredHeaders:error.requiredHeaders}:{});
    return errorResponse(503,error?.code||"CAMPAIGN_INTELLIGENCE_UNAVAILABLE","Campaign intelligence could not be saved. No generation or publication was started.");
   }
  }});
