@@ -12,7 +12,7 @@ export interface StoryboardSceneInput {
   location: string; timeOfDay: string; durationSeconds: number; shots: StoryboardShotInput[];
 }
 export interface StoryboardInput {
-  schemaVersion: 1; source: "model"; id: string; title: string; logline: string; inputHash: string; model: string; generatedAt: string;
+  schemaVersion: 1; source: "model" | "campaign"; id: string; title: string; logline: string; inputHash: string; model: string; generatedAt: string;
   targetDurationSeconds: number; durationSeconds: number; aspectRatio: string; frameRate: number;
   globalContinuityRules: string[]; scenes: StoryboardSceneInput[];
 }
@@ -44,7 +44,7 @@ const validUniqueStrings=(values:unknown,min:number,max:number,itemMax:number)=>
   return normalized.every(value=>value.length>0&&value.length<=itemMax)&&new Set(normalized).size===normalized.length;
 };
 function validateStoryboardInput(storyboard:StoryboardInput){
-  if(!storyboard||storyboard.schemaVersion!==1||storyboard.source!=="model"||!validId(storyboard.id)||!validText(storyboard.title,160)||!validText(storyboard.logline,1000)||!validText(storyboard.model,160)||!/^([a-f0-9]{64})$/.test(storyboard.inputHash))throw fail("A versioned storyboard with valid lineage and bounded title is required.");
+  if(!storyboard||storyboard.schemaVersion!==1||!(storyboard.source==="model"||storyboard.source==="campaign")||!validId(storyboard.id)||!validText(storyboard.title,160)||!validText(storyboard.logline,1000)||!validText(storyboard.model,160)||!/^([a-f0-9]{64})$/.test(storyboard.inputHash))throw fail("A versioned storyboard with valid lineage and bounded title is required.");
   if(!Number.isInteger(storyboard.targetDurationSeconds)||storyboard.targetDurationSeconds<15||storyboard.targetDurationSeconds>1800)throw fail("Storyboard target runtime is invalid.");
   if(!Number.isFinite(Date.parse(storyboard.generatedAt)))throw fail("Storyboard generation timestamp is invalid.");
   if(!validUniqueStrings(storyboard.globalContinuityRules,3,10,400))throw fail("Storyboard continuity rules are invalid.");

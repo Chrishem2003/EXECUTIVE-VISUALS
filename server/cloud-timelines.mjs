@@ -64,7 +64,7 @@ export function createCloudTimelineRepository({url=process.env.SUPABASE_URL,serv
   }
   async function allowed(ownerId,projectId,action){if(await authorize({ownerId,projectId,action})!==true){const error=new Error("Cloud timeline access denied.");error.code="CLOUD_TIMELINE_ACCESS_DENIED";throw error;}}
   function validOwner(ownerId){if(typeof ownerId!=="string"||!UUID.test(ownerId))throw new Error("Verified owner ID must be a UUID.");return ownerId;}
-  function map(row){return{id:row.id,ownerId:row.owner_id,projectId:row.project_id||null,name:row.name,revision:Number(row.revision),timeline:row.timeline,otio:row.otio||null,createdAt:row.created_at,updatedAt:row.updated_at};}
+  function map(row){const timeline=row.timeline&&typeof row.timeline==="object"&&!Array.isArray(row.timeline)?{...row.timeline,id:row.id}:row.timeline;return{id:row.id,ownerId:row.owner_id,projectId:row.project_id||null,name:row.name,revision:Number(row.revision),timeline,otio:row.otio||null,createdAt:row.created_at,updatedAt:row.updated_at};}
   async function validateAssets(ownerId,document){
     const issues=validateDocument(document);if(issues.length)return issues;
     const refs=new Map();
@@ -112,9 +112,12 @@ export function createCloudTimelineRepository({url=process.env.SUPABASE_URL,serv
     async create({ownerId,projectId=null,name="Untitled timeline",timeline,otio=null}={}){
       ownerId=validOwner(ownerId);if(projectId!==null&&projectId!==undefined&&projectId!==""){if(typeof projectId!=="string"||!UUID.test(projectId))throw new Error("Project ID must be a UUID.");}else projectId=null;
       if(typeof name!=="string"||name.trim().length<1||name.trim().length>160)throw new Error("Timeline name must contain 1–160 characters.");
-      await allowed(ownerId,projectId,"write");await checkedDocument(ownerId,timeline);
+      await allowed(ownerId,projectId,"write");
+      const timelineId=typeof timeline?.id==="string"&&UUID.test(timeline.id)?timeline.id:randomUUID();
+      const persistedTimeline=object(timeline)?{...timeline,id:timelineId}:timeline;
+      await checkedDocument(ownerId,persistedTimeline);
       if(otio!==null&&!object(otio))throw new Error("OTIO document must be a JSON object.");
-      const rows=await request("timelines?select=id,owner_id,project_id,name,revision,timeline,otio,created_at,updated_at",{method:"POST",body:{id:randomUUID(),owner_id:ownerId,project_id:projectId,name:name.trim(),revision:1,timeline,otio}});
+      const rows=await request("timelines?select=id,owner_id,project_id,name,revision,timeline,otio,created_at,updated_at",{method:"POST",body:{id:timelineId,owner_id:ownerId,project_id:projectId,name:name.trim(),revision:1,timeline:persistedTimeline,otio}});
       if(!Array.isArray(rows)||rows.length!==1||rows[0].owner_id!==ownerId)throw new Error("Cloud timeline creation returned an invalid record.");
       return map(rows[0]);
     },

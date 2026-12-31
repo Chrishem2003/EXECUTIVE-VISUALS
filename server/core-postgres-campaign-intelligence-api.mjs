@@ -9,6 +9,7 @@ import {evaluateCreativeExperimentOutcome} from "../src/core/creative-experiment
 import {buildCreativeIntelligenceMemory} from "../src/core/creative-intelligence-memory.ts";
 import {compileCreativeBriefIntelligence} from "../src/core/creative-brief-intelligence.ts";
 import {compileCampaignProductionBlueprint} from "../src/core/campaign-production-director.ts";
+import {createCampaignProductionTimeline} from "../src/core/campaign-production-timeline.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -252,7 +253,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -317,6 +318,51 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const updated={...campaign,productionBlueprint,updatedAt:clock().toISOString()};
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
     return response(201,{campaignId,productionBlueprint,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
+   if(action==="production-timeline"&&method==="GET"){
+    const timelineId=campaign.productionTimeline?.timelineId||null;
+    const timeline=timelineId&&isObject(snapshot.document.timelineDocuments)?snapshot.document.timelineDocuments[timelineId]||null:null;
+    return response(200,{campaignId,productionTimeline:timeline?{...campaign.productionTimeline,timeline}:null,workspaceRevision:current});
+   }
+   if(action==="production-timeline"&&method==="POST"){
+    const timelineDocuments=isObject(snapshot.document.timelineDocuments)?snapshot.document.timelineDocuments:{};
+    if(typeof body.cloudTimelineId==="string"){
+     const cloudTimelineId=body.cloudTimelineId.trim();
+     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cloudTimelineId))return errorResponse(400,"CLOUD_TIMELINE_ID_INVALID","A valid saved cloud timeline ID is required.");
+     const prior=campaign.productionTimeline;
+     if(!isObject(prior)||typeof prior.timelineId!=="string"||!isObject(timelineDocuments[prior.timelineId]))return errorResponse(409,"CAMPAIGN_TIMELINE_NOT_CREATED","Create the campaign timeline before binding its cloud timeline receipt.");
+     if(!isObject(campaign.productionBlueprint)||prior.blueprintId!==campaign.productionBlueprint.id||prior.inputDigest!==campaign.productionBlueprint.inputDigest)return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_STALE","The campaign blueprint changed before the cloud timeline receipt could be bound.");
+     if(prior.cloudTimelineId===cloudTimelineId)return response(200,{campaignId,productionTimeline:{...prior,timeline:timelineDocuments[prior.timelineId]},workspaceRevision:current,unchanged:true});
+     const updatedCampaign={...campaign,productionTimeline:{...prior,cloudTimelineId,cloudLinkedAt:clock().toISOString()},updatedAt:clock().toISOString()};
+     const nextDocument={...snapshot.document,campaignIntelligence:{...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updatedCampaign:item)}};
+     const saved=await repository.saveWorkspaceDocument(user.id,projectId,nextDocument,current);
+     return response(200,{campaignId,productionTimeline:{...updatedCampaign.productionTimeline,timeline:saved.document.timelineDocuments[prior.timelineId]},workspaceRevision:saved.revision,unchanged:false});
+    }
+    const blueprint=campaign.productionBlueprint;
+    if(!isObject(blueprint))return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_REQUIRED","Build and review a campaign storyboard before creating its timeline.");
+    const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};
+    const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(item=>item?.version===campaign.brandVersion&&item?.digest===campaign.brandDigest&&item?.status==="approved");
+    if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_STALE","The exact approved Creative DNA snapshot pinned to this campaign is unavailable.");
+    const expectedBlueprintDigest=quoteDigest({campaign:{id:campaign.id,title:campaign.title,objective:campaign.objective,audience:campaign.audience,productOrService:campaign.productOrService,offer:campaign.offer,primaryCta:campaign.primaryCta,creativeStrategy:campaign.creativeStrategy},brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest});
+    if(blueprint.inputDigest!==expectedBlueprintDigest||blueprint.source?.campaignId!==campaign.id||blueprint.source?.brandVersion!==campaign.brandVersion||blueprint.source?.brandDigest!==campaign.brandDigest)
+     return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_STALE","The campaign brief or pinned brand lineage changed after this blueprint was compiled. Rebuild the storyboard before creating a timeline.");
+    const prior=campaign.productionTimeline;
+    if(isObject(prior)&&prior.inputDigest===blueprint.inputDigest&&typeof prior.timelineId==="string"&&isObject(timelineDocuments[prior.timelineId])){
+     return response(200,{campaignId,productionTimeline:{...prior,timeline:timelineDocuments[prior.timelineId]},workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    }
+    if(Object.keys(timelineDocuments).length>=500)return errorResponse(409,"PROJECT_TIMELINE_LIMIT_REACHED","This project has reached its 500 saved timeline limit.");
+    const timelineId=idFactory();
+    if(Object.prototype.hasOwnProperty.call(timelineDocuments,timelineId))return errorResponse(409,"TIMELINE_ID_COLLISION","A timeline with the generated identifier already exists. Retry the operation.");
+    let timeline;
+    try{
+     timeline=createCampaignProductionTimeline(projectId,timelineId,blueprint);
+    }catch(error){return errorResponse(409,"CAMPAIGN_TIMELINE_COMPILATION_BLOCKED","The campaign blueprint cannot yet become an editable timeline.",{reason:error?.message||"Timeline compilation failed."});}
+    timeline={...timeline,metadata:{...(timeline.metadata||{}),campaignProduction:{campaignId,blueprintId:blueprint.id,inputDigest:blueprint.inputDigest,brandVersion:blueprint.source?.brandVersion??campaign.brandVersion,brandDigest:blueprint.source?.brandDigest??campaign.brandDigest}}};
+    const productionTimeline={timelineId,blueprintId:blueprint.id,inputDigest:blueprint.inputDigest,createdAt:clock().toISOString()};
+    const updatedCampaign={...campaign,productionTimeline,updatedAt:clock().toISOString()};
+    const nextDocument={...snapshot.document,campaignIntelligence:{...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updatedCampaign:item)},timelineDocuments:{...timelineDocuments,[timelineId]:timeline}};
+    const saved=await repository.saveWorkspaceDocument(user.id,projectId,nextDocument,current);
+    return response(201,{campaignId,productionTimeline:{...productionTimeline,timeline:saved.document.timelineDocuments[timelineId]},workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(method==="GET"&&action==="routing")return response(200,{campaignId,recommendations:state.routingRecommendations.filter(item=>item.campaignId===campaignId).slice(-100),workspaceRevision:current});
    if(method==="GET"&&action==="readiness"){
