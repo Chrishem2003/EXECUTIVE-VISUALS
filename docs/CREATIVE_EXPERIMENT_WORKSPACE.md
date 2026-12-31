@@ -24,7 +24,7 @@ The diagnostics are descriptive. They do not prove causality, incremental lift, 
 3. **Stale** — when a newer performance report is imported, older plans are marked stale and can no longer be approved. Approval history is retained. Create a new plan from the current evidence.
 4. **Execution remains separate** — approval does not authorize generation, provider spend, credit reservation, budget modification, ad-account access or publication.
 
-Approved plans retain all three execution permissions as `false`. A future execution integration must separately enforce the existing project budget, quote, rights, creative assurance, workflow admission, explicit user approval, and financial ledger controls.
+Approved plans retain all three execution permissions as `false`. Measured outcomes can be recorded only against an approved plan whose exact source report and snapshot revision are still current. Outcomes are persisted in the existing campaign workspace document, deduplicated by a stable input digest, and returned by the experiment GET endpoint. Each campaign is limited to 100 outcomes and each project to 1,000 outcomes, with the existing 512 KB document safety bound applied to outcome records. Recording an outcome never authorizes generation, budget changes or publication. A future execution integration must separately enforce the existing project budget, quote, rights, creative assurance, workflow admission, explicit user approval, and financial ledger controls.
 
 ## API
 
@@ -33,6 +33,7 @@ All routes are authenticated and scoped to a project and campaign:
 - `GET /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments`
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments`
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments/:planId/approve`
+- `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments/:planId/outcome`
 
 Writes require the workspace revision last read by the client. Existing owner/editor permissions govern drafting; only the project owner can approve a brief. Reads remain membership-scoped.
 
@@ -54,4 +55,4 @@ The evaluator deliberately does not declare a statistical winner, claim causal l
 
 ## Verification
 
-The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging. The outcome evaluator tests cover sample gates, matched attribution, guardrail regression, contribution comparison, decline/equality semantics and permanent execution denials.
+The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging. The outcome evaluator tests cover sample gates, matched attribution, guardrail regression, contribution comparison, decline/equality semantics and permanent execution denials. API tests cover authenticated role enforcement, approved-plan requirements, exact source report freshness, persistence, GET retrieval, malformed measurements and idempotent retries.
