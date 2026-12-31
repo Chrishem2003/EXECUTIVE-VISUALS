@@ -34,7 +34,7 @@ test("requires complete estimate and rate-card provenance instead of unknown pla
  }
 });
 test("rejects control characters in evidence identifiers and timestamps without timezone",()=>{
- assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],evidenceReference:"private://invoice/1\\nforged"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_INPUT_INVALID"});
+ assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],evidenceReference:"private://invoice/1\nforged"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_INPUT_INVALID"});
  assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],observedAt:"2026-11-10T10:00:00"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_DATE_INVALID"});
 });
 test("rejects zero accepted outputs and unordered forecast ranges",()=>{
