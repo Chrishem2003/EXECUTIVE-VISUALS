@@ -1124,7 +1124,7 @@ async function runAction(action:HTMLElement){
  if(type==="quality-proposals"){
   const probeJobId=state.qualityProposalProbeJobId;
   if(state.mode!=="cloud"||!state.timeline||state.qualityProposalProbeStatus!=="ready"||!probeJobId){state.message="Complete a cloud source-clip media probe before generating correction proposals.";paint();return;}
-  state.qualityProposals={status:"loading",jobId:probeJobId,timelineRevision:state.serverRevision,plans:[],limitations:[]};paint();
+  state.qualityProposals={status:"loading",jobId:probeJobId,timelineRevision:state.serverRevision,plans:[],limitations:[],evidenceFingerprint:"",evidenceManifest:null};paint();
   try{
    const result=await apiRequest<{timeline:{revision:number};proposals:{plans:Array<Record<string,unknown>>;limitations?:string[];status:string};evidenceFingerprint:string;evidenceManifest:Record<string,unknown>}>("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id)+"/quality-proposals",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jobId:probeJobId})});
    state.qualityProposals={status:result.proposals.status==="ready_for_review"?"ready":"unavailable",jobId:probeJobId,timelineRevision:result.timeline.revision,plans:Array.isArray(result.proposals.plans)?result.proposals.plans:[],limitations:Array.isArray(result.proposals.limitations)?result.proposals.limitations:[],evidenceFingerprint:result.evidenceFingerprint,evidenceManifest:result.evidenceManifest};
@@ -1463,7 +1463,7 @@ document.addEventListener("submit",event=>{
     const queued=state.mode==="cloud"
      ?await apiRequest<{job:{id:string;status:string}}>("/api/cloud/assets/"+encodeURIComponent(asset.id)+"/media-jobs",{method:"POST",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({jobType:"media.probe"})})
      :await apiRequest<{job:{id:string;status:string}}>("/api/jobs",{method:"POST",headers:{"content-type":"application/json","idempotency-key":crypto.randomUUID()},body:JSON.stringify({jobType:"media.probe",sourceAssetId:asset.id,projectId:state.timeline?.projectId||undefined})});
-    state.mediaJobId=queued.job.id;state.mediaJobType="media.probe";state.mediaClipId=clip.id;if(state.mode==="cloud"){state.qualityProposalProbeJobId=queued.job.id;state.qualityProposalProbeStatus="queued";state.qualityProposals={status:"idle",jobId:"",timelineRevision:0,plans:[],limitations:[]};}
+    state.mediaJobId=queued.job.id;state.mediaJobType="media.probe";state.mediaClipId=clip.id;if(state.mode==="cloud"){state.qualityProposalProbeJobId=queued.job.id;state.qualityProposalProbeStatus="queued";state.qualityProposals={status:"idle",jobId:"",timelineRevision:0,plans:[],limitations:[],evidenceFingerprint:"",evidenceManifest:null};}
     state.message="Scene analysis queued. Check media job when FFmpeg finishes; detected cuts will become editable review markers.";
     window.dispatchEvent(new Event("ev:jobs-updated"));
    }catch(error){state.message=error instanceof Error?error.message:"Scene analysis could not be queued.";}
