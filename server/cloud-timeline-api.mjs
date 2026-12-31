@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -22,6 +22,12 @@ import { createCreativeCorrectionExecutor } from "./creative-correction-executor
 import { prepareCreativeCorrectionApproval } from "./creative-correction-approval.mjs";
 import { issueCreativeCorrectionApprovalToken } from "./creative-correction-approval-token.mjs";
 import { buildMediaQualityReport } from "./media-quality.mjs";
+function stableQualityEvidenceJson(value){
+ if(Array.isArray(value))return "["+value.map(stableQualityEvidenceJson).join(",")+"]";
+ if(value&&typeof value==="object")return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableQualityEvidenceJson(value[key])).join(",")+"}";
+ return JSON.stringify(value);
+}
+
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
@@ -899,7 +905,17 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     const qualityTimeline={...(current.timeline||{}),id:current.id,projectId:current.projectId,revision:current.revision};
     const report=buildMediaQualityReport(metadata,{requireVideo:isVideo,requireAudio:isAudio,timeline:qualityTimeline,sourceAssetId});
     const proposals=report.correctionPlans||{status:"unavailable",plans:[],limitations:["No timeline correction proposals could be mapped from this evidence."]};
-    return response(200,{sourceAsset:{id:asset.id,name:asset.name||null,mediaType:asset.mediaType},timeline:{id:current.id,projectId:current.projectId,revision:current.revision},probe:{jobId:job.id,completed:true,performed:metadata.signalAnalysis.performed,unavailable:metadata.signalAnalysis.unavailable||[]},quality:{status:report.status,counts:report.counts,findings:report.findings.length},timelineCorrectionMap:report.timelineCorrectionMap,proposals,limitations:report.limitations});
+    const evidenceManifest={
+     schemaVersion:1,
+     generatedAt:new Date().toISOString(),
+     sourceAsset:{id:asset.id,sha256:asset.sha256||null,mediaType:asset.mediaType},
+     timeline:{id:current.id,projectId:current.projectId,revision:current.revision},
+     probe:{jobId:job.id,completedAt:job.updated_at||job.completed_at||null,performed:metadata.signalAnalysis.performed,unavailable:metadata.signalAnalysis.unavailable||[]},
+     quality:{status:report.status,counts:report.counts,findings:report.findings},
+     correctionProposals:{status:proposals.status,count:Array.isArray(proposals.plans)?proposals.plans.length:0}
+    };
+    const evidenceFingerprint=createHash("sha256").update(stableQualityEvidenceJson(evidenceManifest)).digest("hex");
+    return response(200,{sourceAsset:{id:asset.id,name:asset.name||null,mediaType:asset.mediaType,sha256:asset.sha256||null},timeline:{id:current.id,projectId:current.projectId,revision:current.revision},probe:{jobId:job.id,completed:true,performed:metadata.signalAnalysis.performed,unavailable:metadata.signalAnalysis.unavailable||[]},quality:{status:report.status,counts:report.counts,findings:report.findings},timelineCorrectionMap:report.timelineCorrectionMap,proposals,evidenceManifest,evidenceFingerprint,integrity:{algorithm:"SHA-256",signed:false,meaning:"Fingerprint of the returned evidence manifest; not a digital signature or certification."},limitations:report.limitations});
    }
    const approvalMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/approve$/i);
    if(approvalMatch&&safeId(approvalMatch[1])&&method==="POST"){
