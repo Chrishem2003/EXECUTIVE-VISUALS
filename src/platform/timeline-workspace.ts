@@ -1139,6 +1139,54 @@ async function runAction(action:HTMLElement){
   }catch(error){state.message=error instanceof Error?error.message:"The correction could not be undone.";}
   paint();return;
  }
+
+ if(type==="quality-approve"||type==="quality-execute-trim"||type==="quality-execute-gain"){
+  const index=Number(action.dataset.planIndex);
+  const plan=Number.isSafeInteger(index)?state.qualityProposals.plans[index]:null;
+  const fingerprint=String(plan?.planFingerprint||"");
+  if(!plan||!fingerprint||!state.timeline||state.mode!=="cloud"){state.message="Select a valid server-generated proposal in the active cloud timeline.";paint();return;}
+  if(Number(plan.timelineRevision)!==state.serverRevision){state.message="This proposal is stale. Generate new proposals against the current timeline revision.";state.qualityApprovals={};paint();return;}
+  const evidence=(plan.evidence&&typeof plan.evidence==="object"?plan.evidence:{}) as Record<string,any>;
+  const approval=state.qualityApprovals[fingerprint];
+  try{
+   if(type==="quality-approve"){
+    if(approval){state.message="This proposal already has a current in-memory approval receipt.";paint();return;}
+    const issued=await apiRequest<{approval:{approvalId:string;approvedAt:string};approvalToken:string;receiptFingerprint:string;executionAuthorized:false}>("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id)+"/corrections/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({plan})});
+    if(issued.executionAuthorized!==false||!issued.approvalToken||!issued.receiptFingerprint)throw new Error("The server did not return a valid approval-only receipt.");
+    state.qualityApprovals[fingerprint]={approvalToken:issued.approvalToken,receiptFingerprint:issued.receiptFingerprint,approvalId:issued.approval.approvalId,approvedAt:issued.approval.approvedAt,commandId:crypto.randomUUID()};
+    state.message="Proposal approved against timeline revision "+state.serverRevision+". No edit was executed. A separate execution action is required.";
+    paint();return;
+   }
+   if(!approval){state.message="Approve this exact proposal before attempting execution.";paint();return;}
+   if(type==="quality-execute-trim"){
+    const track=state.timeline.tracks.find(item=>item.id===evidence.trackId);
+    const clip=track?.clips.find(item=>item.id===evidence.clipId);
+    const start=clip?Number(clip.timelineStart.value)/Number(clip.timelineStart.rate):NaN;
+    const safeStart=Number(evidence.timelineRange?.startSeconds);
+    const rate=fps();
+    const frames=Math.floor((safeStart-start)*rate+1e-8);
+    const currentFrames=clip?Math.round(Number(clip.duration.value)/Number(clip.duration.rate)*rate):0;
+    if(!clip||!Number.isFinite(frames)||frames<1||frames>=currentFrames){state.message="The approved black interval no longer maps to a safe clip-tail trim. Refresh quality evidence.";paint();return;}
+    await apiRequest("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id)+"/corrections/execute",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({plan,approvalToken:approval.approvalToken,receiptFingerprint:approval.receiptFingerprint,executionAuthorization:{confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:approval.commandId,clipId:String(evidence.clipId),assetId:String(plan.sourceAssetId),newDurationFrames:frames}})});
+   }else{
+    const field=document.querySelector<HTMLInputElement>('[data-tl-gain-db][data-plan-index="'+index+'"]');
+    const gain=field?Number(field.value):NaN;
+    const track=state.timeline.tracks.find(item=>item.id===evidence.trackId);
+    const clip=track?.clips.find(item=>item.id===evidence.clipId);
+    const currentGain=Number(clip?.gainDb??0);
+    if(!clip||!Number.isFinite(gain)||gain< -60||gain>24||gain>=currentGain){state.message="Enter a valid lower clip gain between -60 and +24 dB before execution.";paint();return;}
+    await apiRequest("/api/cloud/timelines/"+encodeURIComponent(state.timeline.id)+"/corrections/execute",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({plan,approvalToken:approval.approvalToken,receiptFingerprint:approval.receiptFingerprint,executionAuthorization:{confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"set_clip_gain_db",commandId:approval.commandId,clipId:String(evidence.clipId),assetId:String(plan.sourceAssetId),newGainDb:gain}})});
+   }
+   state.qualityApprovals={};
+   state.qualityProposals={status:"idle",jobId:"",timelineRevision:0,plans:[],limitations:[]};
+   state.qualityProposalProbeStatus="idle";state.qualityProposalProbeJobId="";
+   state.qualityReinspection={status:"idle",jobId:"",assetId:"",performed:[],unavailable:[],blackFrames:0,silence:0,freezes:0,blackFrameEvents:[],silenceEvents:[],freezeEvents:[],completedAt:""};
+   state.cloudRenderOutputAssetId="";state.cloudRenderOutputName="";state.cloudRenderOutputUrl="";
+   await refresh();
+   state.message="The approved correction was executed and saved as a new timeline revision. The previous rendered master is now stale; render again and run fresh quality inspection.";
+  }catch(error){state.message=error instanceof Error?error.message:"The correction action failed. Refresh the timeline before retrying.";}
+  paint();return;
+ }
  if(type==="quality-proposals"){
   const probeJobId=state.qualityProposalProbeJobId;
   if(state.mode!=="cloud"||!state.timeline||state.qualityProposalProbeStatus!=="ready"||!probeJobId){state.message="Complete a cloud source-clip media probe before generating correction proposals.";paint();return;}
