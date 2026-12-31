@@ -140,7 +140,7 @@ test("requires owner approval and exact current evidence revision before approvi
  const plansPath=base+"/"+campaign.id+"/creative-experiments";
  const drafted=await h.api.handle(req("POST",plansPath,{expectedWorkspaceRevision:imported.body.workspaceRevision}));
  const plan=drafted.body.plans[0];
- const viewer=harness({role:"viewer",document:h.doc,revision:h.revision});
+ const viewer=harness({role:"viewer",actor:"viewer-1",document:h.doc,revision:h.revision});
  const denied=await viewer.api.handle(req("POST",plansPath+"/"+plan.id+"/approve",{expectedWorkspaceRevision:h.revision},"viewer-1"));
  assert.equal(denied.status,403);
  const approved=await h.api.handle(req("POST",plansPath+"/"+plan.id+"/approve",{expectedWorkspaceRevision:h.revision}));
