@@ -31,3 +31,14 @@ test("master reinspection retains bounded event evidence and renders escaped, ex
  assert.match(source,/esc\(qualityEventDescription\(event\)\)/);
  assert.match(source,/additional events omitted from this view/);
 });
+
+test("quality proposal cards require server approval and separate explicit execution controls",()=>{
+ assert.match(source,/data-tl-action="quality-approve"/);
+ assert.match(source,/\/corrections\/approve/);
+ assert.match(source,/data-tl-correction-execute="true"/);
+ assert.match(source,/\/corrections\/execute/);
+ assert.match(source,/EXECUTE_APPROVED_CORRECTION/);
+ assert.match(source,/window\.confirm\("Execute this approved correction/);
+ assert.match(source,/qualityReinspection\.status==="stale"/);
+ assert.match(source,/renderQualityProposalCard\(plan\)/);
+});
