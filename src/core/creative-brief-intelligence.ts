@@ -1,5 +1,5 @@
 const record = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
-const text = (value, max = 500) => typeof value === "string" ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim().slice(0, max) : "";
+const text = (value, max = 500) => typeof value === "string" ? Array.from(value).filter(character => { const code = character.charCodeAt(0); return code >= 32 && code !== 127; }).join("").trim().slice(0, max) : "";
 const OBJECTIVE_FOCUS = Object.freeze({
   sales: { primary: "purchases_or_purchase_value", secondary: ["cost_per_acquisition", "return_on_ad_spend"], note: "Use the purchase event and attributed value actually available in the selected channel." },
   leads: { primary: "qualified_leads", secondary: ["cost_per_qualified_lead", "lead_to_customer_rate"], note: "Prefer qualified leads over raw form submissions when qualification data exists." },
