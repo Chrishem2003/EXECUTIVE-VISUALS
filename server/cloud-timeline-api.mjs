@@ -21,6 +21,7 @@ import { createProjectCreditPoolApi } from "./project-credit-pool-api.mjs";
 import { createCreativeCorrectionExecutor } from "./creative-correction-executor.mjs";
 import { prepareCreativeCorrectionApproval } from "./creative-correction-approval.mjs";
 import { issueCreativeCorrectionApprovalToken } from "./creative-correction-approval-token.mjs";
+import { buildMediaQualityReport } from "./media-quality.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const safeId=(value)=>typeof value==="string"&&UUID.test(value);
@@ -870,6 +871,35 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     }
     const revisions=await service.timelines.listRevisions({ownerId,timelineId,limit:Math.min(100,Math.max(1,Number(query.limit)||50)),offset:Math.max(0,Number(query.offset)||0)});
     return revisions?response(200,{revisions}):response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+   }
+   const proposalMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/quality-proposals$/i);
+   if(proposalMatch&&safeId(proposalMatch[1])&&method==="POST"){
+    const timelineId=proposalMatch[1];
+    const current=await service.timelines.get({ownerId,timelineId});
+    if(!current)return response(404,{error:{code:"CLOUD_TIMELINE_NOT_FOUND",message:"Timeline not found."}});
+    if(typeof current.projectId!=="string"||!current.projectId)return response(409,{error:{code:"QUALITY_PROPOSAL_PROJECT_REQUIRED",message:"Quality proposals require a project-scoped cloud timeline."}});
+    if(await allow({ownerId,projectId:current.projectId,action:"read"})!==true)return response(404,{error:{code:"CLOUD_TIMELINE_ACCESS_DENIED",message:"Project access is required."}});
+    const jobId=body.jobId;
+    if(!safeId(jobId))return response(400,{error:{code:"QUALITY_PROBE_JOB_REQUIRED",message:"A completed media-probe job ID is required."}});
+    const rows=await request("jobs?select=id,owner_id,project_id,job_type,status,output&id=eq."+encodeURIComponent(jobId)+"&owner_id=eq."+encodeURIComponent(ownerId)+"&project_id=eq."+encodeURIComponent(current.projectId)+"&limit=1");
+    const job=Array.isArray(rows)?rows[0]:null;
+    if(!job||job.owner_id!==ownerId||job.project_id!==current.projectId)return response(404,{error:{code:"QUALITY_PROBE_JOB_NOT_FOUND",message:"A project-owned media-probe job was not found."}});
+    if(job.job_type!=="media.probe")return response(409,{error:{code:"QUALITY_PROBE_JOB_TYPE_INVALID",message:"Only a media.probe job can supply quality proposal evidence."}});
+    if(job.status!=="succeeded")return response(409,{error:{code:"QUALITY_PROBE_NOT_COMPLETED",message:"The media-probe job must finish successfully before proposals can be generated."}});
+    const output=job.output&&typeof job.output==="object"?job.output:{};
+    const sourceAssetId=output.sourceAssetId;
+    if(!safeId(sourceAssetId))return response(409,{error:{code:"QUALITY_PROBE_SOURCE_MISSING",message:"The completed probe does not identify a valid source asset."}});
+    const asset=await service.assets.get({ownerId,assetId:sourceAssetId});
+    if(!asset||asset.ownerId!==ownerId||asset.projectId!==current.projectId)return response(404,{error:{code:"QUALITY_PROBE_SOURCE_NOT_FOUND",message:"The probe source asset is not available in this project."}});
+    const metadata=output.metadata&&typeof output.metadata==="object"?output.metadata:null;
+    if(!metadata||!Array.isArray(metadata.streams)||!metadata.streams.length||!metadata.signalAnalysis||!Array.isArray(metadata.signalAnalysis.performed))return response(409,{error:{code:"QUALITY_PROBE_EVIDENCE_INCOMPLETE",message:"The completed probe has no usable FFprobe and signal-analysis evidence."}});
+    const isVideo=String(asset.mediaType||"").startsWith("video/");
+    const isAudio=String(asset.mediaType||"").startsWith("audio/");
+    if(!isVideo&&!isAudio)return response(409,{error:{code:"QUALITY_PROBE_MEDIA_TYPE_UNSUPPORTED",message:"Only video or audio source assets can generate timeline quality proposals."}});
+    const qualityTimeline={...(current.timeline||{}),id:current.id,projectId:current.projectId,revision:current.revision};
+    const report=buildMediaQualityReport(metadata,{requireVideo:isVideo,requireAudio:isAudio,timeline:qualityTimeline,sourceAssetId});
+    const proposals=report.correctionPlans||{status:"unavailable",plans:[],limitations:["No timeline correction proposals could be mapped from this evidence."]};
+    return response(200,{sourceAsset:{id:asset.id,name:asset.name||null,mediaType:asset.mediaType},timeline:{id:current.id,projectId:current.projectId,revision:current.revision},probe:{jobId:job.id,completed:true,performed:metadata.signalAnalysis.performed,unavailable:metadata.signalAnalysis.unavailable||[]},quality:{status:report.status,counts:report.counts,findings:report.findings.length},timelineCorrectionMap:report.timelineCorrectionMap,proposals,limitations:report.limitations});
    }
    const approvalMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/approve$/i);
    if(approvalMatch&&safeId(approvalMatch[1])&&method==="POST"){

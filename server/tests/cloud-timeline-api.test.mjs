@@ -21,7 +21,7 @@ const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")
 const digest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
 const owner="123e4567-e89b-42d3-a456-426614174000",editor="223e4567-e89b-42d3-a456-426614174000",project="423e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000";
 const timelineDoc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[],markers:[]};
-function setup({canWrite=true,projectOwnerId=owner,projectId=project,existing=[],assetMediaType="video/mp4",timelineCreditsPerSecond=0,timelineDocument=timelineDoc,reserveResponse={reservation_id:"923e4567-e89b-42d3-a456-426614174000",status:"reserved",credit_units:24},quotaError=null,seatSummaryStatus=200,env={},workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
+function setup({canWrite=true,canRead=true,projectOwnerId=owner,projectId=project,existing=[],assetMediaType="video/mp4",timelineCreditsPerSecond=0,timelineDocument=timelineDoc,reserveResponse={reservation_id:"923e4567-e89b-42d3-a456-426614174000",status:"reserved",credit_units:24},quotaError=null,seatSummaryStatus=200,env={},workflowNodeDispatch=null,workflowNodeDispatchEnabled=()=>false,workflowJobLookup=null,workflowJobCancel=null}={}){
  const calls=[],created=[];
  const timeline={id:timelineId,ownerId:owner,projectId,name:"Test timeline",revision:2,timeline:timelineDocument,otio:null};
  const timelines={
@@ -31,7 +31,7 @@ function setup({canWrite=true,projectOwnerId=owner,projectId=project,existing=[]
   async update(input){calls.push(["update",input]);return{...timeline,revision:input.expectedRevision+1,timeline:input.timeline};}
  };
  const fetchImpl=async(url,options)=>{calls.push(["fetch",url,options]);if(url.endsWith("/rpc/list_project_members"))return{ok:true,status:200,async text(){return JSON.stringify([{member_id:editor,email:"editor@example.test",role:"editor",created_at:"2026-11-01T00:00:00Z"}]);}};if(url.endsWith("/rpc/get_project_team_seat_summary"))return{ok:seatSummaryStatus>=200&&seatSummaryStatus<300,status:seatSummaryStatus,async text(){return seatSummaryStatus>=200&&seatSummaryStatus<300?JSON.stringify([{seat_limit:5,used_seats:2,available_seats:3}]):JSON.stringify({code:"42501",message:"SUBSCRIPTION_TEAM_SEAT_ENTITLEMENT_REQUIRED"});}};if(url.endsWith("/rpc/add_project_member"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,memberId:editor,email:"editor@example.test",role:"editor"});}};if(url.endsWith("/rpc/remove_project_member"))return{ok:true,status:200,async text(){return"true";}};if(url.endsWith("/rpc/configure_project_credit_pool"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,status:"active",monthlySpendLimitCredits:500});}};if(url.endsWith("/rpc/fund_project_credit_pool"))return{ok:true,status:200,async text(){return JSON.stringify([{pool_balance:1000,personal_balance:900,replayed:false}]);}};if(url.endsWith("/rpc/list_project_credit_pool_member_usage"))return{ok:true,status:200,async text(){return JSON.stringify([{member_id:editor,role:"editor",status:"active",monthly_limit_credits:250,used_this_month:50,remaining_this_month:200}]);}};if(url.endsWith("/rpc/configure_project_credit_pool_member_policy"))return{ok:true,status:200,async text(){return JSON.stringify({projectId,memberId:editor,status:"paused",monthlyLimitCredits:100});}};if(url.endsWith("/rpc/reserve_credit_units"))return{ok:true,status:200,async text(){return JSON.stringify(reserveResponse);}};if(url.endsWith("/rpc/release_credit_reservation"))return{ok:true,status:200,async text(){return"true";}};if(url.includes("/jobs")&&options.method==="POST")return{ok:true,status:201,async text(){const posted=JSON.parse(options.body);return JSON.stringify([{...posted,progress:0,created_at:"2026-11-11T00:00:00.000Z",updated_at:"2026-11-11T00:00:00.000Z"}])}};if(url.includes("/jobs?")&&options.method==="PATCH"){const route=new URL(url).searchParams,id=route.get("id")?.slice(3),expected=route.get("status")?.slice(3),row=existing.find(item=>item.id===id&&item.status===expected);if(!row)return{ok:true,status:200,async text(){return"[]"}};Object.assign(row,JSON.parse(options.body));return{ok:true,status:200,async text(){return JSON.stringify([row])}};}if(url.includes("/jobs?"))return{ok:true,status:200,async text(){return JSON.stringify(existing)}};return{ok:true,status:201,async text(){return""}};};
- const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-role-test-secret-at-least-32-characters",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return{id:input.assetId,ownerId:input.ownerId,projectId,name:"clip.mp4",mediaType:assetMediaType};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input,ownerId:projectOwnerId};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"||canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
+ const api=createCloudTimelineApi({url:"https://example.supabase.co",serviceRoleKey:"service-role-test-secret-at-least-32-characters",fetchImpl,timelineService:{timelines,assets:{async list(input){calls.push(["asset-list",input]);return[{id:"asset-1",projectId:input.projectId}];},async get(input){calls.push(["asset-get",input]);return{id:input.assetId,ownerId:input.ownerId,projectId,name:"clip.mp4",mediaType:assetMediaType};},async getStorageUsage(input){calls.push(["asset-usage",input]);return{globalBytes:4,globalAssetCount:1,ownerBytes:4,ownerAssetCount:1,maxTotalBytes:786432000,maxOwnerBytes:536870912,remainingTotalBytes:786431996,remainingOwnerBytes:536870908};},async createFromFile(input){calls.push(["asset-create-from-file",input]);if(quotaError)throw Object.assign(new Error(quotaError),{code:quotaError});return{id:"asset-uploaded",ownerId:input.ownerId,projectId:input.projectId,name:input.originalName,size:4};}},projects:{async create(input){calls.push(["project-create",input]);return{id:"project-1",...input};},async list(input){calls.push(["project-list",input]);return[{id:project}];},async get(input){calls.push(["project-get",input]);return{id:project,...input,ownerId:projectOwnerId};},async update(input){calls.push(["project-update",input]);return{id:project,...input};},async archive(input){calls.push(["project-archive",input]);return{id:project,archived:true};}}},authorize:async({ownerId,projectId:pid,action})=>ownerId===owner&&(!pid||pid===project)&&(action==="read"?canRead:canWrite),timelineCreditsPerSecond,env,workflowNodeDispatch,workflowNodeDispatchEnabled,workflowJobLookup,workflowJobCancel});
  return{api,calls,created};
 }
 test("cloud project owner can add, list and remove registered team members",async()=>{
@@ -121,11 +121,11 @@ test("cloud timeline accepts private video assets on overlay tracks for final co
 });
 
 test("authenticated editor can request a server-issued approval receipt without mutating the timeline",async()=>{
- const clip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const clip={id:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
  const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[clip]}],markers:[],metadata:{}};
  const f=setup({timelineDocument:doc});
- const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
- const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
+ const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"723e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
+ const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"723e4567-e89b-42d3-a456-426614174000",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
  plan.planFingerprint=digest(plan);
  const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
  assert.equal(result.status,200,JSON.stringify(result.body));
@@ -139,10 +139,10 @@ test("authenticated editor can request a server-issued approval receipt without 
  assert.equal(f.calls.some(call=>call[0]==="update"),false,"approval must not mutate or advance the timeline");
 });
 test("server-issued correction approval refuses unauthorized editors and stale proposals",async()=>{
- const clip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const clip={id:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
  const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[clip]}],markers:[],metadata:{}};
- const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
- const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};plan.planFingerprint=digest(plan);
+ const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"723e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
+ const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"723e4567-e89b-42d3-a456-426614174000",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};plan.planFingerprint=digest(plan);
  const denied=setup({canWrite:false,timelineDocument:doc});
  const noAccess=await denied.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
  assert.equal(noAccess.status,404);
@@ -153,15 +153,15 @@ test("server-issued correction approval refuses unauthorized editors and stale p
  assert.equal(staleResult.body.error.code,"CORRECTION_TIMELINE_REVISION_STALE");
 });
 test("authenticated cloud timeline route executes a separately confirmed, revision-bound correction",async()=>{
- const clip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const clip={id:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
  const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[clip]}],markers:[],metadata:{}};
  const f=setup({timelineDocument:doc});
- const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
- const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
+ const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"723e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
+ const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"723e4567-e89b-42d3-a456-426614174000",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
  plan.planFingerprint=digest(plan);
  const issued=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
  assert.equal(issued.status,200,JSON.stringify(issued.body));
- const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approvalToken:issued.body.approvalToken,receiptFingerprint:issued.body.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}}});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/execute",ownerId:owner,body:{plan,approvalToken:issued.body.approvalToken,receiptFingerprint:issued.body.receiptFingerprint,executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId:"623e4567-e89b-42d3-a456-426614174000",clipId:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",newDurationFrames:192}}});
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.result.status,"executed");
  assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.tracks[0].clips[0].duration.value,192);
@@ -169,7 +169,7 @@ test("authenticated cloud timeline route executes a separately confirmed, revisi
 
 test("authenticated cloud timeline API restores a prior creative correction through the undo route",async()=>{
  const commandId="623e4567-e89b-42d3-a456-426614174000",undoId="723e4567-e89b-42d3-a456-426614174000";
- const before={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const before={id:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
  const after={...before,duration:{value:192,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:192,rate:24}}};
  const timelineDocument={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[after]}],markers:[],metadata:{creativeCorrectionCommands:[{commandId}],creativeCorrectionHistory:[{schemaVersion:1,id:commandId,changes:[{entity:"clip",id:"clip-1",before:{trackId:"picture",clip:before},after:{trackId:"picture",clip:after}}]}]}};
  const f=setup({timelineDocument});
@@ -1477,4 +1477,39 @@ test("generation quote previews the exact personal or project-pool balance witho
    assert.equal(result.body.quote.creditAvailability.availableCredits,null,item.name);
   }
  }
+});
+
+const proposalClip={id:"clip-1",assetId:"723e4567-e89b-42d3-a456-426614174000",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:30},duration:{value:300,rate:30}},speed:1};
+const proposalTimeline={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"track-video",kind:"video",enabled:true,clips:[proposalClip]}],markers:[]};
+const proposalJobId="623e4567-e89b-42d3-a456-426614174000";
+const proposalMetadata={format:{duration:"10"},streams:[{codec_type:"video",width:1920,height:1080,avg_frame_rate:"30/1"}],signalAnalysis:{method:"test",performed:["black-frame-detect"],unavailable:[],blackFrames:[{startSeconds:8,endSeconds:10,durationSeconds:2}],silence:[],freezes:[],sceneChanges:[],temporalLumaSamples:[],audioMetrics:{}}};
+const proposalJob={id:proposalJobId,owner_id:owner,project_id:project,job_type:"media.probe",status:"succeeded",output:{sourceAssetId:"723e4567-e89b-42d3-a456-426614174000",metadata:proposalMetadata}};
+test("quality proposals are generated from a completed project-owned probe and current timeline",async()=>{
+ const f=setup({timelineDocument:proposalTimeline,existing:[proposalJob]});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.probe.completed,true);
+ assert.equal(result.body.timeline.revision,2);
+ assert.equal(result.body.quality.findings>0,true);
+ assert.equal(result.body.proposals.status,"ready_for_review",JSON.stringify(result.body));
+ assert.equal(result.body.proposals.plans[0].evidence.clipId,"clip-1");
+ assert.equal(result.body.proposals.plans[0].executionMode,"proposal_only");
+ assert.deepEqual(result.body.proposals.plans[0].mutations,[]);
+ assert.equal(f.calls.some(call=>call[0]==="asset-get"&&call[1].assetId==="723e4567-e89b-42d3-a456-426614174000"),true);
+});
+test("quality proposal endpoint rejects non-probe, unfinished, foreign and unscoped evidence",async()=>{
+ const base={...proposalJob};
+ for(const [job,code] of [
+  [{...base,job_type:"timeline.render"},"QUALITY_PROBE_JOB_TYPE_INVALID"],
+  [{...base,status:"processing"},"QUALITY_PROBE_NOT_COMPLETED"],
+  [{...base,project_id:"823e4567-e89b-42d3-a456-426614174000"},"QUALITY_PROBE_JOB_NOT_FOUND"],
+  [{...base,output:{sourceAssetId:"723e4567-e89b-42d3-a456-426614174000",metadata:{streams:[]}}},"QUALITY_PROBE_EVIDENCE_INCOMPLETE"]
+ ]){
+  const f=setup({timelineDocument:proposalTimeline,existing:[job]});
+  const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
+  assert.equal(result.body.error.code,code);
+ }
+ const denied=setup({canRead:false,timelineDocument:proposalTimeline,existing:[base]});
+ const result=await denied.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
+ assert.equal(result.status,404);
 });
