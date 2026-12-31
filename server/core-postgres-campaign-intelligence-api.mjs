@@ -711,7 +711,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      snapshot,analysis,createdAt:clock().toISOString()};
     if(Buffer.byteLength(JSON.stringify([...state.creativePerformanceReports,report]),"utf8")>512*1024)
      return errorResponse(409,"CREATIVE_PERFORMANCE_STORAGE_LIMIT_REACHED","Creative performance snapshots are limited to 512 KB per project. Import a smaller reporting period or fewer creative rows.");
-    const saved=await save({...state,creativePerformanceReports:[...state.creativePerformanceReports,report]});
+    const creativeExperimentPlans=state.creativeExperimentPlans.map(plan=>
+     plan.campaignId===campaignId&&plan.source?.snapshotRevision!==snapshot.revision&&plan.status!=="stale_evidence"
+      ?{...plan,status:"stale_evidence",staleAt:clock().toISOString()}
+      :plan);
+    const saved=await save({...state,creativePerformanceReports:[...state.creativePerformanceReports,report],creativeExperimentPlans});
     return response(201,{report,workspaceRevision:saved.revision,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
    }
    if(method==="POST"&&action==="performance/import"){
