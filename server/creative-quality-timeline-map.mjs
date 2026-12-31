@@ -48,12 +48,17 @@ const validSpeedCurve=(curve,duration)=>{
 export function buildCreativeQualityTimelineMap({report={},timeline,sourceAssetId,maxMappings=1000}={}){
  if(!timeline||!Array.isArray(timeline.tracks)||!timeline.frameRate)return {schemaVersion:1,status:"timeline_unavailable",mappings:[],unmapped:[],limitations:["A valid timeline and frame rate are required to map media findings to clips."]};
  if(typeof sourceAssetId!=="string"||!sourceAssetId.trim()||sourceAssetId.length>256)return {schemaVersion:1,status:"source_asset_required",mappings:[],unmapped:[],limitations:["An authorized source asset ID is required to prevent findings from being attributed to unrelated clips."]};
+ sourceAssetId=sourceAssetId.trim();
+ if(timeline.tracks.length>200||!Array.isArray(report.findings)||report.findings.length>5000)return {schemaVersion:1,status:"timeline_invalid",mappings:[],unmapped:[],limitations:["Timeline track or quality finding count exceeds supported safety limits."]};
  const numerator=Number(timeline.frameRate.numerator),denominator=Number(timeline.frameRate.denominator),fps=numerator/denominator;
  if(!Number.isFinite(fps)||fps<=0||fps>240||!Number.isSafeInteger(maxMappings)||maxMappings<1||maxMappings>5000)return {schemaVersion:1,status:"timeline_invalid",mappings:[],unmapped:[],limitations:["Timeline frame rate or mapping limit is invalid."]};
- const clips=[];
- for(const track of timeline.tracks.slice(0,200)){
+ const clips=[];let clipCount=0;
+ for(const track of timeline.tracks){
+  if(track?.enabled===false)continue;
   if(!Array.isArray(track?.clips))continue;
-  for(const clip of track.clips.slice(0,5000)){
+  for(const clip of track.clips){
+   clipCount++;
+   if(clipCount>5000)return {schemaVersion:1,status:"timeline_invalid",mappings:[],unmapped:[],limitations:["Timeline exceeds the 5,000 clip safety limit."]};
    if(clip?.enabled===false||clip.assetId!==sourceAssetId)continue;
    const timelineStart=seconds(clip.timelineStart),timelineDuration=seconds(clip.duration),sourceStart=seconds(clip.sourceRange?.start),sourceDuration=seconds(clip.sourceRange?.duration),speed=Number(clip.speed??1);
    if(!clip.id||![timelineStart,timelineDuration,sourceStart,sourceDuration,speed].every(Number.isFinite)||timelineStart<0||timelineDuration<=0||sourceStart<0||sourceDuration<=0||speed<0.25||speed>4||!validSpeedCurve(clip.speedCurve,timelineDuration))continue;
