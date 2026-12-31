@@ -10,6 +10,20 @@ const clean=(value,max)=>typeof value==="string"&&value.trim().length>0&&value.l
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const stableJson=value=>Array.isArray(value)?"["+value.map(stableJson).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}":JSON.stringify(value);
 const quoteDigest=value=>createHash("sha256").update(stableJson(value)).digest("hex");
+function assessCreativeDNA(profile){
+ const value=isObject(profile)?profile:{};
+ const checks=[
+  {key:"brandName",label:"Brand name",ready:typeof value.brandName==="string"&&value.brandName.trim().length>0},
+  {key:"voice",label:"Brand voice",ready:isObject(value.voice)&&typeof value.voice.tone==="string"&&value.voice.tone.trim().length>0},
+  {key:"colors",label:"Color palette",ready:Array.isArray(value.colors)&&value.colors.length>0&&value.colors.every(item=>isObject(item)&&typeof item.hex==="string"&&/^#[0-9a-fA-F]{6}$/.test(item.hex))},
+  {key:"assetReferences",label:"Approved brand assets",ready:Array.isArray(value.assetReferences)&&value.assetReferences.length>0&&value.assetReferences.every(item=>isObject(item)&&typeof item.assetId==="string"&&item.assetId.trim().length>0)},
+  {key:"typography",label:"Typography system",ready:Array.isArray(value.typography)&&value.typography.length>0},
+  {key:"messaging",label:"Messaging pillars",ready:Array.isArray(value.messaging)&&value.messaging.length>0},
+  {key:"restrictions",label:"Brand restrictions",ready:Array.isArray(value.restrictions)&&value.restrictions.length>0}
+ ];
+ const completed=checks.filter(item=>item.ready).length;
+ return {assessmentVersion:1,profileDigest:quoteDigest(value),scorePercent:Math.round(completed/checks.length*100),status:completed===checks.length?"complete":"needs_attention",completedChecks:completed,totalChecks:checks.length,checks,missingFields:checks.filter(item=>!item.ready).map(item=>item.key),limitations:["Completeness is structural only; it does not establish legal rights, factual accuracy, visual similarity or subjective brand compliance.","A human brand owner must review the profile and generated work before publication."]};
+}
 const objectives=new Set(["awareness","traffic","leads","sales","engagement","app_installs"]);
 const aspects=new Set(["9:16","1:1","16:9"]);
 const platforms=new Set(["meta","instagram","facebook","tiktok","youtube","google","linkedin","snapchat","pinterest","other"]);
@@ -267,7 +281,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(state.campaigns.length>=200)return errorResponse(409,"CAMPAIGN_LIMIT_REACHED","A project is limited to 200 persistent campaigns.");
     if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_VERSION_NOT_APPROVED","Campaigns must pin an existing approved Creative DNA version.");
     const audience=clean(body.audience,500)||"",product=clean(body.productOrService,300)||"",offer=clean(body.offer,300)||"",primaryCta=clean(body.primaryCta,120)||"";
-    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
+    const brandProfileAssessment=assessCreativeDNA(pinned.profile);
+    const campaign={id:idFactory(),title,objective,audience,productOrService:product,offer,primaryCta,brandVersion,brandDigest:pinned.digest,brandProfileAssessment,inheritedLearningIds:state.approvedLearnings.map(item=>item.id),inheritedLearnings:state.approvedLearnings.slice(-20).map(({id,metric,value,confidence,creativeElements,caveat})=>({id,metric,value,confidence,creativeElements,caveat})),
      status:"draft",createdBy:user.id,createdAt:clock().toISOString(),variants:[],reviewEvents:[],performanceReportIds:[],approvedLearningIds:[]};
     const saved=await save({...state,campaigns:[...state.campaigns,campaign]});
     return response(201,{campaign,workspaceRevision:saved.revision});

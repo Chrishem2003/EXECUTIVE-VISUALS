@@ -60,10 +60,27 @@ test("campaign creation requires an approved pinned Creative DNA version and pre
  assert.equal(ok.status,201);
  assert.equal(ok.body.campaign.brandVersion,1);
  assert.equal(ok.body.campaign.brandDigest,dna.versions[0].digest);
+ assert.equal(ok.body.campaign.brandProfileAssessment.assessmentVersion,1);
+ assert.equal(ok.body.campaign.brandProfileAssessment.scorePercent,57);
+ assert.equal(ok.body.campaign.brandProfileAssessment.status,"needs_attention");
+ assert.deepEqual(ok.body.campaign.brandProfileAssessment.missingFields,["typography","messaging","restrictions"]);
+ assert.equal(ok.body.campaign.brandProfileAssessment.profileDigest.length,64);
  assert.deepEqual(h.doc.projectNotes,{keep:true});
  assert.equal(h.saves,1);
 });
 
+test("Creative DNA completeness assessment recognizes a fully specified brand profile without claiming semantic compliance",async()=>{
+ const complete={brandName:"Northstar",voice:{tone:"clear"},colors:[{name:"Ink",hex:"#101820"}],assetReferences:[{assetId:"asset-1",kind:"logo",label:"Approved logo"}],typography:[{family:"Inter",role:"display"}],messaging:["Make production easier"],restrictions:["Do not alter logo proportions"]};
+ const h=harness({document:{creativeDNA:{versions:[{id:"brand-v1",version:1,status:"approved",digest:"b".repeat(64),profile:complete}],activeVersion:1}}});
+ const result=await h.api.handle(req("POST",base,createBody()));
+ assert.equal(result.status,201);
+ assert.equal(result.body.campaign.brandProfileAssessment.scorePercent,100);
+ assert.equal(result.body.campaign.brandProfileAssessment.status,"complete");
+ assert.deepEqual(result.body.campaign.brandProfileAssessment.missingFields,[]);
+ assert.equal(result.body.campaign.brandProfileAssessment.profileDigest.length,64);
+ assert.equal(result.body.campaign.brandDigest,"b".repeat(64));
+ assert.ok(result.body.campaign.brandProfileAssessment.limitations.some(item=>item.includes("does not establish legal rights")));
+});
 test("campaign creation rejects stale workspace revisions and unknown projects",async()=>{
  const h=harness({revision:8});
  const stale=await h.api.handle(req("POST",base,createBody(7)));
