@@ -14,7 +14,6 @@ const seconds = value => {
  const number = Number(value?.value), rate = Number(value?.rate);
  return Number.isFinite(number) && Number.isFinite(rate) && rate > 0 ? number / rate : null;
 };
-const close = (a, b) => Math.abs(a - b) <= 0.000001;
 
 /**
  * Records a human approval only after revalidating the exact proposal against
@@ -87,14 +86,17 @@ export function prepareCreativeCorrectionApproval({ plan, timeline, approval } =
   timelineRange.endSeconds <= timelineRange.startSeconds) {
   return reject("CORRECTION_EVIDENCE_OUTSIDE_TARGET", "The proposal's source or timeline interval no longer fits inside the target clip.");
  }
+ let timelineId, projectId, trackId;
+ try { timelineId = text(timeline.id, "Timeline ID"); projectId = text(timeline.projectId, "Project ID"); trackId = text(track.id, "Target track ID"); }
+ catch (error) { return reject("CORRECTION_TIMELINE_IDENTITY_INVALID", error.message); }
  const receipt = {
   schemaVersion: 1,
   approvalId,
   actorId,
   approvedAt: new Date(Date.parse(approvedAt)).toISOString(),
   planFingerprint: suppliedFingerprint,
-  timelineId: text(timeline.id, "Timeline ID"),
-  projectId: text(timeline.projectId, "Project ID"),
+  timelineId,
+  projectId,
   timelineRevision: timeline.revision,
   sourceAssetId,
   trackId,
