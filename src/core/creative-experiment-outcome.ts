@@ -87,7 +87,11 @@ function validateArm(value: unknown, label: string): ExperimentArm {
 
 function contribution(arm: ExperimentArm): number {
   const e = arm.economics;
-  return e.revenueMinor - e.mediaSpendMinor - e.providerCostMinor - e.paymentFeesMinor - e.refundsMinor - e.otherVariableCostsMinor;
+  const variableCosts = [e.mediaSpendMinor, e.providerCostMinor, e.paymentFeesMinor, e.refundsMinor, e.otherVariableCostsMinor]
+    .reduce((total, value) => total + value, 0);
+  const result = e.revenueMinor - variableCosts;
+  if (!Number.isSafeInteger(variableCosts) || !Number.isSafeInteger(result)) fail("Experiment economics exceed safe integer bounds.");
+  return result;
 }
 
 function improved(before: number, after: number, direction: "higher" | "lower", thresholdBps: number): boolean {
@@ -150,7 +154,7 @@ export function evaluateCreativeExperimentOutcome(
   const controlContributionPerThousandImpressions = controlContribution * 1000 / control.impressions;
   const treatmentContributionPerThousandImpressions = treatmentContribution * 1000 / treatment.impressions;
   const primaryImproved = improved(controlPrimary, treatmentPrimary, primaryDirection, primaryThreshold);
-  const primaryDeclined = improved(controlPrimary, treatmentPrimary, primaryDirection === "higher" ? "lower" : "higher", 0);
+  const primaryDeclined = primaryDirection === "higher" ? treatmentPrimary < controlPrimary : treatmentPrimary > controlPrimary;
   const guardrailsPassed = guardrailResults.every(result => result.passed);
   const economicsPassed = treatmentContributionPerThousandImpressions >= controlContributionPerThousandImpressions;
 
