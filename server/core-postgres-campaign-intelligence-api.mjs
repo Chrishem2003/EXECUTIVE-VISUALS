@@ -13,6 +13,7 @@ import {createCampaignProductionTimeline} from "../src/core/campaign-production-
 import {auditCampaignShotQuality} from "../src/core/campaign-shot-quality-audit.ts";
 import {resolveCampaignShotQualityPreflight} from "../src/core/campaign-shot-quality-preflight.ts";
 import {compileCampaignDistributionPlan} from "../src/core/campaign-distribution-intelligence.ts";
+import {compileCustomerDeliveryPackage} from "../src/core/customer-delivery-package.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -259,7 +260,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline|distribution-plan)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline|distribution-plan|delivery-package)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -267,7 +268,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
   try{projectId=decodeURIComponent(match[1]);campaignId=match[2]?decodeURIComponent(match[2]):null;childId=match[4]?decodeURIComponent(match[4]):null;}
   catch{return errorResponse(400,"CAMPAIGN_PATH_INVALID","Campaign path identifier is invalid.");}
   if(!projectId||projectId.length>256||campaignId?.length>256||childId?.length>256)return errorResponse(400,"CAMPAIGN_PATH_INVALID","Campaign path identifier is invalid.");
-  const action=match[3]||null,subaction=match[5]||null,approval=subaction==="approve",rightsReview=action==="rights"&&subaction==="review";
+  const action=match[3]||null,subaction=match[5]||null,approval=subaction==="approve",rightsReview=action==="rights"&&subaction==="review",deliverySignoff=action==="delivery-package"&&subaction==="signoff";
   try{
    if(!await repository.getProject(user.id,projectId))return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
    const role=await repository.getProjectAccessRole(user.id,projectId);
@@ -280,6 +281,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    }
    if(method!=="GET"&&!canEdit&&!rightsReview)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(rightsReview&&!["owner","reviewer"].includes(role))return errorResponse(403,"RIGHTS_REVIEW_ROLE_REQUIRED","Project owner or reviewer access is required to review an asset rights passport.");
+   if(deliverySignoff&&!["owner","reviewer"].includes(role))return errorResponse(403,"DELIVERY_SIGNOFF_ROLE_REQUIRED","Project owner or reviewer access is required to sign off a customer delivery package.");
    if(approval&&role!=="owner")return errorResponse(403,"CAMPAIGN_LEARNING_OWNER_APPROVAL_REQUIRED","Only the project owner can approve a reusable performance learning.");
    const body=method==="GET"?{}:await readJson();
    if(method!=="GET"&&(!isObject(body)||!Number.isSafeInteger(body.expectedWorkspaceRevision)||body.expectedWorkspaceRevision<0))return errorResponse(400,"WORKSPACE_REVISION_REQUIRED","Provide the workspace revision you last read.");
@@ -355,6 +357,32 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const updated={...campaign,distributionPlan,updatedAt:clock().toISOString()};
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
     return response(201,{campaignId,distributionPlan,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
+   if(action==="delivery-package"&&method==="GET")return response(200,{campaignId,deliveryPackages:Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[],workspaceRevision:current});
+   if(action==="delivery-package"&&method==="POST"&&!subaction){
+    const plan=campaign.distributionPlan;
+    if(!isObject(plan))return errorResponse(409,"CAMPAIGN_DISTRIBUTION_PLAN_REQUIRED","Compile a channel distribution plan before creating a customer delivery package.");
+    const prior=(Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[]).find(item=>item.distributionPlanId===plan.id&&item.market===body.market?.trim()&&item.locale===body.locale?.trim());
+    if(prior)return response(200,{campaignId,deliveryPackage:prior,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    let deliveryPackage;
+    try{deliveryPackage=compileCustomerDeliveryPackage({id:idFactory(),campaign,distributionPlan:plan,market:body.market,locale:body.locale,createdAt:clock().toISOString()});}
+    catch(error){return errorResponse(400,"CUSTOMER_DELIVERY_PACKAGE_INVALID","The customer delivery package request is invalid.",{reason:error?.message||"Invalid delivery package."});}
+    const updated={...campaign,deliveryPackages:[...(Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[]),deliveryPackage],updatedAt:clock().toISOString()};
+    const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
+    return response(201,{campaignId,deliveryPackage,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+   }
+   if(action==="delivery-package"&&subaction==="signoff"&&method==="POST"){
+    const packages=Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[];
+    const deliveryPackage=packages.find(item=>item.id===childId);
+    if(!deliveryPackage)return errorResponse(404,"DELIVERY_PACKAGE_NOT_FOUND","Customer delivery package not found.");
+    if(deliveryPackage.status==="approved_for_delivery")return response(200,{campaignId,deliveryPackage,workspaceRevision:current,unchanged:true});
+    const note=clean(body.note,1000);
+    if(!note)return errorResponse(400,"DELIVERY_SIGNOFF_NOTE_REQUIRED","A reviewer sign-off note is required.");
+    const signedAt=clock().toISOString();
+    const updatedPackage={...deliveryPackage,status:"approved_for_delivery",review:{...deliveryPackage.review,status:"approved_for_delivery",signoffs:[...deliveryPackage.review.signoffs,{reviewerId:user.id,decision:"approved_for_delivery",note,createdAt:signedAt}]}};
+    const updatedCampaign={...campaign,deliveryPackages:packages.map(item=>item.id===childId?updatedPackage:item),updatedAt:signedAt};
+    const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updatedCampaign:item)});
+    return response(200,{campaignId,deliveryPackage:updatedPackage,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(action==="production-timeline"&&method==="GET"){
     const timelineId=campaign.productionTimeline?.timelineId||null;
