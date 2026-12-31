@@ -1226,6 +1226,7 @@ async function runAction(action:HTMLElement){
   try{
    const result=await apiRequest<{job:{status:string;progress?:number;output?:{outputAsset?:{id:string;name?:string;sha256?:string};metadata?:{signalAnalysis?:{sceneChanges?:number[];performed?:string[];blackFrames?:unknown[];silence?:unknown[];freezes?:unknown[];unavailable?:Array<{check?:string;reason?:string}|string>}}};error?:{message?:string}}}>((state.mode==="cloud"?"/api/cloud/jobs/":"/api/jobs/")+state.mediaJobId);
    state.message="Media job "+result.job.status+" · "+Number(result.job.progress||0)+"%";
+   if(["failed","cancelled","blocked"].includes(result.job.status)&&state.mediaJobType==="media.probe"&&state.qualityProposalProbeStatus==="queued"){state.qualityProposalProbeStatus="unavailable";} 
    if(["failed","cancelled","blocked"].includes(result.job.status)&&state.mediaJobPurpose==="quality-reinspection"){
     state.qualityReinspection={...state.qualityReinspection,status:"unavailable"};
     state.mediaJobId="";state.mediaJobType="";state.mediaJobPurpose="";state.mediaClipId="";
