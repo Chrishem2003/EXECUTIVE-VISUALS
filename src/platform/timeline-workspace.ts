@@ -901,6 +901,7 @@ export async function createCloudTimelineFromDocument(projectId:string,timeline:
  const validation=validateTimeline(timeline);
  if(!validation.valid)throw new Error("Storyboard timeline failed validation: "+validation.issues.map(issue=>issue.message).join(" "));
  if(!timeline.tracks.length)throw new Error("Storyboard timeline must include its planned picture, audio and caption tracks.");
+ if(state.timeline)await persist();
  releaseTimelinePreview();
  state.mode="cloud";state.cloudProjectId=projectId;state.timeline=null;state.serverRevision=0;
  state.recoveredDraft=null;state.recoveryStatus="idle";state.playheadFrame=0;state.selectedClipId="";
