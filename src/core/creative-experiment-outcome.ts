@@ -211,6 +211,14 @@ export function evaluateCreativeExperimentOutcome(
       treatmentPerThousandImpressionsMinor: treatmentContributionPerThousandImpressions,
       treatmentAtLeastMatchesControl: economicsPassed
     },
+    methodology: {
+      type: "observational_arm_comparison",
+      platformRandomizationVerified: false,
+      audienceExclusivityVerified: false,
+      statisticalSignificanceAssessed: false,
+      causalLiftClaimed: false,
+      interpretation: "Imported arm metrics are directionally compared; this result is not a platform-randomized A/B test or causal estimate."
+    },
     decision: { rationale, winnerDeclared: false, causalLiftClaimed: false },
     execution: { generationAuthorized: false, budgetChangeAuthorized: false, publicationAuthorized: false }
   });

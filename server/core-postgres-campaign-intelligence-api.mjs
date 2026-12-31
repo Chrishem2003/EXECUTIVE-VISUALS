@@ -5,6 +5,7 @@ import {validateCampaignCommercialEconomics} from "./campaign-commercial-economi
 import {parseCampaignPerformanceCsv} from "../src/core/campaign-performance-import.ts";
 import {createCreativePerformanceSnapshot,analyzeCreativePerformance} from "../src/core/creative-performance-intelligence.ts";
 import {buildCreativeExperimentPlans} from "../src/core/creative-experiment-protocol.ts";
+import {evaluateCreativeExperimentOutcome} from "../src/core/creative-experiment-outcome.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -134,7 +135,8 @@ function currentState(document){
   commercialQuotes:Array.isArray(raw.commercialQuotes)?raw.commercialQuotes:[],
   commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[],
   creativePerformanceReports:Array.isArray(raw.creativePerformanceReports)?raw.creativePerformanceReports:[],
-  creativeExperimentPlans:Array.isArray(raw.creativeExperimentPlans)?raw.creativeExperimentPlans:[]
+  creativeExperimentPlans:Array.isArray(raw.creativeExperimentPlans)?raw.creativeExperimentPlans:[],
+  creativeExperimentOutcomes:Array.isArray(raw.creativeExperimentOutcomes)?raw.creativeExperimentOutcomes:[]
  }};
 }
 function combinations(axes,limit=100){
@@ -247,7 +249,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept|outcome))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -273,7 +275,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    const workspace=await repository.readWorkspaceDocument(user.id,projectId),current=workspace?.revision??0;
    const snapshot=currentState(workspace?.document);
    const state=snapshot.state;
-   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&(action==="experiments"||action==="rights")&&!rightsReview))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
+   if(method!=="GET"&&body.expectedWorkspaceRevision!==current&&!(method==="POST"&&((action==="experiments"||action==="rights")&&!rightsReview||(action==="creative-experiments"&&subaction==="outcome"))))return errorResponse(409,"WORKSPACE_REVISION_CONFLICT","The project workspace changed. Reload before continuing.",{currentRevision:current});
    const save=async(next)=>repository.saveWorkspaceDocument(user.id,projectId,{...snapshot.document,campaignIntelligence:next},current);
    if(campaignId===null){
     if(method==="GET")return response(200,{projectId,campaigns:state.campaigns,workspaceRevision:current});
@@ -443,7 +445,8 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    }
    if(method==="GET"&&action==="creative-experiments"){
     const plans=state.creativeExperimentPlans.filter(item=>item.campaignId===campaignId).slice(-100);
-    return response(200,{campaignId,plans,workspaceRevision:current,executionStarted:false,
+    const outcomes=state.creativeExperimentOutcomes.filter(item=>item.campaignId===campaignId).slice(-100);
+    return response(200,{campaignId,plans,outcomes,workspaceRevision:current,executionStarted:false,
      limitations:["Experiment plans are bound to the exact imported creative-performance snapshot revision.","Approval applies to the experiment brief only; it does not authorize paid generation, budget changes, ad-account access or publication."]});
    }
    if(method==="POST"&&action==="creative-experiments"&&!subaction){
@@ -467,6 +470,35 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      return errorResponse(409,"CREATIVE_EXPERIMENT_STORAGE_LIMIT_REACHED","Creative experiment plans exceed the 512 KB project storage limit.");
     const saved=await save({...state,creativeExperimentPlans:next});
     return response(201,{campaignId,plans:created,generatedCount:created.length,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
+   }
+   if(method==="POST"&&action==="creative-experiments"&&subaction==="outcome"){
+    const plan=state.creativeExperimentPlans.find(item=>item.id===childId&&item.campaignId===campaignId);
+    if(!plan)return errorResponse(404,"CREATIVE_EXPERIMENT_PLAN_NOT_FOUND","Experiment plan not found in this campaign.");
+    const latest=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId).at(-1);
+    if(!latest||latest.id!==plan.sourceReportId||latest.snapshot?.revision!==plan.source?.snapshotRevision||plan.status==="stale_evidence")
+     return errorResponse(409,"CREATIVE_EXPERIMENT_EVIDENCE_STALE","The source performance evidence changed. Create and approve a fresh experiment brief.");
+    if(plan.status!=="approved_for_experiment_brief")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_APPROVED","Approve the experiment brief before recording a measured outcome.");
+    if(!isObject(body.control)||!isObject(body.treatment))return errorResponse(400,"CREATIVE_EXPERIMENT_ARMS_REQUIRED","Provide both control and treatment measurement arms.");
+    if(body.options!==undefined&&!isObject(body.options))return errorResponse(400,"CREATIVE_EXPERIMENT_OPTIONS_INVALID","Experiment evaluation options must be an object.");
+    const options=body.options??{};
+    if(Buffer.byteLength(JSON.stringify({control:body.control,treatment:body.treatment,options}),"utf8")>64*1024)
+     return errorResponse(413,"CREATIVE_EXPERIMENT_OUTCOME_PAYLOAD_TOO_LARGE","Experiment outcome measurements are limited to 64 KB.");
+    let result;
+    try{result=evaluateCreativeExperimentOutcome({plan,control:body.control,treatment:body.treatment},options);}
+    catch(error){return errorResponse(400,"CREATIVE_EXPERIMENT_OUTCOME_INVALID",error instanceof Error?error.message:"Experiment outcome input is invalid.");}
+    const inputDigest=quoteDigest({planId:plan.planId,sourceRevision:plan.source.snapshotRevision,control:body.control,treatment:body.treatment,options});
+    const existing=state.creativeExperimentOutcomes.find(item=>item.campaignId===campaignId&&item.planId===plan.planId&&item.inputDigest===inputDigest);
+    if(existing)return response(200,{campaignId,outcome:existing,unchanged:true,workspaceRevision:current,executionStarted:false});
+    const campaignOutcomes=state.creativeExperimentOutcomes.filter(item=>item.campaignId===campaignId);
+    if(campaignOutcomes.length>=100||state.creativeExperimentOutcomes.length>=1000)
+     return errorResponse(409,"CREATIVE_EXPERIMENT_OUTCOME_LIMIT_REACHED","Experiment outcomes are limited to 100 per campaign and 1,000 per project.");
+    const outcome={id:idFactory(),campaignId,planId:plan.planId,planRecordId:plan.id,sourceReportId:plan.sourceReportId,
+     sourceSnapshotRevision:plan.source.snapshotRevision,inputDigest,result,recordedBy:user.id,createdAt:clock().toISOString()};
+    const next=[...state.creativeExperimentOutcomes,outcome];
+    if(Buffer.byteLength(JSON.stringify(next),"utf8")>512*1024)
+     return errorResponse(409,"CREATIVE_EXPERIMENT_OUTCOME_STORAGE_LIMIT_REACHED","Experiment outcomes exceed the 512 KB project storage limit.");
+    const saved=await save({...state,creativeExperimentOutcomes:next});
+    return response(201,{campaignId,outcome,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
    }
    if(method==="POST"&&action==="creative-experiments"&&subaction==="approve"){
     const plan=state.creativeExperimentPlans.find(item=>item.id===childId&&item.campaignId===campaignId);

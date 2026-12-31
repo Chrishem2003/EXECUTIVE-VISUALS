@@ -24,7 +24,7 @@ The diagnostics are descriptive. They do not prove causality, incremental lift, 
 3. **Stale** — when a newer performance report is imported, older plans are marked stale and can no longer be approved. Approval history is retained. Create a new plan from the current evidence.
 4. **Execution remains separate** — approval does not authorize generation, provider spend, credit reservation, budget modification, ad-account access or publication.
 
-Approved plans retain all three execution permissions as `false`. A future execution integration must separately enforce the existing project budget, quote, rights, creative assurance, workflow admission, explicit user approval, and financial ledger controls.
+Approved plans retain all three execution permissions as `false`. Measured outcomes can be recorded only against an approved plan whose exact source report and snapshot revision are still current. Outcomes are persisted in the existing campaign workspace document, deduplicated by a stable input digest, and returned by the experiment GET endpoint. Each campaign is limited to 100 outcomes and each project to 1,000 outcomes. Each submitted measurement payload is limited to 64 KB, with the existing 512 KB document safety bound applied to persisted outcome records. Recording an outcome never authorizes generation, budget changes or publication. A future execution integration must separately enforce the existing project budget, quote, rights, creative assurance, workflow admission, explicit user approval, and financial ledger controls.
 
 ## API
 
@@ -33,8 +33,9 @@ All routes are authenticated and scoped to a project and campaign:
 - `GET /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments`
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments`
 - `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments/:planId/approve`
+- `POST /api/core-postgres/projects/:projectId/campaigns/:campaignId/creative-experiments/:planId/outcome`
 
-Writes require the workspace revision last read by the client. Existing owner/editor permissions govern drafting; only the project owner can approve a brief. Reads remain membership-scoped.
+Writes require a workspace revision. Existing owner/editor permissions govern drafting and outcome recording; only the project owner can approve a brief. Outcome retries are idempotent: if a response is lost, the same measurement payload can be replayed after a workspace revision change, but only after the server revalidates the approved plan and exact source report identity. Reads remain membership-scoped.
 
 ## Storage and limits
 
@@ -50,8 +51,16 @@ The default operational pilot thresholds are 1,000 impressions per arm, 10 conve
 
 The outcome evaluator compares a control and treatment only when currency, attribution model and attribution window match. Each arm must meet the default minimum of 1,000 impressions, 10 conversions and seven reporting days. It evaluates the declared primary metric, declared guardrails and contribution after the supplied media, provider, payment, refund and other variable costs. A treatment is only marked directionally favored when it clears the primary improvement threshold, stays within guardrails and does not reduce contribution per 1,000 impressions.
 
-The evaluator deliberately does not declare a statistical winner, claim causal lift, or authorize generation, budget changes or publication. Contribution is explicitly not net profit; customer acquisition, taxes, overhead, working capital and other unprovided costs may remain outside the supplied inputs. Missing or mismatched attribution data must be corrected before comparing arms.
+The evaluator deliberately does not declare a statistical winner, claim causal lift, or authorize generation, budget changes or publication. Its method is explicitly an observational arm comparison: imported data alone does not prove randomized audience allocation, mutually exclusive audiences, or statistical significance. Meta and TikTok provide native split-test workflows that can randomize non-overlapping audience groups; Google Ads supports experiments that split traffic or budget. A future platform connector must ingest and verify the platform experiment identity, allocation and result evidence before Executive Visuals can label a result as a platform-randomized experiment. Until then, all stored results remain directional observational comparisons. Contribution is explicitly not net profit; customer acquisition, taxes, overhead, working capital and other unprovided costs may remain outside the supplied inputs. Missing or mismatched attribution data must be corrected before comparing arms.
+
+## Platform research boundary
+
+- Meta A/B testing: https://business.facebook.com/business/measurement/ab-testing/ — describes audience splits designed to be even and statistically comparable.
+- TikTok split testing: https://ads.tiktok.com/resources/help/article/split-testing — describes equal audience groups and a statistical result workflow.
+- Google Ads experiments: https://support.google.com/google-ads/answer/10682377 — describes splitting budget or traffic between the original and experiment.
+
+These native capabilities are not silently assumed by CSV imports. Integration requires official account authorization, platform-specific experiment IDs, and reconciliation of allocation and reporting definitions.
 
 ## Verification
 
-The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging. The outcome evaluator tests cover sample gates, matched attribution, guardrail regression, contribution comparison, decline/equality semantics and permanent execution denials.
+The isolated API tests cover persistence, idempotency, role authorization, workspace revision conflicts and stale evidence rejection. UI contract tests cover the connected drafting and approval controls and their execution-safety messaging. The outcome evaluator tests cover sample gates, matched attribution, guardrail regression, contribution comparison, decline/equality semantics and permanent execution denials. API tests cover authenticated role enforcement, approved-plan requirements, exact source report freshness, persistence, GET retrieval, malformed measurements and idempotent retries.
