@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createCreativeCorrectionExecutor } from "../creative-correction-executor.mjs";
+import { prepareCreativeCorrectionApproval } from "../creative-correction-approval.mjs";
 
 const owner="123e4567-e89b-42d3-a456-426614174000",timelineId="523e4567-e89b-42d3-a456-426614174000",commandId="623e4567-e89b-42d3-a456-426614174000";
 const stable=value=>Array.isArray(value)?"["+value.map(stable).join(",")+"]":value&&typeof value==="object"?"{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}":JSON.stringify(value);
@@ -14,7 +15,6 @@ function fixture(){
  const plan={schemaVersion:1,timelineRevision:8,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
  plan.planFingerprint=digest(plan);
  const approval={actorId:owner,approvalId:"approval-1",approvedAt:"2026-12-31T10:00:00.000Z"};
- const {prepareCreativeCorrectionApproval}=await import("../creative-correction-approval.mjs");
  const preflight=prepareCreativeCorrectionApproval({plan,timeline:{...doc,id:timelineId,projectId:null,revision:8},approval});
  const body={ownerId:owner,timelineId,plan,approval,receiptFingerprint:preflight.receiptFingerprint,executionAuthorization:{actorId:owner,authorizedAt:"2026-12-31T10:00:00.000Z",confirmation:"EXECUTE_APPROVED_CORRECTION"},command:{type:"trim_clip_tail",commandId,clipId:"clip-1",assetId:"asset-1",newDurationFrames:192}};
  return {timelines,updates,body,get current(){return current;}};
