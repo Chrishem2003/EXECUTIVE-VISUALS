@@ -51,7 +51,15 @@ The default operational pilot thresholds are 1,000 impressions per arm, 10 conve
 
 The outcome evaluator compares a control and treatment only when currency, attribution model and attribution window match. Each arm must meet the default minimum of 1,000 impressions, 10 conversions and seven reporting days. It evaluates the declared primary metric, declared guardrails and contribution after the supplied media, provider, payment, refund and other variable costs. A treatment is only marked directionally favored when it clears the primary improvement threshold, stays within guardrails and does not reduce contribution per 1,000 impressions.
 
-The evaluator deliberately does not declare a statistical winner, claim causal lift, or authorize generation, budget changes or publication. Contribution is explicitly not net profit; customer acquisition, taxes, overhead, working capital and other unprovided costs may remain outside the supplied inputs. Missing or mismatched attribution data must be corrected before comparing arms.
+The evaluator deliberately does not declare a statistical winner, claim causal lift, or authorize generation, budget changes or publication. Its method is explicitly an observational arm comparison: imported data alone does not prove randomized audience allocation, mutually exclusive audiences, or statistical significance. Meta and TikTok provide native split-test workflows that can randomize non-overlapping audience groups; Google Ads supports experiments that split traffic or budget. A future platform connector must ingest and verify the platform experiment identity, allocation and result evidence before Executive Visuals can label a result as a platform-randomized experiment. Until then, all stored results remain directional observational comparisons. Contribution is explicitly not net profit; customer acquisition, taxes, overhead, working capital and other unprovided costs may remain outside the supplied inputs. Missing or mismatched attribution data must be corrected before comparing arms.
+
+## Platform research boundary
+
+- Meta A/B testing: https://business.facebook.com/business/measurement/ab-testing/ — describes audience splits designed to be even and statistically comparable.
+- TikTok split testing: https://ads.tiktok.com/resources/help/article/split-testing — describes equal audience groups and a statistical result workflow.
+- Google Ads experiments: https://support.google.com/google-ads/answer/10682377 — describes splitting budget or traffic between the original and experiment.
+
+These native capabilities are not silently assumed by CSV imports. Integration requires official account authorization, platform-specific experiment IDs, and reconciliation of allocation and reporting definitions.
 
 ## Verification
 
