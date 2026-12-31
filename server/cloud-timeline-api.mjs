@@ -869,6 +869,12 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     const revisions=await service.timelines.listRevisions({ownerId,timelineId,limit:Math.min(100,Math.max(1,Number(query.limit)||50)),offset:Math.max(0,Number(query.offset)||0)});
     return revisions?response(200,{revisions}):response(404,{error:{code:"TIMELINE_NOT_FOUND",message:"Timeline not found."}});
    }
+   const undoMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/([0-9a-f-]+)\/undo$/i);
+   if(undoMatch&&safeId(undoMatch[1])&&safeId(undoMatch[2])&&method==="POST"){
+    if(!creativeCorrectionExecutor)return response(503,{error:{code:"CORRECTION_EXECUTOR_UNAVAILABLE",message:"Revision-checked timeline editing is not configured."}});
+    const result=await creativeCorrectionExecutor.undo({ownerId,timelineId:undoMatch[1],commandId:undoMatch[2],undoId:body.undoId,executionAuthorization:body.executionAuthorization});
+    return response(200,{result});
+   }
    const correctionMatch=path.match(/^\/api\/cloud\/timelines\/([0-9a-f-]+)\/corrections\/execute$/i);
    if(correctionMatch&&safeId(correctionMatch[1])&&method==="POST"){
     if(!creativeCorrectionExecutor)return response(503,{error:{code:"CORRECTION_EXECUTOR_UNAVAILABLE",message:"Revision-checked timeline editing is not configured."}});
