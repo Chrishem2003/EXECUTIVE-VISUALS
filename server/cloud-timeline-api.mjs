@@ -883,7 +883,7 @@ const assetMatch=path.match(/^\/api\/cloud\/assets\/([0-9a-f-]+)$/i);
     if(!safeId(jobId))return response(400,{error:{code:"QUALITY_PROBE_JOB_REQUIRED",message:"A completed media-probe job ID is required."}});
     const rows=await request("jobs?select=id,owner_id,project_id,job_type,status,output&id=eq."+encodeURIComponent(jobId)+"&owner_id=eq."+encodeURIComponent(ownerId)+"&project_id=eq."+encodeURIComponent(current.projectId)+"&limit=1");
     const job=Array.isArray(rows)?rows[0]:null;
-    if(!job)return response(404,{error:{code:"QUALITY_PROBE_JOB_NOT_FOUND",message:"A project-owned media-probe job was not found."}});
+    if(!job||job.owner_id!==ownerId||job.project_id!==current.projectId)return response(404,{error:{code:"QUALITY_PROBE_JOB_NOT_FOUND",message:"A project-owned media-probe job was not found."}});
     if(job.job_type!=="media.probe")return response(409,{error:{code:"QUALITY_PROBE_JOB_TYPE_INVALID",message:"Only a media.probe job can supply quality proposal evidence."}});
     if(job.status!=="succeeded")return response(409,{error:{code:"QUALITY_PROBE_NOT_COMPLETED",message:"The media-probe job must finish successfully before proposals can be generated."}});
     const output=job.output&&typeof job.output==="object"?job.output:{};
