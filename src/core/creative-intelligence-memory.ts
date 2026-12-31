@@ -50,8 +50,8 @@ export function buildCreativeIntelligenceMemory(input: {
     const expiresAt = iso(raw.expiresAt as string) ? raw.expiresAt as string : new Date(Date.parse(approvedAt) + MAX_AGE_DAYS * DAY).toISOString();
     if (Date.parse(expiresAt) <= at || Date.parse(approvedAt) > at || at - Date.parse(approvedAt) > MAX_AGE_DAYS * DAY) { reject("expired"); continue; }
     const period = record(raw.sourcePeriod) ? raw.sourcePeriod : {};
-    const periodStart = typeof period.start === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(period.start) ? period.start : null;
-    const periodEnd = typeof period.end === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(period.end) ? period.end : null;
+    const periodStart = typeof period.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(period.start) ? period.start : null;
+    const periodEnd = typeof period.end === "string" && /^\d{4}-\d{2}-\d{2}$/.test(period.end) ? period.end : null;
     const platform = clean(raw.sourcePlatform, 40);
     const elements = JSON.parse(JSON.stringify(raw.creativeElements)) as Record<string, unknown>;
     entries.push({
