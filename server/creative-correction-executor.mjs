@@ -82,7 +82,8 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
     if(!current)throw fail("CLOUD_TIMELINE_NOT_FOUND","Timeline not found after a concurrent update.",404);
     const concurrentReplay=await replay(current);if(concurrentReplay)return concurrentReplay;
     throw fail("CLOUD_TIMELINE_REVISION_CONFLICT","The timeline changed while this correction was being saved. Reload and review again.",409);
-   },
+   }
+  },
   async undo({ownerId,timelineId,commandId,undoId,executionAuthorization}={}){
    if(typeof ownerId!=="string"||!UUID.test(ownerId))throw fail("AUTH_REQUIRED","A verified editor identity is required.",401);
    if(typeof timelineId!=="string"||!UUID.test(timelineId)||typeof commandId!=="string"||!UUID.test(commandId)||typeof undoId!=="string"||!UUID.test(undoId))throw fail("CORRECTION_UNDO_ID_INVALID","Valid timeline, correction and undo IDs are required.",400);
@@ -124,7 +125,6 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
     if(concurrentUndo&&concurrentUndo.undoFingerprint===undoFingerprint)return {status:"replayed",idempotentReplay:true,timelineId,revision:current.revision,commandId,undoId,historyOperation:(current.timeline.metadata.creativeCorrectionHistory||[]).find(item=>item?.id===undoId)||null};
     throw fail("CLOUD_TIMELINE_REVISION_CONFLICT","The timeline changed while undo was being saved. Reload and review again.",409);
    }
-  }
   }
  });
 }
