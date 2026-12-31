@@ -44,7 +44,7 @@ test("maps source intervals through piecewise-linear speed curves",()=>{
  const retimed={revision:9,frameRate:{numerator:24,denominator:1},tracks:[{id:"v",kind:"video",clips:[
   {id:"retimed-clip",assetId:"asset-a",timelineStart:time(0),duration:time(10),speed:1,speedCurve:[{timeSeconds:0,speed:1},{timeSeconds:10,speed:2}],sourceRange:{start:time(5),duration:time(15)}}
  ]}]};
- const result=buildCreativeQualityTimelineMap({report,timeline:retimed,sourceAssetId:"asset-a"});
+ const result=buildCreativeQualityTimelineMap({report:{findings:[{code:"SUSTAINED_BLACK_FRAME",severity:"warning",startSeconds:10,endSeconds:14}]},timeline:retimed,sourceAssetId:"asset-a"});
  const mapped=result.mappings[0].timelineRange;
  assert.ok(Math.abs(mapped.startSeconds-4.1421)<0.001);
  assert.ok(Math.abs(mapped.endSeconds-6.7332)<0.001);
