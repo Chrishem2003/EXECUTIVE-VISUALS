@@ -1247,8 +1247,9 @@ type CoreCampaignAssuranceReport={id:string;campaignId:string;variantId:string|n
 type CoreCampaignFatigueAnalysis={campaignId:string;summary:{high:number;watch:number;stable:number;excluded:number};signals:Array<{variantId:string;platform:string;status:string;confidence:string;changes:Array<{metric:string;changePercent:number;triggered:boolean}>;recommendation:string}>;generatedAt:string;limitations:string[]};
 type CoreCreativePerformanceReport={id:string;campaignId:string;sourceName:string;importedAt:string;periodStart:string|null;periodEnd:string|null;currency:string|null;rowCount:number;creativeCount:number;warnings:string[];snapshot:{revision:number;creatives:Array<{creativeId:string|null;creativeName:string;impressions:number;clicks:number;spend:number;conversions:number|null;revenue:number|null;frequency:number|null;clickThroughRatePercent:number;costPerAcquisition:number|null;returnOnAdSpend:number|null}>};analysis:{status:string;previousRevision:number|null;summary:{analyzed:number;insufficientSample:number;fatigueSignals:number;hookDropOffSignals:number;efficientPerformers:number};insights:Array<{creativeId:string|null;creativeName:string;confidence:string;signals:string[];evidence:Array<{metric:string;value:number|null;comparison:number|null;unit:string}>;recommendations:string[]}>;caveat:string};createdAt:string};
 type CoreCampaignExperiment={id:string;campaignId:string;hypothesis:string;primaryMetric:string;guardrailMetric:string;minimumImpressionsPerVariant:number;minimumClicksPerVariant:number;durationDays:number;budgetCapUsd:number|null;status:string;executionStatus:string;publication:string;allocation:Array<{variantId:string;sequence:number;allocationPercent:number}>;createdAt:string;approvalRequired:boolean};
+type CoreCreativeExperimentPlan={id:string;planId:string;campaignId:string;source:{snapshotRevision:number;creativeName:string;signal:string};hypothesis:string;singleVariable:{dimension:string};measurement:{primaryMetric:string};status:string;staleAt?:string;approval:null|{approvedBy:string;approvedAt:string;snapshotRevision:number};execution:{generationAuthorized:boolean;budgetChangeAuthorized:boolean;publicationAuthorized:boolean}};
 type CoreCampaignRightsPassport={id:string;campaignId:string;brandVersion:number;brandDigest:string;assetId:string;rightsHolder:string;licenseType:string;evidenceReference:string;channels:string[];territories:string[];expiresAt:string|null;modelReleaseStatus:string;restrictions:string;status:string;createdBy:string;createdAt:string;review:null|{decision:string;note:string;reviewedBy:string;reviewedAt:string}};
-let coreCampaignPanel:{projectId:string;loading:boolean;revision:number;dnaVersions:CoreCampaignDNA[];campaigns:CoreCampaignRecord[];insights:CoreCampaignInsight[];assuranceReports:CoreCampaignAssuranceReport[];fatigueAnalysis:CoreCampaignFatigueAnalysis|null;creativePerformanceReports:CoreCreativePerformanceReport[];creativePerformanceCampaignId:string;experiments:CoreCampaignExperiment[];rightsPassports:CoreCampaignRightsPassport[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string;creativeElements?:Record<string,unknown>;caveat?:string}>;message:string;loaded:boolean}={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],assuranceReports:[],fatigueAnalysis:null,creativePerformanceReports:[],creativePerformanceCampaignId:"",experiments:[],rightsPassports:[],approvedLearnings:[],message:"",loaded:false};
+let coreCampaignPanel:{projectId:string;loading:boolean;revision:number;dnaVersions:CoreCampaignDNA[];campaigns:CoreCampaignRecord[];insights:CoreCampaignInsight[];assuranceReports:CoreCampaignAssuranceReport[];fatigueAnalysis:CoreCampaignFatigueAnalysis|null;creativePerformanceReports:CoreCreativePerformanceReport[];creativeExperimentPlans:CoreCreativeExperimentPlan[];creativePerformanceCampaignId:string;experiments:CoreCampaignExperiment[];rightsPassports:CoreCampaignRightsPassport[];approvedLearnings:Array<{id:string;metric:string;value:number;confidence:string;creativeElements?:Record<string,unknown>;caveat?:string}>;message:string;loaded:boolean}={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],assuranceReports:[],fatigueAnalysis:null,creativePerformanceReports:[],creativeExperimentPlans:[],creativePerformanceCampaignId:"",experiments:[],rightsPassports:[],approvedLearnings:[],message:"",loaded:false};
 
 function renderCoreCreativePerformanceImportForm(campaignOptions:string,enabled:boolean):string{
  return '<form id="core-postgres-creative-performance" class="form-grid"><label>Campaign<select name="campaignId" required '+(enabled?'':'disabled')+'>'+campaignOptions+'</select></label><label>Ad-level performance CSV<textarea name="csv" rows="6" required placeholder="Ad ID,Ad Name,Date Start,Date Stop,Impressions,Reach,Link Clicks,Amount Spent,Website Purchases,Purchase Conversion Value,3-second video plays,Video plays at 25%,Video plays at 100%,Currency"></textarea><small>Import comparable, non-overlapping reporting periods in the same account currency. Platform exports remain descriptive evidence.</small></label><label>Report name<input name="sourceName" maxlength="160" placeholder="Meta Ads · November week 2"></label><button class="secondary" type="submit" '+(enabled?'':'disabled')+'>Import persistent creative snapshot</button></form>';
@@ -1257,16 +1258,18 @@ function renderCoreCreativePerformanceSection():string{
  const reports=coreCampaignPanel.creativePerformanceReports.filter(item=>item.campaignId===coreCampaignPanel.creativePerformanceCampaignId).slice(-8).reverse();
  if(!reports.length)return '';
  const latest=reports[0];
+ const plans=coreCampaignPanel.creativeExperimentPlans.filter(item=>item.campaignId===coreCampaignPanel.creativePerformanceCampaignId).slice(-20).reverse();
  return '<div class="section-title"><div><b>Creative Performance Intelligence · Batch 465</b><p class="muted">Persistent, revisioned ad-level evidence. Signals require adequate samples and comparable reporting periods.</p></div></div>'+
  '<div class="campaign-performance-grid"><article class="campaign-performance-metric"><small>Creatives analyzed</small><strong>'+latest.analysis.summary.analyzed+'</strong><span>Minimum sample rules applied</span></article><article class="campaign-performance-metric"><small>Fatigue signals</small><strong>'+latest.analysis.summary.fatigueSignals+'</strong><span>Review with controlled refresh test</span></article><article class="campaign-performance-metric"><small>Video drop-off signals</small><strong>'+latest.analysis.summary.hookDropOffSignals+'</strong><span>Hook, retention or completion</span></article></div>'+
- '<div class="task-list">'+reports.map(report=>'<article class="task"><div><b>'+esc(report.sourceName)+' · '+esc(report.analysis.status.replaceAll("_"," "))+'</b><small>Snapshot '+report.snapshot.revision+' · '+esc(report.periodStart||"Period unavailable")+' → '+esc(report.periodEnd||"Period unavailable")+' · '+esc(report.currency||"Currency unknown")+' · '+report.creativeCount+' creatives</small><small>'+report.analysis.insights.map(item=>esc(item.creativeName+": "+item.signals.join(", "))).join(" · ")+'</small><small>'+report.analysis.insights.flatMap(item=>item.recommendations).slice(0,3).map(item=>esc(item)).join(" · ")+'</small><details><summary>Evidence, exclusions and source warnings</summary><ul>'+report.analysis.insights.flatMap(item=>item.evidence.map(evidence=>item.creativeName+" · "+evidence.metric+": "+(evidence.value===null?"Unavailable":evidence.value.toFixed(2))+" "+evidence.unit+" (reference "+(evidence.comparison===null?"unavailable":evidence.comparison)+")")).map(item=>'<li>'+esc(item)+'</li>').join("")+report.warnings.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul><p>'+esc(report.analysis.caveat)+'</p></details></div></article>').join("")+'</div>';
+ (latest.analysis.status==="ready"?'<div class="action-row"><button type="button" class="secondary" data-core-campaign-create-creative-experiments="'+esc(coreCampaignPanel.creativePerformanceCampaignId)+'">Draft experiments from latest evidence</button><small class="muted">Planning only · no generation, spend or publication</small></div>':'<p class="muted">Experiment drafting is unavailable until the latest report has comparable, usable evidence.</p>')+
+ (plans.length?'<div class="section-title"><div><b>Evidence-bound experiment briefs</b><p class="muted">Each brief is tied to a specific performance snapshot. Approval does not authorize generation or advertising spend.</p></div></div><div class="task-list">'+plans.map(plan=>'<article class="task"><div><b>'+esc(plan.status.replaceAll("_"," "))+' · '+esc(plan.measurement.primaryMetric)+'</b><small>'+esc(plan.source.creativeName)+' · '+esc(plan.source.signal)+' · source snapshot '+plan.source.snapshotRevision+'</small><small>'+esc(plan.hypothesis)+'</small><small>Change one variable: '+esc(plan.singleVariable.dimension)+'</small></div>'+(plan.status==="draft_for_human_review"?'<button type="button" class="quiet" data-core-campaign-approve-creative-experiment="'+esc(plan.id)+'" data-core-campaign-experiment-campaign="'+esc(plan.campaignId)+'">Approve experiment brief</button>':plan.status==="stale_evidence"?'<span class="status">Stale evidence · redraft from latest report</span>':'<span class="status">Brief approved · execution still disabled</span>')+'</article>').join('')+'</div>':'')+
+ '<div class="task-list">'+reports.map(report=>'<article class="task"><div><b>'+esc(report.sourceName)+' · '+esc(report.analysis.status.replaceAll("_"," "))+'</b><small>Snapshot '+report.snapshot.revision+' · '+esc(report.periodStart||"Period unavailable")+' → '+esc(report.periodEnd||"Period unavailable")+' · '+esc(report.currency||"Currency unknown")+' · '+report.creativeCount+' creatives</small><small>'+report.analysis.insights.map(item=>esc(item.creativeName+": "+item.signals.join(", "))).join(" · ")+'</small><small>'+report.analysis.insights.flatMap(item=>item.recommendations).slice(0,3).map(item=>esc(item)).join(" · ")+'</small><details><summary>Evidence, exclusions and source warnings</summary><ul>'+report.analysis.insights.flatMap(item=>item.evidence.map(evidence=>item.creativeName+" · "+evidence.metric+": "+(evidence.value===null?"Unavailable":evidence.value.toFixed(2))+" "+evidence.unit+" (reference "+(evidence.comparison===null?"unavailable":evidence.comparison)+")")).map(item=>'<li>'+esc(item)+'</li>').join("")+report.warnings.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul><p>'+esc(report.analysis.caveat)+'</p></details></div></article>').join('')+'</div>';
 }
-
 async function loadCoreCampaignPanel(force=false):Promise<void>{
  const projectId=state.corePostgresPilotSelectedId;
- if(!state.corePostgresPilotEnabled||!projectId){coreCampaignPanel={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],assuranceReports:[],fatigueAnalysis:null,creativePerformanceReports:[],creativePerformanceCampaignId:"",experiments:[],rightsPassports:[],approvedLearnings:[],message:"Select an isolated PostgreSQL project to use persistent campaign intelligence.",loaded:false};return;}
+ if(!state.corePostgresPilotEnabled||!projectId){coreCampaignPanel={projectId:"",loading:false,revision:0,dnaVersions:[],campaigns:[],insights:[],assuranceReports:[],fatigueAnalysis:null,creativePerformanceReports:[],creativeExperimentPlans:[],creativePerformanceCampaignId:"",experiments:[],rightsPassports:[],approvedLearnings:[],message:"Select an isolated PostgreSQL project to use persistent campaign intelligence.",loaded:false};return;}
  if(coreCampaignPanel.loading||(!force&&coreCampaignPanel.projectId===projectId&&coreCampaignPanel.loaded))return;
- if(coreCampaignPanel.projectId!==projectId){coreCampaignPanel.revision=0;coreCampaignPanel.dnaVersions=[];coreCampaignPanel.campaigns=[];coreCampaignPanel.insights=[];coreCampaignPanel.assuranceReports=[];coreCampaignPanel.creativePerformanceReports=[];coreCampaignPanel.creativePerformanceCampaignId="";coreCampaignPanel.experiments=[];coreCampaignPanel.rightsPassports=[];coreCampaignPanel.approvedLearnings=[];coreCampaignPanel.loaded=false;}
+ if(coreCampaignPanel.projectId!==projectId){coreCampaignPanel.revision=0;coreCampaignPanel.dnaVersions=[];coreCampaignPanel.campaigns=[];coreCampaignPanel.insights=[];coreCampaignPanel.assuranceReports=[];coreCampaignPanel.creativePerformanceReports=[];coreCampaignPanel.creativeExperimentPlans=[];coreCampaignPanel.creativePerformanceCampaignId="";coreCampaignPanel.experiments=[];coreCampaignPanel.rightsPassports=[];coreCampaignPanel.approvedLearnings=[];coreCampaignPanel.loaded=false;}
  coreCampaignPanel.loading=true;coreCampaignPanel.projectId=projectId;coreCampaignPanel.message="Loading approved brand versions and campaign records…";
  try{
   const [dna,campaigns]=await Promise.all([
@@ -1365,7 +1368,9 @@ async function submitCoreCampaignForm(form:HTMLFormElement):Promise<boolean>{
    coreCampaignPanel.revision=result.workspaceRevision;coreCampaignPanel.creativePerformanceCampaignId=campaignId;
    const existing=coreCampaignPanel.creativePerformanceReports.filter(item=>item.campaignId===campaignId&&item.id!==result.report.id);
    coreCampaignPanel.creativePerformanceReports=[...existing,result.report].slice(-25);
-   coreCampaignPanel.message=(result.unchanged?"This creative performance report already exists. ":"Imported and persisted ")+result.report.creativeCount+" creative(s); "+result.report.analysis.summary.fatigueSignals+" fatigue signal(s), "+result.report.analysis.summary.hookDropOffSignals+" video-retention signal(s). No ad spend or provider generation was started.";
+   const planHistory=await apiRequest<{plans:CoreCreativeExperimentPlan[]}>(path+"/"+encodeURIComponent(campaignId)+"/creative-experiments");
+   coreCampaignPanel.creativeExperimentPlans=planHistory.plans||[];
+   coreCampaignPanel.message=(result.unchanged?"This creative performance report already exists. ":"Imported and persisted ")+result.report.creativeCount+" creative(s); "+result.report.analysis.summary.fatigueSignals+" fatigue signal(s), "+result.report.analysis.summary.hookDropOffSignals+" video-retention signal(s). Older experiment briefs were refreshed against the new evidence. No ad spend or provider generation was started.";
   }else if(form.id==="core-postgres-campaign-assurance"){
    const campaignId=String(data.get("campaignId")||"");
    const claims=String(data.get("claims")||"").split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
@@ -3331,7 +3336,7 @@ document.addEventListener("submit",event=>{
  event.preventDefault();if(!form.reportValidity())return;void submitCoreCampaignForm(form);
 });
 document.addEventListener("click",async event=>{
- const target=(event.target as HTMLElement).closest<HTMLElement>("[data-core-campaign-refresh],[data-core-campaign-approve-insight],[data-core-campaign-export],[data-core-campaign-review],[data-core-campaign-fatigue], [data-core-campaign-creative-performance]");
+ const target=(event.target as HTMLElement).closest<HTMLElement>("[data-core-campaign-refresh],[data-core-campaign-approve-insight],[data-core-campaign-export],[data-core-campaign-review],[data-core-campaign-fatigue], [data-core-campaign-creative-performance], [data-core-campaign-create-creative-experiments], [data-core-campaign-approve-creative-experiment]");
  if(!target)return;
  const projectId=state.corePostgresPilotSelectedId;if(!projectId)return;
  if(target.hasAttribute("data-core-campaign-refresh")){void loadCoreCampaignPanel(true);return;}
@@ -3340,12 +3345,52 @@ document.addEventListener("click",async event=>{
   if(!campaignId)return;
   (target as HTMLButtonElement).disabled=true;
   try{
-   const result=await apiRequest<{reports:CoreCreativePerformanceReport[]}>("/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/creative-performance");
+   const base="/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId);
+   const [result,experimentResult]=await Promise.all([
+    apiRequest<{reports:CoreCreativePerformanceReport[]}>(base+"/creative-performance"),
+    apiRequest<{plans:CoreCreativeExperimentPlan[]}>(base+"/creative-experiments")
+   ]);
    coreCampaignPanel.creativePerformanceReports=result.reports||[];
+   coreCampaignPanel.creativeExperimentPlans=experimentResult.plans||[];
    coreCampaignPanel.creativePerformanceCampaignId=campaignId;
-   coreCampaignPanel.message="Loaded "+coreCampaignPanel.creativePerformanceReports.length+" persistent creative performance snapshot(s).";
+   coreCampaignPanel.message="Loaded "+coreCampaignPanel.creativePerformanceReports.length+" performance snapshot(s) and "+coreCampaignPanel.creativeExperimentPlans.length+" experiment brief(s).";
    render();
   }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Creative performance history could not be loaded.";render();}
+  finally{(target as HTMLButtonElement).disabled=false;}
+  return;
+ }
+ if(target.hasAttribute("data-core-campaign-create-creative-experiments")){
+  const campaignId=target.getAttribute("data-core-campaign-create-creative-experiments")||"";
+  if(!campaignId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const result=await apiRequest<{workspaceRevision:number;plans:CoreCreativeExperimentPlan[];generatedCount:number;unchanged?:boolean}>(
+    "/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/creative-experiments",
+    {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision})}
+   );
+   coreCampaignPanel.revision=result.workspaceRevision;
+   coreCampaignPanel.creativeExperimentPlans=result.plans||[];
+   coreCampaignPanel.message=result.generatedCount+" evidence-bound experiment brief(s) saved. No generation, credit charge, budget change or publication occurred.";
+   render();
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Experiment briefs could not be created.";render();}
+  finally{(target as HTMLButtonElement).disabled=false;}
+  return;
+ }
+ if(target.hasAttribute("data-core-campaign-approve-creative-experiment")){
+  const planId=target.getAttribute("data-core-campaign-approve-creative-experiment")||"";
+  const campaignId=target.getAttribute("data-core-campaign-experiment-campaign")||"";
+  if(!planId||!campaignId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const result=await apiRequest<{workspaceRevision:number;plan:CoreCreativeExperimentPlan}>(
+    "/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/creative-experiments/"+encodeURIComponent(planId)+"/approve",
+    {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision})}
+   );
+   coreCampaignPanel.revision=result.workspaceRevision;
+   coreCampaignPanel.creativeExperimentPlans=coreCampaignPanel.creativeExperimentPlans.map(item=>item.id===result.plan.id?result.plan:item);
+   coreCampaignPanel.message="Experiment brief approved against snapshot "+result.plan.approval?.snapshotRevision+". Paid generation and publication remain disabled.";
+   render();
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Experiment brief approval failed.";render();}
   finally{(target as HTMLButtonElement).disabled=false;}
   return;
  }

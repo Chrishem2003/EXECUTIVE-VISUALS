@@ -67,7 +67,7 @@ const validDate = (value: unknown): value is string => {
  * integrity proof, signature, authorization token, or cryptographic digest.
  */
 function stablePlanKey(value: object): string {
-  const input = JSON.stringify(value);
+  const input = JSON.stringify(value) ?? "";
   const mask = 0xffffffffffffffffn;
   const hash64 = (seed: bigint): string => {
     let hash = seed;

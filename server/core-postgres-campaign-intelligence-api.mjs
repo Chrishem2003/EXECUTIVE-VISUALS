@@ -4,6 +4,7 @@ import {recommendCampaignCreativeRoute} from "./campaign-margin-aware-routing.mj
 import {validateCampaignCommercialEconomics} from "./campaign-commercial-economics.mjs";
 import {parseCampaignPerformanceCsv} from "../src/core/campaign-performance-import.ts";
 import {createCreativePerformanceSnapshot,analyzeCreativePerformance} from "../src/core/creative-performance-intelligence.ts";
+import {buildCreativeExperimentPlans} from "../src/core/creative-experiment-protocol.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -132,7 +133,8 @@ function currentState(document){
   routingRecommendations:Array.isArray(raw.routingRecommendations)?raw.routingRecommendations:[],
   commercialQuotes:Array.isArray(raw.commercialQuotes)?raw.commercialQuotes:[],
   commercialQuoteAcceptances:Array.isArray(raw.commercialQuoteAcceptances)?raw.commercialQuoteAcceptances:[],
-  creativePerformanceReports:Array.isArray(raw.creativePerformanceReports)?raw.creativePerformanceReports:[]
+  creativePerformanceReports:Array.isArray(raw.creativePerformanceReports)?raw.creativePerformanceReports:[],
+  creativeExperimentPlans:Array.isArray(raw.creativeExperimentPlans)?raw.creativeExperimentPlans:[]
  }};
 }
 function combinations(axes,limit=100){
@@ -245,7 +247,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
+  const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes)(?:\/([^/]+)\/(approve|review|accept))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to manage campaign intelligence.");
@@ -438,6 +440,46 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const reports=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId).slice(-25);
     return response(200,{campaignId,reports,latestAnalysis:reports.at(-1)?.analysis??null,workspaceRevision:current,
      limitations:["Creative-level diagnostics use imported platform-reported CSV metrics only; no ad account connection or background polling is implied.","Reports require compatible currency and non-overlapping reporting windows for comparison.","Signals are directional, not causal proof, net-profit calculations, or authorization to change spend or generate assets."]});
+   }
+   if(method==="GET"&&action==="creative-experiments"){
+    const plans=state.creativeExperimentPlans.filter(item=>item.campaignId===campaignId).slice(-100);
+    return response(200,{campaignId,plans,workspaceRevision:current,executionStarted:false,
+     limitations:["Experiment plans are bound to the exact imported creative-performance snapshot revision.","Approval applies to the experiment brief only; it does not authorize paid generation, budget changes, ad-account access or publication."]});
+   }
+   if(method==="POST"&&action==="creative-experiments"&&!subaction){
+    const reports=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId);
+    const latest=reports.at(-1);
+    if(!latest)return errorResponse(409,"CREATIVE_EXPERIMENT_PERFORMANCE_REQUIRED","Import a creative-performance report before drafting experiments.");
+    if(latest.analysis?.status!=="ready")return errorResponse(409,"CREATIVE_EXPERIMENT_EVIDENCE_NOT_READY","The latest creative-performance report does not have comparable, usable evidence.");
+    const result=buildCreativeExperimentPlans(latest.snapshot,latest.analysis,{objective:campaign.objective,limit:12});
+    if(!result.plans.length)return response(200,{campaignId,plans:[],generatedCount:0,unchanged:true,workspaceRevision:current,executionStarted:false});
+    const existing=state.creativeExperimentPlans.filter(item=>item.campaignId===campaignId);
+    const existingKeys=new Set(existing.map(item=>item.planId));
+    const created=result.plans.filter(plan=>!existingKeys.has(plan.planId)).map(plan=>({
+     ...plan,id:idFactory(),campaignId,sourceReportId:latest.id,createdBy:user.id,createdAt:clock().toISOString(),
+     approval:null
+    }));
+    if(!created.length)return response(200,{campaignId,plans:existing.slice(-100),generatedCount:0,unchanged:true,workspaceRevision:current,executionStarted:false});
+    if(existing.length+created.length>100||state.creativeExperimentPlans.length+created.length>1000)
+     return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_LIMIT_REACHED","Experiment plans are limited to 100 per campaign and 1,000 per project.");
+    const next=[...state.creativeExperimentPlans,...created];
+    if(Buffer.byteLength(JSON.stringify(next),"utf8")>512*1024)
+     return errorResponse(409,"CREATIVE_EXPERIMENT_STORAGE_LIMIT_REACHED","Creative experiment plans exceed the 512 KB project storage limit.");
+    const saved=await save({...state,creativeExperimentPlans:next});
+    return response(201,{campaignId,plans:created,generatedCount:created.length,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
+   }
+   if(method==="POST"&&action==="creative-experiments"&&subaction==="approve"){
+    const plan=state.creativeExperimentPlans.find(item=>item.id===childId&&item.campaignId===campaignId);
+    if(!plan)return errorResponse(404,"CREATIVE_EXPERIMENT_PLAN_NOT_FOUND","Experiment plan not found in this campaign.");
+    const latest=state.creativePerformanceReports.filter(item=>item.campaignId===campaignId).at(-1);
+    if(!latest||latest.snapshot?.revision!==plan.source?.snapshotRevision||plan.status==="stale_evidence")
+     return errorResponse(409,"CREATIVE_EXPERIMENT_EVIDENCE_STALE","Import and review the latest performance evidence before approving this experiment brief.");
+    if(plan.status!=="draft_for_human_review")return errorResponse(409,"CREATIVE_EXPERIMENT_PLAN_NOT_DRAFT","Only a draft experiment brief can be approved.");
+    const approved={...plan,status:"approved_for_experiment_brief",approval:{approvedBy:user.id,approvedAt:clock().toISOString(),snapshotRevision:latest.snapshot.revision},
+     execution:{generationAuthorized:false,budgetChangeAuthorized:false,publicationAuthorized:false}};
+    const next=state.creativeExperimentPlans.map(item=>item.id===plan.id?approved:item);
+    const saved=await save({...state,creativeExperimentPlans:next});
+    return response(200,{campaignId,plan:approved,workspaceRevision:saved.revision,executionStarted:false,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
    }
    if(method==="POST"&&action==="rights"&&!rightsReview){
     if(state.rightsPassports.length>=2000)return errorResponse(409,"ASSET_RIGHTS_PROJECT_LIMIT_REACHED","A project is limited to 2,000 asset rights passports.");
@@ -669,7 +711,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
      snapshot,analysis,createdAt:clock().toISOString()};
     if(Buffer.byteLength(JSON.stringify([...state.creativePerformanceReports,report]),"utf8")>512*1024)
      return errorResponse(409,"CREATIVE_PERFORMANCE_STORAGE_LIMIT_REACHED","Creative performance snapshots are limited to 512 KB per project. Import a smaller reporting period or fewer creative rows.");
-    const saved=await save({...state,creativePerformanceReports:[...state.creativePerformanceReports,report]});
+    const creativeExperimentPlans=state.creativeExperimentPlans.map(plan=>
+     plan.campaignId===campaignId&&plan.source?.snapshotRevision!==snapshot.revision&&plan.status!=="stale_evidence"
+      ?{...plan,status:"stale_evidence",staleAt:clock().toISOString()}
+      :plan);
+    const saved=await save({...state,creativePerformanceReports:[...state.creativePerformanceReports,report],creativeExperimentPlans});
     return response(201,{report,workspaceRevision:saved.revision,providerCalls:0,creditsCharged:0,budgetChanges:0,published:false});
    }
    if(method==="POST"&&action==="performance/import"){
