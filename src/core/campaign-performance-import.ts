@@ -270,7 +270,7 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
     const rowSpend = parseMetric(value("spend"), "spend", index + 1);
     const rowConversions = hasConversions ? parseMetric(value("conversions"), "conversions", index + 1) : 0;
     const rowRevenue = hasRevenue ? parseMetric(value("revenue"), "revenue", index + 1) : 0;
-    const optionalMetric = (key: string) => indexes[key] === undefined ? null : parseMetric(value(key), key, index + 1);
+    const optionalMetric = (key: string) => indexes[key] === undefined || value(key).trim() === "" ? null : parseMetric(value(key), key, index + 1);
     const rowReach = optionalMetric("reach");
     const rowVideoViews = optionalMetric("videoViews");
     const rowVideoViews3Seconds = optionalMetric("videoViews3Seconds");
@@ -334,26 +334,23 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
         conversions: 0, revenue: 0, videoViews: 0, videoViews3Seconds: 0,
         videoViews25Percent: 0, videoViews50Percent: 0, videoViews75Percent: 0,
         videoViews95Percent: 0, videoViews100Percent: 0, watchTimeWeightedTotal: 0,
-        watchTimeWeight: 0, hasVideoViews: indexes.videoViews !== undefined,
-        hasVideoViews3Seconds: indexes.videoViews3Seconds !== undefined,
-        hasVideoViews25Percent: indexes.videoViews25Percent !== undefined,
-        hasVideoViews50Percent: indexes.videoViews50Percent !== undefined,
-        hasVideoViews75Percent: indexes.videoViews75Percent !== undefined,
-        hasVideoViews95Percent: indexes.videoViews95Percent !== undefined,
-        hasVideoViews100Percent: indexes.videoViews100Percent !== undefined,
-        hasWatchTime: indexes.averageWatchTimeSeconds !== undefined
+        watchTimeWeight: 0, hasVideoViews: false, hasVideoViews3Seconds: false,
+        hasVideoViews25Percent: false, hasVideoViews50Percent: false,
+        hasVideoViews75Percent: false, hasVideoViews95Percent: false,
+        hasVideoViews100Percent: false, hasWatchTime: false
       };
       current.rows += 1; current.impressions += rowImpressions; current.clicks += rowClicks;
       current.spend += rowSpend; current.conversions += rowConversions; current.revenue += rowRevenue;
       if (rowReach !== null) { current.reach += rowReach; current.hasReach = true; }
-      if (rowVideoViews !== null) current.videoViews += rowVideoViews;
-      if (rowVideoViews3Seconds !== null) current.videoViews3Seconds += rowVideoViews3Seconds;
-      if (rowVideoViews25Percent !== null) current.videoViews25Percent += rowVideoViews25Percent;
-      if (rowVideoViews50Percent !== null) current.videoViews50Percent += rowVideoViews50Percent;
-      if (rowVideoViews75Percent !== null) current.videoViews75Percent += rowVideoViews75Percent;
-      if (rowVideoViews95Percent !== null) current.videoViews95Percent += rowVideoViews95Percent;
-      if (rowVideoViews100Percent !== null) current.videoViews100Percent += rowVideoViews100Percent;
+      if (rowVideoViews !== null) { current.videoViews += rowVideoViews; current.hasVideoViews = true; }
+      if (rowVideoViews3Seconds !== null) { current.videoViews3Seconds += rowVideoViews3Seconds; current.hasVideoViews3Seconds = true; }
+      if (rowVideoViews25Percent !== null) { current.videoViews25Percent += rowVideoViews25Percent; current.hasVideoViews25Percent = true; }
+      if (rowVideoViews50Percent !== null) { current.videoViews50Percent += rowVideoViews50Percent; current.hasVideoViews50Percent = true; }
+      if (rowVideoViews75Percent !== null) { current.videoViews75Percent += rowVideoViews75Percent; current.hasVideoViews75Percent = true; }
+      if (rowVideoViews95Percent !== null) { current.videoViews95Percent += rowVideoViews95Percent; current.hasVideoViews95Percent = true; }
+      if (rowVideoViews100Percent !== null) { current.videoViews100Percent += rowVideoViews100Percent; current.hasVideoViews100Percent = true; }
       if (rowAverageWatchTime !== null) {
+        current.hasWatchTime = true;
         const weight = rowVideoViews ?? rowVideoViews3Seconds ?? rowImpressions;
         current.watchTimeWeightedTotal += rowAverageWatchTime * weight;
         current.watchTimeWeight += weight;
