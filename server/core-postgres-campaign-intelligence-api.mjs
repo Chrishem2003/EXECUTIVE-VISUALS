@@ -327,6 +327,12 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    if(action==="production-timeline"&&method==="POST"){
     const blueprint=campaign.productionBlueprint;
     if(!isObject(blueprint))return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_REQUIRED","Build and review a campaign storyboard before creating its timeline.");
+    const dna=isObject(snapshot.document.creativeDNA)?snapshot.document.creativeDNA:{};
+    const pinned=(Array.isArray(dna.versions)?dna.versions:[]).find(item=>item?.version===campaign.brandVersion&&item?.digest===campaign.brandDigest&&item?.status==="approved");
+    if(!pinned)return errorResponse(409,"CAMPAIGN_BRAND_SNAPSHOT_STALE","The exact approved Creative DNA snapshot pinned to this campaign is unavailable.");
+    const expectedBlueprintDigest=quoteDigest({campaign:{id:campaign.id,title:campaign.title,objective:campaign.objective,audience:campaign.audience,productOrService:campaign.productOrService,offer:campaign.offer,primaryCta:campaign.primaryCta,creativeStrategy:campaign.creativeStrategy},brandVersion:campaign.brandVersion,brandDigest:campaign.brandDigest});
+    if(blueprint.inputDigest!==expectedBlueprintDigest||blueprint.source?.campaignId!==campaign.id||blueprint.source?.brandVersion!==campaign.brandVersion||blueprint.source?.brandDigest!==campaign.brandDigest)
+     return errorResponse(409,"CAMPAIGN_PRODUCTION_BLUEPRINT_STALE","The campaign brief or pinned brand lineage changed after this blueprint was compiled. Rebuild the storyboard before creating a timeline.");
     const timelineDocuments=isObject(snapshot.document.timelineDocuments)?snapshot.document.timelineDocuments:{};
     const prior=campaign.productionTimeline;
     if(isObject(prior)&&prior.inputDigest===blueprint.inputDigest&&typeof prior.timelineId==="string"&&isObject(timelineDocuments[prior.timelineId])){
