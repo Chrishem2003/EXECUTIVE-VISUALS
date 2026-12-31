@@ -27,6 +27,16 @@ test("rejects unverified, duplicated, mismatched-currency or evidence-deficient 
  assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],currency:"USD"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_CURRENCY_MISMATCH"});
  assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],evidenceSha256:"bad"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_EVIDENCE_INVALID"});
 });
+test("requires complete estimate and rate-card provenance instead of unknown placeholders",()=>{
+ for(const field of ["estimateVersion","rateCardVersion","provider","model","operation"]){
+  const incomplete={...estimate,[field]:"unknown"};
+  assert.throws(()=>analyzeWorkloadCostVariance({estimate:incomplete,actuals:actuals(),acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_PROVENANCE_INVALID"});
+ }
+});
+test("rejects control characters in evidence identifiers and timestamps without timezone",()=>{
+ assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],evidenceReference:"private://invoice/1\nforged"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_INPUT_INVALID"});
+ assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:[{...actuals()[0],observedAt:"2026-11-10T10:00:00"}],acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_DATE_INVALID"});
+});
 test("rejects zero accepted outputs and unordered forecast ranges",()=>{
  assert.throws(()=>analyzeWorkloadCostVariance({estimate,actuals:actuals(),acceptedOutputs:0}),{code:"WORKLOAD_VARIANCE_INPUT_INVALID"});
  assert.throws(()=>analyzeWorkloadCostVariance({estimate:{...estimate,costRange:{lowMinor:1200,baseMinor:1000,highMinor:1300}},actuals:actuals(),acceptedOutputs:1}),{code:"WORKLOAD_VARIANCE_RANGE_INVALID"});

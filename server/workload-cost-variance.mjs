@@ -6,9 +6,16 @@ const integer=(value,label,{min=0,max=Number.MAX_SAFE_INTEGER}={})=>{
  return value;
 };
 const requiredText=(value,label,max=240)=>{
- if(typeof value!=="string"||!value.trim()||value.trim().length>max)fail("WORKLOAD_VARIANCE_INPUT_INVALID",label+" is required.");
+ if(typeof value!=="string"||!value.trim()||value.trim().length>max||/[\u0000-\u001f\u007f]/.test(value))
+  fail("WORKLOAD_VARIANCE_INPUT_INVALID",label+" must be non-empty text without control characters.");
  return value.trim();
 };
+const provenanceText=(value,label,max=120)=>{
+ const text=requiredText(value,label,max);
+ if(text==="unknown")fail("WORKLOAD_VARIANCE_PROVENANCE_INVALID",label+" must identify the actual estimate provenance.");
+ return text;
+};
+const TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const bps=(numerator,denominator)=>{
  if(denominator===0)return null;
  const n=BigInt(numerator)*10000n,d=BigInt(denominator);
@@ -30,6 +37,11 @@ export function analyzeWorkloadCostVariance(input={}){
  if(lowMinor>forecastMinor||forecastMinor>highMinor)fail("WORKLOAD_VARIANCE_RANGE_INVALID","Forecast low, base and high costs must be ordered.");
  const acceptedOutputs=integer(input.acceptedOutputs,"acceptedOutputs",{min:1,max:1_000_000_000});
  const rejectedOutputs=integer(input.rejectedOutputs??0,"rejectedOutputs",{min:0,max:1_000_000_000});
+ const estimateVersion=provenanceText(estimate.estimateVersion,"estimateVersion");
+ const rateCardVersion=provenanceText(estimate.rateCardVersion,"rateCardVersion");
+ const provider=provenanceText(estimate.provider,"provider",80);
+ const model=provenanceText(estimate.model,"model",160);
+ const operation=provenanceText(estimate.operation,"operation",80);
  const actuals=input.actuals;
  if(!Array.isArray(actuals)||actuals.length<1||actuals.length>500)fail("WORKLOAD_VARIANCE_ACTUALS_REQUIRED","Provide between 1 and 500 verified actual cost lines.");
  const seen=new Set();
@@ -46,7 +58,8 @@ export function analyzeWorkloadCostVariance(input={}){
   const evidenceSha256=String(line?.evidenceSha256||"").toLowerCase();
   if(!HASH.test(evidenceSha256))fail("WORKLOAD_VARIANCE_EVIDENCE_INVALID","Every actual line requires a SHA-256 evidence digest.");
   const observedAt=requiredText(line?.observedAt,"actual observedAt",40);
-  if(!Number.isFinite(Date.parse(observedAt)))fail("WORKLOAD_VARIANCE_DATE_INVALID","Actual observedAt must be a valid timestamp.");
+  if(!TIMESTAMP.test(observedAt)||!Number.isFinite(Date.parse(observedAt)))
+   fail("WORKLOAD_VARIANCE_DATE_INVALID","Actual observedAt must be an ISO-8601 timestamp with an explicit timezone.");
   return {index,sourceId,sourceType,amountMinor,currency,evidenceReference,evidenceSha256,observedAt};
  });
  const actualMinor=lines.reduce((sum,line)=>sum+line.amountMinor,0);
@@ -60,11 +73,11 @@ export function analyzeWorkloadCostVariance(input={}){
  return {
   analysisVersion:"1.0",
   analysisType:"verified_actual_vs_forecast",
-  estimateVersion:String(estimate.estimateVersion||"unknown"),
-  rateCardVersion:String(estimate.rateCardVersion||"unknown"),
-  provider:String(estimate.provider||"unknown"),
-  model:String(estimate.model||"unknown"),
-  operation:String(estimate.operation||"unknown"),
+  estimateVersion,
+  rateCardVersion,
+  provider,
+  model,
+  operation,
   currency,
   forecast:{lowMinor,baseMinor:forecastMinor,highMinor},
   actual:{totalMinor:actualMinor,lineCount:lines.length,lines},
