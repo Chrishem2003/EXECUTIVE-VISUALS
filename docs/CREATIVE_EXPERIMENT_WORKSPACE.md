@@ -68,3 +68,13 @@ The isolated API tests cover persistence, idempotency, role authorization, works
 ## Customer workspace outcome history
 
 The campaign creative-performance workspace now retrieves stored experiment outcomes alongside their evidence-bound briefs. Each outcome is displayed under its originating plan with its recorded timestamp, source snapshot revision, evaluator interpretation and methodology flags for verified platform randomization, audience exclusivity, statistical significance and causal claims. Missing verification is displayed as **No**, not inferred from imported metrics. This history is read-only in the workspace; it does not trigger generation, credit charges, budget changes or publication. Outcomes remain scoped to the selected PostgreSQL project and campaign.
+
+## Creative Intelligence Memory (Batch 475)
+
+The project workspace now compiles an explainable creative memory from explicitly owner-approved campaign learnings. Approval records retain the source campaign, insight, report ID, platform and reporting period, plus the approving owner and a 180-day expiry. Draft, low-confidence, unapproved, expired or lineage-incomplete records are excluded rather than silently promoted.
+
+Memory is project-scoped because it is built only from the current project's existing campaign-intelligence workspace document. It is not shared across projects, agencies or client tenants. Eligible entries preserve the metric, observed value, confidence, creative elements and source lineage. Guidance frames each pattern as a hypothesis to re-check against current brand rules, rights, audience, offer and fresh evidence, not as a guaranteed result.
+
+The campaign workspace GET response exposes a bounded memory summary with included entries, exclusion reasons and safeguards. New campaign briefs inherit only currently eligible entries, not the raw historical approval list. Memory expires after 180 days, including a fallback expiry for older records that have valid lineage. No new table, migration, bucket, service, provider call, credit charge, ad-account action, budget mutation or publication path is introduced.
+
+Verification covers approval eligibility, missing lineage, confidence filtering, expiry, bounded ordering, API retrieval and isolation between two project workspaces.
