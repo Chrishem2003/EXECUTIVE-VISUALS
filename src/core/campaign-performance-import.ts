@@ -328,7 +328,8 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
       const key = creativeId ? "id:" + creativeId : "name:" + (campaignId || campaignName).toLocaleLowerCase() + ":" + creativeName.toLocaleLowerCase();
       const current = creativeGroups.get(key) ?? {
         creativeId: creativeId || null, creativeName: creativeName || creativeId,
-        campaignId: campaignId || null, campaignName: campaignName || null, currency,
+        campaignId: campaignId || null, campaignName: campaignName || null,
+        currency: indexes.currency === undefined ? null : (value("currency").trim().toUpperCase() || null),
         rows: 0, impressions: 0, reach: 0, hasReach: false, clicks: 0, spend: 0,
         conversions: 0, revenue: 0, videoViews: 0, videoViews3Seconds: 0,
         videoViews25Percent: 0, videoViews50Percent: 0, videoViews75Percent: 0,
