@@ -72,3 +72,29 @@ test("requires editor authorization before applying a correction",async()=>{
  await assert.rejects(()=>executor.execute(f.body),e=>e.code==="CLOUD_TIMELINE_ACCESS_DENIED");
  assert.equal(f.updates.length,0);
 });
+
+test("undo restores the exact prior clip with a separately confirmed, revision-checked operation",async()=>{
+ const f=fixture(),executor=create(f);await executor.execute(f.body);
+ const undoId="723e4567-e89b-42d3-a456-426614174000";
+ const result=await executor.undo({ownerId:owner,timelineId,commandId,undoId,executionAuthorization:{actorId:owner,confirmation:"UNDO_APPROVED_CORRECTION"}});
+ assert.equal(result.status,"undone");assert.equal(result.revision,10);
+ assert.equal(result.clip.duration.value,240);
+ assert.equal(f.current.timeline.metadata.creativeCorrectionHistory.length,2);
+ assert.equal(f.current.timeline.metadata.creativeCorrectionUndos[0].commandId,commandId);
+});
+test("undo replays idempotently and never writes twice",async()=>{
+ const f=fixture(),executor=create(f);await executor.execute(f.body);
+ const args={ownerId:owner,timelineId,commandId,undoId:"723e4567-e89b-42d3-a456-426614174000",executionAuthorization:{actorId:owner,confirmation:"UNDO_APPROVED_CORRECTION"}};
+ await executor.undo(args);const replay=await executor.undo(args);
+ assert.equal(replay.idempotentReplay,true);assert.equal(f.updates.length,2);
+});
+test("undo refuses to overwrite a clip edited after the correction",async()=>{
+ const f=fixture(),executor=create(f);await executor.execute(f.body);
+ f.current.timeline.tracks[0].clips[0].opacity=0.5;
+ await assert.rejects(()=>executor.undo({ownerId:owner,timelineId,commandId,undoId:"723e4567-e89b-42d3-a456-426614174000",executionAuthorization:{actorId:owner,confirmation:"UNDO_APPROVED_CORRECTION"}}),e=>e.code==="CORRECTION_UNDO_STALE");
+ assert.equal(f.updates.length,1);
+});
+test("undo requires a separate authenticated confirmation",async()=>{
+ const f=fixture(),executor=create(f);await executor.execute(f.body);
+ await assert.rejects(()=>executor.undo({ownerId:owner,timelineId,commandId,undoId:"723e4567-e89b-42d3-a456-426614174000",executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"}}),e=>e.code==="CORRECTION_UNDO_AUTHORIZATION_REQUIRED");
+});

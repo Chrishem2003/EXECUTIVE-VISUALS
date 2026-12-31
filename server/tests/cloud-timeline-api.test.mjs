@@ -135,6 +135,18 @@ test("authenticated cloud timeline route executes a separately confirmed, revisi
  assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.tracks[0].clips[0].duration.value,192);
 });
 
+test("authenticated cloud timeline API restores a prior creative correction through the undo route",async()=>{
+ const commandId="623e4567-e89b-42d3-a456-426614174000",undoId="723e4567-e89b-42d3-a456-426614174000";
+ const before={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const after={...before,duration:{value:192,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:192,rate:24}}};
+ const timelineDocument={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[after]}],markers:[],metadata:{creativeCorrectionCommands:[{commandId}],creativeCorrectionHistory:[{schemaVersion:1,id:commandId,changes:[{entity:"clip",id:"clip-1",before:{trackId:"picture",clip:before},after:{trackId:"picture",clip:after}}]}]}};
+ const f=setup({timelineDocument});
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/"+commandId+"/undo",ownerId:owner,body:{undoId,executionAuthorization:{actorId:owner,confirmation:"UNDO_APPROVED_CORRECTION"}}});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.result.status,"undone");
+ assert.equal(f.calls.find(call=>call[0]==="update")[1].timeline.tracks[0].clips[0].duration.value,240);
+});
+
 test("cloud timeline get and update use verified owner and optimistic revision",async()=>{const f=setup();const got=await f.api.handle({method:"GET",path:"/api/cloud/timelines/"+timelineId,ownerId:owner});assert.equal(got.status,200);const updated=await f.api.handle({method:"PUT",path:"/api/cloud/timelines/"+timelineId,ownerId:owner,body:{expectedRevision:2,timeline:timelineDoc}});assert.equal(updated.status,200);assert.equal(f.calls.find(c=>c[0]==="update")[1].expectedRevision,2);});
 test("cloud render submission queues a durable job using current saved timeline revision",async()=>{const f=setup();const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/render",ownerId:owner,body:{ownerId:editor,timelineId:"bad"},idempotencyKey:"render-1"});assert.equal(result.status,202,JSON.stringify(result.body));const inserted=f.calls.find(c=>c[0]==="fetch"&&c[1].includes("/jobs")&&c[2].method==="POST");const body=JSON.parse(inserted[2].body);assert.equal(body.owner_id,owner);assert.equal(body.input.timelineId,timelineId);assert.equal(body.input.timelineRevision,2);assert.equal(body.job_type,"timeline.render");});
 test("billable cloud render reserves a server-calculated amount before the job is queued",async()=>{

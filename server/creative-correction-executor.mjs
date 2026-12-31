@@ -83,6 +83,49 @@ export function createCreativeCorrectionExecutor({timelines,authorize,now=()=>Da
     const concurrentReplay=await replay(current);if(concurrentReplay)return concurrentReplay;
     throw fail("CLOUD_TIMELINE_REVISION_CONFLICT","The timeline changed while this correction was being saved. Reload and review again.",409);
    }
+  },
+  async undo({ownerId,timelineId,commandId,undoId,executionAuthorization}={}){
+   if(typeof ownerId!=="string"||!UUID.test(ownerId))throw fail("AUTH_REQUIRED","A verified editor identity is required.",401);
+   if(typeof timelineId!=="string"||!UUID.test(timelineId)||typeof commandId!=="string"||!UUID.test(commandId)||typeof undoId!=="string"||!UUID.test(undoId))throw fail("CORRECTION_UNDO_ID_INVALID","Valid timeline, correction and undo IDs are required.",400);
+   if(!executionAuthorization||executionAuthorization.actorId!==ownerId||executionAuthorization.confirmation!=="UNDO_APPROVED_CORRECTION")throw fail("CORRECTION_UNDO_AUTHORIZATION_REQUIRED","A separate explicit undo confirmation from the authenticated editor is required.",403);
+   let current=await timelines.get({ownerId,timelineId});
+   if(!current)throw fail("CLOUD_TIMELINE_NOT_FOUND","Timeline not found.",404);
+   if(typeof current.projectId!=="string"||!current.projectId)throw fail("CORRECTION_PROJECT_REQUIRED","Undo currently requires a project-scoped timeline.",409);
+   if(await authorize({ownerId,projectId:current.projectId,action:"write"})!==true)throw fail("CLOUD_TIMELINE_ACCESS_DENIED","Editor access is required.",404);
+   const doc=current.timeline;
+   if(!doc||typeof doc!=="object"||Array.isArray(doc)||!Array.isArray(doc.tracks))throw fail("CORRECTION_TIMELINE_INVALID","The saved timeline document is invalid.");
+   const metadata=doc.metadata||{};
+   if(!metadata||typeof metadata!=="object"||Array.isArray(metadata))throw fail("CORRECTION_TIMELINE_METADATA_INVALID","Timeline metadata must be an object.");
+   if(!Array.isArray(metadata.creativeCorrectionHistory||[])||!Array.isArray(metadata.creativeCorrectionCommands||[])||!Array.isArray(metadata.creativeCorrectionUndos||[]))throw fail("CORRECTION_HISTORY_INVALID","Correction history and idempotency indexes must be arrays.");
+   const priorUndo=(metadata.creativeCorrectionUndos||[]).find(item=>item?.undoId===undoId);
+   const undoFingerprint=digest({ownerId,timelineId,commandId,undoId});
+   if(priorUndo){
+    if(priorUndo.undoFingerprint!==undoFingerprint)throw fail("CORRECTION_UNDO_IDEMPOTENCY_CONFLICT","This undo ID was already used for another correction.",409);
+    return {status:"replayed",idempotentReplay:true,timelineId,revision:current.revision,commandId,undoId,historyOperation:(metadata.creativeCorrectionHistory||[]).find(item=>item?.id===undoId)||null};
+   }
+   const command=(metadata.creativeCorrectionCommands||[]).find(item=>item?.commandId===commandId);
+   const operation=(metadata.creativeCorrectionHistory||[]).find(item=>item?.id===commandId);
+   if(!command||!operation||!Array.isArray(operation.changes)||operation.changes.length!==1||operation.changes[0].entity!=="clip")throw fail("CORRECTION_UNDO_NOT_FOUND","The original correction has no supported undo record.",404);
+   if((metadata.creativeCorrectionUndos||[]).some(item=>item?.commandId===commandId))throw fail("CORRECTION_ALREADY_UNDONE","This correction has already been undone.",409);
+   const change=operation.changes[0],track=doc.tracks.find(item=>item.id===change.after.trackId),clip=track?.clips?.find(item=>item.id===change.after.clip.id);
+   if(!track||!clip||track.locked===true||track.enabled===false||clip.enabled===false)throw fail("CORRECTION_UNDO_TARGET_NOT_EDITABLE","The corrected clip must remain enabled on an unlocked track.");
+   if(stableJson(clip)!==stableJson(change.after.clip))throw fail("CORRECTION_UNDO_STALE","The clip changed after the correction. Undo was refused to avoid overwriting newer edits.",409);
+   const restored=structuredClone(change.before.clip),createdAt=new Date(now()).toISOString();
+   const historyOperation={schemaVersion:1,id:undoId,label:"Undo reviewed creative correction",origin:"remote",createdAt,baseRevision:current.revision,undoOf:commandId,changes:[{entity:"clip",id:clip.id,before:{trackId:track.id,clip:structuredClone(clip)},after:{trackId:track.id,clip:restored}}]};
+   const history=[...(metadata.creativeCorrectionHistory||[]),historyOperation].slice(-200);
+   const undos=[...(metadata.creativeCorrectionUndos||[]),{undoId,undoFingerprint,commandId,actorId:ownerId,createdAt,baseRevision:current.revision,resultRevision:current.revision+1}].slice(-1000);
+   const tracks=doc.tracks.map(item=>item.id===track.id?{...item,clips:item.clips.map(value=>value.id===clip.id?restored:value)}:item);
+   const next={...doc,revision:current.revision+1,updatedAt:createdAt,tracks,metadata:{...metadata,creativeCorrectionHistory:history,creativeCorrectionUndos:undos}};
+   try{
+    const saved=await timelines.update({ownerId,timelineId,expectedRevision:current.revision,timeline:next});
+    return {status:"undone",idempotentReplay:false,timelineId,revision:saved.revision,commandId,undoId,historyOperation,clip:restored};
+   }catch(error){
+    if(error?.code!=="CLOUD_TIMELINE_REVISION_CONFLICT")throw error;
+    current=await timelines.get({ownerId,timelineId});
+    const concurrentUndo=current?.timeline?.metadata?.creativeCorrectionUndos?.find(item=>item?.undoId===undoId);
+    if(concurrentUndo&&concurrentUndo.undoFingerprint===undoFingerprint)return {status:"replayed",idempotentReplay:true,timelineId,revision:current.revision,commandId,undoId,historyOperation:(current.timeline.metadata.creativeCorrectionHistory||[]).find(item=>item?.id===undoId)||null};
+    throw fail("CLOUD_TIMELINE_REVISION_CONFLICT","The timeline changed while undo was being saved. Reload and review again.",409);
+   }
   }
  });
 }
