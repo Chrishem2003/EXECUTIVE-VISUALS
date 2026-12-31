@@ -21,7 +21,7 @@ export function auditCampaignShotQuality(blueprint:Blueprint,generatedAt=new Dat
  if(allShots.length<1||allShots.length>120||allShots.length!==blueprint.storyboard.shotCount)throw new TypeError("Campaign shot count is invalid or does not match the blueprint.");
  const findings:CampaignShotQualityFinding[]=[],shotResults:CampaignShotQualityAudit["shots"]=[];
  const promptOwners=new Map<string,string>();
- for(const [sceneIndex,scene] of scenes.entries()){
+ for(const scene of scenes){
   if(!scene||typeof scene.id!=="string"||!Array.isArray(scene.shots))throw new TypeError("Campaign scene structure is invalid.");
   for(const [shotIndex,shot] of scene.shots.entries()){
    if(!shot||typeof shot.id!=="string"||!shot.id.trim())throw new TypeError("Every campaign shot must have a stable ID.");
