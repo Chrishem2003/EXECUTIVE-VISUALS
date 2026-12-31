@@ -76,7 +76,7 @@ test("invalid timeline timing, malformed speed curves and mapping overflow fail 
  const invalid=buildCreativeQualityTimelineMap({report,timeline:{...timeline,frameRate:{numerator:0,denominator:1}},sourceAssetId:"asset-a"});
  assert.equal(invalid.status,"timeline_invalid");
  const malformed={revision:10,frameRate:{numerator:24,denominator:1},tracks:[{id:"v",clips:[
-  {id:"bad-speed",assetId:"asset-a",timelineStart:time(0),duration:time(10),speedCurve:[{timeSeconds:2,speed:1},{timeSeconds:10,speed:2}],sourceRange:{start:time(5),duration:time(15)}}
+  {id:"bad-speed",assetId:"asset-a",timelineStart:time(0),duration:time(10),speedCurve:[{timeSeconds:8,speed:1},{timeSeconds:2,speed:2}],sourceRange:{start:time(5),duration:time(15)}}
  ]}]};
  const skipped=buildCreativeQualityTimelineMap({report,timeline:malformed,sourceAssetId:"asset-a"});
  assert.equal(skipped.mappings.length,0);
