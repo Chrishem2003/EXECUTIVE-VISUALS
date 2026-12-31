@@ -68,10 +68,10 @@ function renderTimelineWorkspacePanel():string{
  if(!timelineWorkspaceLoad)void ensureTimelineWorkspace().then(()=>{if(state.tab==="video")render();});
  return timelineWorkspaceError?'<div class="notice error">Timeline editor unavailable: '+esc(timelineWorkspaceError)+'</div>':'<div class="panel loading-state" role="status">Loading the timeline editor…</div>';
 }
-async function createCloudTimelineFromDocument(projectId:string,document:unknown):Promise<void>{
+async function createCloudTimelineFromDocument(projectId:string,document:unknown):Promise<string>{
  await ensureTimelineWorkspace();
  if(!timelineWorkspace)throw new Error(timelineWorkspaceError||"Timeline editor failed to load.");
- await timelineWorkspace.createCloudTimelineFromDocument(projectId,document as never);
+ return timelineWorkspace.createCloudTimelineFromDocument(projectId,document as never);
 }
 function ensureWorkflowWorkspace():Promise<void>{
  if(workflowWorkspace)return Promise.resolve();
@@ -3367,7 +3367,12 @@ document.addEventListener("click",async event=>{
     {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision})}
    );
    coreCampaignPanel.revision=result.workspaceRevision;
-   await createCloudTimelineFromDocument(projectId,result.productionTimeline.timeline);
+   const cloudTimelineId=await createCloudTimelineFromDocument(projectId,result.productionTimeline.timeline);
+   const linked=await apiRequest<{workspaceRevision:number}>(
+    "/api/core-postgres/projects/"+encodeURIComponent(projectId)+"/campaigns/"+encodeURIComponent(campaignId)+"/production-timeline",
+    {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision,cloudTimelineId})}
+   );
+   coreCampaignPanel.revision=linked.workspaceRevision;
    coreCampaignPanel.message=(result.unchanged?"Opened the existing":"Created a new")+" editable campaign timeline with frame-accurate scene markers and planned shot blocks. No media was generated and no provider jobs were submitted.";
    await loadCoreCampaignPanel(true);
   }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Campaign timeline could not be created.";render();}
