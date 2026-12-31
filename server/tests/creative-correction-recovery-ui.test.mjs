@@ -31,3 +31,11 @@ test("master reinspection retains bounded event evidence and renders escaped, ex
  assert.match(source,/esc\(qualityEventDescription\(event\)\)/);
  assert.match(source,/additional events omitted from this view/);
 });
+
+test("quality proposal workspace exposes a downloadable revision-bound evidence manifest",()=>{
+ assert.match(source,/evidenceManifest:Record<string,unknown>\|null/);
+ assert.match(source,/Evidence SHA-256/);
+ assert.match(source,/data-tl-action="quality-report-download"/);
+ assert.match(source,/quality-evidence-r/);
+ assert.match(source,/not a digital signature or certification/);
+});

@@ -1490,7 +1490,13 @@ test("quality proposals are generated from a completed project-owned probe and c
  assert.equal(result.status,200,JSON.stringify(result.body));
  assert.equal(result.body.probe.completed,true);
  assert.equal(result.body.timeline.revision,2);
- assert.equal(result.body.quality.findings>0,true);
+ assert.equal(result.body.quality.findings.length>0,true);
+ assert.match(result.body.evidenceFingerprint,/^[a-f0-9]{64}$/);
+ assert.equal(result.body.evidenceManifest.timeline.revision,2);
+ assert.equal(result.body.evidenceManifest.probe.jobId,proposalJobId);
+ assert.equal(result.body.integrity.algorithm,"SHA-256");
+ assert.equal(result.body.integrity.signed,false);
+ assert.match(result.body.integrity.meaning,/not a digital signature or certification/);
  assert.equal(result.body.proposals.status,"ready_for_review",JSON.stringify(result.body));
  assert.equal(result.body.proposals.plans[0].evidence.clipId,"clip-1");
  assert.equal(result.body.proposals.plans[0].executionMode,"proposal_only");
