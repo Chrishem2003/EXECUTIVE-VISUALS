@@ -25,7 +25,8 @@ test("creative import clearly marks absent video and identifier dimensions",()=>
  const result=parseCampaignPerformanceCsv("Impressions,Clicks,Spend,Conversions\n100,10,20,2\n");
  assert.deepEqual(result.creatives,[]);
  assert.ok(result.warnings.some(item=>/creative name\/ID/i.test(item)));
- assert.ok(result.warnings.some(item=>/hook and retention diagnostics/i.test(item)));
+ const withCreative=parseCampaignPerformanceCsv("Ad ID,Impressions,Clicks,Spend,Conversions\\na1,100,10,20,2");
+ assert.ok(withCreative.warnings.some(item=>/hook and retention diagnostics/i.test(item)));
 });
 test("rejects negative video engagement and reach metrics",()=>{
  assert.throws(()=>parseCampaignPerformanceCsv("Ad ID,Impressions,Clicks,Spend,Conversions,Reach,3-second video plays\na1,100,10,2,1,-1,20"),/reach/i);
