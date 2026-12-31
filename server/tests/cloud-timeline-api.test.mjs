@@ -1519,3 +1519,21 @@ test("quality proposal endpoint rejects non-probe, unfinished, foreign and unsco
  const result=await denied.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/quality-proposals",ownerId:owner,body:{jobId:proposalJobId}});
  assert.equal(result.status,404);
 });
+
+
+test("client review packet is scoped to an authenticated project timeline and exact revision",async()=>{
+ const f=setup();
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/timelines/"+timelineId+"/client-review-packet",ownerId:owner});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.packet.timeline.revision,2);
+ assert.equal(result.body.packet.project.id,project);
+ assert.match(result.body.fingerprint,/^[a-f0-9]{64}$/);
+ assert.equal(result.body.integrity.signed,false);
+ assert.match(result.body.packet.approvalSemantics,/not a legal sign-off/);
+});
+test("client review packet refuses access when the project is not readable",async()=>{
+ const f=setup({canRead:false});
+ const result=await f.api.handle({method:"GET",path:"/api/cloud/timelines/"+timelineId+"/client-review-packet",ownerId:owner});
+ assert.equal(result.status,404);
+ assert.equal(result.body.error.code,"CLOUD_TIMELINE_ACCESS_DENIED");
+});
