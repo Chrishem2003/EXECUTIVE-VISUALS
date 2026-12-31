@@ -41,7 +41,7 @@ export function createCampaignProductionTimeline(projectId:string,timelineId:str
    id:slug(shot.id),number:shotIndex+1,durationSeconds:shot.durationSeconds,
    shotType:clean(shot.framing,100)||"Cinematic coverage",
    framing:clean(shot.framing,120)||"Intentional composition",
-   angle:"Eye-level unless the story beat requires otherwise",
+   angle:clean(shot.camera,120)||"Eye-level unless the story beat requires otherwise",
    movement:clean(shot.movement,160)||"Motivated camera movement",
    lens:"",action:clean(shot.prompt,600),dialogue:"",narration:"",
    visualPrompt:clean(shot.prompt,1600),motionPrompt:clean(shot.movement,1000),
@@ -62,7 +62,7 @@ export function createCampaignProductionTimeline(projectId:string,timelineId:str
   model:"executive-visuals-campaign-compiler-v1",generatedAt:blueprint.source.generatedAt,
   targetDurationSeconds:blueprint.storyboard.durationSeconds,durationSeconds:blueprint.storyboard.durationSeconds,
   aspectRatio:"16:9",frameRate:24,
-  globalContinuityRules:[...blueprint.continuity.lockAcrossScenes,...blueprint.continuity.restrictions].slice(0,10),
+  globalContinuityRules:[...new Set([...blueprint.continuity.lockAcrossScenes,...blueprint.continuity.restrictions])].slice(0,10),
   scenes} satisfies StoryboardInput;
  return createStoryboardTimeline(projectId,timelineId,raw,raw.title);
 }
