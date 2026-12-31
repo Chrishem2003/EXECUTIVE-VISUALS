@@ -30,6 +30,33 @@ export type CampaignPerformanceBreakdown = {
   returnOnAdSpend: number | null;
 };
 
+export type CreativePerformanceBreakdown = {
+  creativeId: string | null;
+  creativeName: string;
+  campaignId: string | null;
+  campaignName: string | null;
+  currency: string | null;
+  rows: number;
+  impressions: number;
+  reach: number | null;
+  frequency: number | null;
+  clicks: number;
+  spend: number;
+  conversions: number | null;
+  revenue: number | null;
+  videoViews: number | null;
+  videoViews3Seconds: number | null;
+  videoViews25Percent: number | null;
+  videoViews50Percent: number | null;
+  videoViews75Percent: number | null;
+  videoViews95Percent: number | null;
+  videoViews100Percent: number | null;
+  averageWatchTimeSeconds: number | null;
+  clickThroughRatePercent: number;
+  costPerAcquisition: number | null;
+  returnOnAdSpend: number | null;
+};
+
 export type CampaignPerformanceImport = {
   source: "csv";
   importedAt: string;
@@ -37,6 +64,7 @@ export type CampaignPerformanceImport = {
   periodEnd: string | null;
   totals: CampaignPerformanceTotals;
   campaigns: CampaignPerformanceBreakdown[];
+  creatives: CreativePerformanceBreakdown[];
   warnings: string[];
 };
 
@@ -53,7 +81,18 @@ const ALIASES: Record<string, string[]> = {
   campaignId: ["campaign id", "campaign identifier"],
   campaignName: ["campaign", "campaign name", "campaign title"],
   dateStart: ["date start", "start date", "date", "day"],
-  dateStop: ["date stop", "end date", "report end date"]
+  dateStop: ["date stop", "end date", "report end date"],
+  creativeId: ["ad id", "creative id", "ad identifier", "creative identifier"],
+  creativeName: ["ad name", "creative name", "ad title", "creative title"],
+  reach: ["reach", "unique reach"],
+  videoViews: ["video views", "video plays", "plays"],
+  videoViews3Seconds: ["3 second video plays", "3-second video plays", "3s video plays", "3 second views"],
+  videoViews25Percent: ["video plays at 25%", "video views at 25%", "25% video plays", "25 percent video views"],
+  videoViews50Percent: ["video plays at 50%", "video views at 50%", "50% video plays", "50 percent video views"],
+  videoViews75Percent: ["video plays at 75%", "video views at 75%", "75% video plays", "75 percent video views"],
+  videoViews95Percent: ["video plays at 95%", "video views at 95%", "95% video plays", "95 percent video views"],
+  videoViews100Percent: ["video plays at 100%", "video views at 100%", "100% video plays", "video completions"],
+  averageWatchTimeSeconds: ["average video play time", "average watch time", "average watch time seconds", "avg watch time"]
 };
 
 function fail(message: string): Error {
@@ -138,6 +177,38 @@ type MutableCampaign = {
   conversions: number;
   revenue: number;
 };
+type MutableCreative = {
+  creativeId: string | null;
+  creativeName: string;
+  campaignId: string | null;
+  campaignName: string | null;
+  currency: string | null;
+  rows: number;
+  impressions: number;
+  reach: number;
+  hasReach: boolean;
+  clicks: number;
+  spend: number;
+  conversions: number;
+  revenue: number;
+  videoViews: number;
+  videoViews3Seconds: number;
+  videoViews25Percent: number;
+  videoViews50Percent: number;
+  videoViews75Percent: number;
+  videoViews95Percent: number;
+  videoViews100Percent: number;
+  watchTimeWeightedTotal: number;
+  watchTimeWeight: number;
+  hasVideoViews: boolean;
+  hasVideoViews3Seconds: boolean;
+  hasVideoViews25Percent: boolean;
+  hasVideoViews50Percent: boolean;
+  hasVideoViews75Percent: boolean;
+  hasVideoViews95Percent: boolean;
+  hasVideoViews100Percent: boolean;
+  hasWatchTime: boolean;
+};
 
 function ratios(value: { impressions: number; clicks: number; spend: number; conversions: number; revenue: number }, hasConversions: boolean, hasRevenue: boolean) {
   const safe = (number: number) => Number.isFinite(number) ? number : null;
@@ -186,6 +257,7 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
   const hasRevenue = indexes.revenue !== undefined;
   const currencies = new Set<string>();
   const campaignGroups = new Map<string, MutableCampaign>();
+  const creativeGroups = new Map<string, MutableCreative>();
   const starts: string[] = [];
   const stops: string[] = [];
   let importedRows = 0;
@@ -198,6 +270,16 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
     const rowSpend = parseMetric(value("spend"), "spend", index + 1);
     const rowConversions = hasConversions ? parseMetric(value("conversions"), "conversions", index + 1) : 0;
     const rowRevenue = hasRevenue ? parseMetric(value("revenue"), "revenue", index + 1) : 0;
+    const optionalMetric = (key: string) => indexes[key] === undefined || value(key).trim() === "" ? null : parseMetric(value(key), key, index + 1);
+    const rowReach = optionalMetric("reach");
+    const rowVideoViews = optionalMetric("videoViews");
+    const rowVideoViews3Seconds = optionalMetric("videoViews3Seconds");
+    const rowVideoViews25Percent = optionalMetric("videoViews25Percent");
+    const rowVideoViews50Percent = optionalMetric("videoViews50Percent");
+    const rowVideoViews75Percent = optionalMetric("videoViews75Percent");
+    const rowVideoViews95Percent = optionalMetric("videoViews95Percent");
+    const rowVideoViews100Percent = optionalMetric("videoViews100Percent");
+    const rowAverageWatchTime = optionalMetric("averageWatchTimeSeconds");
 
     impressions += rowImpressions;
     clicks += rowClicks;
@@ -221,25 +303,59 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
     if (rowStart) starts.push(rowStart);
     if (rowStop) stops.push(rowStop);
 
-    if (indexes.campaignId !== undefined || indexes.campaignName !== undefined) {
-      const campaignId = indexes.campaignId === undefined ? "" : value("campaignId").trim();
-      const campaignName = indexes.campaignName === undefined ? "" : value("campaignName").trim();
-      const key = campaignId ? "id:" + campaignId : campaignName ? "name:" + campaignName.toLocaleLowerCase() : "";
-      if (key) {
-        const current = campaignGroups.get(key) ?? {
-          campaignId: campaignId || null,
-          campaignName: campaignName || campaignId,
-          rows: 0, impressions: 0, clicks: 0, spend: 0, conversions: 0, revenue: 0
-        };
-        current.rows += 1;
-        current.impressions += rowImpressions;
-        current.clicks += rowClicks;
-        current.spend += rowSpend;
-        current.conversions += rowConversions;
-        current.revenue += rowRevenue;
-        if (!current.campaignName) current.campaignName = campaignName || campaignId;
-        campaignGroups.set(key, current);
+    const campaignId = indexes.campaignId === undefined ? "" : value("campaignId").trim();
+    const campaignName = indexes.campaignName === undefined ? "" : value("campaignName").trim();
+    if (campaignId || campaignName) {
+      const key = campaignId ? "id:" + campaignId : "name:" + campaignName.toLocaleLowerCase();
+      const current = campaignGroups.get(key) ?? {
+        campaignId: campaignId || null,
+        campaignName: campaignName || campaignId,
+        rows: 0, impressions: 0, clicks: 0, spend: 0, conversions: 0, revenue: 0
+      };
+      current.rows += 1;
+      current.impressions += rowImpressions;
+      current.clicks += rowClicks;
+      current.spend += rowSpend;
+      current.conversions += rowConversions;
+      current.revenue += rowRevenue;
+      if (!current.campaignName) current.campaignName = campaignName || campaignId;
+      campaignGroups.set(key, current);
+    }
+
+    const creativeId = indexes.creativeId === undefined ? "" : value("creativeId").trim();
+    const creativeName = indexes.creativeName === undefined ? "" : value("creativeName").trim();
+    if (creativeId || creativeName) {
+      const key = creativeId ? "id:" + creativeId : "name:" + (campaignId || campaignName).toLocaleLowerCase() + ":" + creativeName.toLocaleLowerCase();
+      const current = creativeGroups.get(key) ?? {
+        creativeId: creativeId || null, creativeName: creativeName || creativeId,
+        campaignId: campaignId || null, campaignName: campaignName || null,
+        currency: indexes.currency === undefined ? null : (value("currency").trim().toUpperCase() || null),
+        rows: 0, impressions: 0, reach: 0, hasReach: false, clicks: 0, spend: 0,
+        conversions: 0, revenue: 0, videoViews: 0, videoViews3Seconds: 0,
+        videoViews25Percent: 0, videoViews50Percent: 0, videoViews75Percent: 0,
+        videoViews95Percent: 0, videoViews100Percent: 0, watchTimeWeightedTotal: 0,
+        watchTimeWeight: 0, hasVideoViews: false, hasVideoViews3Seconds: false,
+        hasVideoViews25Percent: false, hasVideoViews50Percent: false,
+        hasVideoViews75Percent: false, hasVideoViews95Percent: false,
+        hasVideoViews100Percent: false, hasWatchTime: false
+      };
+      current.rows += 1; current.impressions += rowImpressions; current.clicks += rowClicks;
+      current.spend += rowSpend; current.conversions += rowConversions; current.revenue += rowRevenue;
+      if (rowReach !== null) { current.reach += rowReach; current.hasReach = true; }
+      if (rowVideoViews !== null) { current.videoViews += rowVideoViews; current.hasVideoViews = true; }
+      if (rowVideoViews3Seconds !== null) { current.videoViews3Seconds += rowVideoViews3Seconds; current.hasVideoViews3Seconds = true; }
+      if (rowVideoViews25Percent !== null) { current.videoViews25Percent += rowVideoViews25Percent; current.hasVideoViews25Percent = true; }
+      if (rowVideoViews50Percent !== null) { current.videoViews50Percent += rowVideoViews50Percent; current.hasVideoViews50Percent = true; }
+      if (rowVideoViews75Percent !== null) { current.videoViews75Percent += rowVideoViews75Percent; current.hasVideoViews75Percent = true; }
+      if (rowVideoViews95Percent !== null) { current.videoViews95Percent += rowVideoViews95Percent; current.hasVideoViews95Percent = true; }
+      if (rowVideoViews100Percent !== null) { current.videoViews100Percent += rowVideoViews100Percent; current.hasVideoViews100Percent = true; }
+      if (rowAverageWatchTime !== null) {
+        current.hasWatchTime = true;
+        const weight = rowVideoViews ?? rowVideoViews3Seconds ?? rowImpressions;
+        current.watchTimeWeightedTotal += rowAverageWatchTime * weight;
+        current.watchTimeWeight += weight;
       }
+      creativeGroups.set(key, current);
     }
     importedRows += 1;
   }
@@ -254,6 +370,11 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
   if (!hasConversions) warnings.push("No conversions column was found; CPA and conversion rate are unavailable.");
   if (!hasRevenue) warnings.push("No revenue column was found; ROAS and revenue after media spend are unavailable.");
   if (campaignGroups.size === 0) warnings.push("No campaign name or ID column was found; campaign-level comparison is unavailable.");
+  if (creativeGroups.size === 0) warnings.push("No ad or creative name/ID column was found; creative-level performance and fatigue analysis are unavailable.");
+  if (creativeGroups.size > 0 && indexes.videoViews3Seconds === undefined && indexes.videoViews === undefined)
+    warnings.push("No video-play metric was supplied; hook and retention diagnostics are unavailable.");
+  if ([...creativeGroups.values()].some(creative => creative.rows > 1 && creative.hasReach))
+    warnings.push("Reach and frequency are withheld for creatives aggregated from multiple rows because row-level unique reach cannot safely be summed across dates or placements.");
   if (starts.length === 0 && stops.length === 0) warnings.push("No ISO date column was found; report coverage dates are unavailable.");
 
   const safe = (number: number) => Number.isFinite(number) ? number : null;
@@ -265,6 +386,27 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
       revenue: hasRevenue ? campaign.revenue : null
     }))
     .sort((left, right) => right.spend - left.spend || left.campaignName.localeCompare(right.campaignName));
+  const creatives = [...creativeGroups.values()].map(creative => ({
+    creativeId: creative.creativeId, creativeName: creative.creativeName,
+    campaignId: creative.campaignId, campaignName: creative.campaignName, currency: creative.currency,
+    rows: creative.rows, impressions: creative.impressions,
+    reach: creative.hasReach && creative.rows === 1 ? creative.reach : null,
+    frequency: creative.hasReach && creative.rows === 1 && creative.reach > 0 ? creative.impressions / creative.reach : null,
+    clicks: creative.clicks, spend: creative.spend,
+    conversions: hasConversions ? creative.conversions : null,
+    revenue: hasRevenue ? creative.revenue : null,
+    videoViews: creative.hasVideoViews ? creative.videoViews : null,
+    videoViews3Seconds: creative.hasVideoViews3Seconds ? creative.videoViews3Seconds : null,
+    videoViews25Percent: creative.hasVideoViews25Percent ? creative.videoViews25Percent : null,
+    videoViews50Percent: creative.hasVideoViews50Percent ? creative.videoViews50Percent : null,
+    videoViews75Percent: creative.hasVideoViews75Percent ? creative.videoViews75Percent : null,
+    videoViews95Percent: creative.hasVideoViews95Percent ? creative.videoViews95Percent : null,
+    videoViews100Percent: creative.hasVideoViews100Percent ? creative.videoViews100Percent : null,
+    averageWatchTimeSeconds: creative.hasWatchTime && creative.watchTimeWeight > 0 ? creative.watchTimeWeightedTotal / creative.watchTimeWeight : null,
+    clickThroughRatePercent: creative.impressions > 0 ? creative.clicks / creative.impressions * 100 : 0,
+    costPerAcquisition: hasConversions && creative.conversions > 0 ? creative.spend / creative.conversions : null,
+    returnOnAdSpend: hasRevenue && creative.spend > 0 ? creative.revenue / creative.spend : null
+  })).sort((left,right)=>right.spend-left.spend||left.creativeName.localeCompare(right.creativeName));
 
   return {
     source: "csv",
@@ -288,6 +430,7 @@ export function parseCampaignPerformanceCsv(csv: string, importedAt = new Date()
       conversionRatePercent: hasConversions && clicks > 0 ? safe(conversions / clicks * 100) : null
     },
     campaigns,
+    creatives,
     warnings
   };
 }
