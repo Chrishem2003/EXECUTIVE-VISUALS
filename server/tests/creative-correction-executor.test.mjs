@@ -98,3 +98,46 @@ test("undo requires a separate authenticated confirmation",async()=>{
  const f=fixture(),executor=create(f);await executor.execute(f.body);
  await assert.rejects(()=>executor.undo({ownerId:owner,timelineId,commandId,undoId:"723e4567-e89b-42d3-a456-426614174000",executionAuthorization:{actorId:owner,confirmation:"EXECUTE_APPROVED_CORRECTION"}}),e=>e.code==="CORRECTION_UNDO_AUTHORIZATION_REQUIRED");
 });
+
+test("trims using the source asset frame rate rather than assuming the timeline frame rate",async()=>{
+ const f=fixture(),clip=f.current.timeline.tracks[0].clips[0];
+ clip.sourceRange={start:{value:0,rate:30},duration:{value:300,rate:30}};
+ const result=await create(f).execute(f.body);
+ assert.equal(result.clip.duration.value,192);
+ assert.equal(result.clip.duration.rate,24);
+ assert.equal(result.clip.sourceRange.duration.value,240);
+ assert.equal(result.clip.sourceRange.duration.rate,30);
+});
+test("refuses automatic tail trim on retimed clips until a speed-aware correction is explicitly supported",async()=>{
+ const f=fixture();f.current.timeline.tracks[0].clips[0].speed=2;
+ await assert.rejects(()=>create(f).execute(f.body),e=>e.code==="CORRECTION_TRIM_SPEED_UNSUPPORTED");
+ assert.equal(f.updates.length,0);
+});
+function audioFixture(){
+ const f=fixture(),clip=f.current.timeline.tracks[0].clips[0],evidence=f.body.plan.evidence;
+ f.current.timeline.tracks[0].kind="audio";
+ clip.gainDb=0;
+ f.body.plan.evidence={...evidence,code:"AUDIO_CLIPPING",trackKind:"audio",sourceRange:{startSeconds:0,endSeconds:10},timelineRange:{startSeconds:0,endSeconds:10,startFrame:0,endFrame:240}};
+ delete f.body.plan.planFingerprint;
+ f.body.plan.planFingerprint=digest(f.body.plan);
+ const preflight=prepareCreativeCorrectionApproval({plan:f.body.plan,timeline:{...f.current.timeline,id:timelineId,projectId:project,revision:8},approval:f.body.approval});
+ f.body.receiptFingerprint=preflight.receiptFingerprint;
+ f.body.command={type:"set_clip_gain_db",commandId,clipId:"clip-1",assetId:"asset-1",newGainDb:-6};
+ return f;
+}
+test("reduces gain on an explicitly approved, mapped audio track and records undo history",async()=>{
+ const f=audioFixture(),result=await create(f).execute(f.body);
+ assert.equal(result.status,"executed");
+ assert.equal(result.clip.gainDb,-6);
+ assert.equal(result.historyOperation.label,"Reduce reviewed audio clip gain");
+ assert.equal(f.current.timeline.metadata.creativeCorrectionHistory[0].changes[0].before.clip.gainDb,0);
+ assert.equal(f.current.timeline.metadata.creativeCorrectionHistory[0].changes[0].after.clip.gainDb,-6);
+});
+test("refuses gain increases, invalid gain ranges and video-track gain commands",async()=>{
+ const increase=audioFixture();increase.body.command.newGainDb=3;
+ await assert.rejects(()=>create(increase).execute(increase.body),e=>e.code==="CORRECTION_GAIN_INVALID");
+ const invalid=audioFixture();invalid.body.command.newGainDb=-61;
+ await assert.rejects(()=>create(invalid).execute(invalid.body),e=>e.code==="CORRECTION_GAIN_INVALID");
+ const video=audioFixture();video.current.timeline.tracks[0].kind="video";
+ await assert.rejects(()=>create(video).execute(video.body),e=>e.code==="CORRECTION_GAIN_TRACK_INVALID");
+});

@@ -116,8 +116,8 @@ export function prepareCreativeCorrectionApproval({ plan, timeline, approval } =
   mutations: [],
   limitations: [
    "This records a verified human approval envelope only; it does not alter or execute the timeline.",
-   "The current server timeline API provides revision-checked persistence, but no server-side typed correction-command dispatcher for these proposal recipes.",
-   "A future executor must consume this receipt once, recheck the exact revision and asset, create a typed undoable history operation, save with workspace compare-and-swap, then rerun equivalent media analysis.",
+   "The server executor currently supports only reviewed black-tail trimming and conservative gain reduction on mapped audio-track clips; other proposal recipes remain review-only.",
+   "Every execution rechecks the exact revision and asset, writes a typed undoable history operation with workspace compare-and-swap, and still requires fresh equivalent media analysis before a finding can be considered resolved.",
    "Approval is not proof that a proposed correction is editorially correct or that media quality improved."
   ]
  };
