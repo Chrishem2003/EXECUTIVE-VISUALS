@@ -120,6 +120,37 @@ test("cloud timeline accepts private video assets on overlay tracks for final co
  assert.equal(result.body.timeline.timeline.tracks[1].clips[0].assetId,"asset-1");
 });
 
+test("authenticated editor can request a server-issued approval receipt without mutating the timeline",async()=>{
+ const clip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[clip]}],markers:[],metadata:{}};
+ const f=setup({timelineDocument:doc});
+ const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
+ const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};
+ plan.planFingerprint=digest(plan);
+ const result=await f.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.approval.actorId,owner);
+ assert.equal(result.body.receipt.actorId,owner);
+ assert.equal(result.body.receipt.timelineRevision,2);
+ assert.equal(result.body.executionAuthorized,false);
+ assert.deepEqual(result.body.mutations,[]);
+ assert.match(result.body.receiptFingerprint,/^[a-f0-9]{64}$/);
+ assert.equal(f.calls.some(call=>call[0]==="update"),false,"approval must not mutate or advance the timeline");
+});
+test("server-issued correction approval refuses unauthorized editors and stale proposals",async()=>{
+ const clip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
+ const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[clip]}],markers:[],metadata:{}};
+ const evidence={code:"BLACK_AT_END",severity:"warning",assetId:"asset-1",clipId:"clip-1",trackId:"picture",sourceRange:{startSeconds:8,endSeconds:10},timelineRange:{startSeconds:8,endSeconds:10,startFrame:192,endFrame:240}};
+ const plan={schemaVersion:1,timelineRevision:2,sourceAssetId:"asset-1",kind:"inspect_black_tail",title:"Review ending black interval",action:"Review ending",risk:"medium",reason:"Test",evidence,executionMode:"proposal_only",mutations:[],requiresHumanApproval:true,reinspectionRequired:true};plan.planFingerprint=digest(plan);
+ const denied=setup({canWrite:false,timelineDocument:doc});
+ const noAccess=await denied.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan}});
+ assert.equal(noAccess.status,404);
+ const stale=setup({timelineDocument:doc});stale.api.handle;
+ const changed={...plan,timelineRevision:1};delete changed.planFingerprint;changed.planFingerprint=digest(changed);
+ const staleResult=await stale.api.handle({method:"POST",path:"/api/cloud/timelines/"+timelineId+"/corrections/approve",ownerId:owner,body:{plan:changed}});
+ assert.equal(staleResult.status,409);
+ assert.equal(staleResult.body.error.code,"CORRECTION_TIMELINE_REVISION_STALE");
+});
 test("authenticated cloud timeline route executes a separately confirmed, revision-bound correction",async()=>{
  const clip={id:"clip-1",assetId:"asset-1",enabled:true,timelineStart:{value:0,rate:24},duration:{value:240,rate:24},sourceRange:{start:{value:0,rate:24},duration:{value:240,rate:24}}};
  const doc={width:1280,height:720,frameRate:{numerator:24,denominator:1},tracks:[{id:"picture",kind:"video",enabled:true,locked:false,clips:[clip]}],markers:[],metadata:{}};
