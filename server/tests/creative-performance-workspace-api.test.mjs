@@ -108,3 +108,63 @@ test("keeps imported snapshots isolated per campaign and reports unavailable com
  assert.equal(readA.body.reports.length,2);
  assert.equal(readB.body.reports.length,0);
 });
+
+
+test("persists evidence-bound creative experiment drafts and returns idempotent workspace history",async()=>{
+ const h=harness(),{campaign,revision}=await campaignFor(h),performancePath=base+"/"+campaign.id+"/creative-performance";
+ const imported=await h.api.handle(req("POST",performancePath,{expectedWorkspaceRevision:revision,csv:creativeCsv("2026-11-08","2026-11-14",{views:900,quarter:100,complete:10})}));
+ assert.equal(imported.status,201);
+ const path=base+"/"+campaign.id+"/creative-experiments";
+ const drafted=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:imported.body.workspaceRevision}));
+ assert.equal(drafted.status,201);
+ assert.equal(drafted.body.generatedCount,1);
+ assert.equal(drafted.body.plans[0].source.snapshotRevision,1);
+ assert.equal(drafted.body.plans[0].sourceReportId,imported.body.report.id);
+ assert.equal(drafted.body.plans[0].status,"draft_for_human_review");
+ assert.equal(drafted.body.plans[0].execution.generationAuthorized,false);
+ assert.equal(drafted.body.plans[0].execution.budgetChangeAuthorized,false);
+ assert.equal(drafted.body.plans[0].execution.publicationAuthorized,false);
+ const replay=await h.api.handle(req("POST",path,{expectedWorkspaceRevision:drafted.body.workspaceRevision}));
+ assert.equal(replay.status,200);
+ assert.equal(replay.body.unchanged,true);
+ assert.equal(replay.body.generatedCount,0);
+ const read=await h.api.handle(req("GET",path));
+ assert.equal(read.status,200);
+ assert.equal(read.body.plans.length,1);
+ assert.equal(h.doc.campaignIntelligence.creativeExperimentPlans.length,1);
+});
+
+test("requires owner approval and exact current evidence revision before approving an experiment brief",async()=>{
+ const h=harness(),{campaign,revision}=await campaignFor(h),performancePath=base+"/"+campaign.id+"/creative-performance";
+ const imported=await h.api.handle(req("POST",performancePath,{expectedWorkspaceRevision:revision,csv:creativeCsv("2026-11-08","2026-11-14",{views:900,quarter:100,complete:10})}));
+ const plansPath=base+"/"+campaign.id+"/creative-experiments";
+ const drafted=await h.api.handle(req("POST",plansPath,{expectedWorkspaceRevision:imported.body.workspaceRevision}));
+ const plan=drafted.body.plans[0];
+ const viewer=harness({role:"viewer",document:h.doc,revision:h.revision});
+ const denied=await viewer.api.handle(req("POST",plansPath+"/"+plan.id+"/approve",{expectedWorkspaceRevision:h.revision},"viewer-1"));
+ assert.equal(denied.status,403);
+ const approved=await h.api.handle(req("POST",plansPath+"/"+plan.id+"/approve",{expectedWorkspaceRevision:h.revision}));
+ assert.equal(approved.status,200);
+ assert.equal(approved.body.plan.status,"approved_for_experiment_brief");
+ assert.equal(approved.body.plan.approval.approvedBy,owner);
+ assert.equal(approved.body.plan.approval.snapshotRevision,1);
+ assert.equal(approved.body.plan.execution.generationAuthorized,false);
+ assert.equal(approved.body.plan.execution.budgetChangeAuthorized,false);
+ assert.equal(approved.body.plan.execution.publicationAuthorized,false);
+ assert.equal(approved.body.providerCalls,0);
+ assert.equal(approved.body.creditsCharged,0);
+ assert.equal(approved.body.published,false);
+});
+
+test("rejects approval when a newer performance snapshot supersedes the plan evidence",async()=>{
+ const h=harness(),{campaign,revision}=await campaignFor(h),performancePath=base+"/"+campaign.id+"/creative-performance";
+ const first=await h.api.handle(req("POST",performancePath,{expectedWorkspaceRevision:revision,csv:creativeCsv("2026-11-01","2026-11-07",{views:900,quarter:100,complete:10})}));
+ const plansPath=base+"/"+campaign.id+"/creative-experiments";
+ const drafted=await h.api.handle(req("POST",plansPath,{expectedWorkspaceRevision:first.body.workspaceRevision}));
+ const second=await h.api.handle(req("POST",performancePath,{expectedWorkspaceRevision:drafted.body.workspaceRevision,csv:creativeCsv("2026-11-08","2026-11-14",{views:800,quarter:80,complete:8})}));
+ assert.equal(second.status,201);
+ const stale=await h.api.handle(req("POST",plansPath+"/"+drafted.body.plans[0].id+"/approve",{expectedWorkspaceRevision:second.body.workspaceRevision}));
+ assert.equal(stale.status,409);
+ assert.equal(stale.body.error.code,"CREATIVE_EXPERIMENT_EVIDENCE_STALE");
+ assert.equal(h.doc.campaignIntelligence.creativeExperimentPlans[0].status,"draft_for_human_review");
+});
