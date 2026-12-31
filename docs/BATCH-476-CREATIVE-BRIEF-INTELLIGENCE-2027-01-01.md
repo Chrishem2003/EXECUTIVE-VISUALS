@@ -61,3 +61,24 @@ The strategy is compiled from the current project's already filtered owner-appro
 New unit coverage validates objective-to-measurement mapping, evidence lineage, expiry filtering, bounded memory input, missing brief details and observational-data caveats. API coverage validates that campaign creation stores the strategy using only the current project's eligible memory. UI contract coverage validates that the campaign card displays measurement focus and sourced hypotheses.
 
 Required release evidence: exact-head GitHub quality workflow, typecheck, build and relevant product-verification shard must pass. No production deployment or merge is part of this batch.
+
+### Adobe Firefly Creative Production
+
+Adobe publicly describes governed, reusable production workflows that scale approved campaign assets into channel, market and audience variants, with brand controls, templates and human review. Its enterprise material explicitly cautions that generated outputs still require accuracy, offer, pricing, legal and regulatory review.
+
+Sources:
+- https://business.adobe.com/products/firefly-business/firefly-creative-production
+- https://helpx.adobe.com/sg/firefly/web/work-with-enterprise-features/creative-production/creative-production-overview.html
+
+### Canva Magic Studio and video workflows
+
+Canva publicly emphasizes editable video, team collaboration, brand kits and multi-format localization. Its recent MCP announcement describes generating an editable on-brand video from a brief, approving a timed production breakdown before generation, then refining the result in its editor.
+
+Sources:
+- https://www.canva.com/newsroom/news/canva-mcp-video-generation/
+- https://www.canva.com/video-editor/ai/
+- https://www.canva.com/newsroom/news/magic-studio/
+
+### Competitive synthesis
+
+Across these products, the differentiating baseline is no longer just text-to-video: competitors are combining model access, repeatable pipelines, brand governance, channel adaptation, collaboration and review. Executive Visuals' defensible opportunity is to connect those capabilities to evidence-backed creative memory, measurable campaign objectives, rights lineage, provider-cost-aware routing and customer contribution economics in one project-scoped operating system. Batch 476 implements the missing bridge from approved memory to a measurable, human-reviewable campaign strategy; it does not claim parity with competitor generation/editing capabilities that remain separately gated or unfinished.
