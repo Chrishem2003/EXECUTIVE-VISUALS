@@ -1368,7 +1368,9 @@ async function submitCoreCampaignForm(form:HTMLFormElement):Promise<boolean>{
    coreCampaignPanel.revision=result.workspaceRevision;coreCampaignPanel.creativePerformanceCampaignId=campaignId;
    const existing=coreCampaignPanel.creativePerformanceReports.filter(item=>item.campaignId===campaignId&&item.id!==result.report.id);
    coreCampaignPanel.creativePerformanceReports=[...existing,result.report].slice(-25);
-   coreCampaignPanel.message=(result.unchanged?"This creative performance report already exists. ":"Imported and persisted ")+result.report.creativeCount+" creative(s); "+result.report.analysis.summary.fatigueSignals+" fatigue signal(s), "+result.report.analysis.summary.hookDropOffSignals+" video-retention signal(s). No ad spend or provider generation was started.";
+   const planHistory=await apiRequest<{plans:CoreCreativeExperimentPlan[]}>(path+"/"+encodeURIComponent(campaignId)+"/creative-experiments");
+   coreCampaignPanel.creativeExperimentPlans=planHistory.plans||[];
+   coreCampaignPanel.message=(result.unchanged?"This creative performance report already exists. ":"Imported and persisted ")+result.report.creativeCount+" creative(s); "+result.report.analysis.summary.fatigueSignals+" fatigue signal(s), "+result.report.analysis.summary.hookDropOffSignals+" video-retention signal(s). Older experiment briefs were refreshed against the new evidence. No ad spend or provider generation was started.";
   }else if(form.id==="core-postgres-campaign-assurance"){
    const campaignId=String(data.get("campaignId")||"");
    const claims=String(data.get("claims")||"").split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
