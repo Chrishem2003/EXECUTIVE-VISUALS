@@ -165,7 +165,7 @@
     "verify:docker-runtime-source": "node --test server/tests/docker-runtime-source.test.mjs",
     "verify:agency-action-plan": "node --test server/tests/agency-action-plan.test.mjs",
     "verify:campaign-launch-readiness": "node --test server/tests/campaign-launch-readiness.test.mjs",
-    "verify:campaign-experiment-plan": "node --experimental-strip-types --test server/tests/campaign-experiment-plan.test.mjs server/tests/creative-experiment-protocol.test.mjs server/tests/creative-experiment-outcome.test.mjs server/tests/creative-experiment-outcome-api.test.mjs server/tests/creative-intelligence-memory.test.mjs server/tests/creative-intelligence-memory-api.test.mjs server/tests/creative-brief-intelligence.test.mjs",
+    "verify:campaign-experiment-plan": "node --experimental-strip-types --test server/tests/campaign-experiment-plan.test.mjs server/tests/creative-experiment-protocol.test.mjs server/tests/creative-experiment-outcome.test.mjs server/tests/creative-experiment-outcome-api.test.mjs server/tests/creative-intelligence-memory.test.mjs server/tests/creative-intelligence-memory-api.test.mjs server/tests/creative-brief-intelligence.test.mjs server/tests/campaign-production-director.test.mjs server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs",
     "verify:campaign-delivery-persistence": "node --test server/tests/campaign-delivery-persistence.test.mjs",
     "verify:campaign-performance-learning": "node --experimental-strip-types --test server/tests/campaign-performance-learning.test.mjs",
     "accept:neon-storage-roundtrip": "node scripts/accept-neon-storage-roundtrip.mjs",
