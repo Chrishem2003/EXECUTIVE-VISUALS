@@ -225,7 +225,7 @@
     "verify:campaign-experiment-planner": "node --test server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs",
     "verify:campaign-rights-passports": "node --test server/tests/core-postgres-campaign-intelligence-api-batch366.test.mjs",
     "verify:aleph2-governed": "node --test server/tests/neon-aleph2-transformation-dependencies.test.mjs server/tests/runway-aleph2-transformation-adapter.test.mjs server/tests/runway-aleph2-pricing.test.mjs server/tests/neon-video-transformation-worker.test.mjs server/tests/neon-staging-transformation-runtime.test.mjs server/tests/neon-staging-provider-adapters.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/neon-staging-runtime.test.mjs",
-    "verify:campaign-shot-quality-audit": "node --experimental-strip-types --test server/tests/campaign-shot-quality-audit.test.mjs server/tests/campaign-shot-quality-api-contract.test.mjs"
+    "verify:campaign-shot-quality-audit": "node --experimental-strip-types --test server/tests/campaign-shot-quality-audit.test.mjs server/tests/campaign-shot-quality-api-contract.test.mjs && node --experimental-strip-types --test server/tests/campaign-shot-quality-preflight.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

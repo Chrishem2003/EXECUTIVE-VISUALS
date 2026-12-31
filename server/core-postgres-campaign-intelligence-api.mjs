@@ -11,6 +11,7 @@ import {compileCreativeBriefIntelligence} from "../src/core/creative-brief-intel
 import {compileCampaignProductionBlueprint} from "../src/core/campaign-production-director.ts";
 import {createCampaignProductionTimeline} from "../src/core/campaign-production-timeline.ts";
 import {auditCampaignShotQuality} from "../src/core/campaign-shot-quality-audit.ts";
+import {resolveCampaignShotQualityPreflight} from "../src/core/campaign-shot-quality-preflight.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -78,6 +79,8 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  const assurance=(state.assuranceReports||[]).filter(item=>item.campaignId===campaign.id&&item.variantId===variant.id&&item.brandVersion===campaign.brandVersion&&item.brandDigest===campaign.brandDigest).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).at(0)||null;
  if(!assurance)add("CAMPAIGN_CREATIVE_ASSURANCE_REQUIRED","Run creative assurance against this exact campaign variant and pinned brand snapshot.",variant.id);
  else if(assurance.status!=="ready_for_human_approval"||assurance.counts?.blocked>0)add("CAMPAIGN_CREATIVE_ASSURANCE_BLOCKED","The latest creative assurance report is not clear for human production approval.",assurance.id);
+ const shotQuality=resolveCampaignShotQualityPreflight({campaign,state});
+ if(!shotQuality.ready)add(shotQuality.blocker.code,shotQuality.blocker.message,shotQuality.reportId||campaign.id);
  const sourceAssetIds=Array.isArray(variant.spec?.sourceAssetIds)?[...new Set(variant.spec.sourceAssetIds.filter(value=>typeof value==="string"&&value.trim()))]:[];
  const sourceAssetRoles=Array.isArray(variant.spec?.sourceAssetRoles)?variant.spec.sourceAssetRoles:[];
  const roleAssetIds=sourceAssetRoles.map(item=>item?.assetId).filter(value=>typeof value==="string"&&value.trim());
@@ -100,7 +103,7 @@ function campaignVariantReadiness({campaign,variant,state,document,now}){
  }
  const routingReady=Boolean(routing&&routing.status==="recommendation_only"&&routing.selected?.quoteId&&routing.decisionStatus==="selected"&&Number.isFinite(Date.parse(routing.selected.quoteExpiresAt))&&Date.parse(routing.selected.quoteExpiresAt)>now.getTime());
  const assuranceReady=Boolean(assurance&&assurance.status==="ready_for_human_approval"&&!(assurance.counts?.blocked>0));
- return Object.freeze({campaignId:campaign.id,variantId:variant.id,readyForQuote:blockers.length===0,status:blockers.length===0?"preflight_passed":"blocked",blockers,checks:{brandSnapshot:Boolean(pinned),variantApproval:variant.status==="approved_for_production",routingRecommendation:routingReady,creativeAssurance:assuranceReady,sourceAssetRights:rightsReady},nextStep:blockers.length===0?"request_fresh_customer_quote":"resolve_blockers_and_rerun_preflight"});
+ return Object.freeze({campaignId:campaign.id,variantId:variant.id,readyForQuote:blockers.length===0,status:blockers.length===0?"preflight_passed":"blocked",blockers,checks:{brandSnapshot:Boolean(pinned),variantApproval:variant.status==="approved_for_production",routingRecommendation:routingReady,creativeAssurance:assuranceReady,sourceAssetRights:rightsReady,shotQualityAudit:shotQuality.ready},shotQualityAudit:{status:shotQuality.status,reportId:shotQuality.reportId,score:shotQuality.score,blockerCount:shotQuality.blockerCount,warningCount:shotQuality.warningCount},nextStep:blockers.length===0?"request_fresh_customer_quote":"resolve_blockers_and_rerun_preflight"});
 }
 function campaignProductionSnapshot({projectId,campaign,variant,state,document,routing,generatedAt}){
  const dna=isObject(document?.creativeDNA)?document.creativeDNA:{};
