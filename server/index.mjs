@@ -105,6 +105,7 @@ import { createGoogleGeminiGcsMirrorBootstrap } from "./google-gemini-gcs-mirror
 import { createGoogleGeminiGcsMirrorUploadService } from "./google-gemini-gcs-mirror-upload-service.mjs";
 import { createGoogleGeminiGcsFilesComposition } from "./google-gemini-gcs-composition.mjs";
 import { createCloudAssetService } from "./cloud-asset-service.mjs";
+import { createCustomerDeliveryGrantStore } from "./customer-delivery-grant-store.mjs";
 import { createB2MultipartUploadStore } from "./b2-multipart-upload-store.mjs";
 import { createB2MultipartUploadApi } from "./b2-multipart-upload-api.mjs";
 import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEvidenceEvents, evidencePersistenceReady } from "./evidence-ledger.mjs";
@@ -157,6 +158,7 @@ const db = openDatabase(DB_FILE);
 const corePostgresProjectsEnabled = process.env.CORE_POSTGRES_PROJECTS_ENABLED === "true";
 const corePostgresOtioEnabled = corePostgresProjectsEnabled && process.env.CORE_POSTGRES_OTIO_ENABLED === "true";
 let corePostgresPool = null;
+let customerDeliveryGrantStore = null;
 let corePostgresProjectApi = null;
 let corePostgresCreativeDnaApi = null;
 let corePostgresCampaignIntelligenceApi = null;
@@ -211,6 +213,7 @@ if (corePostgresProjectsEnabled) {
     throw new Error("Core PostgreSQL startup verification failed: " + String(error?.message || error));
   }
   const projectRepository = createCorePostgresProjectRepository(corePostgresPool);
+  customerDeliveryGrantStore = process.env.SUPABASE_URL && SUPABASE_SERVER_KEY ? createCustomerDeliveryGrantStore({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch}) : null;
   const runtimeRepository = createCorePostgresRuntimeRepository(corePostgresPool);
   corePostgresSeriesProductionApi = createCorePostgresSeriesProductionApi({ repository: projectRepository });
   corePostgresTimelineApi = createCorePostgresTimelineApi({ repository: projectRepository });
@@ -234,6 +237,7 @@ if (corePostgresProjectsEnabled) {
   corePostgresCreativeDnaApi = createCorePostgresCreativeDnaApi({ repository: projectRepository });
   corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({
     repository: projectRepository,
+    deliveryGrantStore: customerDeliveryGrantStore,
     admitCampaignQuote: createCampaignNeonWorkflowAdmission({
       getExecutionApplication: () => neonStagingApprovalRuntime?.runtime?.workflowExecutionApplication || null,
       getWorkflowAssetRepository: () => neonStagingApprovalRuntime?.runtime?.workflowAssets || null
@@ -260,9 +264,11 @@ if (corePostgresProjectsEnabled) {
         url: process.env.SUPABASE_URL,
         serviceRoleKey: SUPABASE_SERVER_KEY,
         fetchImpl: globalThis.fetch,
-        maxBytes: CLOUD_MEDIA_MAX_UPLOAD_BYTES
+        maxBytes: CLOUD_MEDIA_MAX_UPLOAD_BYTES,
+        grantStore: customerDeliveryGrantStore
       });
-      return service.deliveryHandoff.create(args);
+      if (!customerDeliveryGrantStore) throw Object.assign(new Error("Durable customer delivery grant storage is not configured."), { code: "DELIVERY_GRANT_STORE_UNAVAILABLE" });
+      return service.deliveryHandoff.createGrant(args);
     }
   });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
@@ -950,8 +956,8 @@ export function createAppServer() {
         assertSameOriginMutation({origin:req.headers.origin,expectedOrigin,secFetchSite:req.headers["sec-fetch-site"]});
       }catch(error){fail(res,error.status||403,error.code||"CSRF_ORIGIN_DENIED",error.message);return;}
     }
-    const ratePath=path==="/api/admin/storage-cleanup/quarantine"?"/storage-cleanup-quarantine":path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
-    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/storage-cleanup-quarantine"?60:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
+    const ratePath=path==="/api/admin/storage-cleanup/quarantine"?"/storage-cleanup-quarantine":path==="/api/cloud/publication-audit"?"/publication-audit":path==="/api/creative/director"&&req.method==="POST"?"/creative-director":path==="/api/creative/storyboard"&&req.method==="POST"?"/creative-storyboard":path==="/api/auth/recover"?"/auth-recover":path.startsWith("/api/auth/")?"/auth":path.startsWith("/api/integrations/google-drive/")?"/google-drive-oauth":path.startsWith("/api/integrations/google-gemini/")?"/google-gemini-files":path.startsWith("/api/integrations/google-gcs/")?"/google-gcs-mirror":path.startsWith("/api/customer-delivery/download/")?"/customer-delivery-download":(path==="/api/assets"||path==="/api/cloud/assets")&&req.method==="POST"?"/upload":path.endsWith("/research/import")&&req.method==="POST"?"/research":"";
+    if(ratePath){const key=(req.socket.remoteAddress||"unknown")+ratePath;const limit=ratePath==="/auth-recover"?3:ratePath==="/auth"?AUTH_RATE_LIMIT:ratePath==="/google-drive-oauth"?20:ratePath==="/google-gemini-files"||ratePath==="/google-gcs-mirror"?5:ratePath==="/research"?10:ratePath==="/ai-upscale-self-test"?2:ratePath==="/storage-cleanup-quarantine"?60:ratePath==="/publication-audit"?60:ratePath==="/creative-director"?5:ratePath==="/creative-storyboard"?5:ratePath==="/customer-delivery-download"?60:30;const rateWindow=ratePath==="/auth-recover"?3600000:60000;if(!rateAllowed(key,limit,rateWindow)){fail(res,429,"RATE_LIMITED","Too many requests. Wait before trying again.");return;}}
     try {
       if(!path.startsWith("/api/")&&req.method==="GET"){
         const decoded=decodeURIComponent(path);
@@ -1101,6 +1107,19 @@ export function createAppServer() {
           process.stderr.write("Google Drive OAuth callback failed: "+String(error.code||"GOOGLE_DRIVE_CALLBACK_FAILED")+"\\n");
           res.writeHead(303,{"location":"/?googleDrive=error","cache-control":"no-store",...SECURITY_HEADERS});res.end();return;
         }
+      }
+      if(path.startsWith("/api/customer-delivery/download/")){
+        if(req.method!=="GET"){fail(res,405,"DELIVERY_GRANT_METHOD_INVALID","Customer delivery links support GET only.");return;}
+        const match=path.match(/^\/api\/customer-delivery\/download\/([A-Za-z0-9_-]{40,128})\/(0|[1-9][0-9]?)$/);
+        if(!match){fail(res,404,"DELIVERY_GRANT_NOT_FOUND","Customer delivery link was not found.");return;}
+        if(!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY){fail(res,503,"DELIVERY_GRANT_STORE_UNAVAILABLE","Customer delivery access is temporarily unavailable.");return;}
+        try{
+          const grantStore=createCustomerDeliveryGrantStore({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch});
+          const service=createCloudAssetService({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,maxBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,grantStore});
+          const download=await service.deliveryHandoff.resolveDownload({token:match[1],deliverableIndex:Number(match[2])});
+          res.writeHead(302,{"location":download.url,"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff",...SECURITY_HEADERS});
+          res.end();return;
+        }catch(error){const code=String(error?.code||"DELIVERY_GRANT_DOWNLOAD_FAILED");const status=code.includes("NOT_FOUND")?404:code.includes("REVOKED")||code.includes("EXPIRED")||code.includes("CHANGED")||code.includes("RIGHTS")?410:code.includes("UNAVAILABLE")?503:403;fail(res,status,code,"This customer delivery link cannot be used.");return;}
       }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
