@@ -1,4 +1,4 @@
-import {sha256Hex} from "./sha256.ts";
+import {sha256} from "@noble/hashes/sha2.js";
 
 type ChannelItem={channel:string;format:string;deliverable:string;openingDirection:string;captionDirection:string;cta:string;adaptationChecks:string[];reviewStatus:string};
 type DistributionPlan={id:string;campaignId:string;blueprintId:string;blueprintDigest:string;inputDigest:string;items:ChannelItem[];status:string};
@@ -12,7 +12,7 @@ export type DeliveryPackage={
 const profiles:Record<string,{resolution:string}>={"9:16":{resolution:"1080x1920"},"1:1":{resolution:"1080x1080"},"16:9":{resolution:"1920x1080"}};
 const requiredChecks=["Verify localized copy, currency, offer terms and destination links for the selected market.","Verify all factual, comparative, performance and regulated-category claims against approved evidence.","Confirm music, footage, talent, location, trademark and model-release rights for every included asset.","Review subtitles, accessibility, spelling, cultural context and sensitive-content suitability.","Preview each export on the destination placement, including crop, overlays, safe areas and muted playback.","Confirm final media files, checksums, captions, thumbnail and delivery permissions before handoff."];
 function stable(value:unknown):string{if(Array.isArray(value))return "["+value.map(stable).join(",")+"]";if(value&&typeof value==="object")return "{"+Object.keys(value as Record<string,unknown>).sort().map(k=>JSON.stringify(k)+":"+stable((value as Record<string,unknown>)[k])).join(",")+"}";return JSON.stringify(value)??"null";}
-const digest=(value:unknown)=>sha256Hex(stable(value));
+const digest=(value:unknown)=>Array.from(sha256(new TextEncoder().encode(stable(value))),byte=>byte.toString(16).padStart(2,"0")).join("");
 export function compileCustomerDeliveryPackage(input:{id:string;campaign:{id:string;title:string};distributionPlan:DistributionPlan;market:string;locale:string;createdAt:string}):DeliveryPackage{
  const {campaign,distributionPlan}=input;
  const market=typeof input.market==="string"?input.market.trim():"";
