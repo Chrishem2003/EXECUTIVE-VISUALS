@@ -11,6 +11,8 @@ Public product research shows that the category is moving beyond single-prompt g
 - Runway Agent coordinates end-to-end campaigns, uses reusable workflows and lets teams approve before paid generation. Its workflow documentation explicitly separates workflow creation from the generation approval/credit step. Sources: https://runway.com/product/agent and https://help.runwayml.com/hc/en-us/articles/53645211363475-Building-and-running-Workflows-with-Agent
 - Runway Workflows can chain models and utilities into versioned API endpoints, reinforcing the need for reusable, version-pinned production pipelines. Source: https://runway.com/workflows
 - Runway's creative workflow product surfaces optimization for quality, speed or cost, so routing economics must remain a first-class platform capability. Source: https://runway.com/solutions/teams/product-engineering
+- Frame.io's share controls include view/comment/download permissions, passphrases, expiry and advanced watermarking; its enterprise offering adds stronger identity and forensic protections. Sources: https://frame.io/features/present and https://frame.io/security
+- Canva Enterprise governs logos, fonts, colors and approval workflows across teams, showing that brand governance is a core enterprise buying requirement. Sources: https://www.canva.com/help/about-canva-enterprise/ and https://www.canva.com/business/features/brand/
 
 Executive Visuals' opportunity is to join this creative orchestration with auditable rights, verified delivery, tenant-scoped customer access, revocation and measurable commercial outcomes. These trust and post-production controls are a product differentiator, not merely infrastructure.
 
