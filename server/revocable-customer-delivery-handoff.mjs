@@ -20,7 +20,7 @@ export function createRevocableCustomerDeliveryHandoffService({assets,grantStore
    const created=await grantStore.create({
     ownerId:input.ownerId,projectId:input.projectId,campaignId:input.campaign?.id,
     deliveryPackageId:input.deliveryPackage?.id,manifestDigest:handoff.manifestDigest,
-    recipientEmail:input.recipientEmail||null,assetBindings:downloads,
+    recipientEmail:input.recipientEmail||null,assetBindings:downloads,idempotencyKey:input.idempotencyKey||null,
     expiresAt:handoff.manifest.expiresAt
    });
    const proxyDownloads=downloads.map(item=>({...item,url:"/api/customer-delivery/download/"+created.token+"/"+item.deliverableIndex,expiresAt:handoff.manifest.expiresAt}));
