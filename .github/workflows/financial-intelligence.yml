@@ -36,6 +36,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check financial modules
         run: |
           node --check server/financial-intelligence-api.mjs
