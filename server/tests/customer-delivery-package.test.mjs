@@ -7,8 +7,8 @@ const plan={id:"plan-1",campaignId:"campaign-1",blueprintId:"blueprint-1",bluepr
  {channel:"youtube",format:"16:9",deliverable:"Landscape master",openingDirection:"Establish scene",captionDirection:"Searchable title",cta:"Visit site",adaptationChecks:["Check claims"]}
 ]};
 const campaign={id:"campaign-1",title:"Launch"};
-test("compiles a market-aware package with channel export profiles and review gates",()=>{
- const result=compileCustomerDeliveryPackage({id:"pkg-1",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
+test("compiles a market-aware package with channel export profiles and review gates",async()=>{
+ const result=await compileCustomerDeliveryPackage({id:"pkg-1",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
  assert.equal(result.status,"pending_human_signoff");
  assert.equal(result.deliverables[0].resolution,"1080x1920");
  assert.equal(result.deliverables[1].resolution,"1920x1080");
@@ -24,27 +24,27 @@ test("compiles a market-aware package with channel export profiles and review ga
 });
 test("rejects stale or cross-campaign plans and invalid locale or market",async()=>{
  await assert.rejects(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:{...plan,campaignId:"other"},market:"Uganda",locale:"en-UG",createdAt:"now"}));
- assert.throws(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:plan,market:"",locale:"en-UG",createdAt:"now"}));
- assert.throws(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:plan,market:"Uganda",locale:"english",createdAt:"now"}));
- assert.throws(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:{...plan,blueprintDigest:"bad"},market:"Uganda",locale:"en-UG",createdAt:"now"}));
+ await assert.rejects(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:plan,market:"",locale:"en-UG",createdAt:"now"}));
+ await assert.rejects(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:plan,market:"Uganda",locale:"english",createdAt:"now"}));
+ await assert.rejects(()=>compileCustomerDeliveryPackage({id:"p",campaign,distributionPlan:{...plan,blueprintDigest:"bad"},market:"Uganda",locale:"en-UG",createdAt:"now"}));
 });
 
-test("verifies package manifest integrity against the current campaign and distribution plan",()=>{
- const deliveryPackage=compileCustomerDeliveryPackage({id:"pkg-verified",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
+test("verifies package manifest integrity against the current campaign and distribution plan",async()=>{
+ const deliveryPackage=await compileCustomerDeliveryPackage({id:"pkg-verified",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
  assert.deepEqual(await verifyCustomerDeliveryPackage({deliveryPackage,campaign,distributionPlan:plan}),{valid:true,reason:null});
  const altered={...deliveryPackage,deliverables:deliveryPackage.deliverables.map((item,index)=>index===0?{...item,resolution:"640x480"}:item)};
  assert.equal((await verifyCustomerDeliveryPackage({deliveryPackage:altered,campaign,distributionPlan:plan})).reason,"DELIVERY_PACKAGE_MANIFEST_MISMATCH");
  assert.equal((await verifyCustomerDeliveryPackage({deliveryPackage,campaign,distributionPlan:{...plan,id:"changed-plan"}})).valid,false);
 });
-test("rejects forged review state, side-effect flags and invalid signoff history",()=>{
- const deliveryPackage=compileCustomerDeliveryPackage({id:"pkg-state",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
+test("rejects forged review state, side-effect flags and invalid signoff history",async()=>{
+ const deliveryPackage=await compileCustomerDeliveryPackage({id:"pkg-state",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
  assert.equal((await verifyCustomerDeliveryPackage({deliveryPackage:{...deliveryPackage,published:true},campaign,distributionPlan:plan})).reason,"DELIVERY_PACKAGE_SIDE_EFFECT_STATE_INVALID");
  assert.equal((await verifyCustomerDeliveryPackage({deliveryPackage:{...deliveryPackage,status:"approved_for_delivery"},campaign,distributionPlan:plan})).reason,"DELIVERY_PACKAGE_REVIEW_STATE_INVALID");
  const approved={...deliveryPackage,status:"approved_for_delivery",review:{...deliveryPackage.review,status:"approved_for_delivery",signoffs:[{reviewerId:"reviewer-1",decision:"approved_for_delivery",note:"Reviewed",createdAt:"2027-01-01T00:00:00.000Z"}]}};
  assert.deepEqual(await verifyCustomerDeliveryPackage({deliveryPackage:approved,campaign,distributionPlan:plan}),{valid:true,reason:null});
 });
 
-test("portable SHA-256 matches standard known-answer vectors",()=>{
+test("portable SHA-256 matches standard known-answer vectors",async()=>{
  assert.equal(sha256Hex(""),"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
  assert.equal(await sha256Hex("abc"),"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
  assert.equal(await sha256Hex("The quick brown fox jumps over the lazy dog"),"d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592");
