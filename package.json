@@ -229,7 +229,7 @@
     "verify:campaign-distribution-intelligence": "node --experimental-strip-types --test server/tests/campaign-distribution-intelligence.test.mjs server/tests/campaign-distribution-plan-api.test.mjs server/tests/campaign-distribution-workspace-ui.test.mjs",
     "verify:customer-delivery-packages": "node --experimental-strip-types --test server/tests/customer-delivery-package.test.mjs server/tests/customer-delivery-package-api.test.mjs server/tests/customer-delivery-package-ui.test.mjs",
     "verify:customer-delivery-handoff": "node --experimental-strip-types --test server/tests/customer-delivery-handoff.test.mjs server/tests/cloud-assets.test.mjs server/tests/cloud-asset-service.test.mjs server/tests/customer-delivery-package-api.test.mjs server/tests/customer-delivery-package-ui.test.mjs",
-    "verify:customer-delivery-grants": "node --experimental-strip-types --test server/tests/customer-delivery-grant-store.test.mjs server/tests/revocable-customer-delivery-handoff.test.mjs server/tests/customer-delivery-grant-api.test.mjs"
+    "verify:customer-delivery-grants": "node --experimental-strip-types --test server/tests/customer-delivery-grant-store.test.mjs server/tests/revocable-customer-delivery-handoff.test.mjs server/tests/customer-delivery-grant-api.test.mjs server/tests/customer-delivery-package-ui.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
