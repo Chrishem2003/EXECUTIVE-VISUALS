@@ -16,4 +16,8 @@ test("delivery package API persists package manifests and reviewer signoffs",asy
  assert.match(source,/DELIVERY_PACKAGE_INTEGRITY_FAILED/);
  assert.match(source,/DELIVERY_PACKAGE_STALE/);
  assert.match(source,/integrityVerified:true/);
+ assert.match(source,/deliveryHandoff/);
+ assert.match(source,/DELIVERY_HANDOFF_ROLE_REQUIRED/);
+ assert.match(source,/createDeliveryHandoff/);
+ assert.match(source,/DELIVERY_HANDOFF_SIGNOFF_REQUIRED/);
 });
