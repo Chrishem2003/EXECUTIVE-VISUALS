@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {compileCustomerDeliveryPackage,verifyCustomerDeliveryPackage} from "../../src/core/customer-delivery-package.ts";
 import {sha256} from "@noble/hashes/sha2.js";
-const sha256Hex=(value:string)=>Array.from(sha256(new TextEncoder().encode(value)),byte=>byte.toString(16).padStart(2,"0")).join("");
+const sha256Hex=(value)=>Array.from(sha256(new TextEncoder().encode(value)),byte=>byte.toString(16).padStart(2,"0")).join("");
 const plan={id:"plan-1",campaignId:"campaign-1",blueprintId:"blueprint-1",blueprintDigest:"a".repeat(64),inputDigest:"b".repeat(64),status:"draft_for_human_review",items:[
  {channel:"tiktok",format:"9:16",deliverable:"Vertical master",openingDirection:"Open with proof",captionDirection:"Short local copy",cta:"Learn more",adaptationChecks:["Check rights","Check crop"]},
  {channel:"youtube",format:"16:9",deliverable:"Landscape master",openingDirection:"Establish scene",captionDirection:"Searchable title",cta:"Visit site",adaptationChecks:["Check claims"]}
