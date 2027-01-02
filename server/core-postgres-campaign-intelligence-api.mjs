@@ -258,7 +258,7 @@ function createInsights(campaign,report,variants,idFactory){
  });
 }
 
-export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness,createDeliveryHandoff}={}){
+export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness,createDeliveryHandoff,deliveryGrantStore}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
   const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline|distribution-plan|delivery-package)(?:\/([^/]+)\/(approve|review|accept|outcome|signoff|handoff))?)?)?$/);
   if(!match)return null;
@@ -401,7 +401,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!isObject(currentPlan)||currentPlan.id!==deliveryPackage.distributionPlanId||!isObject(campaign.productionBlueprint)||currentPlan.blueprintId!==campaign.productionBlueprint.id||currentPlan.blueprintDigest!==campaign.productionBlueprint.inputDigest)return errorResponse(409,"DELIVERY_PACKAGE_STALE","The campaign blueprint or distribution plan changed after this package was compiled.");
     if(deliveryPackage.status!=="approved_for_delivery")return errorResponse(409,"DELIVERY_HANDOFF_SIGNOFF_REQUIRED","A reviewer must approve the delivery package before customer handoff.");
     try{
-     const handoff=await createDeliveryHandoff({ownerId:user.id,projectId,deliveryPackage,campaign,distributionPlan:currentPlan,assetBindings:body.assetBindings,expiresInSeconds:body.expiresInSeconds});
+     const handoff=await createDeliveryHandoff({ownerId:user.id,projectId,deliveryPackage,campaign,distributionPlan:currentPlan,assetBindings:body.assetBindings,expiresInSeconds:body.expiresInSeconds,recipientEmail:body.recipientEmail});
      return response(200,{campaignId,deliveryPackageId:childId,handoff,workspaceRevision:current,unchanged:false});
     }catch(error){
      const code=String(error?.code||"DELIVERY_HANDOFF_FAILED");
