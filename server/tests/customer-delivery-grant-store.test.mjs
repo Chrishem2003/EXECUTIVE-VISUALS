@@ -19,7 +19,7 @@ function harness(){
    if(table==="customer_delivery_handoff_events"){rows.push({...body,id:rows.length+1,created_at:now.toISOString()});return new Response("",{status:201});}
   }
   if(method==="GET"){
-   const hash=parsed.searchParams.get("token_hash");const row=rows.find(x=>x.token_hash===hash);return new Response(JSON.stringify(row?[row]:[]),{status:200});
+   const hash=parsed.searchParams.get("token_hash")?.replace("eq.","");const row=rows.find(x=>x.token_hash===hash);return new Response(JSON.stringify(row?[row]:[]),{status:200});
   }
   if(method==="PATCH"){
    const id=parsed.searchParams.get("id")?.replace("eq.",""),owner=parsed.searchParams.get("owner_id")?.replace("eq.",""),project=parsed.searchParams.get("project_id")?.replace("eq.","");
@@ -63,7 +63,7 @@ test("revocation is owner-scoped, idempotent and blocks later access",async()=>{
  assert.deepEqual(await store.revoke({grantId:created.grant.id,ownerId:"66666666-6666-4666-8666-666666666666",projectId,actorId}),{revoked:false});
  const revoked=await store.revoke({grantId:created.grant.id,ownerId,projectId,actorId});
  assert.equal(revoked.revoked,true);
- assert.equal((await store.revoke({grantId:created.grant.id,ownerId,actorId})).revoked,false);
+ assert.equal((await store.revoke({grantId:created.grant.id,ownerId,projectId,actorId})).revoked,false);
  await assert.rejects(()=>store.resolve(created.token),{code:"DELIVERY_GRANT_REVOKED"});
  assert.equal(tables.customer_delivery_handoff_events.filter(x=>x.event_type==="revoked").length,1);
  assert.equal(tables.customer_delivery_handoff_events.at(-1).event_type,"download_denied");
