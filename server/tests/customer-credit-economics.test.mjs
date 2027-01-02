@@ -65,12 +65,13 @@ test("rejects impossible margin, malformed money and unsafe quantities",()=>{
 });
 
 test("subscription entitlement checks are server-snapshot based and fail closed",()=>{
+ const now=()=>new Date("2026-12-17T12:00:00.000Z");
  const subscription={status:"active",plan_code:"studio",plan_version:1,current_period_end:"2027-01-01T00:00:00.000Z",entitlements_snapshot:{ai_generation:true,max_video_seconds:30,allowed_resolutions:["720p"]}};
- assert.equal(evaluateProductionEntitlement({subscription,request:{durationSeconds:20,resolution:"720p"},creditBalance:100}).allowed,true);
- assert.equal(evaluateProductionEntitlement({subscription:{...subscription,status:"past_due"},request:{durationSeconds:5}}).code,"SUBSCRIPTION_REQUIRED");
- assert.equal(evaluateProductionEntitlement({subscription:{...subscription,entitlements_snapshot:{ai_generation:false}},request:{durationSeconds:5}}).code,"AI_GENERATION_NOT_INCLUDED");
- assert.equal(evaluateProductionEntitlement({subscription,request:{durationSeconds:31,resolution:"720p"}}).code,"PLAN_DURATION_LIMIT");
- assert.equal(evaluateProductionEntitlement({subscription,request:{durationSeconds:5,resolution:"4k"}}).code,"PLAN_RESOLUTION_LIMIT");
+ assert.equal(evaluateProductionEntitlement({subscription,now,request:{durationSeconds:20,resolution:"720p"},creditBalance:100}).allowed,true);
+ assert.equal(evaluateProductionEntitlement({subscription:{...subscription,status:"past_due"},now,request:{durationSeconds:5}}).code,"SUBSCRIPTION_REQUIRED");
+ assert.equal(evaluateProductionEntitlement({subscription:{...subscription,entitlements_snapshot:{ai_generation:false}},now,request:{durationSeconds:5}}).code,"AI_GENERATION_NOT_INCLUDED");
+ assert.equal(evaluateProductionEntitlement({subscription,now,request:{durationSeconds:31,resolution:"720p"}}).code,"PLAN_DURATION_LIMIT");
+ assert.equal(evaluateProductionEntitlement({subscription,now,request:{durationSeconds:5,resolution:"4k"}}).code,"PLAN_RESOLUTION_LIMIT");
 });
 
 test("trusted quality evidence parser rejects client-shaped, duplicate, unverified and under-sampled records",()=>{
