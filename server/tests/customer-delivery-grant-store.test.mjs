@@ -7,16 +7,16 @@ const projectId="22222222-2222-4222-8222-222222222222";
 const actorId="33333333-3333-4333-8333-333333333333";
 const assetId="44444444-4444-4444-8444-444444444444";
 const digest="a".repeat(64);
-let currentNow=new Date("2027-01-02T10:00:00.000Z");
 function harness(){
+ let now=new Date("2027-01-02T10:00:00.000Z");
  const tables={customer_delivery_handoff_grants:[],customer_delivery_handoff_events:[]};
  const fetchImpl=async(url,options={})=>{
   const parsed=new URL(url),table=parsed.pathname.split("/").at(-1),method=options.method||"GET";
   let rows=tables[table]||[];
   if(method==="POST"){
    const body=JSON.parse(options.body);
-   if(table==="customer_delivery_handoff_grants"){const row={id:"55555555-5555-4555-8555-555555555555",...body,created_at:currentNow.toISOString()};rows.push(row);return new Response(JSON.stringify([row]),{status:201});}
-   if(table==="customer_delivery_handoff_events"){rows.push({...body,id:rows.length+1,created_at:currentNow.toISOString()});return new Response("",{status:201});}
+   if(table==="customer_delivery_handoff_grants"){const row={id:"55555555-5555-4555-8555-555555555555",...body,created_at:now.toISOString()};rows.push(row);return new Response(JSON.stringify([row]),{status:201});}
+   if(table==="customer_delivery_handoff_events"){rows.push({...body,id:rows.length+1,created_at:now.toISOString()});return new Response("",{status:201});}
   }
   if(method==="GET"){
    const hash=parsed.searchParams.get("token_hash");const row=rows.find(x=>x.token_hash===hash);return new Response(JSON.stringify(row?[row]:[]),{status:200});
@@ -29,7 +29,7 @@ function harness(){
   }
   return new Response("[]",{status:200});
  };
- return {tables,setNow:value=>{currentNow=new Date(value);},store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(currentNow)})};
+ return {tables,setNow:value=>{now=new Date(value);},store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(now)})};
 }
 const input={ownerId,projectId,campaignId:"campaign-7",deliveryPackageId:"package-9",manifestDigest:digest,recipientEmail:"Client@Example.com",assetBindings:[{deliverableIndex:0,assetId}],expiresAt:"2027-01-02T10:05:00.000Z"};
 
