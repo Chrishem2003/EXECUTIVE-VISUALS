@@ -34,7 +34,7 @@ export function createCustomerDeliveryHandoffService({assets,clock=()=>new Date(
    if(!Number.isInteger(expiresInSeconds)||expiresInSeconds<30||expiresInSeconds>maxTtlSeconds)fail("DELIVERY_HANDOFF_TTL_INVALID","Customer download links must expire within the configured short lifetime.");
    const now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime()))fail("DELIVERY_HANDOFF_CLOCK_INVALID","Handoff clock is invalid.");
    if(deliveryPackage?.status!=="approved_for_delivery")fail("DELIVERY_HANDOFF_SIGNOFF_REQUIRED","The delivery package must have a valid human sign-off before handoff.");
-   const integrity=verifyCustomerDeliveryPackage({deliveryPackage,campaign,distributionPlan});
+   const integrity=await verifyCustomerDeliveryPackage({deliveryPackage,campaign,distributionPlan});
    if(!integrity.valid)fail("DELIVERY_HANDOFF_PACKAGE_INVALID","The approved delivery package failed integrity or source-lineage verification: "+integrity.reason+".");
    if(!Array.isArray(assetBindings)||assetBindings.length!==deliveryPackage.deliverables.length)fail("DELIVERY_HANDOFF_BINDINGS_INCOMPLETE","Bind exactly one verified final media asset to every delivery item.");
    const byIndex=new Map();
