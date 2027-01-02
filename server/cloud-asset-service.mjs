@@ -4,6 +4,7 @@ import { createCloudStorage } from "./cloud-storage.mjs";
 import { createCloudflareR2Storage } from "./cloudflare-r2-storage.mjs";
 import { createBackblazeB2Storage } from "./backblaze-b2-storage.mjs";
 import { createNeonObjectStorage } from "./neon-object-storage.mjs";
+import { createCustomerDeliveryHandoffService } from "./customer-delivery-handoff.mjs";
 
 /**
  * Compose the production cloud asset boundary with the private storage and
@@ -45,5 +46,5 @@ export function createCloudAssetService(options={}) {
   authorize,
   timeoutMs:options.metadataTimeoutMs??15000
  });
- return Object.freeze({assets:repository,storage});
+ return Object.freeze({assets:repository,storage,deliveryHandoff:createCustomerDeliveryHandoffService({assets:repository,clock:options.clock||(()=>new Date()),maxTtlSeconds:options.deliveryHandoffMaxTtlSeconds??300})});
 }
