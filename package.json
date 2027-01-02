@@ -227,7 +227,8 @@
     "verify:aleph2-governed": "node --test server/tests/neon-aleph2-transformation-dependencies.test.mjs server/tests/runway-aleph2-transformation-adapter.test.mjs server/tests/runway-aleph2-pricing.test.mjs server/tests/neon-video-transformation-worker.test.mjs server/tests/neon-staging-transformation-runtime.test.mjs server/tests/neon-staging-provider-adapters.test.mjs server/tests/neon-staging-worker-process.test.mjs server/tests/neon-staging-runtime.test.mjs",
     "verify:campaign-shot-quality-audit": "node --experimental-strip-types --test server/tests/campaign-shot-quality-audit.test.mjs server/tests/campaign-shot-quality-api-contract.test.mjs && node --experimental-strip-types --test server/tests/campaign-shot-quality-preflight.test.mjs",
     "verify:campaign-distribution-intelligence": "node --experimental-strip-types --test server/tests/campaign-distribution-intelligence.test.mjs server/tests/campaign-distribution-plan-api.test.mjs server/tests/campaign-distribution-workspace-ui.test.mjs",
-    "verify:customer-delivery-packages": "node --experimental-strip-types --test server/tests/customer-delivery-package.test.mjs server/tests/customer-delivery-package-api.test.mjs server/tests/customer-delivery-package-ui.test.mjs"
+    "verify:customer-delivery-packages": "node --experimental-strip-types --test server/tests/customer-delivery-package.test.mjs server/tests/customer-delivery-package-api.test.mjs server/tests/customer-delivery-package-ui.test.mjs",
+    "verify:customer-delivery-handoff": "node --experimental-strip-types --test server/tests/customer-delivery-handoff.test.mjs server/tests/cloud-assets.test.mjs server/tests/cloud-asset-service.test.mjs server/tests/customer-delivery-package-api.test.mjs server/tests/customer-delivery-package-ui.test.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
