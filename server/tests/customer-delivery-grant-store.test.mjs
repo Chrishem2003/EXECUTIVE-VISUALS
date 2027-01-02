@@ -15,8 +15,8 @@ function harness(){
   let rows=tables[table]||[];
   if(method==="POST"){
    const body=JSON.parse(options.body);
-   if(table==="customer_delivery_handoff_grants"){const row={id:"55555555-5555-4555-8555-555555555555",...body,created_at:fixedNow.toISOString()};rows.push(row);return new Response(JSON.stringify([row]),{status:201});}
-   if(table==="customer_delivery_handoff_events"){rows.push({...body,id:rows.length+1,created_at:fixedNow.toISOString()});return new Response("",{status:201});}
+   if(table==="customer_delivery_handoff_grants"){const row={id:"55555555-5555-4555-8555-555555555555",...body,created_at:currentNow.toISOString()};rows.push(row);return new Response(JSON.stringify([row]),{status:201});}
+   if(table==="customer_delivery_handoff_events"){rows.push({...body,id:rows.length+1,created_at:currentNow.toISOString()});return new Response("",{status:201});}
   }
   if(method==="GET"){
    const hash=parsed.searchParams.get("token_hash");const row=rows.find(x=>x.token_hash===hash);return new Response(JSON.stringify(row?[row]:[]),{status:200});
@@ -29,7 +29,7 @@ function harness(){
   }
   return new Response("[]",{status:200});
  };
- return {tables,store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(currentNow)})};
+ return {tables,setNow:value=>{currentNow=new Date(value);},store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(currentNow)})};
 }
 const input={ownerId,projectId,campaignId:"campaign-7",deliveryPackageId:"package-9",manifestDigest:digest,recipientEmail:"Client@Example.com",assetBindings:[{deliverableIndex:0,assetId}],expiresAt:"2027-01-02T10:05:00.000Z"};
 
