@@ -1,4 +1,4 @@
-import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
+import {createHash,randomBytes,randomUUID} from "node:crypto";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256=/^[a-f0-9]{64}$/i;
@@ -16,18 +16,6 @@ function normalizeEmail(value){if(value===null||value===undefined||value==="")re
 export function createCustomerDeliveryGrantStore({url,serviceRoleKey,fetchImpl=globalThis.fetch,clock=()=>new Date(),timeoutMs=10000}={}){
  if(!url||!serviceRoleKey||typeof fetchImpl!=="function")throw new TypeError("Delivery grant store requires Supabase server credentials and fetch.");
  let base;try{const parsed=new URL(url);if(parsed.protocol!=="https:"&&!["localhost","127.0.0.1","[::1]"].includes(parsed.hostname))throw 0;if(parsed.username||parsed.password||parsed.search||parsed.hash)throw 0;base=parsed.origin;}catch{throw new TypeError("Delivery grant store URL must be a safe HTTPS origin.");}
- async function request(table,{method="GET",query="",body=null,prefer}={}){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{
-   const headers={apikey:serviceRoleKey,"accept-profile":"executive_visuals","content-profile":"executive_visuals"};
-   if(!String(serviceRoleKey).startsWith("sb_secret_"))headers.authorization="Bearer "+serviceRoleKey;
-   if(body!==null)headers["content-type"]="application/json";if(prefer)headers.prefer=prefer;
-   const response=await fetchImpl(base+"/rest/v1/"+table+(query?"?"+query:""),{method,headers,...(body===null?{}:{body:JSON.stringify(body)}),signal:controller.signal});
-   const raw=await response.text();let data=null;if(raw){try{data=JSON.parse(raw);}catch{if(response.ok)throw new Error("Delivery grant store returned invalid JSON.");}}
-   if(!response.ok)throw Object.assign(new Error("Delivery grant persistence failed (HTTP "+response.status+")."),{code:"DELIVERY_GRANT_STORE_HTTP_"+response.status,status:response.status});
-   return data;
-  }finally{clearTimeout(timer);}
- }
  async function rpc(name,body){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
