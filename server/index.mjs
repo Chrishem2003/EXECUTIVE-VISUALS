@@ -1107,6 +1107,19 @@ export function createAppServer() {
           res.writeHead(303,{"location":"/?googleDrive=error","cache-control":"no-store",...SECURITY_HEADERS});res.end();return;
         }
       }
+      if(path.startsWith("/api/customer-delivery/download/")){
+        if(req.method!=="GET"){fail(res,405,"DELIVERY_GRANT_METHOD_INVALID","Customer delivery links support GET only.");return;}
+        const match=path.match(/^\\/api\\/customer-delivery\\/download\\/([A-Za-z0-9_-]{40,128})\\/(0|[1-9][0-9]?)$/);
+        if(!match){fail(res,404,"DELIVERY_GRANT_NOT_FOUND","Customer delivery link was not found.");return;}
+        if(!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY){fail(res,503,"DELIVERY_GRANT_STORE_UNAVAILABLE","Customer delivery access is temporarily unavailable.");return;}
+        try{
+          const grantStore=createCustomerDeliveryGrantStore({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch});
+          const service=createCloudAssetService({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch,maxBytes:CLOUD_MEDIA_MAX_UPLOAD_BYTES,grantStore});
+          const download=await service.deliveryHandoff.resolveDownload({token:match[1],deliverableIndex:Number(match[2])});
+          res.writeHead(302,{"location":download.url,"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff",...SECURITY_HEADERS});
+          res.end();return;
+        }catch(error){const code=String(error?.code||"DELIVERY_GRANT_DOWNLOAD_FAILED");const status=code.includes("NOT_FOUND")?404:code.includes("REVOKED")||code.includes("EXPIRED")||code.includes("CHANGED")||code.includes("RIGHTS")?410:code.includes("UNAVAILABLE")?503:403;fail(res,status,code,"This customer delivery link cannot be used.");return;}
+      }
       const user=await authenticate(req,res);
       if(!user){fail(res,401,"AUTH_REQUIRED","Sign in to access this workspace.");return;}
       if (corePostgresProjectApi && path.startsWith("/api/core-postgres/")) {
