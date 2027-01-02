@@ -237,6 +237,7 @@ if (corePostgresProjectsEnabled) {
   corePostgresCreativeDnaApi = createCorePostgresCreativeDnaApi({ repository: projectRepository });
   corePostgresCampaignIntelligenceApi = createCorePostgresCampaignIntelligenceApi({
     repository: projectRepository,
+    deliveryGrantStore: customerDeliveryGrantStore,
     admitCampaignQuote: createCampaignNeonWorkflowAdmission({
       getExecutionApplication: () => neonStagingApprovalRuntime?.runtime?.workflowExecutionApplication || null,
       getWorkflowAssetRepository: () => neonStagingApprovalRuntime?.runtime?.workflowAssets || null
