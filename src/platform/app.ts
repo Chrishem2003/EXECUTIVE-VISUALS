@@ -3390,6 +3390,29 @@ document.addEventListener("click",async event=>{
   finally{(target as HTMLButtonElement).disabled=false;}
   return;
  }
+ if(target.hasAttribute("data-core-campaign-delivery-grants-load")||target.hasAttribute("data-core-campaign-delivery-grant-revoke")){
+  const grantProjectId=target.getAttribute("data-core-campaign-delivery-grants-load")||target.getAttribute("data-core-campaign-delivery-grant-revoke")||"";
+  const grantId=target.getAttribute("data-delivery-grant-id")||"";
+  if(!grantProjectId)return;
+  (target as HTMLButtonElement).disabled=true;
+  try{
+   const base="/api/core-postgres/projects/"+encodeURIComponent(grantProjectId)+"/delivery-grants";
+   if(target.hasAttribute("data-core-campaign-delivery-grants-load")){
+    const result=await apiRequest<{items:CoreCustomerDeliveryGrant[]}>(base);
+    coreCampaignDeliveryGrants.set(grantProjectId,result.items);
+    coreCampaignPanel.message="Customer delivery access grants refreshed.";
+   }else{
+    if(!grantId)return;
+    await apiRequest<{revoked:boolean}>(base+"/"+encodeURIComponent(grantId)+"/revoke",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+    const result=await apiRequest<{items:CoreCustomerDeliveryGrant[]}>(base);
+    coreCampaignDeliveryGrants.set(grantProjectId,result.items);
+    coreCampaignPanel.message="Customer delivery access revoked.";
+   }
+   render();
+  }catch(error){coreCampaignPanel.message=error instanceof Error?error.message:"Customer delivery access could not be updated.";render();}
+  finally{(target as HTMLButtonElement).disabled=false;}
+  return;
+ }
  if(target.hasAttribute("data-core-campaign-delivery")||target.hasAttribute("data-core-campaign-delivery-load")||target.hasAttribute("data-core-campaign-delivery-signoff")||target.hasAttribute("data-core-campaign-delivery-handoff")){
   const campaignId=target.getAttribute("data-core-campaign-delivery")||target.getAttribute("data-core-campaign-delivery-load")||target.getAttribute("data-core-campaign-delivery-signoff")||target.getAttribute("data-core-campaign-delivery-handoff")||"";
   if(!campaignId)return;
