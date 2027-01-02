@@ -25,7 +25,7 @@ function safeSignedUrl(value){
  * private-storage signatures and expire; this service never publishes assets.
  */
 export function createCustomerDeliveryHandoffService({assets,clock=()=>new Date(),maxTtlSeconds=300}={}){
- if(!assets||typeof assets.get!=="function"||typeof assets.verifyStoredObject!=="function"||typeof assets.createSignedUrl!=="function")throw new TypeError("Customer delivery handoff requires the private cloud asset repository with stored-object verification.");
+ if(!assets||typeof assets.verifyStoredObject!=="function"||typeof assets.createSignedUrl!=="function")throw new TypeError("Customer delivery handoff requires the private cloud asset repository with stored-object verification.");
  if(typeof clock!=="function")throw new TypeError("Customer delivery handoff clock must be a function.");
  if(!Number.isInteger(maxTtlSeconds)||maxTtlSeconds<30||maxTtlSeconds>300)throw new TypeError("Customer delivery handoff maximum URL lifetime must be 30–300 seconds.");
  return Object.freeze({
