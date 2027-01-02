@@ -25,3 +25,16 @@ test("download proxy rejects deliverables outside the grant snapshot",async()=>{
  const {service}=setup();
  await assert.rejects(()=>service.resolveDownload({token:"A".repeat(43),deliverableIndex:1}),{code:"DELIVERY_GRANT_ASSET_NOT_FOUND"});
 });
+
+test("rechecks revocation immediately before issuing a storage redirect",async()=>{
+ let resolutions=0,signedUrls=0;
+ const grantStore={
+  create:async()=>({grant:{id:"55555555-5555-4555-8555-555555555555"},token:"A".repeat(43)}),
+  resolve:async()=>{resolutions++;if(resolutions===1)return {id:"55555555-5555-4555-8555-555555555555",ownerId,projectId,assetBindings:[{deliverableIndex:0,assetId,sha256:sha256}]};throw Object.assign(new Error("revoked"),{code:"DELIVERY_GRANT_REVOKED"});},
+  revoke:async()=>({revoked:true})
+ };
+ const assets={verifyStoredObject:async()=>({verified:true,asset:{id:assetId,projectId,size:12,sha256:sha256,mediaType:"video/mp4",metadata:{rights:{status:"cleared",reference:"rights-1"}}},receipt:{bucket:"executive-visuals-media",path:projectId+"/"+assetId+"/original.mp4",sha256:sha256,size:12}}),createSignedUrl:async()=>{signedUrls++;return {url:"https://private.example/signed",asset:{id:assetId,projectId,size:12,sha256:sha256}};}};
+ const service=createRevocableCustomerDeliveryHandoffService({assets,grantStore,clock:()=>new Date(now)});
+ await assert.rejects(()=>service.resolveDownload({token:"A".repeat(43),deliverableIndex:0}),{code:"DELIVERY_GRANT_REVOKED"});
+ assert.equal(resolutions,2);assert.equal(signedUrls,0);
+});
