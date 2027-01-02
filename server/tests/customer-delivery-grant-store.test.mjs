@@ -22,8 +22,8 @@ function harness(){
    const hash=parsed.searchParams.get("token_hash");const row=rows.find(x=>x.token_hash===hash);return new Response(JSON.stringify(row?[row]:[]),{status:200});
   }
   if(method==="PATCH"){
-   const id=parsed.searchParams.get("id")?.replace("eq.",""),owner=parsed.searchParams.get("owner_id")?.replace("eq.","");
-   const row=rows.find(x=>x.id===id&&x.owner_id===owner&&!x.revoked_at);
+   const id=parsed.searchParams.get("id")?.replace("eq.",""),owner=parsed.searchParams.get("owner_id")?.replace("eq.",""),project=parsed.searchParams.get("project_id")?.replace("eq.","");
+   const row=rows.find(x=>x.id===id&&x.owner_id===owner&&x.project_id===project&&!x.revoked_at);
    if(!row)return new Response("[]",{status:200});
    Object.assign(row,JSON.parse(options.body));return new Response(JSON.stringify([row]),{status:200});
   }
@@ -60,8 +60,8 @@ test("rejects expired grants and records expiry",async()=>{
 
 test("revocation is owner-scoped, idempotent and blocks later access",async()=>{
  const {tables,store}=harness();const created=await store.create(input);
- assert.deepEqual(await store.revoke({grantId:created.grant.id,ownerId:"66666666-6666-4666-8666-666666666666",actorId}),{revoked:false});
- const revoked=await store.revoke({grantId:created.grant.id,ownerId,actorId});
+ assert.deepEqual(await store.revoke({grantId:created.grant.id,ownerId:"66666666-6666-4666-8666-666666666666",projectId,actorId}),{revoked:false});
+ const revoked=await store.revoke({grantId:created.grant.id,ownerId,projectId,actorId});
  assert.equal(revoked.revoked,true);
  assert.equal((await store.revoke({grantId:created.grant.id,ownerId,actorId})).revoked,false);
  await assert.rejects(()=>store.resolve(created.token),{code:"DELIVERY_GRANT_REVOKED"});
