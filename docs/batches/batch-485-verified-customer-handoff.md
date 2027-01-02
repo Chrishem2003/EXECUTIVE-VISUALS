@@ -26,7 +26,8 @@ References:
 - No provider generation, render, publishing, payment, credit reservation or credit deduction occurs.
 - No schema migration, production deployment or paid infrastructure is introduced.
 - Signed object-store URLs are bearer links and remain usable until their expiry. This batch does not claim instant revocation or durable customer download audit logging; those require a persisted handoff-grant ledger and authenticated download proxy in a subsequent integration batch.
-- The service module is a tested building block. It is not yet wired to the customer-facing campaign API or UI; that integration must be separately tested against the staging PostgreSQL workspace and role model.
+- Wired the handoff service into the Cloud Asset Service composition, the PostgreSQL campaign API and Campaign Factory UI. The API requires project owner/reviewer role and the existing workspace revision check; the UI asks the reviewer to bind one private asset UUID to each deliverable.
+- The UI keeps the generated links in current-page memory only. Refreshing the page requires issuing a fresh handoff. No customer portal, persisted handoff grant, recipient identity, durable download audit or instant revocation is claimed.
 
 ## Verification
 
