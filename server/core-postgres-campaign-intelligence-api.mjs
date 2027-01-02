@@ -269,7 +269,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
    try{
     const project=await repository.getProject(user.id,projectId);if(!project)return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
     const role=await repository.getProjectAccessRole(user.id,projectId);if(role!=="owner")return errorResponse(403,"DELIVERY_GRANT_OWNER_REQUIRED","Only the project owner can revoke customer delivery grants.");
-    const result=await deliveryGrantStore.revoke({grantId,ownerId:user.id,actorId:user.id});
+    const result=await deliveryGrantStore.revoke({grantId,ownerId:user.id,projectId,actorId:user.id});
     return response(result.revoked?200:404,{...result,projectId});
    }catch(error){return errorResponse(503,error?.code||"DELIVERY_GRANT_REVOKE_FAILED","Customer delivery grant revocation could not be completed.");}
   }
