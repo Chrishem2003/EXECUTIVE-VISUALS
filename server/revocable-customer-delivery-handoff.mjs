@@ -36,7 +36,7 @@ export function createRevocableCustomerDeliveryHandoffService({assets,grantStore
    try{verified=await assets.verifyStoredObject({ownerId:grant.ownerId,assetId:binding.assetId});}
    catch{fail("DELIVERY_GRANT_ASSET_UNAVAILABLE","The granted asset is no longer available.");}
    const asset=verified?.asset,receipt=verified?.receipt;
-   if(verified?.verified!==true||asset?.id!==binding.assetId||(asset.projectId||null)!==grant.projectId||asset.sha256!==binding.sha256||receipt?.sha256!==binding.sha256||receipt?.size!==asset.size)fail("DELIVERY_GRANT_ASSET_CHANGED","The granted asset no longer matches the approved delivery snapshot.");
+   if(verified?.verified!==true||asset?.id!==binding.assetId||(asset.projectId||null)!==grant.projectId||asset.sha256!==binding.sha256||asset.mediaType!=="video/mp4"||receipt?.sha256!==binding.sha256||receipt?.size!==asset.size||receipt?.bucket!=="executive-visuals-media"||receipt?.path!==grant.projectId+"/"+binding.assetId+"/original.mp4")fail("DELIVERY_GRANT_ASSET_CHANGED","The granted asset no longer matches the approved delivery snapshot.");
    const metadata=asset.metadata&&typeof asset.metadata==="object"&&!Array.isArray(asset.metadata)?asset.metadata:{};
    const now=clock();
    const validAttestation=(value,status)=>value&&value.status===status&&typeof value.reference==="string"&&value.reference.trim()&&(!value.expiresAt||Date.parse(value.expiresAt)>now.getTime());
