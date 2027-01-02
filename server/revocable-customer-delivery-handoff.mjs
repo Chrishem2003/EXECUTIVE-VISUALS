@@ -1,9 +1,7 @@
 import {createCustomerDeliveryHandoffService} from "./customer-delivery-handoff.mjs";
-import {createHash} from "node:crypto";
 
 const SHA256=/^[a-f0-9]{64}$/i;
 function fail(code,message){throw Object.assign(new Error(message),{code});}
-function digest(value){return createHash("sha256").update(JSON.stringify(value)).digest("hex");}
 function safeUrl(value){try{const url=new URL(value);return url.protocol==="https:"&&!url.username&&!url.password&&!url.hash&&!["localhost","127.0.0.1"].includes(url.hostname)?url.toString():null;}catch{return null;}}
 
 /**
@@ -27,7 +25,7 @@ export function createRevocableCustomerDeliveryHandoffService({assets,grantStore
    });
    const proxyDownloads=downloads.map(item=>({...item,url:"/api/customer-delivery/download/"+created.token+"/"+item.deliverableIndex,expiresAt:handoff.manifest.expiresAt}));
    const manifest={...handoff.manifest,expiresAt:handoff.manifest.expiresAt,downloads};
-   return {status:"ready_for_customer_download",grant:created.grant,manifest,manifestDigest:digest(manifest),downloads:proxyDownloads,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false};
+   return {status:"ready_for_customer_download",grant:created.grant,manifest,manifestDigest:handoff.manifestDigest,downloads:proxyDownloads,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false};
   },
   async resolveDownload({token,deliverableIndex}={}){
    if(!Number.isSafeInteger(deliverableIndex)||deliverableIndex<0||deliverableIndex>20)fail("DELIVERY_GRANT_ASSET_NOT_FOUND","Requested deliverable is invalid.");
