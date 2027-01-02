@@ -3399,8 +3399,8 @@ document.addEventListener("click",async event=>{
     :signoff
      ?await apiRequest<{deliveryPackage:CoreCustomerDeliveryPackage;workspaceRevision:number}>(base+"/"+encodeURIComponent(packageId)+"/signoff",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision,note,checklistConfirmed})})
      :await apiRequest<{deliveryPackage:CoreCustomerDeliveryPackage;workspaceRevision:number;unchanged?:boolean}>(base,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedWorkspaceRevision:coreCampaignPanel.revision,market,locale})});
-   if(loadOnly)coreCampaignDeliveryPackages.set(campaignId,result.deliveryPackages);
-   else{const current=coreCampaignDeliveryPackages.get(campaignId)||[];coreCampaignDeliveryPackages.set(campaignId,[...current.filter(item=>item.id!==result.deliveryPackage.id),result.deliveryPackage]);}
+   if(loadOnly&&"deliveryPackages" in result)coreCampaignDeliveryPackages.set(campaignId,result.deliveryPackages);
+   else if("deliveryPackage" in result){const current=coreCampaignDeliveryPackages.get(campaignId)||[];coreCampaignDeliveryPackages.set(campaignId,[...current.filter(item=>item.id!==result.deliveryPackage.id),result.deliveryPackage]);}
    coreCampaignPanel.revision=result.workspaceRevision;
    coreCampaignPanel.message=loadOnly?"Saved customer delivery packages loaded.":signoff?"Reviewer sign-off recorded. Package is approved for controlled handoff.":"Customer delivery package created and saved. Human sign-off is required before handoff.";
    render();
