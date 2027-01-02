@@ -49,7 +49,7 @@ export function createCustomerDeliveryHandoffService({assets,clock=()=>new Date(
     let result;
     try{result=await assets.verifyStoredObject({ownerId,assetId});}catch(error){fail(error?.code||"DELIVERY_HANDOFF_ASSET_VERIFY_FAILED","A bound private asset could not be independently verified.");}
     const asset=result?.asset,receipt=result?.receipt;
-    if(result?.verified!==true||!asset||asset.id!==assetId||(asset.projectId||null)!==projectId||!Number.isSafeInteger(asset.size)||asset.size<1||!SHA256.test(String(asset.sha256||""))||receipt?.size!==asset.size||receipt?.sha256!==asset.sha256||receipt?.path===undefined||receipt?.bucket!=="executive-visuals-media"||receipt?.contentType!==asset.mediaType)fail("DELIVERY_HANDOFF_ASSET_IDENTITY_INVALID","A bound asset's project, storage receipt or checksum identity is invalid.");
+    if(result?.verified!==true||!asset||asset.id!==assetId||(asset.projectId||null)!==projectId||!Number.isSafeInteger(asset.size)||asset.size<1||!SHA256.test(String(asset.sha256||""))||receipt?.size!==asset.size||receipt?.sha256!==asset.sha256||receipt?.path!==projectId+"/"+assetId+"/original.mp4"||receipt?.bucket!=="executive-visuals-media"||receipt?.contentType!==asset.mediaType)fail("DELIVERY_HANDOFF_ASSET_IDENTITY_INVALID","A bound asset's project, storage receipt or checksum identity is invalid.");
     if(asset.mediaType!=="video/mp4")fail("DELIVERY_HANDOFF_MEDIA_PROFILE_MISMATCH","Every customer delivery master must be an MP4 asset.");
     const metadata=asset.metadata&&typeof asset.metadata==="object"&&!Array.isArray(asset.metadata)?asset.metadata:{};
     const probe=metadata.probe,video=Array.isArray(probe?.streams)?probe.streams.find(stream=>stream?.codec_type==="video"):null;
