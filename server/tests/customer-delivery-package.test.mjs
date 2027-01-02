@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {compileCustomerDeliveryPackage,verifyCustomerDeliveryPackage} from "../../src/core/customer-delivery-package.ts";
+import {sha256Hex} from "../../src/core/sha256.ts";
 const plan={id:"plan-1",campaignId:"campaign-1",blueprintId:"blueprint-1",blueprintDigest:"a".repeat(64),inputDigest:"b".repeat(64),status:"draft_for_human_review",items:[
  {channel:"tiktok",format:"9:16",deliverable:"Vertical master",openingDirection:"Open with proof",captionDirection:"Short local copy",cta:"Learn more",adaptationChecks:["Check rights","Check crop"]},
  {channel:"youtube",format:"16:9",deliverable:"Landscape master",openingDirection:"Establish scene",captionDirection:"Searchable title",cta:"Visit site",adaptationChecks:["Check claims"]}
@@ -41,4 +42,10 @@ test("rejects forged review state, side-effect flags and invalid signoff history
  assert.equal(verifyCustomerDeliveryPackage({deliveryPackage:{...deliveryPackage,status:"approved_for_delivery"},campaign,distributionPlan:plan}).reason,"DELIVERY_PACKAGE_REVIEW_STATE_INVALID");
  const approved={...deliveryPackage,status:"approved_for_delivery",review:{...deliveryPackage.review,status:"approved_for_delivery",signoffs:[{reviewerId:"reviewer-1",decision:"approved_for_delivery",note:"Reviewed",createdAt:"2027-01-01T00:00:00.000Z"}]}};
  assert.deepEqual(verifyCustomerDeliveryPackage({deliveryPackage:approved,campaign,distributionPlan:plan}),{valid:true,reason:null});
+});
+
+test("portable SHA-256 matches standard known-answer vectors",()=>{
+ assert.equal(sha256Hex(""),"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+ assert.equal(sha256Hex("abc"),"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+ assert.equal(sha256Hex("The quick brown fox jumps over the lazy dog"),"d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592");
 });
