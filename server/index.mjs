@@ -263,9 +263,11 @@ if (corePostgresProjectsEnabled) {
         url: process.env.SUPABASE_URL,
         serviceRoleKey: SUPABASE_SERVER_KEY,
         fetchImpl: globalThis.fetch,
-        maxBytes: CLOUD_MEDIA_MAX_UPLOAD_BYTES
+        maxBytes: CLOUD_MEDIA_MAX_UPLOAD_BYTES,
+        grantStore: customerDeliveryGrantStore
       });
-      return service.deliveryHandoff.create(args);
+      if (!customerDeliveryGrantStore) throw Object.assign(new Error("Durable customer delivery grant storage is not configured."), { code: "DELIVERY_GRANT_STORE_UNAVAILABLE" });
+      return service.deliveryHandoff.createGrant(args);
     }
   });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
