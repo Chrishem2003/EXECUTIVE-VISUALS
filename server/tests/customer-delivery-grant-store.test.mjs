@@ -31,7 +31,7 @@ function harness(){
  };
  return {tables,setNow:value=>{now=new Date(value);},store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(now)})};
 }
-const input={ownerId,projectId,campaignId:"campaign-7",deliveryPackageId:"package-9",manifestDigest:digest,recipientEmail:"Client@Example.com",assetBindings:[{deliverableIndex:0,assetId}],expiresAt:"2027-01-02T10:05:00.000Z"};
+const input={ownerId,projectId,campaignId:"campaign-7",deliveryPackageId:"package-9",manifestDigest:digest,recipientEmail:"Client@Example.com",assetBindings:[{deliverableIndex:0,assetId,sha256:digest}],expiresAt:"2027-01-02T10:05:00.000Z"};
 
 test("creates a high-entropy bearer token but persists only its SHA-256 hash",async()=>{
  const {tables,store}=harness();const result=await store.create(input);
