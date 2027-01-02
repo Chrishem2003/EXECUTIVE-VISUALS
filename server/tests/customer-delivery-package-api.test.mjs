@@ -8,8 +8,12 @@ test("delivery package API persists package manifests and reviewer signoffs",asy
  assert.match(source,/deliverySignoff/);
  assert.match(source,/DELIVERY_SIGNOFF_ROLE_REQUIRED/);
  assert.match(source,/compileCustomerDeliveryPackage/);
- assert.match(source,/deliveryPackages:\[\.\.\(Array\.isArray\(campaign\.deliveryPackages\)/);
+ assert.match(source,/deliveryPackages:\[\.\.\.\(Array\.isArray\(campaign\.deliveryPackages\)/);
  assert.match(source,/DELIVERY_CHECKLIST_CONFIRMATION_REQUIRED/);
  assert.match(source,/reviewerId:user\.id/);
  assert.match(source,/CAMPAIGN_DISTRIBUTION_PLAN_STALE/);
+ assert.match(source,/verifyCustomerDeliveryPackage/);
+ assert.match(source,/DELIVERY_PACKAGE_INTEGRITY_FAILED/);
+ assert.match(source,/DELIVERY_PACKAGE_STALE/);
+ assert.match(source,/integrityVerified:true/);
 });

@@ -13,7 +13,7 @@ import {createCampaignProductionTimeline} from "../src/core/campaign-production-
 import {auditCampaignShotQuality} from "../src/core/campaign-shot-quality-audit.ts";
 import {resolveCampaignShotQualityPreflight} from "../src/core/campaign-shot-quality-preflight.ts";
 import {compileCampaignDistributionPlan} from "../src/core/campaign-distribution-intelligence.ts";
-import {compileCustomerDeliveryPackage} from "../src/core/customer-delivery-package.ts";
+import {compileCustomerDeliveryPackage,verifyCustomerDeliveryPackage} from "../src/core/customer-delivery-package.ts";
 
 const response=(status,body)=>({status,body});
 const errorResponse=(status,code,message,details={})=>response(status,{error:{code,message,...details}});
@@ -352,7 +352,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(isObject(prior)&&prior.blueprintId===blueprint.id&&prior.blueprintDigest===blueprint.inputDigest&&Array.isArray(prior.items)&&prior.items.length===channels.length&&prior.items.every((item,index)=>item.channel===channels[index]))
      return response(200,{campaignId,distributionPlan:prior,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
     let distributionPlan;
-    try{distributionPlan=compileCampaignDistributionPlan({id:idFactory(),campaign,blueprint,channels,createdAt:clock().toISOString()});}
+    try{distributionPlan=await compileCampaignDistributionPlan({id:idFactory(),campaign,blueprint,channels,createdAt:clock().toISOString()});}
     catch(error){return errorResponse(400,"CAMPAIGN_DISTRIBUTION_PLAN_INVALID","The requested channel distribution plan is invalid.",{reason:error?.message||"Invalid distribution plan."});}
     const updated={...campaign,distributionPlan,updatedAt:clock().toISOString()};
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
@@ -367,7 +367,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const prior=(Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[]).find(item=>item.distributionPlanId===plan.id&&item.market===marketKey&&item.locale===localeKey);
     if(prior)return response(200,{campaignId,deliveryPackage:prior,workspaceRevision:current,unchanged:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
     let deliveryPackage;
-    try{deliveryPackage=compileCustomerDeliveryPackage({id:idFactory(),campaign,distributionPlan:plan,market:body.market,locale:body.locale,createdAt:clock().toISOString()});}
+    try{deliveryPackage=await compileCustomerDeliveryPackage({id:idFactory(),campaign,distributionPlan:plan,market:body.market,locale:body.locale,createdAt:clock().toISOString()});}
     catch(error){return errorResponse(400,"CUSTOMER_DELIVERY_PACKAGE_INVALID","The customer delivery package request is invalid.",{reason:error?.message||"Invalid delivery package."});}
     const updated={...campaign,deliveryPackages:[...(Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[]),deliveryPackage],updatedAt:clock().toISOString()};
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updated:item)});
@@ -377,7 +377,11 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const packages=Array.isArray(campaign.deliveryPackages)?campaign.deliveryPackages:[];
     const deliveryPackage=packages.find(item=>item.id===childId);
     if(!deliveryPackage)return errorResponse(404,"DELIVERY_PACKAGE_NOT_FOUND","Customer delivery package not found.");
-    if(deliveryPackage.status==="approved_for_delivery")return response(200,{campaignId,deliveryPackage,workspaceRevision:current,unchanged:true});
+    const currentPlan=campaign.distributionPlan;
+    if(!isObject(currentPlan)||currentPlan.id!==deliveryPackage.distributionPlanId||!isObject(campaign.productionBlueprint)||currentPlan.blueprintId!==campaign.productionBlueprint.id||currentPlan.blueprintDigest!==campaign.productionBlueprint.inputDigest)return errorResponse(409,"DELIVERY_PACKAGE_STALE","The campaign blueprint or channel distribution plan changed after this delivery package was compiled. Rebuild the package before sign-off.");
+    const integrity=await verifyCustomerDeliveryPackage({deliveryPackage,campaign,distributionPlan:currentPlan});
+    if(!integrity.valid)return errorResponse(409,"DELIVERY_PACKAGE_INTEGRITY_FAILED","The delivery package manifest or review evidence no longer matches its approved source.",{reason:integrity.reason});
+    if(deliveryPackage.status==="approved_for_delivery")return response(200,{campaignId,deliveryPackage,workspaceRevision:current,unchanged:true,integrityVerified:true});
     const note=clean(body.note,1000);
     if(body.checklistConfirmed!==true)return errorResponse(400,"DELIVERY_CHECKLIST_CONFIRMATION_REQUIRED","Confirm that every delivery review checklist item has been completed.");
     if(!note)return errorResponse(400,"DELIVERY_SIGNOFF_NOTE_REQUIRED","A reviewer sign-off note is required.");
@@ -385,7 +389,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const updatedPackage={...deliveryPackage,status:"approved_for_delivery",review:{...deliveryPackage.review,status:"approved_for_delivery",signoffs:[...deliveryPackage.review.signoffs,{reviewerId:user.id,decision:"approved_for_delivery",note,createdAt:signedAt}]}};
     const updatedCampaign={...campaign,deliveryPackages:packages.map(item=>item.id===childId?updatedPackage:item),updatedAt:signedAt};
     const saved=await save({...state,campaigns:state.campaigns.map(item=>item.id===campaignId?updatedCampaign:item)});
-    return response(200,{campaignId,deliveryPackage:updatedPackage,workspaceRevision:saved.revision,unchanged:false,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
+    return response(200,{campaignId,deliveryPackage:updatedPackage,workspaceRevision:saved.revision,unchanged:false,integrityVerified:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false});
    }
    if(action==="production-timeline"&&method==="GET"){
     const timelineId=campaign.productionTimeline?.timelineId||null;
