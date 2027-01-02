@@ -29,3 +29,19 @@ export function compileCustomerDeliveryPackage(input:{id:string;campaign:{id:str
  const manifest={schemaVersion:packageBody.schemaVersion,id:packageBody.id,campaignId:packageBody.campaignId,distributionPlanId:packageBody.distributionPlanId,blueprintId:packageBody.blueprintId,blueprintDigest:packageBody.blueprintDigest,market:packageBody.market,locale:packageBody.locale,createdAt:packageBody.createdAt,deliverables:packageBody.deliverables};
  return {...packageBody,manifestDigest:digest(manifest)};
 }
+
+export function verifyCustomerDeliveryPackage(input:{deliveryPackage:DeliveryPackage;campaign:{id:string;title:string};distributionPlan:DistributionPlan}):{valid:boolean;reason:string|null}{
+ const value=input?.deliveryPackage;
+ try{
+  if(!value||typeof value!=="object")return {valid:false,reason:"DELIVERY_PACKAGE_INVALID"};
+  const expected=compileCustomerDeliveryPackage({id:value.id,campaign:input.campaign,distributionPlan:input.distributionPlan,market:value.market,locale:value.locale,createdAt:value.createdAt});
+  const manifest={schemaVersion:value.schemaVersion,id:value.id,campaignId:value.campaignId,distributionPlanId:value.distributionPlanId,blueprintId:value.blueprintId,blueprintDigest:value.blueprintDigest,market:value.market,locale:value.locale,createdAt:value.createdAt,deliverables:value.deliverables};
+  if(digest(manifest)!==value.manifestDigest||expected.manifestDigest!==value.manifestDigest)return {valid:false,reason:"DELIVERY_PACKAGE_MANIFEST_MISMATCH"};
+  if(!["pending_human_signoff","approved_for_delivery"].includes(value.status)||value.review?.status!==value.status||stable(value.review?.requiredChecks)!==stable(expected.review.requiredChecks)||!Array.isArray(value.review?.signoffs))return {valid:false,reason:"DELIVERY_PACKAGE_REVIEW_STATE_INVALID"};
+  if(value.mediaGenerated!==false||value.providerCalls!==0||value.creditsReserved!==0||value.creditsDeducted!==0||value.published!==false)return {valid:false,reason:"DELIVERY_PACKAGE_SIDE_EFFECT_STATE_INVALID"};
+  const signoffs=value.review.signoffs;
+  if(signoffs.length>1||signoffs.some(item=>!item||typeof item.reviewerId!=="string"||!item.reviewerId.trim()||item.decision!=="approved_for_delivery"||typeof item.note!=="string"||!item.note.trim()||item.note.length>1000||!Number.isFinite(Date.parse(item.createdAt))))return {valid:false,reason:"DELIVERY_PACKAGE_SIGNOFF_INVALID"};
+  if(value.status==="pending_human_signoff"&&signoffs.length!==0||value.status==="approved_for_delivery"&&signoffs.length!==1)return {valid:false,reason:"DELIVERY_PACKAGE_SIGNOFF_STATE_INVALID"};
+  return {valid:true,reason:null};
+ }catch{return {valid:false,reason:"DELIVERY_PACKAGE_LINEAGE_INVALID"};}
+}
