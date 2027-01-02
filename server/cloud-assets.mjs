@@ -392,6 +392,19 @@ export function createCloudAssetRepository({
       await allowed(ownerId,row.project_id||null,"read");
       return publicAsset(row);
     },
+    async verifyStoredObject({ownerId,assetId}) {
+      ownerId=validUuid(ownerId,"owner ID");assetId=validUuid(assetId,"asset ID");
+      const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at,deleted_at&id=eq."+encodeURIComponent(assetId)+"&deleted_at=is.null&limit=1");
+      const row=Array.isArray(rows)?rows[0]:null;
+      if(!row||(!row.project_id&&row.owner_id!==ownerId)){const error=new Error("Cloud asset not found.");error.code="CLOUD_ASSET_NOT_FOUND";throw error;}
+      await allowed(ownerId,row.project_id||null,"read");
+      const expectedPrefix=(row.project_id||row.owner_id)+"/"+row.id+"/";
+      if(row.storage_bucket!=="executive-visuals-media"||!validCleanupPath(row.object_path)||!row.object_path.startsWith(expectedPrefix))throw Object.assign(new Error("Cloud asset storage reference is invalid."),{code:"CLOUD_ASSET_STORAGE_REFERENCE_INVALID"});
+      const size=Number(row.byte_size),sha256=String(row.sha256||"").toLowerCase(),mediaType=String(row.media_type||"");
+      if(!Number.isSafeInteger(size)||size<1||!/^[a-f0-9]{64}$/.test(sha256)||!EXTENSIONS.has(mediaType))throw Object.assign(new Error("Cloud asset metadata cannot establish a verifiable object identity."),{code:"CLOUD_ASSET_METADATA_INVALID"});
+      const verified=await verifyUploadedObject(row.object_path,{size,sha256,mediaType});
+      return {asset:publicAsset(row),verified:true,receipt:{bucket:verified.bucket,path:verified.path,size:verified.size,sha256:verified.sha256,contentType:verified.contentType}};
+    },
     async createSignedUrl({ownerId,assetId,expiresIn=300}) {
       ownerId=validUuid(ownerId,"owner ID");assetId=validUuid(assetId,"asset ID");
       const rows=await request("assets?select=id,owner_id,project_id,original_name,media_type,byte_size,sha256,storage_bucket,object_path,derivative_of,metadata,created_at,deleted_at&id=eq."+encodeURIComponent(assetId)+"&deleted_at=is.null&limit=1");
