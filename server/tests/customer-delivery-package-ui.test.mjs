@@ -12,4 +12,8 @@ test("Campaign Factory exposes package creation, loading and reviewer signoff",a
  assert.match(source,/checklistConfirmed/);
  assert.match(source,/renderCoreCampaignDeliveryPackages\(item\.id\)/);
  assert.match(source,/\/delivery-package/);
+ assert.match(source,/data-core-campaign-delivery-handoff=/);
+ assert.match(source,/data-delivery-asset-index=/);
+ assert.match(source,/expiresInSeconds:120/);
+ assert.match(source,/rel="noopener noreferrer"/);
 });
