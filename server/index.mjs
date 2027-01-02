@@ -1109,7 +1109,7 @@ export function createAppServer() {
       }
       if(path.startsWith("/api/customer-delivery/download/")){
         if(req.method!=="GET"){fail(res,405,"DELIVERY_GRANT_METHOD_INVALID","Customer delivery links support GET only.");return;}
-        const match=path.match(/^\\/api\\/customer-delivery\\/download\\/([A-Za-z0-9_-]{40,128})\\/(0|[1-9][0-9]?)$/);
+        const match=path.match(/^\/api\/customer-delivery\/download\/([A-Za-z0-9_-]{40,128})\/(0|[1-9][0-9]?)$/);
         if(!match){fail(res,404,"DELIVERY_GRANT_NOT_FOUND","Customer delivery link was not found.");return;}
         if(!process.env.SUPABASE_URL||!SUPABASE_SERVER_KEY){fail(res,503,"DELIVERY_GRANT_STORE_UNAVAILABLE","Customer delivery access is temporarily unavailable.");return;}
         try{
