@@ -55,10 +55,10 @@ export function createCustomerDeliveryGrantStore({url,serviceRoleKey,fetchImpl=g
    await event(grant,"download_authorized",actorId,{assetCount:Array.isArray(grant.asset_bindings)?grant.asset_bindings.length:0});
    return {id:grant.id,ownerId:grant.owner_id,projectId:grant.project_id,campaignId:grant.campaign_id,deliveryPackageId:grant.delivery_package_id,manifestDigest:grant.manifest_digest,recipientEmail:grant.recipient_email,assetBindings:grant.asset_bindings,expiresAt:grant.expires_at,createdAt:grant.created_at};
   },
-  async revoke({grantId,ownerId,actorId}={}){
-   validUuid(grantId,"grantId");validUuid(ownerId,"ownerId");validUuid(actorId,"actorId");
+  async revoke({grantId,ownerId,projectId,actorId}={}){
+   validUuid(grantId,"grantId");validUuid(ownerId,"ownerId");validUuid(projectId,"projectId");validUuid(actorId,"actorId");
    const now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime()))fail("DELIVERY_GRANT_CLOCK_INVALID","Grant clock is invalid.");
-   const rows=await request("customer_delivery_handoff_grants",{method:"PATCH",query:"id=eq."+grantId+"&owner_id=eq."+ownerId+"&revoked_at=is.null&select=id,owner_id,project_id,revoked_at",body:{revoked_at:now.toISOString(),revoked_by:actorId},prefer:"return=representation"});
+   const rows=await request("customer_delivery_handoff_grants",{method:"PATCH",query:"id=eq."+grantId+"&owner_id=eq."+ownerId+"&project_id=eq."+projectId+"&revoked_at=is.null&select=id,owner_id,project_id,revoked_at",body:{revoked_at:now.toISOString(),revoked_by:actorId},prefer:"return=representation"});
    const grant=Array.isArray(rows)?rows[0]:null;if(!grant)return {revoked:false};
    await event(grant,"revoked",actorId,{});
    return {revoked:true,grantId:grant.id,revokedAt:grant.revoked_at};
