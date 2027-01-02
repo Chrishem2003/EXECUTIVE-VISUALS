@@ -41,7 +41,9 @@ export function createRevocableCustomerDeliveryHandoffService({assets,grantStore
    const now=clock();
    const validAttestation=(value,status)=>value&&value.status===status&&typeof value.reference==="string"&&value.reference.trim()&&(!value.expiresAt||Date.parse(value.expiresAt)>now.getTime());
    if(!validAttestation(metadata.rights,"cleared")||(metadata.rights?.requiresSubjectConsent===true&&!validAttestation(metadata.subjectConsent,"granted")))fail("DELIVERY_GRANT_RIGHTS_REVOKED","Current rights and consent evidence is required to download this asset.");
-   const finalGrant=await grantStore.resolve(token);\n   if(finalGrant.id!==grant.id||finalGrant.projectId!==grant.projectId||!finalGrant.assetBindings.some(item=>item.deliverableIndex===deliverableIndex&&item.assetId===binding.assetId&&item.sha256===binding.sha256))fail("DELIVERY_GRANT_REVOKED","Customer delivery access changed during download authorization.");\n   let signed;try{signed=await assets.createSignedUrl({ownerId:grant.ownerId,assetId:asset.id,expiresIn:90});}catch{fail("DELIVERY_GRANT_SIGNING_FAILED","A private download could not be issued.");}
+   const finalGrant=await grantStore.resolve(token);
+   if(finalGrant.id!==grant.id||finalGrant.projectId!==grant.projectId||!finalGrant.assetBindings.some(item=>item.deliverableIndex===deliverableIndex&&item.assetId===binding.assetId&&item.sha256===binding.sha256))fail("DELIVERY_GRANT_REVOKED","Customer delivery access changed during download authorization.");
+   let signed;try{signed=await assets.createSignedUrl({ownerId:grant.ownerId,assetId:asset.id,expiresIn:90});}catch{fail("DELIVERY_GRANT_SIGNING_FAILED","A private download could not be issued.");}
    const url=safeUrl(signed?.url);
    if(!url||signed?.asset?.id!==asset.id||signed.asset.sha256!==asset.sha256||signed.asset.size!==asset.size)fail("DELIVERY_GRANT_SIGNED_ASSET_MISMATCH","Private storage returned a different asset.");
    return {url,expiresInSeconds:90,grantId:grant.id,assetId:asset.id};
