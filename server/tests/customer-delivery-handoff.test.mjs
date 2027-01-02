@@ -21,10 +21,10 @@ function asset(id,index,overrides={}){
   ...overrides
  }};
 }
-function fixture({assetOverrides={},verifyOverrides={},signedOverrides={},verifyError=null,clock=()=>now}={}){
+function fixture({assetOverrides={},verifyOverrides={},signedOverrides={},receiptOverrides={},verifyError=null,clock=()=>now}={}){
  const assetsById=new Map(assetIds.map((id,index)=>[id,asset(id,index,assetOverrides[index]||{})])),calls=[];
  const assets={
-  async verifyStoredObject({ownerId:requestOwner,assetId}){calls.push(["verify",requestOwner,assetId]);if(verifyError)throw verifyError;const item=assetsById.get(assetId);return item?{asset:{...item,...(verifyOverrides[assetId]||{})},verified:true,receipt:{bucket:"executive-visuals-media",path:projectId+"/"+assetId+"/original.mp4",size:item.size,sha256:item.sha256,contentType:item.mediaType}}:null;},
+  async verifyStoredObject({ownerId:requestOwner,assetId}){calls.push(["verify",requestOwner,assetId]);if(verifyError)throw verifyError;const item=assetsById.get(assetId);return item?{asset:{...item,...(verifyOverrides[assetId]||{})},verified:true,receipt:{bucket:"executive-visuals-media",path:projectId+"/"+assetId+"/original.mp4",size:item.size,sha256:item.sha256,contentType:item.mediaType,...(receiptOverrides[assetId]||{})}}:null;},
   async createSignedUrl(args){calls.push(["sign",args]);const item=assetsById.get(args.assetId);return{asset:{...item,...(signedOverrides[args.assetId]||{})},url:"https://storage.example.com/signed/object?token=opaque"};}
  };
  return {service:createCustomerDeliveryHandoffService({assets,clock}),calls};
@@ -57,6 +57,8 @@ test("requires approved, integrity-valid package and exact one-to-one asset bind
 test("rejects wrong tenant/project, corrupt checksums, missing files and invalid signed origins",async()=>{
  const wrongProject=fixture({verifyOverrides:{[assetIds[0]]:{projectId:"523e4567-e89b-42d3-a456-426614174000"}}});
  await assert.rejects(()=>wrongProject.service.create(input),{code:"DELIVERY_HANDOFF_ASSET_IDENTITY_INVALID"});
+ const wrongPath=fixture({receiptOverrides:{[assetIds[0]]:{path:"other-project/"+assetIds[0]+"/original.mp4"}}});
+ await assert.rejects(()=>wrongPath.service.create(input),{code:"DELIVERY_HANDOFF_ASSET_IDENTITY_INVALID"});
  const badDigest=fixture();
  badDigest.service= createCustomerDeliveryHandoffService({assets:{
   ...{},
