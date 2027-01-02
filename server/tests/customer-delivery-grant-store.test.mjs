@@ -7,7 +7,7 @@ const projectId="22222222-2222-4222-8222-222222222222";
 const actorId="33333333-3333-4333-8333-333333333333";
 const assetId="44444444-4444-4444-8444-444444444444";
 const digest="a".repeat(64);
-const fixedNow=new Date("2027-01-02T10:00:00.000Z");
+let currentNow=new Date("2027-01-02T10:00:00.000Z");
 function harness(){
  const tables={customer_delivery_handoff_grants:[],customer_delivery_handoff_events:[]};
  const fetchImpl=async(url,options={})=>{
@@ -29,7 +29,7 @@ function harness(){
   }
   return new Response("[]",{status:200});
  };
- return {tables,store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(fixedNow)})};
+ return {tables,store:createCustomerDeliveryGrantStore({url:"https://example.supabase.co",serviceRoleKey:"service-key",fetchImpl,clock:()=>new Date(currentNow)})};
 }
 const input={ownerId,projectId,campaignId:"campaign-7",deliveryPackageId:"package-9",manifestDigest:digest,recipientEmail:"Client@Example.com",assetBindings:[{deliverableIndex:0,assetId}],expiresAt:"2027-01-02T10:05:00.000Z"};
 
@@ -52,7 +52,8 @@ test("resolves only active grants and records an authorization event",async()=>{
 });
 
 test("rejects expired grants and records expiry",async()=>{
- const {tables,store}=harness();const created=await store.create({...input,expiresAt:"2027-01-02T10:00:00.000Z"});
+ const {tables,store,setNow}=harness();const created=await store.create(input);
+ setNow("2027-01-02T10:06:00.000Z");
  await assert.rejects(()=>store.resolve(created.token),{code:"DELIVERY_GRANT_EXPIRED"});
  assert.equal(tables.customer_delivery_handoff_events.at(-1).event_type,"expired");
 });
