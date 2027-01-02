@@ -19,6 +19,7 @@ Harden Batch 486 so grant creation, access decisions, expiry events and revocati
 - Restricted all RPC execution to service_role; public, anon and authenticated roles cannot call these functions.
 - Updated the server adapter to use RPCs instead of separate REST table writes.
 - Added an owner-only project endpoint: GET /api/core-postgres/projects/:projectId/delivery-grants.
+- Added Campaign Factory controls to list grants, inspect expiry/revocation state and revoke active customer access; the UI never displays raw bearer tokens or token hashes.
 - Rechecks grant state immediately before creating a private storage redirect, narrowing the window for revocation races.
 - Added tests for atomic lifecycle semantics, expiry, revocation, project isolation, listing and revocation-before-redirect.
 
