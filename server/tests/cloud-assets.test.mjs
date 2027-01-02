@@ -524,3 +524,20 @@ test("queues durable cleanup when atomic publication finalization fails after up
  assert.equal(f.storageCalls.some(call=>call.op==="remove"),false,"uncertain finalization is never followed by an immediate storage delete");
  await rm(root,{recursive:true,force:true});
 });
+
+test("verifies an existing private object against tenant-scoped metadata and storage read-back",async()=>{
+ const f=fixture();
+ const result=await f.repo.verifyStoredObject({ownerId,assetId});
+ assert.equal(result.verified,true);
+ assert.equal(result.asset.id,assetId);
+ assert.equal(result.asset.projectId,projectId);
+ assert.equal(result.receipt.bucket,"executive-visuals-media");
+ assert.equal(result.receipt.sha256,f.row.sha256);
+ assert.equal(f.storageCalls.filter(call=>call.op==="verifyObject").length,1);
+});
+test("stored-object verification fails closed when authorization or storage checksum fails",async()=>{
+ const denied=fixture({authorize:async()=>false});
+ await assert.rejects(()=>denied.repo.verifyStoredObject({ownerId,assetId}),{code:"CLOUD_ASSET_ACCESS_DENIED"});
+ const mismatch=fixture({verifiedObjectReceipt:{bucket:"executive-visuals-media",path:projectId+"/"+assetId+"/original.mp4",size:4,sha256:"f".repeat(64),contentType:"video/mp4"}});
+ await assert.rejects(()=>mismatch.repo.verifyStoredObject({ownerId,assetId}),{code:"CLOUD_STORAGE_OBJECT_VERIFICATION_MISMATCH"});
+});
