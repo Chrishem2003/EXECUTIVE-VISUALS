@@ -41,6 +41,9 @@ test("creates a checksum-bound handoff with one short-lived private link per app
  assert.match(result.downloads[0].sha256,/^[a-f0-9]{64}$/);
  assert.equal(result.downloads[0].expiresAt,"2027-01-02T00:02:00.000Z");
  assert.match(result.manifestDigest,/^[a-f0-9]{64}$/);
+ assert.equal(JSON.stringify(result.manifest).includes("https://"),false,"bearer URLs must never enter the durable manifest");
+ assert.equal(result.manifest.downloads.length,2);
+ assert.equal(result.manifest.downloads[0].sha256,result.downloads[0].sha256);
  assert.equal(result.providerCalls,0);assert.equal(result.creditsDeducted,0);assert.equal(result.published,false);
  assert.equal(f.calls.filter(call=>call[0]==="verify").length,2);
  assert.equal(f.calls.filter(call=>call[0]==="sign").length,2);
