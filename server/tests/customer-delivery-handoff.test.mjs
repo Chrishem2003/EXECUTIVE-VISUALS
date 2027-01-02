@@ -70,7 +70,7 @@ test("rejects wrong tenant/project, corrupt checksums, missing files and invalid
  },clock:()=>now});
  await assert.rejects(()=>badDigest.service.create({...input,assetBindings:[bindings[0],bindings[1]]}),{code:"DELIVERY_HANDOFF_ASSET_IDENTITY_INVALID"});
  const badUrl=fixture();
- badUrl.service=createCustomerDeliveryHandoffService({assets:{async verifyStoredObject({assetId}){const index=assetIds.indexOf(assetId);const a=asset(assetId,index);return{asset:a,verified:true,receipt:{bucket:"executive-visuals-media",path:"x",size:a.size,sha256:a.sha256,contentType:a.mediaType}}},async createSignedUrl({assetId}){return{asset:asset(assetId,assetIds.indexOf(assetId)),url:"http://storage.example.com/file"}}},clock:()=>now});
+ badUrl.service=createCustomerDeliveryHandoffService({assets:{async verifyStoredObject({assetId}){const index=assetIds.indexOf(assetId);const a=asset(assetId,index);return{asset:a,verified:true,receipt:{bucket:"executive-visuals-media",path:projectId+"/"+assetId+"/original.mp4",size:a.size,sha256:a.sha256,contentType:a.mediaType}}},async createSignedUrl({assetId}){return{asset:asset(assetId,assetIds.indexOf(assetId)),url:"http://storage.example.com/file"}}},clock:()=>now});
  await assert.rejects(()=>badUrl.service.create(input),{code:"DELIVERY_HANDOFF_SIGNED_ASSET_MISMATCH"});
 });
 
