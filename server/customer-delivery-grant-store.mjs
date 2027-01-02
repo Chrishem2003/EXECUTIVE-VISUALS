@@ -28,40 +28,50 @@ export function createCustomerDeliveryGrantStore({url,serviceRoleKey,fetchImpl=g
    return data;
   }finally{clearTimeout(timer);}
  }
- async function event(grant,eventType,actorId=null,metadata={}){
-  await request("customer_delivery_handoff_events",{method:"POST",prefer:"return=minimal",body:{grant_id:grant.id,owner_id:grant.owner_id,project_id:grant.project_id,event_type:eventType,actor_id:actorId,event_metadata:metadata}});
+ async function rpc(name,body){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+   const headers={apikey:serviceRoleKey,"accept-profile":"executive_visuals","content-profile":"executive_visuals","content-type":"application/json"};
+   if(!String(serviceRoleKey).startsWith("sb_secret_"))headers.authorization="Bearer "+serviceRoleKey;
+   const response=await fetchImpl(base+"/rest/v1/rpc/"+name,{method:"POST",headers,body:JSON.stringify(body),signal:controller.signal});
+   const raw=await response.text();let data=null;if(raw){try{data=JSON.parse(raw);}catch{if(response.ok)throw new Error("Delivery grant RPC returned invalid JSON.");}}
+   if(!response.ok)throw Object.assign(new Error("Delivery grant transaction failed (HTTP "+response.status+")."),{code:"DELIVERY_GRANT_RPC_HTTP_"+response.status,status:response.status});
+   return data;
+  }finally{clearTimeout(timer);}
  }
  return Object.freeze({
   async create({ownerId,projectId,campaignId,deliveryPackageId,manifestDigest,recipientEmail=null,assetBindings,expiresAt}={}){
    validUuid(ownerId,"ownerId");validUuid(projectId,"projectId");
    if(!clean(campaignId)||!clean(deliveryPackageId)||!SHA256.test(String(manifestDigest||""))||!Array.isArray(assetBindings)||!assetBindings.length||assetBindings.length>20||assetBindings.some((item,index)=>!item||!Number.isSafeInteger(item.deliverableIndex)||item.deliverableIndex<0||item.deliverableIndex>19||!UUID.test(String(item.assetId||""))||!SHA256.test(String(item.sha256||""))||assetBindings.findIndex(other=>other?.deliverableIndex===item.deliverableIndex)!==index))fail("DELIVERY_GRANT_INPUT_INVALID","A valid package, manifest digest and one-to-one asset binding list are required.");
-   const expiry=new Date(expiresAt);const now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime())||!Number.isFinite(expiry.getTime())||expiry<=now)fail("DELIVERY_GRANT_EXPIRY_INVALID","Grant expiry must be in the future.");
-   const token=randomBytes(32).toString("base64url"),tokenHash=hashToken(token);
-   const rows=await request("customer_delivery_handoff_grants",{method:"POST",prefer:"return=representation",body:{owner_id:ownerId,project_id:projectId,campaign_id:campaignId,delivery_package_id:deliveryPackageId,manifest_digest:manifestDigest.toLowerCase(),token_hash:tokenHash,recipient_email:normalizeEmail(recipientEmail),asset_bindings:assetBindings,expires_at:expiry.toISOString()}});
-   const grant=Array.isArray(rows)?rows[0]:null;if(!grant?.id||grant.token_hash!==tokenHash)fail("DELIVERY_GRANT_PERSISTENCE_INVALID","The durable grant was not persisted as expected.");
-   await event(grant,"created",ownerId,{assetCount:assetBindings.length,recipientBound:Boolean(grant.recipient_email)});
-   return {grant:{id:grant.id,projectId:grant.project_id,deliveryPackageId:grant.delivery_package_id,manifestDigest:grant.manifest_digest,recipientEmail:grant.recipient_email,expiresAt:grant.expires_at,createdAt:grant.created_at},token};
+   const expiry=new Date(expiresAt),now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime())||!Number.isFinite(expiry.getTime())||expiry<=now)fail("DELIVERY_GRANT_EXPIRY_INVALID","Grant expiry must be in the future.");
+   const token=randomBytes(32).toString("base64url"),tokenHash=hashToken(token),idempotencyKey=randomUUID();
+   const result=await rpc("create_customer_delivery_grant",{p_owner_id:ownerId,p_project_id:projectId,p_campaign_id:campaignId,p_delivery_package_id:deliveryPackageId,p_manifest_digest:manifestDigest.toLowerCase(),p_token_hash:tokenHash,p_recipient_email:normalizeEmail(recipientEmail),p_asset_bindings:assetBindings,p_expires_at:expiry.toISOString(),p_idempotency_key:idempotencyKey});
+   if(result?.status!=="created"||!result?.grant?.id||result.grant.token_hash)fail("DELIVERY_GRANT_PERSISTENCE_INVALID","Atomic grant creation did not return a new safe grant.");
+   const row=result.grant;
+   return {grant:{id:row.id,projectId:row.project_id,deliveryPackageId:row.delivery_package_id,manifestDigest:row.manifest_digest,recipientEmail:row.recipient_email,expiresAt:row.expires_at,createdAt:row.created_at},token};
   },
   async resolve(token,{actorId=null}={}){
    if(typeof token!=="string"||!TOKEN.test(token))fail("DELIVERY_GRANT_INVALID","Customer delivery link is invalid.");
-   const tokenHash=hashToken(token);
-   const rows=await request("customer_delivery_handoff_grants",{query:"select=id,owner_id,project_id,campaign_id,delivery_package_id,manifest_digest,token_hash,recipient_email,asset_bindings,expires_at,revoked_at,created_at&token_hash=eq."+tokenHash+"&limit=1"});
-   const grant=Array.isArray(rows)?rows[0]:null;
-   if(!grant){fail("DELIVERY_GRANT_NOT_FOUND","Customer delivery grant was not found.");}
-   const now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime()))fail("DELIVERY_GRANT_CLOCK_INVALID","Grant clock is invalid.");
-   if(grant.revoked_at){await event(grant,"download_denied",actorId,{reason:"revoked"});fail("DELIVERY_GRANT_REVOKED","This customer delivery link has been revoked.");}
-   if(Date.parse(grant.expires_at)<=now.getTime()){await event(grant,"expired",actorId,{});fail("DELIVERY_GRANT_EXPIRED","This customer delivery link has expired.");}
-   const a=Buffer.from(tokenHash,"hex"),b=Buffer.from(grant.token_hash,"hex");if(a.length!==b.length||!timingSafeEqual(a,b))fail("DELIVERY_GRANT_INVALID","Customer delivery link is invalid.");
-   await event(grant,"download_authorized",actorId,{assetCount:Array.isArray(grant.asset_bindings)?grant.asset_bindings.length:0});
+   if(actorId!==null)validUuid(actorId,"actorId");
+   const result=await rpc("resolve_customer_delivery_grant",{p_token_hash:hashToken(token),p_actor_id:actorId});
+   if(result?.status==="not_found")fail("DELIVERY_GRANT_NOT_FOUND","Customer delivery grant was not found.");
+   if(result?.status==="revoked")fail("DELIVERY_GRANT_REVOKED","This customer delivery link has been revoked.");
+   if(result?.status==="expired")fail("DELIVERY_GRANT_EXPIRED","This customer delivery link has expired.");
+   const grant=result?.grant;if(result?.status!=="authorized"||!grant?.id||!Array.isArray(grant.asset_bindings))fail("DELIVERY_GRANT_PERSISTENCE_INVALID","Atomic grant resolution returned an invalid record.");
    return {id:grant.id,ownerId:grant.owner_id,projectId:grant.project_id,campaignId:grant.campaign_id,deliveryPackageId:grant.delivery_package_id,manifestDigest:grant.manifest_digest,recipientEmail:grant.recipient_email,assetBindings:grant.asset_bindings,expiresAt:grant.expires_at,createdAt:grant.created_at};
   },
   async revoke({grantId,ownerId,projectId,actorId}={}){
    validUuid(grantId,"grantId");validUuid(ownerId,"ownerId");validUuid(projectId,"projectId");validUuid(actorId,"actorId");
-   const now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime()))fail("DELIVERY_GRANT_CLOCK_INVALID","Grant clock is invalid.");
-   const rows=await request("customer_delivery_handoff_grants",{method:"PATCH",query:"id=eq."+grantId+"&owner_id=eq."+ownerId+"&project_id=eq."+projectId+"&revoked_at=is.null&select=id,owner_id,project_id,revoked_at",body:{revoked_at:now.toISOString(),revoked_by:actorId},prefer:"return=representation"});
-   const grant=Array.isArray(rows)?rows[0]:null;if(!grant)return {revoked:false};
-   await event(grant,"revoked",actorId,{});
-   return {revoked:true,grantId:grant.id,revokedAt:grant.revoked_at};
+   const result=await rpc("revoke_customer_delivery_grant",{p_grant_id:grantId,p_owner_id:ownerId,p_project_id:projectId,p_actor_id:actorId});
+   if(typeof result?.revoked!=="boolean")fail("DELIVERY_GRANT_PERSISTENCE_INVALID","Atomic revocation returned an invalid result.");
+   return result;
+  },
+  async list({ownerId,projectId,limit=50,before=null}={}){
+   validUuid(ownerId,"ownerId");validUuid(projectId,"projectId");
+   if(!Number.isSafeInteger(limit)||limit<1||limit>100)fail("DELIVERY_GRANT_LIMIT_INVALID","Grant listing limit is invalid.");
+   const result=await rpc("list_customer_delivery_grants",{p_owner_id:ownerId,p_project_id:projectId,p_limit:limit,p_before:before});
+   if(!result||!Array.isArray(result.items))fail("DELIVERY_GRANT_PERSISTENCE_INVALID","Grant listing returned an invalid result.");
+   return result.items;
   }
  });
 }
