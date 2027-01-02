@@ -260,6 +260,19 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness,createDeliveryHandoff,deliveryGrantStore}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
+  const grantListMatch=path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/delivery-grants$/);
+  if(grantListMatch){
+   if(method!=="GET")return errorResponse(405,"DELIVERY_GRANT_METHOD_INVALID","Use GET to list customer delivery grants.");
+   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to view customer delivery grants.");
+   if(!deliveryGrantStore?.list)return errorResponse(503,"DELIVERY_GRANT_STORE_UNAVAILABLE","Durable customer delivery grants are not configured.");
+   let projectId;try{projectId=decodeURIComponent(grantListMatch[1]);}catch{return errorResponse(400,"DELIVERY_GRANT_PATH_INVALID","Delivery grant project path is invalid.");}
+   try{
+    const project=await repository.getProject(user.id,projectId);if(!project)return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
+    const role=await repository.getProjectAccessRole(user.id,projectId);if(role!=="owner")return errorResponse(403,"DELIVERY_GRANT_OWNER_REQUIRED","Only the project owner can view customer delivery grants.");
+    const items=await deliveryGrantStore.list({ownerId:user.id,projectId,limit:50});
+    return response(200,{items,projectId});
+   }catch(error){return errorResponse(503,error?.code||"DELIVERY_GRANT_LIST_FAILED","Customer delivery grants could not be loaded.");}
+  }
   const grantMatch=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/delivery-grants\/([^/]+)\/revoke$/);
   if(grantMatch){
    if(method!=="POST")return errorResponse(405,"DELIVERY_GRANT_METHOD_INVALID","Use POST to revoke a customer delivery grant.");
