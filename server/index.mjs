@@ -105,6 +105,7 @@ import { createGoogleGeminiGcsMirrorBootstrap } from "./google-gemini-gcs-mirror
 import { createGoogleGeminiGcsMirrorUploadService } from "./google-gemini-gcs-mirror-upload-service.mjs";
 import { createGoogleGeminiGcsFilesComposition } from "./google-gemini-gcs-composition.mjs";
 import { createCloudAssetService } from "./cloud-asset-service.mjs";
+import { createCustomerDeliveryGrantStore } from "./customer-delivery-grant-store.mjs";
 import { createB2MultipartUploadStore } from "./b2-multipart-upload-store.mjs";
 import { createB2MultipartUploadApi } from "./b2-multipart-upload-api.mjs";
 import { createEvidenceRecord, listEvidenceRecords, reviewEvidenceRecord, listEvidenceEvents, evidencePersistenceReady } from "./evidence-ledger.mjs";
@@ -157,6 +158,7 @@ const db = openDatabase(DB_FILE);
 const corePostgresProjectsEnabled = process.env.CORE_POSTGRES_PROJECTS_ENABLED === "true";
 const corePostgresOtioEnabled = corePostgresProjectsEnabled && process.env.CORE_POSTGRES_OTIO_ENABLED === "true";
 let corePostgresPool = null;
+let customerDeliveryGrantStore = null;
 let corePostgresProjectApi = null;
 let corePostgresCreativeDnaApi = null;
 let corePostgresCampaignIntelligenceApi = null;
@@ -211,6 +213,7 @@ if (corePostgresProjectsEnabled) {
     throw new Error("Core PostgreSQL startup verification failed: " + String(error?.message || error));
   }
   const projectRepository = createCorePostgresProjectRepository(corePostgresPool);
+  customerDeliveryGrantStore = process.env.SUPABASE_URL && SUPABASE_SERVER_KEY ? createCustomerDeliveryGrantStore({url:process.env.SUPABASE_URL,serviceRoleKey:SUPABASE_SERVER_KEY,fetchImpl:globalThis.fetch}) : null;
   const runtimeRepository = createCorePostgresRuntimeRepository(corePostgresPool);
   corePostgresSeriesProductionApi = createCorePostgresSeriesProductionApi({ repository: projectRepository });
   corePostgresTimelineApi = createCorePostgresTimelineApi({ repository: projectRepository });
