@@ -279,7 +279,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     const creativeMemory=buildCreativeIntelligenceMemory({approvedLearnings:state.state.approvedLearnings,now:clock().toISOString()});
     return response(200,{projectId,campaigns,approvedLearnings:state.state.approvedLearnings.slice(-1000),creativeMemory,insights:state.state.insights.slice(-500),assuranceReports:state.state.assuranceReports.slice(-100),experiments:state.state.experiments.slice(-500),rightsPassports:state.state.rightsPassports.slice(-500),workspaceRevision:workspace?.revision??0});
    }
-   if(method!=="GET"&&!canEdit&&!rightsReview&&!deliverySignoff)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
+   if(method!=="GET"&&!canEdit&&!rightsReview&&!deliverySignoff&&!deliveryHandoff)return errorResponse(403,"PROJECT_EDIT_REQUIRED","Project owner or editor access is required for this campaign action.");
    if(rightsReview&&!["owner","reviewer"].includes(role))return errorResponse(403,"RIGHTS_REVIEW_ROLE_REQUIRED","Project owner or reviewer access is required to review an asset rights passport.");
    if(deliverySignoff&&!["owner","reviewer"].includes(role))return errorResponse(403,"DELIVERY_SIGNOFF_ROLE_REQUIRED","Project owner or reviewer access is required to sign off a customer delivery package.");
    if(deliveryHandoff&&!["owner","reviewer"].includes(role))return errorResponse(403,"DELIVERY_HANDOFF_ROLE_REQUIRED","Project owner or reviewer access is required to issue a customer delivery handoff.");
