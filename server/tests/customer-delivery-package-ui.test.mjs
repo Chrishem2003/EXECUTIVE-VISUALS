@@ -22,7 +22,7 @@ test("Campaign Factory exposes owner-only customer delivery grant management",as
  const source=await readFile(new URL("../../src/platform/app.ts",import.meta.url),"utf8");
  assert.match(source,/data-core-campaign-delivery-grants-load=/);
  assert.match(source,/data-core-campaign-delivery-grant-revoke=/);
- assert.match(source,/renderCoreCampaignDeliveryGrantManager\(coreCampaignPanel\.projectId\)/);
+ assert.match(source,/renderCoreCampaignDeliveryGrantManager\(coreCampaignPanel\?\.projectId\|\|""\)/);
  assert.match(source,/\/delivery-grants/);
  assert.match(source,/Customer access control/);
  assert.match(source,/Raw access tokens are never displayed/);
