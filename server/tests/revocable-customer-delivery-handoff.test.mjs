@@ -6,7 +6,7 @@ const sha256="a".repeat(64),now=new Date("2027-01-02T10:00:00.000Z");
 function setup({sha=sha256,rights=true}={}){
  const calls=[];
  const grantStore={create:async()=>({grant:{id:"55555555-5555-4555-8555-555555555555"},token:"A".repeat(43)}),resolve:async()=>({id:"55555555-5555-4555-8555-555555555555",ownerId,projectId,assetBindings:[{deliverableIndex:0,assetId,sha256}],expiresAt:"2027-01-02T10:05:00.000Z"}),revoke:async args=>({revoked:true,...args})};
- const assets={verifyStoredObject:async()=>({verified:true,asset:{id:assetId,projectId,size:12,sha256:sha,mediaType:"video/mp4",metadata:{rights:rights?{status:"cleared",reference:"rights-1"}:{status:"revoked",reference:"rights-1"}}},receipt:{sha256:sha,size:12}}),createSignedUrl:async()=>({url:"https://private.example/signed?token=temporary",asset:{id:assetId,projectId,size:12,sha256}})};
+ const assets={verifyStoredObject:async()=>({verified:true,asset:{id:assetId,projectId,size:12,sha256:sha,mediaType:"video/mp4",metadata:{rights:rights?{status:"cleared",reference:"rights-1"}:{status:"revoked",reference:"rights-1"}}},receipt:{bucket:"executive-visuals-media",path:projectId+"/"+assetId+"/original.mp4",sha256:sha,size:12}}),createSignedUrl:async()=>({url:"https://private.example/signed?token=temporary",asset:{id:assetId,projectId,size:12,sha256}})};
  return {calls,service:createRevocableCustomerDeliveryHandoffService({assets,grantStore,clock:()=>new Date(now)})};
 }
 test("download proxy re-verifies the asset and returns only a short-lived private redirect",async()=>{
