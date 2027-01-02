@@ -56,6 +56,14 @@ test("atomically creates a grant and creation event while persisting only token 
  assert.equal(result.grant.projectId,projectId);
 });
 
+test("deduplicates repeated creation attempts with the same idempotency key",async()=>{
+ const {tables,store}=harness();const key="77777777-7777-4777-8777-777777777777";
+ await store.create({...input,idempotencyKey:key});
+ await assert.rejects(()=>store.create({...input,idempotencyKey:key}),{code:"DELIVERY_GRANT_PERSISTENCE_INVALID"});
+ assert.equal(tables.customer_delivery_handoff_grants.length,1);
+ assert.equal(tables.customer_delivery_handoff_events.filter(x=>x.event_type==="created").length,1);
+});
+
 test("resolves only active grants and atomically records authorization",async()=>{
  const {tables,store}=harness();const created=await store.create(input);
  const resolved=await store.resolve(created.token);
