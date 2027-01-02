@@ -251,6 +251,18 @@ if (corePostgresProjectsEnabled) {
         ? workflow.blockers.slice(0, 40).map(code => ({ code: String(code).slice(0, 100) }))
         : [];
       return { ready, blockers: ready ? [] : (blockers.length ? blockers : [{ code: "NEON_WORKFLOW_DISPATCH_NOT_READY" }]) };
+    },
+    createDeliveryHandoff: async args => {
+      if (!process.env.SUPABASE_URL || !SUPABASE_SERVER_KEY) {
+        throw Object.assign(new Error("Private asset storage credentials are not configured."), { code: "DELIVERY_HANDOFF_UNAVAILABLE" });
+      }
+      const service = createCloudAssetService({
+        url: process.env.SUPABASE_URL,
+        serviceRoleKey: SUPABASE_SERVER_KEY,
+        fetchImpl: globalThis.fetch,
+        maxBytes: CLOUD_MEDIA_MAX_UPLOAD_BYTES
+      });
+      return service.deliveryHandoff.create(args);
     }
   });
   // Workflow admission remains fail-closed until worker, tenant-RLS and financial acceptance pass.
