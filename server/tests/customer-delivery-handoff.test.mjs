@@ -10,7 +10,7 @@ const plan={id:"plan-1",campaignId:"campaign-1",blueprintId:"blueprint-1",bluepr
  {channel:"youtube",format:"16:9",deliverable:"Landscape master",openingDirection:"Establish scene",captionDirection:"Searchable title",cta:"Visit site",adaptationChecks:["Rights cleared"]}
 ]};
 const campaign={id:"campaign-1",title:"Launch"};
-const basePackage=compileCustomerDeliveryPackage({id:"pkg-1",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
+const basePackage=await compileCustomerDeliveryPackage({id:"pkg-1",campaign,distributionPlan:plan,market:"Uganda",locale:"en-UG",createdAt:"2027-01-01T00:00:00.000Z"});
 const approvedPackage={...basePackage,status:"approved_for_delivery",review:{...basePackage.review,status:"approved_for_delivery",signoffs:[{reviewerId:ownerId,decision:"approved_for_delivery",note:"Reviewed final package",createdAt:"2027-01-01T00:01:00.000Z"}]}};
 const now=new Date("2027-01-02T00:00:00.000Z");
 function asset(id,index,overrides={}){
