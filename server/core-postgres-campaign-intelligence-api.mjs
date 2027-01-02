@@ -260,7 +260,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness,createDeliveryHandoff,deliveryGrantStore}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const grantMatch=path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/delivery-grants\\/([^/]+)\\/revoke$/);
+  const grantMatch=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/delivery-grants\/([^/]+)\/revoke$/);
   if(grantMatch){
    if(method!=="POST")return errorResponse(405,"DELIVERY_GRANT_METHOD_INVALID","Use POST to revoke a customer delivery grant.");
    if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to revoke a customer delivery grant.");
