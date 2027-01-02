@@ -260,6 +260,19 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness,createDeliveryHandoff,deliveryGrantStore}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
+  const grantMatch=path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/delivery-grants\\/([^/]+)\\/revoke$/);
+  if(grantMatch){
+   if(method!=="POST")return errorResponse(405,"DELIVERY_GRANT_METHOD_INVALID","Use POST to revoke a customer delivery grant.");
+   if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to revoke a customer delivery grant.");
+   if(!deliveryGrantStore)return errorResponse(503,"DELIVERY_GRANT_STORE_UNAVAILABLE","Durable customer delivery grants are not configured.");
+   let projectId,grantId;try{projectId=decodeURIComponent(grantMatch[1]);grantId=decodeURIComponent(grantMatch[2]);}catch{return errorResponse(400,"DELIVERY_GRANT_PATH_INVALID","Delivery grant path is invalid.");}
+   try{
+    const project=await repository.getProject(user.id,projectId);if(!project)return errorResponse(404,"PROJECT_NOT_FOUND","Project not found.");
+    const role=await repository.getProjectAccessRole(user.id,projectId);if(role!=="owner")return errorResponse(403,"DELIVERY_GRANT_OWNER_REQUIRED","Only the project owner can revoke customer delivery grants.");
+    const result=await deliveryGrantStore.revoke({grantId,ownerId:user.id,actorId:user.id});
+    return response(result.revoked?200:404,{...result,projectId});
+   }catch(error){return errorResponse(503,error?.code||"DELIVERY_GRANT_REVOKE_FAILED","Customer delivery grant revocation could not be completed.");}
+  }
   const match=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/campaigns(?:\/([^/]+)(?:\/(variants|reviews|performance\/import|creative-performance|creative-experiments|insights|export|assurance|fatigue|experiments|rights|routing|readiness|quotes|production-blueprint|production-timeline|distribution-plan|delivery-package)(?:\/([^/]+)\/(approve|review|accept|outcome|signoff|handoff))?)?)?$/);
   if(!match)return null;
   if(!repository)return errorResponse(503,"CAMPAIGN_INTELLIGENCE_DISABLED","Campaign intelligence requires the isolated PostgreSQL project workspace.");
