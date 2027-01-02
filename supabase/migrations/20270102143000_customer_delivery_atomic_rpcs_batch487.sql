@@ -54,7 +54,20 @@ begin
     p_owner_id, p_project_id, p_campaign_id, p_delivery_package_id,
     lower(p_manifest_digest), lower(p_token_hash), p_recipient_email,
     p_asset_bindings, p_expires_at, p_idempotency_key
-  ) returning * into v_grant;
+  )
+  on conflict (owner_id, project_id, idempotency_key)
+    where idempotency_key is not null
+  do nothing
+  returning * into v_grant;
+
+  if not found then
+    select * into v_grant
+    from executive_visuals.customer_delivery_handoff_grants
+    where owner_id = p_owner_id and project_id = p_project_id
+      and idempotency_key = p_idempotency_key
+    for update;
+    return jsonb_build_object('status','existing','grant',to_jsonb(v_grant) - 'token_hash');
+  end if;
 
   insert into executive_visuals.customer_delivery_handoff_events(
     grant_id, owner_id, project_id, event_type, actor_id, event_metadata
