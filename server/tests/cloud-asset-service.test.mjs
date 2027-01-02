@@ -12,6 +12,8 @@ test("composes private storage, fail-closed authorization and metadata repositor
  });
  assert.equal(typeof service.assets.create,"function");
  assert.equal(typeof service.assets.createSignedUrl,"function");
+ assert.equal(typeof service.assets.verifyStoredObject,"function");
+ assert.equal(typeof service.deliveryHandoff.create,"function");
  assert.equal(typeof service.storage.verifyObject,"function");
  assert.equal(service.storage,storage);
 });
