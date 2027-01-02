@@ -260,7 +260,7 @@ function createInsights(campaign,report,variants,idFactory){
 
 export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=randomUUID,clock=()=>new Date(),resolveRoutingCandidates,admitCampaignQuote,resolveProductionAdmissionReadiness,createDeliveryHandoff,deliveryGrantStore}={}){
  return Object.freeze({async handle({method,path,user,readJson}){
-  const grantListMatch=path.match(/^\\/api\\/core-postgres\\/projects\\/([^/]+)\\/delivery-grants$/);
+  const grantListMatch=path.match(/^\/api\/core-postgres\/projects\/([^/]+)\/delivery-grants$/);
   if(grantListMatch){
    if(method!=="GET")return errorResponse(405,"DELIVERY_GRANT_METHOD_INVALID","Use GET to list customer delivery grants.");
    if(!user?.id)return errorResponse(401,"AUTH_REQUIRED","Sign in to view customer delivery grants.");
