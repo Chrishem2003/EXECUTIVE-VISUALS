@@ -1,4 +1,4 @@
-import {sha256} from "@noble/hashes/sha2.js";
+import {sha256Hex} from "./sha256.ts";
 export type DistributionChannel="tiktok"|"instagram_reels"|"youtube_shorts"|"youtube"|"linkedin"|"facebook";
 export type DistributionFormat="9:16"|"1:1"|"16:9";
 export type CampaignDistributionItem={channel:DistributionChannel;format:DistributionFormat;deliverable:string;openingDirection:string;captionDirection:string;cta:string;adaptationChecks:string[];reviewStatus:"draft_for_human_review"};
@@ -25,4 +25,4 @@ export function compileCampaignDistributionPlan(input:{id:string;campaign:{id:st
  return {schemaVersion:1,id:input.id,campaignId:campaign.id,blueprintId:blueprint.id,blueprintDigest:blueprint.inputDigest.toLowerCase(),inputDigest:inputDigest({campaign,blueprint,channels:input.channels}),createdAt:input.createdAt||new Date().toISOString(),items,sharedGuardrails:["Adapt the approved master; do not silently change offer, claims, price or CTA.","Localize language, examples and references only after market and legal review.","Re-check live platform specifications at export time; this plan is not a platform-policy certification.","Human review and rights clearance are required before generation, delivery or publication."],status:"draft_for_human_review",planningOnly:true,providerCalls:0,creditsReserved:0,creditsDeducted:0,published:false};
 }
 function stable(value:unknown):string{if(Array.isArray(value))return "["+value.map(stable).join(",")+"]";if(value&&typeof value==="object")return "{"+Object.keys(value as Record<string,unknown>).sort().map(key=>JSON.stringify(key)+":"+stable((value as Record<string,unknown>)[key])).join(",")+"}";return JSON.stringify(value)??"null";}
-function inputDigest(value:unknown){return Array.from(sha256(new TextEncoder().encode(stable(value))),byte=>byte.toString(16).padStart(2,"0")).join("");}
+function inputDigest(value:unknown){return sha256Hex(stable(value));}
