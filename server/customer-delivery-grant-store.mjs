@@ -40,12 +40,12 @@ export function createCustomerDeliveryGrantStore({url,serviceRoleKey,fetchImpl=g
   }finally{clearTimeout(timer);}
  }
  return Object.freeze({
-  async create({ownerId,projectId,campaignId,deliveryPackageId,manifestDigest,recipientEmail=null,assetBindings,expiresAt}={}){
+  async create({ownerId,projectId,campaignId,deliveryPackageId,manifestDigest,recipientEmail=null,assetBindings,expiresAt,idempotencyKey=null}={}){
    validUuid(ownerId,"ownerId");validUuid(projectId,"projectId");
    if(!clean(campaignId)||!clean(deliveryPackageId)||!SHA256.test(String(manifestDigest||""))||!Array.isArray(assetBindings)||!assetBindings.length||assetBindings.length>20||assetBindings.some((item,index)=>!item||!Number.isSafeInteger(item.deliverableIndex)||item.deliverableIndex<0||item.deliverableIndex>19||!UUID.test(String(item.assetId||""))||!SHA256.test(String(item.sha256||""))||assetBindings.findIndex(other=>other?.deliverableIndex===item.deliverableIndex)!==index))fail("DELIVERY_GRANT_INPUT_INVALID","A valid package, manifest digest and one-to-one asset binding list are required.");
    const expiry=new Date(expiresAt),now=clock();if(!(now instanceof Date)||!Number.isFinite(now.getTime())||!Number.isFinite(expiry.getTime())||expiry<=now)fail("DELIVERY_GRANT_EXPIRY_INVALID","Grant expiry must be in the future.");
-   const token=randomBytes(32).toString("base64url"),tokenHash=hashToken(token),idempotencyKey=randomUUID();
-   const result=await rpc("create_customer_delivery_grant",{p_owner_id:ownerId,p_project_id:projectId,p_campaign_id:campaignId,p_delivery_package_id:deliveryPackageId,p_manifest_digest:manifestDigest.toLowerCase(),p_token_hash:tokenHash,p_recipient_email:normalizeEmail(recipientEmail),p_asset_bindings:assetBindings,p_expires_at:expiry.toISOString(),p_idempotency_key:idempotencyKey});
+   if(idempotencyKey!==null)validUuid(idempotencyKey,"idempotencyKey");\n   const token=randomBytes(32).toString("base64url"),tokenHash=hashToken(token),requestKey=idempotencyKey||randomUUID();
+   const result=await rpc("create_customer_delivery_grant",{p_owner_id:ownerId,p_project_id:projectId,p_campaign_id:campaignId,p_delivery_package_id:deliveryPackageId,p_manifest_digest:manifestDigest.toLowerCase(),p_token_hash:tokenHash,p_recipient_email:normalizeEmail(recipientEmail),p_asset_bindings:assetBindings,p_expires_at:expiry.toISOString(),p_idempotency_key:requestKey});
    if(result?.status!=="created"||!result?.grant?.id||result.grant.token_hash)fail("DELIVERY_GRANT_PERSISTENCE_INVALID","Atomic grant creation did not return a new safe grant.");
    const row=result.grant;
    return {grant:{id:row.id,projectId:row.project_id,deliveryPackageId:row.delivery_package_id,manifestDigest:row.manifest_digest,recipientEmail:row.recipient_email,expiresAt:row.expires_at,createdAt:row.created_at},token};
