@@ -427,7 +427,7 @@ export function createCorePostgresCampaignIntelligenceApi({repository,idFactory=
     if(!isObject(currentPlan)||currentPlan.id!==deliveryPackage.distributionPlanId||!isObject(campaign.productionBlueprint)||currentPlan.blueprintId!==campaign.productionBlueprint.id||currentPlan.blueprintDigest!==campaign.productionBlueprint.inputDigest)return errorResponse(409,"DELIVERY_PACKAGE_STALE","The campaign blueprint or distribution plan changed after this package was compiled.");
     if(deliveryPackage.status!=="approved_for_delivery")return errorResponse(409,"DELIVERY_HANDOFF_SIGNOFF_REQUIRED","A reviewer must approve the delivery package before customer handoff.");
     try{
-     const handoff=await createDeliveryHandoff({ownerId:user.id,projectId,deliveryPackage,campaign,distributionPlan:currentPlan,assetBindings:body.assetBindings,expiresInSeconds:body.expiresInSeconds,recipientEmail:body.recipientEmail});
+     const handoff=await createDeliveryHandoff({ownerId:user.id,projectId,deliveryPackage,campaign,distributionPlan:currentPlan,assetBindings:body.assetBindings,expiresInSeconds:body.expiresInSeconds,recipientEmail:body.recipientEmail,idempotencyKey:body.idempotencyKey});
      return response(200,{campaignId,deliveryPackageId:childId,handoff,workspaceRevision:current,unchanged:false});
     }catch(error){
      const code=String(error?.code||"DELIVERY_HANDOFF_FAILED");
